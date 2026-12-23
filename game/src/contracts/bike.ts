@@ -158,6 +158,8 @@ export interface BikeView {
   orientation: Quat;
   velocity: Vec3;
   steerAngle: number;
+  /** How far the rider's body is from the seated position, m, in bike axes. For drawing. */
+  rider: Vec3;
   front: WheelView;
   rear: WheelView;
   crashed: boolean;
