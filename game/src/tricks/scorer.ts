@@ -21,25 +21,47 @@ export function landingQuality(e: Extract<SimEvent, { type: 'landing' }>): numbe
     e.bottomOut,
   );
   const { landingMin, landingMax } = SCORING;
-  return landingMax - (landingMax - landingMin) * clamp(fault, 0, 1);
+  // An unusable reading counts as the worst landing rather than spoiling the run.
+  return landingMax - (landingMax - landingMin) * (Number.isNaN(fault) ? 1 : clamp(fault, 0, 1));
 }
 
 const usable = (t: Telemetry) =>
   t.dt > 0 &&
   [t.dt, t.speed, t.pitchRate, t.yawRate, t.roll, t.yawOffset].every(Number.isFinite);
 
-/** Scores one run. Feed it every sim step in order. */
+/** How often each trick has been done. */
+export type TrickCounts = ReadonlyMap<TrickId, number>;
+
+/** Full value first, then fading towards nothing, so no loop pays forever. */
+export function repeatFactor(timesDone: number): number {
+  const { repeatFactors: f, repeatTail } = SCORING;
+  return timesDone < f.length ? f[timesDone]! : f.at(-1)! * repeatTail ** (timesDone - f.length + 1);
+}
+
+/**
+ * Scores one run. Feed it every sim step in order. Pass the previous run's
+ * `carry`, or restarting after one big trick would pay better than riding on.
+ */
 export class RunScorer {
   private detector = new TrickDetector();
   private potPoints = 0;
   private potTricks = new Set<TrickId>();
-  private timesDone = new Map<TrickId, number>();
+  private readonly timesDone: Map<TrickId, number>;
   private objectives = new Set<string>();
   private cleanTime = 0;
   private down = false;
   private crashes = 0;
   private over = false;
   private total = 0;
+
+  constructor(carry: TrickCounts = new Map()) {
+    this.timesDone = new Map(carry);
+  }
+
+  /** Trick counts for the next run: cleared by finishing, kept by abandoning. */
+  get carry(): TrickCounts {
+    return this.over ? new Map() : new Map(this.timesDone);
+  }
 
   get multiplier(): number {
     const { comboStep, comboMax } = SCORING;
@@ -73,9 +95,10 @@ export class RunScorer {
     if (events.some((e) => e.type === 'crash') && !this.down) {
       this.down = true;
       this.crashes++;
-      if (this.pending > 0) out.push({ type: 'lost', rep: this.pending });
-      this.clearPot();
-      this.detector.reset();
+      this.losePot(out);
+    } else if (events.some((e) => e.type === 'respawn') && !this.down) {
+      // Resetting by hand must not rescue a jump that was going wrong.
+      this.losePot(out);
     }
 
     if (!this.down) {
@@ -86,14 +109,15 @@ export class RunScorer {
         if (e.type === 'near-miss') this.add({ id: 'near-miss', amount: 1, air: false }, 1, out);
     }
 
-    for (const e of events) {
+    for (const e of events)
       if (e.type === 'objective' && !this.objectives.has(e.id)) {
         this.objectives.add(e.id);
         this.bank(SCORING.objectiveRep, 'objective', out);
-      } else if (e.type === 'finish') {
-        this.finish(e, out);
-        return out;
       }
+    const finish = events.find((e) => e.type === 'finish');
+    if (finish) {
+      this.finish(finish, out);
+      return out;
     }
     if (events.some((e) => e.type === 'respawn')) this.down = false;
     return out;
@@ -116,8 +140,7 @@ export class RunScorer {
     const def = TRICKS[t.id];
     const done = this.timesDone.get(t.id) ?? 0;
     this.timesDone.set(t.id, done + 1);
-    const factors = SCORING.repeatFactors;
-    const repeat = factors[Math.min(done, factors.length - 1)]!;
+    const repeat = repeatFactor(done);
     const points = def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1);
     this.potPoints += points;
     this.potTricks.add(t.id);
@@ -143,6 +166,11 @@ export class RunScorer {
   private bankPot(out: ScoreEvent[]): void {
     this.bank(this.pending, 'combo', out);
     this.clearPot();
+  }
+  private losePot(out: ScoreEvent[]): void {
+    if (this.pending > 0) out.push({ type: 'lost', rep: this.pending });
+    this.clearPot();
+    this.detector.reset();
   }
   private clearPot(): void {
     this.potPoints = 0;

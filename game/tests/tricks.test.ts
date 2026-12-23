@@ -93,10 +93,10 @@ describe('exact rep', () => {
     expect(play(new Ride().air(6, { pitchRate: TURN }).land().hold(2)).total).toBe(2925);
   });
 
-  test('repeats pay 100, 70, 50, 30 and then 30 percent, across separate combos', () => {
+  test('repeats pay 100, 70, 50, 30 percent and then fade by a fifth each time, across separate combos', () => {
     const r = new Ride();
     for (let i = 0; i < 6; i++) r.air(1).land().hold(2);
-    expect(play(r).of('banked').map((e) => e.rep)).toEqual([90, 63, 45, 27, 27, 27]);
+    expect(play(r).of('banked').map((e) => e.rep)).toEqual([90, 63, 45, 27, 22, 17]);
   });
 
   test('landing quality: the worst of angle, slip and bottom-out decides, x0.5 to x1.5', () => {
@@ -137,7 +137,7 @@ describe('exact rep', () => {
   });
 
   // A ground trick only counts as "busy" after its minimum time, so the pot banks underneath it.
-  test.fails('DEFECT: a wheelie begun 0.8 s after the last trick does not join the combo', () => {
+  test('fixed: a wheelie begun 0.8 s after the last trick does not join the combo', () => {
     const r = play(new Ride().tick({}, NEAR).hold(0.8).hold(2, FRONT_UP).hold(2));
     expect(r.of('banked').map((e) => e.rep)).toEqual([143]); // (25 + 70) x 1.5
   });
@@ -180,7 +180,7 @@ describe('crashes', () => {
     expect(play(new Ride().tick({}, CRASH, RESPAWN).hold(1.2, FRONT_UP).hold(2)).total).toBe(42);
   });
 
-  test.fails('DEFECT: a respawn in mid-air without a crash pays out the unlanded jump', () => {
+  test('fixed: a respawn in mid-air without a crash pays out the unlanded jump', () => {
     // The rider bails out with the reset key; the first contact afterwards "lands" the flip.
     const r = play(new Ride().air(1, { pitchRate: TURN }).tick({}, RESPAWN).hold(2));
     expect(r.ids).toEqual([]);
@@ -221,13 +221,13 @@ describe('messy telemetry', () => {
     return r;
   };
   // detector.ts joins contacts from the first tick, not "only once the trick has begun".
-  test.fails('DEFECT: skimming the front wheel over whoops counts as a wheelie', () => {
+  test('fixed: skimming the front wheel over whoops counts as a wheelie', () => {
     expect(play(whoops(10, false).hold(2)).ids).toEqual([]);
   });
-  test.fails('DEFECT: fast whoops count as a wheelie and a stoppie at once', () => {
+  test('fixed: fast whoops count as a wheelie and a stoppie at once', () => {
     expect(play(whoops(10, true).hold(2)).ids).toEqual([]);
   });
-  test.fails('DEFECT: a pot picked up in long whoops stays unbanked, because the false wheelie keeps it busy', () => {
+  test('fixed: a pot picked up in long whoops stays unbanked, because the false wheelie keeps it busy', () => {
     const r = whoops(3, false).tick({}, NEAR);
     r.steps.push(...whoops(8, false).steps);
     expect(play(r).total).toBeGreaterThanOrEqual(25);
@@ -247,7 +247,7 @@ describe('messy telemetry', () => {
     expect(r.ids).toEqual(['air-time', 'backflip', 'whip']);
   });
   // detector.ts compares total pitch, 360 deg after one flip, with 60 deg.
-  test.fails('DEFECT: a whip after a completed flip is ignored although the bike is upright', () => {
+  test('fixed: a whip after a completed flip is ignored although the bike is upright', () => {
     const r = play(new Ride().air(1, { pitchRate: TURN }).air(0.3, { yawOffset: 60 * DEG }).air(0.1).land());
     expect(r.ids).toEqual(['air-time', 'backflip', 'whip']);
   });
@@ -281,12 +281,12 @@ describe('messy telemetry', () => {
     expect(play(r.air(0.5, { pitchRate: TURN }).land().hold(2)).total).toBe(698);
   });
   // scorer.ts checks telemetry but not event values: Math.max(NaN, ...) is NaN.
-  test.fails('DEFECT: one landing with an invalid number turns the whole run\'s rep into NaN', () => {
+  test('fixed: one landing with an invalid number turns the whole run\'s rep into NaN', () => {
     const r = play(new Ride().air(1).land(landing({ slip: NaN })).hold(2).tick({}, FINISH));
     expect(Number.isSafeInteger(r.total)).toBe(true);
   });
   // step() returns as soon as it meets the finish.
-  test.fails('DEFECT: an objective listed after the finish in the same tick is lost', () => {
+  test('fixed: an objective listed after the finish in the same tick is lost', () => {
     const o: SimEvent = { type: 'objective', id: 'beat-par' };
     expect(play(new Ride().tick({}, o, FINISH)).total).toBe(550);
     expect(play(new Ride().tick({}, FINISH, o)).total).toBe(550);
@@ -329,7 +329,7 @@ describe('exploits', () => {
   test('chopping a wheelie below its ceiling pays less than holding it', () => {
     const r = new Ride();
     for (let i = 0; i < 10; i++) r.hold(1.2, FRONT_UP).hold(0.2);
-    expect(play(r.hold(2)).total).toBe(181); // 42 x (1 + .7 + .5 + 7 x .3) = 180.6, against 350
+    expect(play(r.hold(2)).total).toBe(142); // 42 x (2.5 + .3 x (.8 + .8^2 ... .8^6)) = 142.2, against 350
   });
 
   test('repeating one pose inside a jump is one trick', () => {
@@ -338,15 +338,28 @@ describe('exploits', () => {
     expect(play(r.land()).ids).toEqual(['air-time', 'superman']);
   });
 
+  test('restarting a run does not refresh a trick, finishing it does', () => {
+    const jump = new Ride().air(1).land().hold(2).steps;
+    const quit = new RunScorer();
+    for (const s of jump) quit.step(s);
+    const again = new RunScorer(quit.carry);
+    for (const s of jump) again.step(s);
+    expect([quit.banked, again.banked]).toEqual([90, 63]);
+    for (const s of new Ride().tick({}, FINISH).steps) again.step(s);
+    const fresh = new RunScorer(again.carry);
+    for (const s of jump) fresh.step(s);
+    expect(fresh.banked).toBe(90);
+  });
+
   test('a pot held open is still lost whole in a crash', () => {
     const r = new Ride();
     for (let i = 0; i < 50; i++) r.tick({}, NEAR).hold(1);
     const p = play(r.tick({}, CRASH));
     expect(p.total).toBe(0);
-    expect(p.of('lost')).toEqual([{ type: 'lost', rep: 408 }]); // 25 x (2.2 + 47 x .3) = 407.5
+    expect(p.of('lost')).toEqual([{ type: 'lost', rep: 92 }]); // 25 x (2.5 + .3 x .8 / .2) = 92.5, less a sliver
   });
 
-  test.fails('EXPLOIT: one 3.5 s trick loop repeated for eleven minutes is worth the whole career', () => {
+  test('closed exploit: one 3.5 s trick loop repeated for eleven minutes is worth the whole career', () => {
     // Wheelie, near miss, backflip no-hander, drift: 200 times, every trick at the 30% floor and x3.5.
     const r = new Ride(1 / 60);
     for (let i = 0; i < 200; i++)
@@ -358,7 +371,7 @@ describe('exploits', () => {
 
   // Within the letter of the plan: the 30% floor never ends, so a run that is never
   // finished earns without limit. 0.4 s of air is a hop of 20 cm.
-  test.fails('EXPLOIT: ten minutes of 20 cm hops without finishing is worth several levels', () => {
+  test('closed exploit: ten minutes of 20 cm hops without finishing is worth several levels', () => {
     const r = new Ride();
     for (let i = 0; i < 1200; i++) r.air(0.4 + 1 / 240).land().hold(0.0917);
     expect(play(r.hold(2)).total).toBeLessThan(4590); // level 5

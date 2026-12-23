@@ -114,7 +114,9 @@ clean landings, near misses, optional objectives and finishing.
 
 - Tricks go into a *pending* pot. Riding away cleanly for 1.5 s *(start)* banks it.
 - Each different trick in a combo adds ×0.5, to a maximum of ×5 *(start)*.
-- Repeating a trick in the same run pays 100%, 70%, 50%, then 30% *(start)*.
+- Repeating a trick in the same run pays 100%, 70%, 50%, 30%, then a fifth less each
+  time *(start)*, so no loop pays forever. Finishing the run clears this; abandoning
+  it does not, or restarting after one big trick would pay best.
 - A crash loses the pending pot. Banked rep is never taken away.
 - Landing quality (angle, sideways slip, suspension bottom-out) scales that jump's
   tricks from ×0.5 to ×1.5 *(start)*. It does not scale the whole pot, or a string
@@ -123,13 +125,15 @@ clean landings, near misses, optional objectives and finishing.
 **Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
 frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
 
-**Levels.** Total rep needed for level *L* is `500 × (L − 1)^1.6` *(start)*:
+**Levels.** Total rep needed for level *L* is `350 × (L − 1)²` *(start)*:
 
 | Level | 2 | 5 | 10 | 20 | 30 |
 |---|---|---|---|---|---|
-| Total rep | 500 | 4,600 | 16,800 | 55,600 | 109,000 |
+| Total rep | 350 | 5,600 | 28,350 | 126,350 | 294,350 |
 
-A first run should reach level 2. Rep is never spent.
+A first run should reach level 2. Rep is never spent. In simulated careers, level 30
+takes a strong rider about 45 runs and an average one about 145; the riders are
+assumptions until people have played.
 
 **Items**
 

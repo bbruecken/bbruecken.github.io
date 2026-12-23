@@ -139,10 +139,10 @@ test('better riders level faster, and every level is reachable', () => {
 
 // docs/PLAN.md section 4: "A first run should reach level 2."
 // 80% is this test's reading of "should"; the simulated beginner manages about half.
-test.fails('DEFECT: a beginner often does not reach level 2 in the first run', () => {
+test('fixed: a beginner often does not reach level 2 in the first run', () => {
   expect(CAREERS.beginner!.firstRunReachesLevel2).toBeGreaterThan(0.8);
 });
-test.fails('DEFECT: a clean first run at par without tricks does not reach level 2', () => {
+test('fixed: a clean first run at par without tricks does not reach level 2', () => {
   const s = new RunScorer();
   s.step({
     telemetry: {
@@ -151,5 +151,5 @@ test.fails('DEFECT: a clean first run at par without tricks does not reach level
     },
     events: [{ type: 'finish', time: 75, parTime: 75 }],
   });
-  expect(levelForRep(s.banked)).toBe(2); // 200 + 100 + 100 = 400 of 500
+  expect(levelForRep(s.banked)).toBe(2); // 200 + 100 + 100 = 400 of 350
 });

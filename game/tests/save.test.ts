@@ -53,7 +53,7 @@ describe('unreadable saves', () => {
     expect(store.data.get(SAVE_KEY)).toBe('broken');
   });
 
-  test.fails('DEFECT: a second unreadable save overwrites the backup of the first', () => {
+  test('fixed: a second unreadable save overwrites the backup of the first', () => {
     const career = `${save({ rep: 100_000 })}?`;
     const store = memory(career);
     saveProfile(store, loadProfile(store, 5).profile!); // carries on with a fresh profile
@@ -123,11 +123,11 @@ describe('storage that fails', () => {
     expect(store.data.get(SAVE_KEY)).toBe(save());
   });
   // Browsers throw on reading when site data is blocked; the read is outside the try block.
-  test.fails('DEFECT: loading throws when storage is blocked, instead of reporting it as a LoadResult', () => {
+  test('fixed: loading throws when storage is blocked, instead of reporting it as a LoadResult', () => {
     const blocked = { getItem: () => { throw new Error('SecurityError'); }, setItem: () => { throw new Error('SecurityError'); } };
     expect(() => loadProfile(blocked, 5)).not.toThrow();
   });
-  test.fails('DEFECT: a second tab with an old profile silently overwrites newer progress', () => {
+  test('fixed: a second tab with an old profile silently overwrites newer progress', () => {
     const store = memory();
     saveProfile(store, newProfile(5));
     const tabA = loadProfile(store, 5).profile!;
@@ -136,7 +136,12 @@ describe('storage that fails', () => {
     try { saveProfile(store, awardRep(tabB, 300)); } catch { /* refusing would be fine */ }
     expect(loadProfile(store, 5).profile!.rep).toBeGreaterThanOrEqual(50_000);
   });
-  test.fails('DEFECT: a tab still running the old version overwrites a newer save', () => {
+  test('a stale tab is told so, and starting over with a new seed is allowed', () => {
+    const store = memory(save({ seed: 5, rep: 900 }));
+    expect(saveProfile(store, newProfile(5))).toBe('stale');
+    expect(saveProfile(store, newProfile(6))).toBe('saved');
+  });
+  test('fixed: a tab still running the old version overwrites a newer save', () => {
     const store = memory(save({ version: 2, rep: 90_000 }));
     try { saveProfile(store, played()); } catch { /* refusing would be fine */ }
     expect(store.data.get(SAVE_KEY)).toBe(save({ version: 2, rep: 90_000 }));

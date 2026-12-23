@@ -10,8 +10,8 @@ function random(seed: number) {
 const FULL = repForLevel(MAX_LEVEL);
 
 describe('levels', () => {
-  test('match the plan: 500 x (L - 1)^1.6', () => {
-    expect([1, 2, 5, 10, 20, 30].map(repForLevel)).toEqual([0, 500, 4590, 16820, 55590, 109350]);
+  test('match the plan: 350 x (L - 1)^2', () => {
+    expect([1, 2, 5, 10, 20, 30].map(repForLevel)).toEqual([0, 350, 5600, 28350, 126350, 294350]);
   });
   test('a level starts exactly at its boundary', () => {
     for (let l = 2; l <= MAX_LEVEL; l++) {
