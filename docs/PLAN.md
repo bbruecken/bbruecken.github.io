@@ -85,6 +85,8 @@ terrain, not a jointed body; stiff joints at these forces tend to go unstable.
 - **Balance:** two wheels fall over unaided, so a controller applies limited
   steering and lean corrections. Its strength is the difficulty setting, from
   *Assisted* to *Sim*. It is a capped torque, so mistakes still cause crashes.
+- **Controls:** gamepad first, with analog throttle, brakes, steering and rider
+  lean passed through unrounded. Keyboard works too, with keys ramped smoothly.
 - **Crash:** triggered by impact force, rider contact or tip-over angle, then a
   ragdoll and a quick respawn.
 
@@ -112,7 +114,9 @@ clean landings, near misses, optional objectives and finishing.
 
 - Tricks go into a *pending* pot. Riding away cleanly for 1.5 s *(start)* banks it.
 - Each different trick in a combo adds ×0.5, to a maximum of ×5 *(start)*.
-- Repeating a trick in the same run pays 100%, 70%, 50%, then 30% *(start)*.
+- Repeating a trick in the same run pays 100%, 70%, 50%, 30%, then a fifth less each
+  time *(start)*, so no loop pays forever. Finishing the run clears this; abandoning
+  it does not, or restarting after one big trick would pay best.
 - A crash loses the pending pot. Banked rep is never taken away.
 - Landing quality (angle, sideways slip, suspension bottom-out) scales that jump's
   tricks from ×0.5 to ×1.5 *(start)*. It does not scale the whole pot, or a string
@@ -121,13 +125,15 @@ clean landings, near misses, optional objectives and finishing.
 **Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
 frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
 
-**Levels.** Total rep needed for level *L* is `500 × (L − 1)^1.6` *(start)*:
+**Levels.** Total rep needed for level *L* is `350 × (L − 1)²` *(start)*:
 
 | Level | 2 | 5 | 10 | 20 | 30 |
 |---|---|---|---|---|---|
-| Total rep | 500 | 4,600 | 16,800 | 55,600 | 109,000 |
+| Total rep | 350 | 5,600 | 28,350 | 126,350 | 294,350 |
 
-A first run should reach level 2. Rep is never spent.
+A first run should reach level 2. Rep is never spent. In simulated careers, level 30
+takes a strong rider about 45 runs and an average one about 145; the riders are
+assumptions until people have played.
 
 **Items**
 
@@ -179,12 +185,33 @@ Each ends in something you can open and judge.
 | M1a | Rep system | Scripted runs give the exact expected rep, levels and items; saves survive reload and version change; a debug page lets you play with it |
 | M1b | Rideable bike on a grey test track, gas and electric | Physics scenarios pass, and **you approve the feel** |
 | M2 | Joined up: ride, trick, crash, earn rep, unlock, fit a part | A full loop works in the browser, and a fitted part measurably changes the bike |
+| M2b | Local network play | Two browsers join one host and ride together; you confirm it across two real computers |
 | M3 | Generated tracks, first biome | 100 seeds are completed by the simulated rider |
 | M4 | Art, audio, particles, menus | Frame rate confirmed on your machine |
 | M5 | Content and balance | Simulated careers match the intended level pace |
 
-M1a and M1b run at the same time. Multiplayer, replays, mobile and a track editor
-are out of scope until M5.
+M1a and M1b run at the same time. Replays, mobile and a track editor are out of
+scope until M5.
+
+### Multiplayer: local network (M2b, after the full single-player loop)
+
+One computer on the network hosts; the others open its address in a browser.
+Nothing is public and there is no hosting bill.
+
+- **Host:** one Node command that serves the built game and relays players over
+  WebSockets. Only the host needs Node installed.
+- **First version:** everyone rides the same track and sees each other, without
+  collisions. Each player's browser simulates its own bike and sends its position.
+- **Later, if wanted:** bikes that collide, with the host running the physics. This
+  is much more work, though low network lag makes it easier than over the internet.
+- **Rep** stays in each player's own browser. Fine among people who know each other.
+- **To settle by testing:** some browsers only allow gamepads on secure pages, so
+  the host may need a local HTTPS certificate that joining computers accept. The
+  host's firewall may also have to allow the port.
+
+The design already allows for it: the sim has no graphics in it and runs in Node,
+ticks are fixed, control goes through one small `RiderInput`, and tracks rebuild
+from a seed.
 
 ## 7. Working with multiple agents
 
@@ -201,7 +228,7 @@ are out of scope until M5.
 | Wave | Parallel builders | Verifier's focus |
 |---|---|---|
 | 1 (M0) | Lead only | – |
-| 2 (M1) | Progression · Tricks and combos · Bike dynamics · Powertrains and garage | Rep exploits, lost or corrupted saves; energy gain, instability |
+| 2 (M1) | Rep lab page · Bike dynamics · Powertrains and garage · Input | Rep exploits, lost or corrupted saves; energy gain, instability |
 | 3 (M2) | HUD and garage UI · Integration | Full loop in a real browser |
 | 4 (M3–M4) | Tracks · Rendering · Audio | Impossible tracks, draw-call budget, screenshots |
 

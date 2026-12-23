@@ -13,14 +13,23 @@ const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 
 const MIN_AIR = 0.4;
+/** Air shorter than this can carry a trick but is not one itself, so bumps do not
+ * use up the full-value repeats. */
+const MIN_AIR_TIME_TRICK = 0.6;
 const MIN_POSE = 0.25;
 /** A flip or spin still counts when it lands this much short of a full turn. */
 const ROTATION_TOLERANCE = 50 * DEG;
 const MIN_WHIP = 35 * DEG;
 const WHIP_RETURN = 25 * DEG;
 const MIN_SCRUB = 40 * DEG;
-/** Contact may drop out this long (bumps) without ending a ground trick. */
+/**
+ * Contact may drop out this long (bumps) without ending a ground trick. Lifted
+ * time wins the allowance back at half rate, so skimming whoops, where a wheel is
+ * up only about half the time, runs out of it before anything counts.
+ */
 const GRACE = 0.15;
+/** A wheel up this long is on purpose: hold the combo while the trick builds. */
+const INTENT = 0.3;
 
 type GroundTrick = 'wheelie' | 'stoppie' | 'drift';
 const GROUND_TRICKS: Record<GroundTrick, { min: number; test: (t: Telemetry) => boolean }> = {
@@ -29,7 +38,9 @@ const GROUND_TRICKS: Record<GroundTrick, { min: number; test: (t: Telemetry) => 
   drift: {
     min: 0.7,
     test: (t) =>
-      t.rearGrounded && t.frontGrounded && t.speed > 5 && Math.abs(t.yawOffset) > 15 * DEG,
+      t.rearGrounded && t.frontGrounded && t.speed > 5 && 
+      // Beyond 100 degrees the bike is rolling backwards, not sliding.
+      Math.abs(t.yawOffset) > 15 * DEG && Math.abs(t.yawOffset) < 100 * DEG,
   },
 };
 const GROUND_IDS = Object.keys(GROUND_TRICKS) as GroundTrick[];
@@ -61,9 +72,9 @@ export class TrickDetector {
     for (const id of GROUND_IDS) this.held[id] = { time: 0, gap: 0 };
   }
 
-  /** A trick is under way, or both wheels are not down. */
+  /** In the air, or a ground trick is under way or clearly being started. */
   get busy(): boolean {
-    return this.jump !== null || GROUND_IDS.some((id) => this.held[id].time >= GROUND_TRICKS[id].min);
+    return this.jump !== null || GROUND_IDS.some((id) => this.held[id].time >= INTENT);
   }
 
   /** What the rider is doing now, for the HUD. Not yet earned. */
@@ -80,9 +91,8 @@ export class TrickDetector {
     for (const id of GROUND_IDS) {
       const h = this.held[id];
       if (GROUND_TRICKS[id].test(t)) {
-        // Bridge a short gap only once the trick has begun.
         h.time += t.dt;
-        h.gap = 0;
+        h.gap = Math.max(0, h.gap - t.dt / 2);
       } else if (h.time > 0) {
         h.gap += t.dt;
         if (h.gap > GRACE) this.endGround(id, done);
@@ -95,7 +105,7 @@ export class TrickDetector {
       j.pitch += t.pitchRate * t.dt;
       j.yaw += t.yawRate * t.dt;
       // Heading and lean are meaningless while the bike is upside down.
-      if (Math.abs(j.pitch) < Math.PI / 3) {
+      if (Math.cos(j.pitch) > 0.5) {
         j.peakYawOffset = Math.max(j.peakYawOffset, Math.abs(t.yawOffset));
         j.peakRoll = Math.max(j.peakRoll, Math.abs(t.roll));
       }
@@ -130,7 +140,8 @@ export class TrickDetector {
 
 function airTricks(j: Jump): DetectedTrick[] {
   if (j.time < MIN_AIR) return [];
-  const out: DetectedTrick[] = [{ id: 'air-time', amount: j.time, air: true }];
+  const out: DetectedTrick[] = [];
+  if (j.time >= MIN_AIR_TIME_TRICK) out.push({ id: 'air-time', amount: j.time, air: true });
   const turns = (angle: number) => Math.floor((Math.abs(angle) + ROTATION_TOLERANCE) / TAU);
 
   const flips = turns(j.pitch);

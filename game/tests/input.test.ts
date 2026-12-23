@@ -1,0 +1,430 @@
+import { describe, expect, test } from 'vitest';
+import { TICK_HZ } from '../src/contracts/sim.ts';
+import { DEFAULT_KEYS, DEFAULT_TUNING, STANDARD_PAD } from '../src/input/bindings.ts';
+import { createInput, type PadLike } from '../src/input/input.ts';
+import { AXES, mapKeys, mapPad, ramp, shape, shapeStick } from '../src/input/mapping.ts';
+import { buttonLabels, isDualShock4 } from '../src/input/pads.ts';
+
+const DT = 1 / TICK_HZ;
+const BTN = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, up: 12 };
+const DS4_ID = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)';
+const DS4_RAW_ID = '054c-05c4-Wireless Controller';
+
+const snap = (axes: number[] = [0, 0, 0, 0], held: Record<number, number> = {}) => ({
+  axes,
+  buttons: Array.from({ length: 17 }, (_, i) => held[i] ?? 0),
+});
+const map = (s: ReturnType<typeof snap>) => mapPad(s, STANDARD_PAD, DEFAULT_TUNING);
+
+class FakePad implements PadLike {
+  connected = true;
+  mapping = 'standard';
+  axes = [0, 0, 0, 0];
+  buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+  constructor(public index = 0, public id = DS4_ID) {}
+  set(button: number, value: number) {
+    this.buttons[button] = { value, pressed: value > 0.1 };
+  }
+}
+
+function rig(...start: FakePad[]) {
+  const win = new EventTarget();
+  const doc = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => true });
+  const pads: (FakePad | null)[] = [...start];
+  const input = createInput({ env: { window: win, document: doc, getGamepads: () => pads } });
+  const key = (type: string, code: string, extra: object = {}, target?: object) => {
+    const e = new Event(type, { cancelable: true });
+    Object.assign(e, { code, key: code, repeat: false, ...extra });
+    if (target) Object.defineProperty(e, 'target', { value: target });
+    win.dispatchEvent(e);
+    return e;
+  };
+  return {
+    input, win, doc, pads,
+    down: (code: string, extra?: object, target?: object) => key('keydown', code, extra, target),
+    up: (code: string) => key('keyup', code),
+    /** Reads for `s` seconds and returns the last value. */
+    run(s: number) {
+      let r = input.read(DT);
+      for (let i = 1; i < s * TICK_HZ; i++) r = input.read(DT);
+      return r;
+    },
+  };
+}
+
+describe('pad mapping', () => {
+  test('signs match the contract', () => {
+    expect(map(snap([1, 0, 0, 0])).controls.steer).toBe(-1); // stick right = steer right
+    expect(map(snap([-1, 0, 0, 0])).controls.steer).toBe(1);
+    expect(map(snap([0, -1, 0, 0])).controls.leanForward).toBe(1); // stick up = forward
+    expect(map(snap([0, 1, 0, 0])).controls.leanForward).toBe(-1);
+    expect(map(snap([0, 0, 1, 0])).controls.leanSide).toBe(-1);
+    expect(map(snap([0, 0, -1, 0])).controls.leanSide).toBe(1);
+  });
+
+  test('buttons go where the layout says', () => {
+    const m = map(snap([0, 0, 0, 0], { [BTN.r2]: 1, [BTN.l2]: 0.5, [BTN.cross]: 1, [BTN.l1]: 1 }));
+    expect(m.controls).toMatchObject({ throttle: 1, rearBrake: 1, clutch: 1 });
+    expect(m.controls.frontBrake).toBeCloseTo((0.5 - 0.06) / 0.89);
+    expect(map(snap([], { [BTN.r1]: 1 })).held).toMatchObject({ shiftUp: true, shiftDown: false });
+    expect(map(snap([], { [BTN.circle]: 1 })).held.shiftDown).toBe(true);
+    expect(map(snap([], { [BTN.share]: 1 })).held.restart).toBe(true);
+    expect(map(snap([], { [BTN.options]: 1 })).held.pause).toBe(true);
+  });
+
+  test('tricks: single buttons, chord, d-pad', () => {
+    const pose = (held: Record<number, number>) => map(snap([], held)).controls.pose;
+    expect(pose({})).toBe('seated');
+    expect(pose({ [BTN.square]: 1 })).toBe('no-hander');
+    expect(pose({ [BTN.triangle]: 1 })).toBe('no-footer');
+    expect(pose({ [BTN.square]: 1, [BTN.triangle]: 1 })).toBe('superman');
+    expect(pose({ [BTN.up]: 1 })).toBe('superman');
+  });
+
+  test('triggers stay analog, continuous and reach full', () => {
+    const t = DEFAULT_TUNING.throttle;
+    expect(shape(t.deadZone, t)).toBe(0);
+    expect(shape(t.deadZone + 0.001, t)).toBeLessThan(0.002);
+    expect(shape(t.saturation, t)).toBe(1);
+    expect(map(snap([], { [BTN.r2]: 0.5 })).controls.throttle).toBeCloseTo((0.5 - 0.04) / 0.91);
+  });
+
+  test('radial dead zone has no jump and keeps direction', () => {
+    const t = DEFAULT_TUNING.move;
+    for (let a = 0; a < 6.3; a += 0.3) {
+      const at = (m: number) => shapeStick(Math.cos(a) * m, Math.sin(a) * m, t);
+      expect(Math.hypot(at(t.deadZone * 0.99).x, at(t.deadZone * 0.99).y)).toBe(0);
+      expect(Math.hypot(at(t.deadZone + 0.001).x, at(t.deadZone + 0.001).y)).toBeLessThan(0.001);
+      const full = at(t.saturation);
+      expect(Math.hypot(full.x, full.y)).toBeCloseTo(1);
+      expect(Math.atan2(full.y, full.x)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)));
+    }
+    let last = 0;
+    for (let x = 0; x <= 1; x += 0.001) {
+      const v = shapeStick(x, 0, t).x;
+      expect(v - last).toBeGreaterThanOrEqual(-1e-12);
+      expect(v - last).toBeLessThan(0.005);
+      last = v;
+    }
+  });
+
+  test('a worn stick still reaches full; a square-gated corner stays in range', () => {
+    expect(map(snap([0.93, 0, 0, 0])).controls.steer).toBe(-1);
+    expect(map(snap([1, 1, 0, 0])).controls.steer).toBeCloseTo(-Math.SQRT1_2);
+  });
+
+  test('missing and malformed readings give neutral controls', () => {
+    for (const s of [
+      { axes: [], buttons: [] },
+      { axes: [NaN, Infinity, undefined as unknown as number], buttons: [NaN, -3] },
+    ]) {
+      const c = mapPad(s, STANDARD_PAD, DEFAULT_TUNING).controls;
+      for (const a of AXES) expect(c[a]).toBe(0);
+    }
+  });
+});
+
+describe('DualShock 4', () => {
+  test('is recognised from its id, and labelled', () => {
+    for (const id of [DS4_ID, DS4_RAW_ID, 'Wireless Controller', 'Sony DUALSHOCK 4',
+      'Wireless Controller (Vendor: 054c Product: 05c4)']) expect(isDualShock4(id), id).toBe(true);
+    for (const id of ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
+      'Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'Wireless Controller (Vendor: 1234 Product: 0001)', ''])
+      expect(isDualShock4(id), id).toBe(false);
+    expect(buttonLabels(DS4_ID)[STANDARD_PAD.throttle]).toBe('R2');
+    expect(buttonLabels(DS4_ID)[STANDARD_PAD.rearBrake]).toBe('Cross');
+    expect(buttonLabels('pad')[STANDARD_PAD.rearBrake]).toBe('A');
+    const r = rig(new FakePad());
+    r.input.poll();
+    expect(r.input.buttonLabels[STANDARD_PAD.pause[0]!]).toBe('Options');
+  });
+
+  // Raw layouts: button index of each physical button, and axis of each analog part.
+  const layouts = {
+    'HID order (10 axes, hat)': {
+      axes: 10, square: 0, cross: 1, circle: 2, triangle: 3, rx: 2, l2: 3, r2: 4,
+      idle: [[9, 1.2857]] as const, up: [[9, -1]] as const,
+      left: [[9, 0.714]] as const, right: [[9, -0.428]] as const,
+    },
+    'Linux driver (8 axes)': {
+      axes: 8, cross: 0, circle: 1, triangle: 2, square: 3, rx: 3, l2: 2, r2: 5,
+      idle: [] as const, up: [[7, -1]] as const, left: [[6, -1]] as const, right: [[6, 1]] as const,
+    },
+  };
+
+  for (const [name, l] of Object.entries(layouts)) {
+    test(`raw layout: ${name}`, () => {
+      const pad = new FakePad(0, DS4_RAW_ID);
+      pad.mapping = '';
+      pad.axes = Array.from({ length: l.axes }, () => 0);
+      for (const [i, v] of l.idle) pad.axes[i] = v;
+      const r = rig(pad);
+      // Before the first report, trigger axes read 0 rather than -1.
+      for (const a of AXES) expect(r.run(0.05)[a], a).toBe(0);
+      pad.axes[l.r2] = -1;
+      pad.axes[l.l2] = -1;
+      expect(r.run(0.05)).toMatchObject({ throttle: 0, frontBrake: 0 });
+      pad.axes[l.r2] = 1;
+      pad.axes[l.l2] = 0.004;
+      const i = r.input.read(DT);
+      expect(i.throttle).toBe(1);
+      expect(i.frontBrake).toBeCloseTo((0.502 - 0.06) / 0.89, 2);
+      pad.axes[l.rx] = 1;
+      expect(r.input.read(DT).leanSide).toBe(-1);
+      pad.set(l.square, 1);
+      expect(r.input.read(DT).pose).toBe('no-hander');
+      pad.set(l.square, 0);
+      pad.set(l.triangle, 1);
+      expect(r.input.read(DT).pose).toBe('no-footer');
+      pad.set(l.triangle, 0);
+      pad.set(l.circle, 1);
+      expect(r.input.read(DT).shiftDown).toBe(true);
+      pad.set(l.cross, 1);
+      expect(r.run(0.5).rearBrake).toBe(1);
+      for (const [dir, pose] of [[l.up, 'superman'], [l.left, 'no-hander'], [l.right, 'no-footer']] as const) {
+        const before = [...pad.axes];
+        for (const [a, v] of dir) pad.axes[a] = v;
+        expect(r.input.read(DT).pose).toBe(pose);
+        pad.axes = before;
+      }
+    });
+  }
+
+  test('an unrecognised non-standard pad with axis triggers holds nothing on', () => {
+    const pad = new FakePad(0, 'mystery');
+    pad.mapping = '';
+    pad.axes = [0, 0, -1, 0, 0, -1];
+    const i = rig(pad).run(0.1);
+    for (const a of AXES) expect(i[a]).toBe(0);
+  });
+});
+
+describe('keyboard', () => {
+  test('signs, and opposite keys cancel', () => {
+    const t = (...k: string[]) => mapKeys(new Set(k), DEFAULT_KEYS);
+    expect(t('KeyA').steer).toBe(1);
+    expect(t('KeyD').steer).toBe(-1);
+    expect(t('ArrowUp').leanForward).toBe(1);
+    expect(t('ArrowLeft').leanSide).toBe(1);
+    expect(t('KeyA', 'KeyD').steer).toBe(0);
+    expect(t('ArrowUp', 'ArrowDown').leanForward).toBe(0);
+  });
+
+  test('keys ramp up to full and back to centre', () => {
+    const r = rig();
+    r.down('KeyW');
+    r.down('KeyA');
+    expect(r.input.read(DT).throttle).toBeCloseTo(4 * DT);
+    expect(r.run(1)).toMatchObject({ throttle: 1, steer: 1 });
+    r.up('KeyW');
+    r.up('KeyA');
+    expect(r.input.read(DT).throttle).toBeCloseTo(1 - 8 * DT);
+    expect(r.run(1)).toMatchObject({ throttle: 0, steer: 0 });
+  });
+
+  test('reversing passes through centre; bad dt does nothing', () => {
+    const rate = { attack: 2, release: 4 };
+    expect(ramp(0.2, -1, rate, 0.1)).toBeCloseTo(-0.1);
+    expect(ramp(0.5, 1, rate, NaN)).toBe(0.5);
+    expect(ramp(0.5, 1, rate, -1)).toBe(0.5);
+  });
+
+  test('only bound keys are captured, and not while typing or with ctrl', () => {
+    const r = rig();
+    expect(r.down('Space').defaultPrevented).toBe(true);
+    r.up('Space');
+    expect(r.down('PageDown').defaultPrevented).toBe(false);
+    expect(r.down('KeyR', { ctrlKey: true }).defaultPrevented).toBe(false);
+    for (const target of [{ tagName: 'INPUT', type: 'text' }, { tagName: 'TEXTAREA' }, { isContentEditable: true }])
+      expect(r.down('KeyW', {}, target).defaultPrevented).toBe(false);
+    expect(r.run(0.5).throttle).toBe(0);
+    expect(r.input.takeRestart()).toBe(false);
+  });
+});
+
+describe('presses', () => {
+  for (const fps of [30, 60, 144, 500]) {
+    test(`each press is read exactly once at ${fps} Hz`, () => {
+      const pad = new FakePad();
+      const r = rig(pad);
+      let owed = 0;
+      const seen = { up: 0, down: 0, restart: 0, pause: 0 };
+      for (let frame = 0; frame < fps * 3; frame++) {
+        const phase = frame % fps; // one press of each per second, held for a while
+        const pressedFrom = (start: number) => (phase >= start && phase < start + Math.ceil(fps / 10) ? 1 : 0);
+        for (const b of [BTN.r1, BTN.circle]) pad.set(b, pressedFrom(3));
+        // Later, because restart and pause drop shifts still waiting.
+        for (const b of [BTN.share, BTN.options]) pad.set(b, pressedFrom(Math.ceil(fps / 2)));
+        r.input.poll();
+        if (r.input.takeRestart()) seen.restart++;
+        if (r.input.takePause()) seen.pause++;
+        for (owed += TICK_HZ / fps; owed >= 1; owed--) {
+          const i = r.input.read(DT);
+          if (i.shiftUp) seen.up++;
+          if (i.shiftDown) seen.down++;
+        }
+      }
+      expect(seen).toEqual({ up: 3, down: 3, restart: 3, pause: 3 });
+    });
+  }
+
+  test('a key tapped between ticks is kept, and key repeat adds nothing', () => {
+    const r = rig();
+    r.down('KeyE');
+    r.up('KeyE');
+    r.down('KeyQ');
+    r.down('KeyQ', { repeat: true });
+    const reads = [r.input.read(DT), r.input.read(DT), r.input.read(DT)];
+    expect(reads.map((i) => i.shiftUp)).toEqual([true, false, false]);
+    expect(reads.map((i) => i.shiftDown)).toEqual([true, false, false]);
+  });
+
+  test('unpausing drops shifts pressed while paused', () => {
+    const r = rig();
+    r.down('KeyE');
+    r.down('KeyP');
+    expect(r.input.takePause()).toBe(true);
+    expect(r.input.read(DT).shiftUp).toBe(false);
+  });
+});
+
+describe('release and hot-plug', () => {
+  const throttleOn = () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    pad.set(BTN.r2, 0.8);
+    expect(r.input.read(DT).throttle).toBeGreaterThan(0.7);
+    return { r, pad };
+  };
+
+  test('blur releases; a stale trigger stays off until released', () => {
+    const { r, pad } = throttleOn();
+    pad.set(BTN.r1, 1);
+    r.win.dispatchEvent(new Event('blur'));
+    expect(r.input.read(DT)).toMatchObject({ throttle: 0, shiftUp: false });
+    r.win.dispatchEvent(new Event('focus'));
+    expect(r.run(0.1)).toMatchObject({ throttle: 0, shiftUp: false });
+    pad.set(BTN.r2, 0);
+    r.input.read(DT);
+    pad.set(BTN.r2, 1);
+    expect(r.input.read(DT).throttle).toBe(1);
+  });
+
+  test('after a blur the throttle works on first squeeze, even coming from the keyboard', () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    r.down('KeyW');
+    r.win.dispatchEvent(new Event('blur'));
+    r.win.dispatchEvent(new Event('focus'));
+    r.input.read(DT);
+    expect(r.input.device).toBe('keyboard'); // refocusing is not pad input
+    pad.set(BTN.r2, 1);
+    expect(r.input.read(DT).throttle).toBe(1);
+  });
+
+  test('blur and tab hiding release held keys', () => {
+    for (const hide of [
+      (r: ReturnType<typeof rig>) => r.win.dispatchEvent(new Event('blur')),
+      (r: ReturnType<typeof rig>) => {
+        r.doc.hidden = true;
+        r.doc.dispatchEvent(new Event('visibilitychange'));
+      },
+    ]) {
+      const r = rig();
+      r.down('KeyW');
+      expect(r.run(1).throttle).toBe(1);
+      hide(r);
+      expect(r.input.read(DT).throttle).toBe(0);
+      r.doc.hidden = false;
+      r.doc.dispatchEvent(new Event('visibilitychange'));
+      r.win.dispatchEvent(new Event('focus'));
+      expect(r.input.read(DT).throttle).toBe(0);
+    }
+  });
+
+  test('disconnect releases, with or without the event; reconnect works', () => {
+    for (const withEvent of [true, false]) {
+      const { r, pad } = throttleOn();
+      r.pads[0] = null;
+      if (withEvent) {
+        r.win.dispatchEvent(Object.assign(new Event('gamepaddisconnected'), { gamepad: { index: 0 } }));
+      }
+      expect(r.input.read(DT).throttle).toBe(0);
+      expect(r.input.device).toBe('keyboard');
+      pad.set(BTN.r2, 0);
+      r.pads[0] = pad;
+      r.input.read(DT);
+      expect(r.input.device).toBe('gamepad');
+      pad.set(BTN.r2, 1);
+      expect(r.input.read(DT).throttle).toBe(1);
+    }
+  });
+
+  test('a pad plugged in later is picked up', () => {
+    const r = rig();
+    r.input.read(DT);
+    expect(r.input.device).toBe('keyboard');
+    const pad = new FakePad();
+    r.pads.push(pad);
+    r.input.read(DT);
+    pad.axes[0] = -1;
+    expect(r.input.read(DT).steer).toBe(1);
+    expect(r.input.device).toBe('gamepad');
+  });
+});
+
+describe('device switching', () => {
+  test('drift never takes over from the keyboard; real input does', () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    r.down('KeyW');
+    for (let i = 0; i < 200; i++) {
+      pad.axes = [0.2 + 0.1 * Math.sin(i), -0.15, 0.1, 0];
+      pad.set(BTN.r2, i % 2 ? 0.03 : 0);
+      r.input.read(DT);
+    }
+    expect(r.input.device).toBe('keyboard');
+    pad.set(BTN.r2, 0.6);
+    r.input.read(DT);
+    expect(r.input.device).toBe('gamepad');
+    r.up('KeyW');
+    r.down('KeyW');
+    expect(r.run(0.5).throttle).toBe(1); // the still-held trigger does not steal back
+    expect(r.input.device).toBe('keyboard');
+  });
+
+  test('the pad in use wins over an idle one, and its first press counts', () => {
+    const a = new FakePad(0, 'idle');
+    const b = new FakePad(1);
+    const r = rig(a, b);
+    r.input.poll();
+    b.set(BTN.r1, 1);
+    expect(r.input.read(DT).shiftUp).toBe(true);
+    expect(r.input.buttonLabels[0]).toBe('Cross');
+    b.set(BTN.r2, 1);
+    expect(r.input.read(DT).throttle).toBe(1);
+  });
+
+  test('buttons ease in, and a blocked gamepad API is harmless', () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    pad.set(BTN.cross, 1);
+    expect(r.input.read(DT).rearBrake).toBeCloseTo(8 * DT);
+    const blocked = createInput({
+      env: { window: r.win, document: r.doc, getGamepads: () => { throw new Error('SecurityError'); } },
+    });
+    expect(blocked.read(DT).throttle).toBe(0);
+    blocked.dispose();
+  });
+
+  test('dispose stops listening', () => {
+    const r = rig();
+    r.input.dispose();
+    expect(r.down('KeyW').defaultPrevented).toBe(false);
+    expect(r.run(0.1).throttle).toBe(0);
+  });
+});

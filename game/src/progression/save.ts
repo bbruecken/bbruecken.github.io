@@ -18,7 +18,9 @@ const MIGRATIONS: Migrations = {};
 
 export type LoadResult =
   | { status: 'ok' | 'new'; profile: Profile }
-  /** The old text was copied to BACKUP_KEY before starting fresh. */
+  /** The browser refuses storage. Playable, but nothing will be kept. */
+  | { status: 'blocked'; profile: Profile }
+  /** The old text was copied to a backup key before starting fresh. */
   | { status: 'unreadable'; profile: Profile }
   /** Written by a later version of the game. Do not save over it. */
   | { status: 'newer'; profile: null };
@@ -27,8 +29,50 @@ export function serialize(p: Profile, version = SAVE_VERSION): string {
   return JSON.stringify({ version, ...p });
 }
 
-export function saveProfile(store: KeyValueStore, p: Profile): void {
+export type SaveResult =
+  | 'saved'
+  /** Storage holds further progress in this same career (another tab). Reload it. */
+  | 'stale'
+  /** Storage holds a save from a later version of the game. */
+  | 'newer';
+
+/**
+ * Saves unless that would destroy progress. Rep and claims only ever grow, so a
+ * stored save of the same career (same seed) that is ahead wins. Starting over
+ * therefore needs a new seed. Throws if the browser refuses the write.
+ */
+export function saveProfile(store: KeyValueStore, p: Profile): SaveResult {
+  const text = store.getItem(SAVE_KEY);
+  if (text !== null) {
+    let stored: Json | null = null;
+    try {
+      stored = asObject(JSON.parse(text));
+    } catch {
+      backUp(store, text);
+    }
+    if (stored && (stored.version as number) > SAVE_VERSION) return 'newer';
+    if (
+      stored?.seed === p.seed &&
+      ((stored.rep as number) > p.rep || (stored.claimedLevel as number) > p.claimedLevel)
+    )
+      return 'stale';
+  }
   store.setItem(SAVE_KEY, serialize(p));
+  return 'saved';
+}
+
+const BACKUP_SLOTS = 5;
+
+/** Keeps the oldest backups: the first save lost is the likeliest to matter. */
+function backUp(store: KeyValueStore, text: string): void {
+  let key = BACKUP_KEY;
+  for (let slot = 1; slot <= BACKUP_SLOTS; slot++) {
+    key = slot === 1 ? BACKUP_KEY : `${BACKUP_KEY}.${slot}`;
+    const held = store.getItem(key);
+    if (held === text) return;
+    if (held === null) break;
+  }
+  store.setItem(key, text);
 }
 
 export function loadProfile(
@@ -37,7 +81,12 @@ export function loadProfile(
   migrations: Migrations = MIGRATIONS,
   version = SAVE_VERSION,
 ): LoadResult {
-  const text = store.getItem(SAVE_KEY);
+  let text: string | null;
+  try {
+    text = store.getItem(SAVE_KEY);
+  } catch {
+    return { status: 'blocked', profile: newProfile(freshSeed) };
+  }
   if (text === null) return { status: 'new', profile: newProfile(freshSeed) };
   try {
     let data = asObject(JSON.parse(text));
@@ -50,7 +99,7 @@ export function loadProfile(
     }
     return { status: 'ok', profile: validate(data) };
   } catch {
-    store.setItem(BACKUP_KEY, text);
+    backUp(store, text);
     return { status: 'unreadable', profile: newProfile(freshSeed) };
   }
 }
