@@ -80,8 +80,8 @@ terrain, not a jointed body; stiff joints at these forces tend to go unstable.
   limit, scaled by surface (hardpack, loam, sand, mud, grass).
 - **Wheel spin:** each wheel has its own rotation and inertia. Throttle and brake
   in the air therefore pitch the bike, as on a real one.
-- **Rider:** lean forward/back and left/right moves the mass. This drives
-  wheelies, preload for jumps, whips and landings.
+- **Rider:** a moving mass on sprung legs and arms, pushed forward/back and
+  left/right by the player. This drives wheelies, preload, whips and landings.
 - **Balance:** two wheels fall over unaided, so a controller applies limited
   steering and lean corrections. Its strength is the difficulty setting, from
   *Assisted* to *Sim*. It is a capped torque, so mistakes still cause crashes.
@@ -101,11 +101,16 @@ torque out.
 | Limits | Rev limiter, being in the wrong gear | Battery charge and heat reduce power |
 | Character | Harder to ride, higher top speed | Easier launch, heavier, quiet |
 
+**Handling target (owner's choice):** default handling closer to MX Bikes than to
+Descenders. The rider's weight is a full-time control on the right stick, preload
+and body position matter, slides and front-end washouts are possible, and mistakes
+cause crashes. Assist can be raised for learners.
+
 **Main risk: feel.** Tests can show that a bike is stable and plausible but not
 that it is fun. So the bike is built on a plain grey test track before any art,
 and you ride it and approve it before other work depends on it.
 
-## 4. Rep and progression (built first)
+## 4. Rep and progression (first version built; on hold until riding feels right)
 
 **A run:** ride a generated track start to finish. Rep comes from tricks, speed,
 clean landings, near misses, optional objectives and finishing.
