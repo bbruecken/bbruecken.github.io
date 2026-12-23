@@ -1,0 +1,368 @@
+[
+ {
+  "id": "bike-gas-125",
+  "name": "125 two-stroke",
+  "mass": 94,
+  "riderMass": 75,
+  "wheelbase": 1.45,
+  "comHeight": 0.86,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 8000,
+    "compression": 640,
+    "rebound": 1050,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.55,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 8600,
+    "compression": 700,
+    "rebound": 1130,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.68,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "gas",
+   "torqueCurve": [
+    [1200, 7],
+    [3000, 10],
+    [5000, 13],
+    [7000, 17],
+    [8500, 22],
+    [9800, 25.5],
+    [10800, 25],
+    [11800, 22],
+    [12500, 17]
+   ],
+   "idleRpm": 1900,
+   "limitRpm": 12500,
+   "stallRpm": 1200,
+   "inertia": 0.004,
+   "engineBraking": 3.5,
+   "clutchCapacity": 32,
+   "gears": [
+    31,
+    24,
+    19.5,
+    16.4,
+    14
+   ],
+   "throttleResponse": 18
+  }
+ },
+ {
+  "id": "bike-electric-mx",
+  "name": "Electric MX",
+  "mass": 112,
+  "riderMass": 75,
+  "wheelbase": 1.48,
+  "comHeight": 0.86,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 8800,
+    "compression": 710,
+    "rebound": 1160,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.6,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 9500,
+    "compression": 770,
+    "rebound": 1250,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.75,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "electric",
+   "peakTorque": 42,
+   "peakPower": 30000,
+   "limitRpm": 12500,
+   "gear": 13.2,
+   "inertia": 0.006,
+   "regenTorque": 12,
+   "batteryEnergy": 18000000,
+   "heatRate": 1,
+   "throttleResponse": 30
+  }
+ },
+ {
+  "id": "bike-gas-250",
+  "name": "250 four-stroke",
+  "mass": 104,
+  "riderMass": 75,
+  "wheelbase": 1.48,
+  "comHeight": 0.87,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 8400,
+    "compression": 680,
+    "rebound": 1100,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.6,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 9100,
+    "compression": 740,
+    "rebound": 1200,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.73,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "gas",
+   "torqueCurve": [
+    [1500, 15],
+    [3000, 19],
+    [5000, 23],
+    [7000, 27],
+    [8800, 29.5],
+    [10500, 28.5],
+    [12000, 26],
+    [13500, 20]
+   ],
+   "idleRpm": 2100,
+   "limitRpm": 13500,
+   "stallRpm": 1400,
+   "inertia": 0.009,
+   "engineBraking": 9,
+   "clutchCapacity": 40,
+   "gears": [
+    30,
+    23,
+    18.5,
+    15.5,
+    13.6
+   ],
+   "throttleResponse": 18
+  }
+ },
+ {
+  "id": "bike-electric-pro",
+  "name": "Electric Pro",
+  "mass": 122,
+  "riderMass": 75,
+  "wheelbase": 1.485,
+  "comHeight": 0.87,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 9300,
+    "compression": 750,
+    "rebound": 1220,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.62,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 10000,
+    "compression": 810,
+    "rebound": 1320,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.78,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "electric",
+   "peakTorque": 52,
+   "peakPower": 43000,
+   "limitRpm": 13000,
+   "gear": 12.6,
+   "inertia": 0.007,
+   "regenTorque": 16,
+   "batteryEnergy": 23400000,
+   "heatRate": 1,
+   "throttleResponse": 32
+  }
+ },
+ {
+  "id": "bike-gas-450",
+  "name": "450 four-stroke",
+  "mass": 110,
+  "riderMass": 75,
+  "wheelbase": 1.485,
+  "comHeight": 0.88,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 8700,
+    "compression": 700,
+    "rebound": 1140,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.62,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 9400,
+    "compression": 760,
+    "rebound": 1240,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.78,
+    "grip": {
+     "hardpack": 0.95,
+     "loam": 0.85,
+     "sand": 0.6,
+     "mud": 0.5,
+     "grass": 0.65
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "gas",
+   "torqueCurve": [
+    [1500, 28],
+    [3000, 37],
+    [5000, 46],
+    [7000, 51],
+    [8500, 48],
+    [9500, 43],
+    [10500, 37],
+    [11500, 29]
+   ],
+   "idleRpm": 1900,
+   "limitRpm": 11500,
+   "stallRpm": 1300,
+   "inertia": 0.02,
+   "engineBraking": 16,
+   "clutchCapacity": 62,
+   "gears": [
+    21,
+    16.5,
+    13.6,
+    11.6,
+    10.3
+   ],
+   "throttleResponse": 15
+  }
+ }
+]
