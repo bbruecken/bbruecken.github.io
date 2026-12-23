@@ -1,0 +1,110 @@
+/** What the rider has chosen, and the bike that results. */
+import type { BikeSpec } from '../contracts/bike.ts';
+import type { PartItem, PartSlot, Powertrain } from '../contracts/items.ts';
+import { BIKES } from '../garage/bikes.ts';
+import { resolveSpec } from '../garage/resolve.ts';
+import { ITEMS } from '../progression/catalog.ts';
+
+/** Live multipliers on the resolved bike; 1 = as it comes. */
+export const FEEL_KEYS = [
+  'frontSpring', 'rearSpring', 'compression', 'rebound', 'grip', 'power', 'brakes', 'mass', 'stability',
+] as const;
+export type FeelKey = (typeof FEEL_KEYS)[number];
+export type Feel = Record<FeelKey, number>;
+
+export const FEEL_NAMES: Record<FeelKey, string> = {
+  frontSpring: 'Front spring', rearSpring: 'Rear spring', compression: 'Damping in', rebound: 'Damping out',
+  grip: 'Grip', power: 'Power', brakes: 'Brakes', mass: 'Bike weight', stability: 'Stability',
+};
+
+export interface RideConfig {
+  bike: string;
+  parts: Partial<Record<PartSlot, string>>;
+  /** 0 = Sim, 1 = Assisted. */
+  assist: number;
+  autoGearbox: boolean;
+  feel: Feel;
+}
+
+export const defaultFeel = (): Feel => Object.fromEntries(FEEL_KEYS.map((k) => [k, 1])) as Feel;
+export const defaultConfig = (): RideConfig => ({
+  bike: 'bike-gas-125', parts: {}, assist: 1, autoGearbox: true, feel: defaultFeel(),
+});
+
+export const powertrainOf = (bike: string): Powertrain => BIKES.get(bike)!.powertrain.kind;
+
+/** Parts that fit this bike, grouped by slot. */
+export function partsFor(bike: string): Map<PartSlot, PartItem[]> {
+  const kind = powertrainOf(bike);
+  const out = new Map<PartSlot, PartItem[]>();
+  for (const item of ITEMS) {
+    if (item.type !== 'part' || (item.powertrain && item.powertrain !== kind)) continue;
+    out.set(item.slot, [...(out.get(item.slot) ?? []), item]);
+  }
+  return out;
+}
+
+/** The bike with its parts, before the feel multipliers. Parts that do not fit are left off. */
+export function baseSpec(config: RideConfig): BikeSpec {
+  const fits = partsFor(config.bike);
+  const parts = Object.entries(config.parts).flatMap(([slot, id]) =>
+    fits.get(slot as PartSlot)?.some((p) => p.id === id) ? [id] : []);
+  return resolveSpec(config.bike, parts);
+}
+
+/**
+ * Writes `base` times `feel` into `target`. The sim reads these fields every
+ * tick (mass is the exception), so a bike being ridden changes as they do.
+ */
+export function applyFeel(target: BikeSpec, base: BikeSpec, feel: Feel): void {
+  for (const end of ['front', 'rear'] as const) {
+    const s = target[end].suspension;
+    const b = base[end];
+    s.springRate = b.suspension.springRate * feel[end === 'front' ? 'frontSpring' : 'rearSpring'];
+    s.compression = b.suspension.compression * feel.compression;
+    s.rebound = b.suspension.rebound * feel.rebound;
+    for (const surface of Object.keys(b.wheel.grip) as (keyof typeof b.wheel.grip)[])
+      target[end].wheel.grip[surface] = b.wheel.grip[surface] * feel.grip;
+    target[end].wheel.brakeTorque = b.wheel.brakeTorque * feel.brakes;
+  }
+  const p = target.powertrain;
+  if (p.kind === 'gas' && base.powertrain.kind === 'gas') {
+    p.torqueCurve = base.powertrain.torqueCurve.map(([rpm, torque]) => [rpm, torque * feel.power] as const);
+    p.clutchCapacity = base.powertrain.clutchCapacity * feel.power;
+  } else if (p.kind === 'electric' && base.powertrain.kind === 'electric') {
+    p.peakTorque = base.powertrain.peakTorque * feel.power;
+    p.peakPower = base.powertrain.peakPower * feel.power;
+  }
+  target.mass = base.mass * feel.mass;
+  target.stability = base.stability * feel.stability;
+}
+
+export function buildSpec(config: RideConfig): { spec: BikeSpec; base: BikeSpec } {
+  const base = baseSpec(config);
+  const spec = baseSpec(config);
+  applyFeel(spec, base, config.feel);
+  return { spec, base };
+}
+
+/** The numbers worth sending back after a tuning session. */
+export function settingsText(config: RideConfig): string {
+  const { spec } = buildSpec(config);
+  const end = (e: BikeSpec['front']) => ({
+    springRate: Math.round(e.suspension.springRate),
+    compression: Math.round(e.suspension.compression),
+    rebound: Math.round(e.suspension.rebound),
+    brakeTorque: Math.round(e.wheel.brakeTorque),
+    gripHardpack: Number(e.wheel.grip.hardpack.toFixed(3)),
+  });
+  const p = spec.powertrain;
+  return JSON.stringify({
+    ...config,
+    resolved: {
+      mass: Number(spec.mass.toFixed(1)), stability: Number(spec.stability.toFixed(2)),
+      front: end(spec.front), rear: end(spec.rear),
+      power: p.kind === 'gas'
+        ? { peakTorque: Number(Math.max(...p.torqueCurve.map(([, t]) => t)).toFixed(1)), clutchCapacity: Math.round(p.clutchCapacity) }
+        : { peakTorque: Math.round(p.peakTorque), peakPower: Math.round(p.peakPower) },
+    },
+  }, null, 1);
+}

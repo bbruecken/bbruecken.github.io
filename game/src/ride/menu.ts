@@ -1,0 +1,232 @@
+/** The setup panel, the feel sliders, and moving round them with a controller. */
+import type { PartSlot } from '../contracts/items.ts';
+import { BIKES } from '../garage/bikes.ts';
+import { DEFAULT_KEYS, STANDARD_PAD } from '../input/bindings.ts';
+import { standardFromRawDs4 } from '../input/pads.ts';
+import { el } from '../lab/dom.ts';
+import { FEEL_KEYS, FEEL_NAMES, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
+import { FEATURES, type FeatureId } from './track.ts';
+
+type Change = (next: RideConfig) => void;
+
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+function slider(label: string, min: number, max: number, value: number, change: (v: number) => void) {
+  const input = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', 'aria-label': label });
+  input.value = String(value);
+  const shown = el('output', {}, percent(value));
+  input.addEventListener('input', () => {
+    shown.textContent = percent(Number(input.value));
+    change(Number(input.value));
+  });
+  // A focused slider swallows the arrow keys the bike needs, so let go of it.
+  input.addEventListener('pointerup', () => input.blur());
+  return {
+    row: el('label', { class: 'field' }, el('span', {}, label), input, shown),
+    input,
+    set(v: number) {
+      input.value = String(v);
+      shown.textContent = percent(Number(input.value));
+    },
+  };
+}
+
+/** Start line, or one feature to ride over and over. */
+export function startButtons(pick: (feature: FeatureId | null) => void) {
+  const buttons = [{ id: null, name: 'Start' }, ...FEATURES].map((f) => ({
+    id: f.id,
+    node: el('button', {
+      type: 'button', 'data-start': f.id ?? 'line', 'aria-pressed': 'false',
+      click: (e) => {
+        (e.currentTarget as HTMLElement).blur();
+        pick(f.id);
+      },
+    }, f.name),
+  }));
+  return {
+    node: el('div', { class: 'starts', role: 'group', 'aria-label': 'Start at' },
+      el('span', {}, 'Start at'), ...buttons.map((b) => b.node)),
+    update(pinned: FeatureId | null) {
+      for (const b of buttons) b.node.setAttribute('aria-pressed', String(b.id === pinned));
+    },
+  };
+}
+
+const keyName = (code: string) =>
+  ({ Escape: 'Esc', Space: 'Space', ShiftLeft: 'Left Shift' } as Record<string, string>)[code] ??
+  code.replace(/^Key/, '').replace(/^Arrow(\w+)/, '$1 arrow');
+
+function controlList(labels: readonly string[]): HTMLElement {
+  const P = STANDARD_PAD;
+  const K = DEFAULT_KEYS;
+  const b = (...i: readonly number[]) => i.map((n) => labels[n]).join(' + ');
+  const k = (...codes: readonly (readonly string[])[]) => codes.map((c) => keyName(c[0]!)).join(' / ');
+  const rows: [string, string, string][] = [
+    ['Throttle', b(P.throttle), k(K.throttle)],
+    ['Front brake', b(P.frontBrake), k(K.frontBrake)],
+    ['Rear brake', b(P.rearBrake), k(K.rearBrake)],
+    ['Steer', 'Left stick', k(K.steerLeft, K.steerRight)],
+    ['Lean forward / back', 'Left stick', k(K.leanForward, K.leanBack)],
+    ['Whip', 'Right stick', k(K.leanLeft, K.leanRight)],
+    ['Clutch', b(P.clutch), k(K.clutch)],
+    ['Gear up / down', `${b(...P.shiftUp)} / ${b(...P.shiftDown)}`, k(K.shiftUp, K.shiftDown)],
+    ['No-hander', b(2), 'J'],
+    ['No-footer', b(3), 'K'],
+    ['Superman', b(2, 3), 'L'],
+    ['Reset', b(...P.restart), k(K.restart)],
+    ['Pause', b(...P.pause), k(K.pause)],
+  ];
+  return el('table', { class: 'controls' },
+    el('tr', {}, el('th', {}, ''), el('th', {}, 'Pad'), el('th', {}, 'Keys')),
+    ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c)))));
+}
+
+/** Bike, parts, assist and gearbox, plus the control list. */
+export function setupPanel(get: () => RideConfig, change: Change) {
+  const bike = el('select', { 'data-test': 'bike' },
+    ...[...BIKES.values()].map((b) => el('option', { value: b.id }, b.name)));
+  const parts = el('div', { class: 'parts' });
+  const gearbox = el('input', { type: 'checkbox', 'data-test': 'auto' });
+  const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
+  assist.input.dataset.test = 'assist';
+  const controls = el('div');
+  const pad = el('p', { class: 'pad', role: 'status', 'data-test': 'pad' });
+
+  const drawParts = () => {
+    parts.replaceChildren(...[...partsFor(get().bike)].map(([slot, items]) => {
+      const select = el('select', { 'data-slot': slot },
+        el('option', { value: '' }, 'Stock'), ...items.map((i) => el('option', { value: i.id }, i.name)));
+      select.value = get().parts[slot] ?? '';
+      select.addEventListener('change', () => {
+        const next: Partial<Record<PartSlot, string>> = { ...get().parts, [slot]: select.value };
+        if (!select.value) delete next[slot];
+        change({ ...get(), parts: next });
+      });
+      return el('label', { class: 'field' }, el('span', {}, slot[0]!.toUpperCase() + slot.slice(1)), select);
+    }));
+  };
+  bike.addEventListener('change', () => {
+    change({ ...get(), bike: bike.value });
+    drawParts();
+  });
+  gearbox.addEventListener('change', () => change({ ...get(), autoGearbox: gearbox.checked }));
+  bike.value = get().bike;
+  gearbox.checked = get().autoGearbox;
+  drawParts();
+
+  let shown = '';
+  return {
+    node: el('div', { class: 'setup' },
+      el('div', {},
+        el('label', { class: 'field' }, el('span', {}, 'Bike'), bike),
+        assist.row,
+        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox),
+        el('details', {}, el('summary', {}, 'Parts'), parts)),
+      el('div', {}, pad, controls)),
+    update(detected: string | null, labels: readonly string[]) {
+      assist.set(get().assist);
+      const key = `${detected}|${labels.join()}`;
+      if (key === shown) return;
+      shown = key;
+      pad.textContent = detected ? `Controller detected: ${detected}` : 'No controller detected: press any button on it.';
+      controls.replaceChildren(controlList(labels));
+    },
+  };
+}
+
+/** Collapsible live sliders, and a button that copies the numbers. */
+export function feelPanel(get: () => RideConfig, change: Change) {
+  const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
+  assist.input.dataset.feel = 'assist';
+  const feel = FEEL_KEYS.map((key) => {
+    const s = slider(FEEL_NAMES[key], 0.5, 1.6, get().feel[key], (v) =>
+      change({ ...get(), feel: { ...get().feel, [key]: v } }));
+    s.input.dataset.feel = key;
+    return { key, ...s };
+  });
+  const text = el('textarea', { readonly: '', rows: '8', hidden: '', 'data-test': 'settings' });
+  const copied = el('span', { role: 'status' });
+  const copy = el('button', { type: 'button', 'data-test': 'copy', click: () => void copyOut() }, 'Copy settings');
+  async function copyOut(): Promise<void> {
+    copy.blur();
+    text.value = settingsText(get());
+    text.hidden = false;
+    try {
+      await navigator.clipboard.writeText(text.value);
+      copied.textContent = 'Copied.';
+    } catch {
+      // Pages opened from a file may not use the clipboard: leave it selected.
+      text.select();
+      copied.textContent = document.execCommand('copy') ? 'Copied.' : 'Press Ctrl+C to copy.';
+      text.blur();
+    }
+  }
+  const reset = el('button', {
+    type: 'button',
+    click: () => {
+      reset.blur();
+      for (const f of feel) f.set(1);
+      change({ ...get(), feel: defaultFeel() });
+    },
+  }, 'Back to 100%');
+  return {
+    node: el('details', { class: 'feel panel' },
+      el('summary', {}, 'Feel'), assist.row, ...feel.map((f) => f.row),
+      el('div', { class: 'row' }, copy, reset, copied), text),
+    update() {
+      assist.set(get().assist);
+    },
+  };
+}
+
+/** The first connected pad, converted to the standard layout where that is needed. */
+export function connectedPad(): { id: string; buttons: number[]; axes: readonly number[] } | null {
+  let list: (Gamepad | null)[] = [];
+  try {
+    list = [...(navigator.getGamepads?.() ?? [])];
+  } catch {
+    return null;
+  }
+  const pad = list.find((p) => p?.connected);
+  if (!pad) return null;
+  const raw = { axes: pad.axes, buttons: pad.buttons.map((b) => b.value) };
+  const std = pad.mapping === 'standard' ? raw : standardFromRawDs4(pad.id, raw) ?? raw;
+  return { id: pad.id, buttons: [...std.buttons], axes: std.axes };
+}
+
+/**
+ * D-pad or left stick moves between the menu's controls and changes their
+ * value; Cross presses. Call once per frame while the menu is open.
+ */
+export function padNavigator(menu: HTMLElement) {
+  let held: boolean[] = [true, true, true, true, true];
+  return (pad: ReturnType<typeof connectedPad>) => {
+    const b = pad?.buttons ?? [];
+    const x = pad?.axes[0] ?? 0;
+    const y = pad?.axes[1] ?? 0;
+    const down = [
+      (b[12] ?? 0) > 0.5 || y < -0.6, (b[13] ?? 0) > 0.5 || y > 0.6,
+      (b[14] ?? 0) > 0.5 || x < -0.6, (b[15] ?? 0) > 0.5 || x > 0.6, (b[0] ?? 0) > 0.5,
+    ];
+    const [up, dn, left, right, cross] = down.map((v, i) => v && !held[i]);
+    held = down;
+    const items = [...menu.querySelectorAll<HTMLElement>('button, select, input, summary')]
+      .filter((n) => n.checkVisibility());
+    const now = items.indexOf(document.activeElement as HTMLElement);
+    if (up || dn) items[(now + (dn ? 1 : -1) + items.length) % items.length]?.focus();
+    const at = items[now];
+    if (!at) return;
+    if (left || right) {
+      const step = right ? 1 : -1;
+      if (at instanceof HTMLSelectElement) {
+        at.selectedIndex = Math.min(at.length - 1, Math.max(0, at.selectedIndex + step));
+        at.dispatchEvent(new Event('change'));
+      } else if (at instanceof HTMLInputElement && at.type === 'range') {
+        if (step > 0) at.stepUp();
+        else at.stepDown();
+        at.dispatchEvent(new Event('input'));
+      }
+    }
+    if (cross) at.click();
+  };
+}
