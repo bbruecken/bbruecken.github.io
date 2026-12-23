@@ -7,17 +7,18 @@ import {
   add, addScaled, clamp, cross, dot, length, lerp, multiply, normalizeQuat, quatFromVector, rotate,
   scale, smoothstep, sub, unit, unrotate, vec, wrapAngle,
 } from './math.ts';
-import { compressionAt, damperForce, predictPeak, springEnergy, springForce } from './suspension.ts';
+import { compressionAt, damperForce, predictBottomOut, springEnergy, springForce } from './suspension.ts';
+import { RiderBody } from './rider.ts';
 import { BODY, TUNING, type BodyPart } from './tuning.ts';
 import { stepTyre, type WheelState } from './tyre.ts';
 
-export { createTestTrack, flatGround, groundFromHeight, TEST_TRACK } from './ground.ts';
+export { createCorner, createTestTrack, flatGround, groundFromHeight, TEST_TRACK } from './ground.ts';
 
 export interface BikeSimOptions {
   spec: BikeSpec;
   ground: Ground;
   powertrain: PowertrainModel;
-  /** 0 = Sim, 1 = Assisted. */
+  /** 0 = raw, 1 = learner; DEFAULT_ASSIST is what the game is meant to be played at. */
   assist: number;
 }
 
@@ -27,6 +28,8 @@ export interface MotoSim extends BikeSim {
   readonly energy: number;
   /** Why the bike last crashed; null while riding. For tuning and debug displays. */
   readonly crashReason: CrashReason | null;
+  /** Energy the rider's muscles have put in since the last reset, J. */
+  readonly riderWork: number;
   /** Overrides motion, e.g. to start a scenario at speed. Spin is in bike axes. */
   launch(velocity: Vec3, spin?: Vec3): void;
 }
@@ -34,10 +37,15 @@ export interface MotoSim extends BikeSim {
 export type CrashReason =
   | 'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out';
 
+/** Demanding but rideable on a pad: mistakes are felt first, then punished. */
+export const DEFAULT_ASSIST = 0.4;
+
 const DT = 1 / TICK_HZ;
 const LEFT = vec(1, 0, 0);
 const UP = vec(0, 1, 0);
 const FORWARD = vec(0, 0, 1);
+/** Keeps load finite when a wheel is pushed almost sideways. */
+const MIN_SHARE = 0.3;
 const ZERO = vec(0, 0, 0);
 const G = TUNING.gravity;
 
@@ -58,6 +66,8 @@ interface Wheel {
   load: number;
   /** Share of the grip used sideways on the last tick. */
   sideUse: number;
+  /** Tyre force along the fork on the last tick, as a share of load. */
+  forkShare: number;
   /** The same for drive and brake, averaged over about a tenth of a second. */
   lengthUse: number;
   contact: WheelContact | null;
@@ -75,7 +85,8 @@ interface Attitude {
 }
 
 /**
- * Bike and rider as one rigid body on two sprung wheel contacts.
+ * A rigid bike on two sprung wheel contacts, with the rider as a second mass on
+ * arms and legs (see rider.ts).
  *
  * The body is integrated here rather than by Rapier. Measured, Rapier is as
  * accurate (8 mm on a 1.5 s arc), but it could only collide with a copy of the
@@ -88,17 +99,29 @@ interface Attitude {
 export function createBikeSim(options: BikeSimOptions): MotoSim {
   const { spec, ground, powertrain } = options;
   const assist = clamp(options.assist, 0, 1);
-  /** Picks from a [sim, assisted] pair. */
-  const mix = (pair: readonly [number, number]) => lerp(pair[0], pair[1], assist);
+  /** Strength of the helpers, 0 to 1. */
+  const help = assist * assist;
+  /** Picks from a [raw, learner] pair. */
+  const mix = (pair: readonly [number, number]) => lerp(pair[0], pair[1], help);
 
   const mass = spec.mass + spec.riderMass;
-  const riderShare = spec.riderMass / mass;
-  const gy = TUNING.chassis.gyration;
+  const wb = spec.wheelbase;
+  const bikeShare = spec.mass / mass;
+  // Both parts are placed so that together they balance where the spec says.
+  // Points below are given from that seated centre of mass.
+  const riderHome = vec(0, TUNING.rider.height - spec.comHeight, -TUNING.rider.behind);
+  const bikeCentre = scale(riderHome, -spec.riderMass / spec.mass);
+  const rider = new RiderBody(spec.riderMass, sub(riderHome, bikeCentre));
+  const { gyration: gy, riderInertia: ri } = TUNING.chassis;
+  /** Of the bike, with the rider's own turning resistance but not their mass. */
   const inertia = vec(
-    mass * (gy.pitch * spec.wheelbase) ** 2,
-    mass * (gy.yaw * spec.wheelbase) ** 2,
-    mass * (gy.roll * spec.wheelbase) ** 2,
+    spec.mass * (gy.pitch * wb) ** 2 + ri.pitch,
+    spec.mass * (gy.yaw * wb) ** 2 + ri.yaw,
+    spec.mass * (gy.roll * wb) ** 2 + ri.roll,
   );
+  const apart = spec.riderMass * bikeShare * (riderHome.y - bikeCentre.y) ** 2;
+  /** Of bike and rider together about their common centre. */
+  const whole = vec(inertia.x + apart, inertia.y, inertia.z + apart);
 
   const rake = TUNING.chassis.rake;
   const makeWheel = (part: BikeSpec['front'], z: number, axis: Vec3, share: number): Wheel => {
@@ -108,7 +131,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       spec: part.wheel, suspension: part.suspension, axis, share, sag,
       mount: addScaled(atRest, axis, -sag),
       state: { omega: 0, stretchLong: 0, stretchLat: 0 },
-      compression: sag, angle: 0, grounded: true, load: mass * share * G, sideUse: 0, lengthUse: 0, contact: null,
+      compression: sag, angle: 0, grounded: true, load: mass * share * G, sideUse: 0, forkShare: 0, lengthUse: 0, contact: null,
     };
   };
   const rearZ = -spec.comForward * spec.wheelbase;
@@ -117,14 +140,15 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   const rear = makeWheel(spec.rear, rearZ, UP, 1 - spec.comForward);
   const wheels = [front, rear] as const;
 
-  let position: Vec3 = vec(0, 0, 0);
-  let orientation: Quat = { x: 0, y: 0, z: 0, w: 1 };
+  /** Of the bike's own centre of mass. */
+  let bikePosition: Vec3 = ZERO;
+  let bikeVelocity: Vec3 = ZERO;
+  /** Of bike and rider together. */
+  let position: Vec3 = ZERO;
   let velocity: Vec3 = ZERO;
+  let orientation: Quat = { x: 0, y: 0, z: 0, w: 1 };
   /** In bike axes. */
   let spin: Vec3 = ZERO;
-  /** How far the rider has moved from the seated position, and how fast. */
-  let shift: Vec3 = ZERO;
-  let shiftRate: Vec3 = ZERO;
   let steerAngle = 0;
   let steerInput = 0;
   let airTime = 0;
@@ -150,27 +174,22 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     };
   };
   const slopeAlong = (normal: Vec3, dir: Vec3) => Math.atan2(-dot(normal, dir), normal.y);
-  /** Position of a point of the bike, given from the seated centre of mass. */
-  const bodyPoint = (p: Vec3) => sub(p, scale(shift, riderShare));
+  /** From the bike's centre to a point given from the seated centre of mass, in world axes. */
+  const armTo = (p: Vec3) => rotate(orientation, sub(p, bikeCentre));
+  const combine = () => {
+    position = add(scale(bikePosition, bikeShare), scale(rider.position, 1 - bikeShare));
+    velocity = add(scale(bikeVelocity, bikeShare), scale(rider.velocity, 1 - bikeShare));
+  };
   const worldSpin = () => rotate(orientation, spin);
 
   const energy = () => {
-    let e = 0.5 * mass * dot(velocity, velocity) + mass * G * position.y +
+    let e = 0.5 * spec.mass * dot(bikeVelocity, bikeVelocity) + rider.kinetic() + rider.stored +
+      mass * G * position.y +
       0.5 * (inertia.x * spin.x ** 2 + inertia.y * spin.y ** 2 + inertia.z * spin.z ** 2);
     for (const w of wheels)
       e += 0.5 * w.spec.inertia * w.state.omega ** 2 + springEnergy(w.suspension, w.compression);
     return e;
   };
-
-  function moveRider(input: RiderInput): void {
-    const T = TUNING.rider;
-    const wanted = crashed ? ZERO
-      : vec(input.leanSide * T.reachSide, 0, input.leanForward * T.reachForward);
-    // Critically damped: quick, with no overshoot.
-    const accel = sub(scale(sub(wanted, shift), T.quickness ** 2), scale(shiftRate, 2 * T.quickness));
-    shiftRate = addScaled(shiftRate, accel, DT);
-    shift = addScaled(shift, shiftRate, DT);
-  }
 
   function updatePose(input: RiderInput, airborne: boolean): void {
     const wanted = airborne && !crashed && airTime > TUNING.rider.poseDelay ? input.pose : 'seated';
@@ -212,30 +231,36 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       clamp(i * T.rateGain * (wanted - rate), -cap, cap);
     const settle = (error: number, rate: number, i: number) =>
       clamp(i * (T.levelStiffness * error - T.levelDamping * rate), -level, level);
+    /** How far a request replaces self-levelling. */
+    const share = (request: number) => smoothstep(0.05, 0.45, Math.abs(request));
 
-    // Squared, so half a stick trims the attitude and a full one flips.
-    const flip = input.leanForward * Math.abs(input.leanForward) * room;
+    const lean = input.leanForward;
     const twist = input.steer * room;
-    // Small requests only bias the self-levelling; clear ones replace it.
-    const share = (request: number) => smoothstep(0.02, T.fullRequest, Math.abs(request));
-
     let x = 0;
     let y = 0;
     if (upright) {
       const flight = Math.atan2(velocity.y, Math.max(3, dot(velocity, a.ahead)));
       const wanted = lerp(landingPitch, clamp(flight, -0.6, 0.6), smoothstep(0, T.matchLanding, landingIn));
-      x = settle(a.pitch - wanted, spin.x, inertia.x);
-      if (Math.hypot(velocity.x, velocity.z) > 2) y = settle(-headingError(a), spin.y, inertia.y);
+      x = settle(a.pitch - wanted, spin.x, whole.x);
+      if (Math.hypot(velocity.x, velocity.z) > 2) y = settle(-headingError(a), spin.y, whole.y);
     }
-    x = lerp(x, chase(spin.x, flip * T.pitchRate, inertia.x, T.pitchTorque), share(flip));
-    y = lerp(y, chase(spin.y, twist * T.yawRate, inertia.y, T.yawTorque), share(twist));
+    x *= 1 - share(lean * room);
+    // Leaning only ever adds rotation its own way; it is no brake on a faster spin.
+    const trim = lean * mix(T.trimRate);
+    if (trim !== 0 && spin.x / trim < 1)
+      x += chase(spin.x, trim, whole.x, mix(T.trimTorque) * Math.abs(lean) * smoothstep(0, T.fadeIn, airTime));
+    const pedal = lean < 0 ? input.throttle : input.rearBrake;
+    const flip = room * smoothstep(0.6, 0.95, Math.min(Math.abs(lean), pedal));
+    const cap = mix(T.flipTorque) * flip;
+    if (cap > 0) x = lerp(x, chase(spin.x, Math.sign(lean) * T.flipRate, whole.x, cap), flip);
+    y = lerp(y, chase(spin.y, twist * mix(T.yawRate), whole.y, mix(T.yawTorque)), share(twist));
 
     let z = 0;
     if (upright) {
-      const lean = twist * T.leanFromSteer + input.leanSide * T.leanFromSide;
+      const bankTo = twist * T.leanFromSteer + input.leanSide * T.leanFromSide;
       const roll = Math.atan2(a.left.y, a.up.y);
-      const cap = Math.abs(lean) > 0.02 ? Math.max(level, T.rollTorque) : level;
-      z = clamp(inertia.z * (T.levelStiffness * (-lean - roll) - T.levelDamping * spin.z), -cap, cap);
+      const most = Math.max(level, mix(T.rollTorque) * smoothstep(0.02, 0.2, Math.abs(bankTo)));
+      z = clamp(whole.z * (T.levelStiffness * (-bankTo - roll) - T.levelDamping * spin.z), -most, most);
     }
     return vec(x, y, z);
   }
@@ -267,10 +292,14 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
     const { normal } = contact;
     const bank = Math.atan2(dot(normal, a.side), normal.y);
-    // Grip spent on driving or braking is not there for the turn.
-    const spent = clamp(Math.max(front.lengthUse, rear.lengthUse), 0, 0.85) * assist;
-    const grip = Math.atan(S.gripShare * weakerGrip(contact) * Math.sqrt(1 - spent ** 2));
-    const steepest = clamp(grip + bank * Math.sign(steer), 0.05, S.maxLean);
+    const slide = speed > 1 ? headingError(a, 1) * smoothstep(1, 4, speed) : 0;
+    // A learner is kept within the grip that is there, less what drive and brake use.
+    const surface = ground.surface(contact.point.x, contact.point.z);
+    const real = Math.min(front.spec.grip[surface], rear.spec.grip[surface]);
+    const spent = clamp(Math.max(front.lengthUse, rear.lengthUse), 0, 0.85);
+    const asked = lerp(S.assumedGrip, S.gripShare * real * Math.sqrt(1 - spent ** 2), Math.min(1, help * 1.25));
+    const grip = Math.atan(real);
+    const steepest = clamp(Math.atan(asked) + bank * Math.sign(steer), 0.05, S.maxLean);
     const curvature = steer * Math.min(S.maxCurvature, (G * Math.tan(steepest)) / (v * v));
     const wanted = Math.atan((v * v * curvature) / G);
 
@@ -280,7 +309,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const arm = sub(position, base);
     const lean = Math.atan2(dot(arm, a.side), Math.max(0.2, arm.y));
     const leanRate = -dot(spinW, a.ahead);
-    const swing = spec.comHeight + inertia.z / (mass * spec.comHeight);
+    const swing = spec.comHeight + whole.z / (mass * spec.comHeight);
     const leanAccel = spec.stability * (B.stiffness * (wanted - lean) - B.damping * leanRate);
 
     // Sideways acceleration the tyres must give for that change of lean.
@@ -291,27 +320,26 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const side = lerp(v * v * curvature, clamp(needed, -most, most), rolling);
 
     let target = 0;
-    if (front.grounded) {
+    if (front.grounded && front.contact) {
+      // A banked surface pushes the wheel sideways by itself; the tyre adds the rest.
+      const n = front.contact.normal;
+      const fromBank = G * clamp(dot(n, a.side) / Math.max(0.3, n.y), -1.5, 1.5);
       // Rear sliding out: the front wheel keeps pointing where the bike is going.
-      const slide = speed > 1 ? headingError(a, 1) * smoothstep(1, 4, speed) : 0;
       target = Math.atan((spec.wheelbase * side) / (v * v)) +
-        rolling * (side / (G * TUNING.tyre.latStiffness)) - clamp(slide, -0.6, 0.6);
+        rolling * ((side - fromBank) / (G * TUNING.tyre.latStiffness * TUNING.tyre.surfaces[surface].sharp)) - clamp(slide, -0.6, 0.6);
     }
     target = clamp(target, -S.maxAngle, S.maxAngle);
     steerAngle += (target - steerAngle) * (1 - Math.exp(-S.quickness * DT));
 
     const turning = speed * spinW.y;
-    const cap = spec.stability * (mix(B.rollTorque) + B.footTorque * (1 - smoothstep(1, 4, Math.abs(speed))));
+    // Direct help lets go in a slide, so sliding stays the rider's business.
+    const settled = 1 - (1 - help) * smoothstep(B.slideFade[0], B.slideFade[1], Math.abs(slide));
+    const cap = spec.stability * (mix(B.rollTorque) * settled + B.footTorque * (1 - smoothstep(1, 4, Math.abs(speed))));
     const push = mass * spec.comHeight *
       (swing * leanAccel - G * Math.sin(lean) + turning * Math.cos(lean));
-    const yawCap = mix(B.yawTorque);
-    const yaw = clamp(inertia.y * B.yawGain * (speed * curvature - spinW.y), -yawCap, yawCap);
+    const yawCap = mix(B.yawTorque) * settled;
+    const yaw = clamp(whole.y * B.yawGain * (speed * curvature - spinW.y), -yawCap, yawCap);
     return add(scale(a.ahead, -clamp(push, -cap, cap)), scale(contact.normal, yaw));
-  }
-
-  function weakerGrip(contact: WheelContact): number {
-    const surface = ground.surface(contact.point.x, contact.point.z);
-    return Math.min(front.spec.grip[surface], rear.spec.grip[surface]);
   }
 
   /** Nose-up angle from the ground at which assist holds a wheelie (or stoppie, negative). */
@@ -343,10 +371,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const touches: Touch[] = [];
     for (const part of BODY) {
       if (part.kind === 'down' && !crashed) continue;
-      let local = bodyPoint(vec(part.at.x, part.at.y - spec.comHeight, part.at.z));
-      if (part.kind === 'rider') local = add(local, shift);
-      const arm = rotate(orientation, local);
-      const p = add(position, arm);
+      const isRider = part.kind === 'rider';
+      const at = vec(part.at.x, part.at.y - spec.comHeight, part.at.z);
+      const arm = isRider ? rotate(orientation, sub(at, riderHome)) : armTo(at);
+      const p = add(isRider ? rider.position : bikePosition, arm);
       const gap = p.y - ground.height(p.x, p.z);
       if (gap > part.radius * 3) continue;
       const normal = ground.normal(p.x, p.z);
@@ -357,7 +385,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     for (const w of wheels)
       if (w.contact && !w.contact.sprung && w.contact.depth > 0)
         touches.push({
-          part: 'wheel', arm: sub(w.contact.point, position), normal: w.contact.normal,
+          part: 'wheel', arm: sub(w.contact.point, bikePosition), normal: w.contact.normal,
           depth: w.contact.depth, push: 0, bounce: 0,
         });
     if (touches.length === 0) return;
@@ -367,39 +395,47 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       return rotate(orientation, vec(l.x / inertia.x, l.y / inertia.y, l.z / inertia.z));
     };
     let spinW = worldSpin();
-    const response = (arm: Vec3, dir: Vec3) =>
-      1 / mass + dot(cross(invInertia(cross(arm, dir)), arm), dir);
-    const kick = (arm: Vec3, impulse: Vec3) => {
-      velocity = addScaled(velocity, impulse, 1 / mass);
-      spinW = add(spinW, invInertia(cross(arm, impulse)));
+    // The rider is hit as a separate mass that turns with the bike.
+    const speedAt = (t: Touch) => add(t.part === 'rider' ? rider.velocity : bikeVelocity, cross(spinW, t.arm));
+    const response = (t: Touch, dir: Vec3) =>
+      t.part === 'rider' ? 1 / spec.riderMass
+        : 1 / spec.mass + dot(cross(invInertia(cross(t.arm, dir)), t.arm), dir);
+    const kick = (t: Touch, impulse: Vec3) => {
+      if (t.part === 'rider') {
+        rider.velocity = addScaled(rider.velocity, impulse, 1 / spec.riderMass);
+        return;
+      }
+      bikeVelocity = addScaled(bikeVelocity, impulse, 1 / spec.mass);
+      spinW = add(spinW, invInertia(cross(t.arm, impulse)));
     };
 
     let deepest = touches[0]!;
     for (const t of touches) {
       if (t.depth > deepest.depth) deepest = t;
-      const closing = -dot(add(velocity, cross(spinW, t.arm)), t.normal);
+      const closing = -dot(speedAt(t), t.normal);
       if (t.part === 'rider' || t.part === 'bars') crash(t.part);
       else if (t.part === 'frame' && closing > mix(TUNING.crash.frameSpeed)) crash('frame');
       t.bounce = closing > 1 ? closing * T.restitution : 0;
     }
     for (let pass = 0; pass < 5; pass++) {
       for (const t of touches) {
-        const v = add(velocity, cross(spinW, t.arm));
-        const vn = dot(v, t.normal);
-        const total = Math.max(0, t.push + (t.bounce - vn) / response(t.arm, t.normal));
-        kick(t.arm, scale(t.normal, total - t.push));
+        const vn = dot(speedAt(t), t.normal);
+        const total = Math.max(0, t.push + (t.bounce - vn) / response(t, t.normal));
+        kick(t, scale(t.normal, total - t.push));
         t.push = total;
-        const after = add(velocity, cross(spinW, t.arm));
+        const after = speedAt(t);
         const slide = addScaled(after, t.normal, -dot(after, t.normal));
         const fast = length(slide);
         if (fast < 1e-6) continue;
         const dir = scale(slide, 1 / fast);
-        kick(t.arm, scale(dir, -Math.min((T.friction * t.push) / 5, fast / response(t.arm, dir))));
+        kick(t, scale(dir, -Math.min((T.friction * t.push) / 5, fast / response(t, dir))));
       }
     }
     if (crashed) spinW = scale(spinW, Math.exp(-T.tumbleDamping * DT));
     spin = unrotate(orientation, spinW);
-    position = addScaled(position, deepest.normal, 0.2 * Math.max(0, deepest.depth - 0.005));
+    const lift = scale(deepest.normal, 0.2 * Math.max(0, deepest.depth - 0.005));
+    bikePosition = add(bikePosition, lift);
+    rider.position = add(rider.position, lift);
   }
 
   /** Advances rotation, keeping the gyroscopic term from adding energy. */
@@ -440,11 +476,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       if (crashed) return;
       crashed = true;
       crashReason = why;
+      rider.goLimp();
       events.push({ type: 'crash' });
     };
 
     const wasAirborne = !front.grounded && !rear.grounded;
-    moveRider(input);
     const a = attitude();
     const spinW = worldSpin();
     steerInput += (input.steer - steerInput) * (1 - Math.exp(-TUNING.steering.inputRate * DT));
@@ -455,12 +491,12 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     let rearBrake = crashed ? 0.3 : input.rearBrake;
     if (!crashed && rear.grounded && length(velocity) > 1) {
       const [from, to] = TUNING.slideEase;
-      const ease = 1 - assist * smoothstep(from, to, Math.abs(headingError(a, 1)));
+      const ease = 1 - help * smoothstep(from, to, Math.abs(headingError(a, 1)));
       throttle *= ease;
       rearBrake *= ease;
     }
     const H = TUNING.leanHelp;
-    const leaning = assist * Math.max(
+    const leaning = help * Math.max(
       smoothstep(H.lean[0], H.lean[1], Math.abs(Math.asin(clamp(a.left.y, -1, 1)))),
       smoothstep(0.1, 0.5, Math.abs(input.steer)));
     if (!crashed && leaning > 0 && !wasAirborne) {
@@ -473,11 +509,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     if (!crashed && front.grounded !== rear.grounded) {
       const P = TUNING.pitchHold;
       const past = slopeError(a) - spin.x * 0.2 - pitchHoldAngle(input);
-      if (rear.grounded) throttle *= 1 - assist * smoothstep(-P.easeBand / 2, P.easeBand, past);
-      else frontBrake *= 1 - assist * smoothstep(-P.easeBand / 2, P.easeBand, -past);
+      if (rear.grounded) throttle *= 1 - help * smoothstep(-P.easeBand / 2, P.easeBand, past);
+      else frontBrake *= 1 - help * smoothstep(-P.easeBand / 2, P.easeBand, -past);
     }
     let clutch = crashed ? 1 : input.clutch;
-    if (spec.powertrain.kind === 'gas' && assist >= 0.5) {
+    if (spec.powertrain.kind === 'gas' && assist > 0) {
       const { idleRpm, stallRpm } = spec.powertrain;
       const slip = 1 - smoothstep(stallRpm, idleRpm * TUNING.autoClutch, powertrain.state.rpm);
       clutch = Math.max(clutch, slip);
@@ -490,14 +526,14 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     if (driveTorque < 0) {
       // Like a slipper clutch: engine braking may not drag the rear into a slide.
       const drag = 1 - (rear.state.omega * rear.spec.radius) / Math.max(4, dot(velocity, a.forward));
-      driveTorque *= 1 - assist * smoothstep(TUNING.slipperClutch[0], TUNING.slipperClutch[1], drag);
+      driveTorque *= 1 - help * smoothstep(TUNING.slipperClutch[0], TUNING.slipperClutch[1], drag);
     }
 
     // --- Wheels -------------------------------------------------------------
-    let force = vec(0, -mass * G, 0);
+    /** On the bike alone; drag and weight are shared out by mass. */
+    const pull = addScaled(vec(0, -G, 0), velocity, (-TUNING.airDrag * length(velocity)) / mass);
+    let force = scale(pull, spec.mass);
     let torque = ZERO;
-    force = addScaled(force, velocity, -TUNING.airDrag * length(velocity));
-    const comRate = scale(shiftRate, riderShare);
 
     for (const w of wheels) {
       const isFront = w === front;
@@ -506,7 +542,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const axle = angle === 0 ? a.left : addScaled(
         addScaled(scale(a.left, Math.cos(angle)), cross(axis, a.left), Math.sin(angle)),
         axis, dot(axis, a.left) * (1 - Math.cos(angle)));
-      const mount = add(position, rotate(orientation, bodyPoint(w.mount)));
+      const mount = add(bikePosition, armTo(w.mount));
       const old = w.compression;
       const contact = findWheelContact(ground, mount, axis, axle, w.spec.radius, old);
       w.contact = contact;
@@ -523,10 +559,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
       if (!touching) {
         const out = stepTyre(w.state, {
-          dt: DT, load: 0, grip: 0, surface: 'hardpack', radius: w.spec.radius, inertia: w.spec.inertia,
+          dt: DT, load: 0, restLoad: 1, grip: 0, surface: 'hardpack', radius: w.spec.radius, inertia: w.spec.inertia,
           velLong: 0, velLat: 0, driveTorque: wheelTorque, brakeTorque: brake, frameOmega,
         });
         w.load = 0;
+        w.forkShare = 0;
         torque = addScaled(torque, axle, -out.torque);
         continue;
       }
@@ -547,27 +584,30 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         // Leave room in the friction circle for the grip the turn is using.
         const spare = Math.sqrt(Math.max(0.05, 1 - Math.min(1, w.sideUse) ** 2));
         const limit = TUNING.frontBrakeGrip * grip * w.load * w.spec.radius * spare;
-        brake = Math.min(brake, lerp(brake, Math.min(brake, limit), assist));
+        brake = Math.min(brake, lerp(brake, Math.min(brake, limit), help));
       }
 
-      const axleVel = add(addScaled(sub(velocity, rotate(orientation, comRate)), axis, rate),
-        cross(spinW, sub(centre, position)));
+      const axleVel = add(addScaled(bikeVelocity, axis, rate), cross(spinW, sub(centre, bikePosition)));
       const carried = addScaled(spinW, axle, -frameOmega);
       const patchVel = add(axleVel, cross(carried, sub(point, centre)));
+      // The part of tyre force that acts along the fork also loads the spring, so
+      // load and grip depend on each other. Last tick's share gives a first
+      // answer; scaling both by the new share keeps force within the grip.
+      const load = axial / Math.max(MIN_SHARE, align + w.forkShare);
       const tyre = stepTyre(w.state, {
-        dt: DT, load: axial / align, grip, surface, radius: w.spec.radius, inertia: w.spec.inertia,
+        dt: DT, load, restLoad: mass * w.share * G, grip, surface, radius: w.spec.radius, inertia: w.spec.inertia,
         velLong: dot(axleVel, along), velLat: dot(patchVel, across),
         driveTorque: wheelTorque, brakeTorque: brake, frameOmega,
       });
-      // The part of tyre force that acts along the fork also loads the spring:
-      // this is what makes the front dive under braking.
-      const grab = add(scale(along, tyre.long), scale(across, tyre.lat));
-      w.load = clamp((axial - dot(grab, axis)) / align, 0, 60_000);
+      const pushed = add(scale(along, tyre.long), scale(across, tyre.lat));
+      w.forkShare = load > 1 ? dot(pushed, axis) / load : 0;
+      w.load = Math.min(60_000, axial / Math.max(MIN_SHARE, align + w.forkShare));
+      const grab = scale(pushed, load > 1 ? w.load / load : 0);
       const total = addScaled(grab, normal, w.load);
       force = add(force, total);
       w.sideUse = Math.abs(tyre.lat) / Math.max(1, grip * w.load);
       w.lengthUse += (Math.abs(tyre.long) / Math.max(1, grip * w.load) - w.lengthUse) * 10 * DT;
-      const twist = cross(sub(point, position), total);
+      const twist = cross(sub(point, bikePosition), total);
       const aboutAxle = dot(cross(sub(point, centre), total), axle);
       torque = add(torque, addScaled(twist, axle, -aboutAxle - tyre.torque));
     }
@@ -575,6 +615,14 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const airborne = !front.grounded && !rear.grounded;
 
     // --- Rider --------------------------------------------------------------
+    const limbs = rider.step(input, DT, orientation, bikePosition, bikeVelocity, spinW);
+    const riderArm = sub(rider.position, bikePosition);
+    force = sub(force, limbs);
+    torque = sub(torque, cross(riderArm, limbs));
+    if (airborne && !crashed) {
+      const foreAft = dot(limbs, a.forward);
+      torque = addScaled(torque, a.left, TUNING.rider.hipHinge * dot(riderArm, a.up) * foreAft);
+    }
     if (!crashed) {
       if (airborne) {
         torque = add(torque, rotate(orientation, airTorque(input, a)));
@@ -583,8 +631,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       } else {
         const footing = (rear.grounded ? rear : front).contact!;
         torque = add(torque, balance(input, a, footing, spinW));
-        const { gain, torque: limit } = TUNING.legs;
-        torque = addScaled(torque, a.left, clamp(-inertia.x * gain * spin.x, -mix(limit), mix(limit)));
+        const { gain, torque: limit } = TUNING.pitchCalm;
+        torque = addScaled(torque, a.left, clamp(-whole.x * gain * spin.x, -mix(limit), mix(limit)));
         if (front.grounded !== rear.grounded && oneWheelTime > 0.05) {
           const P = TUNING.pitchHold;
           const cap = mix(P.torque);
@@ -593,7 +641,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
           const lifting = rear.grounded ? error : -error;
           const wants = Math.abs(input.leanForward) > 0.3 && (rear.grounded ? input.throttle : input.frontBrake) > 0.05;
           if (lifting > 0 || wants) {
-            const push = clamp(inertia.x * (P.stiffness * error - P.damping * spin.x), -cap, cap);
+            const push = clamp(whole.x * (P.stiffness * error - P.damping * spin.x), -cap, cap);
             torque = addScaled(torque, a.left, push);
           }
         }
@@ -602,21 +650,28 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     oneWheelTime = front.grounded !== rear.grounded ? oneWheelTime + DT : 0;
 
     // --- Integrate ----------------------------------------------------------
-    velocity = addScaled(velocity, force, DT / mass);
+    bikeVelocity = addScaled(bikeVelocity, force, DT / spec.mass);
     rotateBody(unrotate(orientation, torque));
     collideBody(crash);
-    position = addScaled(position, velocity, DT);
+    bikePosition = addScaled(bikePosition, bikeVelocity, DT);
     // In free flight add the half-step term, which makes the arc exact.
-    if (airborne) position = addScaled(position, UP, 0.5 * G * DT * DT);
+    if (airborne) bikePosition = addScaled(bikePosition, UP, 0.5 * G * DT * DT);
+    rider.integrate(addScaled(limbs, pull, spec.riderMass), DT, airborne);
     orientation = normalizeQuat(multiply(orientation, quatFromVector(scale(spin, DT))));
     for (const w of wheels) w.angle = (w.angle + (w.state.omega - spin.x) * DT) % (2 * Math.PI);
     // Last resort: never stay below the terrain.
-    const floor = ground.height(position.x, position.z) + 0.05;
-    if (position.y < floor) {
-      position = vec(position.x, floor, position.z);
-      velocity = vec(velocity.x, Math.max(0, velocity.y), velocity.z);
+    const above = (at: Vec3) => vec(at.x, Math.max(at.y, ground.height(at.x, at.z) + 0.05), at.z);
+    const raised = above(bikePosition);
+    if (raised.y > bikePosition.y) {
+      bikeVelocity = vec(bikeVelocity.x, Math.max(0, bikeVelocity.y), bikeVelocity.z);
       crash('impact');
     }
+    bikePosition = raised;
+    const riderRaised = above(rider.position);
+    if (riderRaised.y > rider.position.y)
+      rider.velocity = vec(rider.velocity.x, Math.max(0, rider.velocity.y), rider.velocity.z);
+    rider.position = riderRaised;
+    combine();
 
     // --- What happened ------------------------------------------------------
     updatePose(input, airborne);
@@ -627,7 +682,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const slip = Math.hypot(velocity.x, velocity.z) > 1 ? Math.abs(headingError(now)) : 0;
       events.push({
         type: 'landing', slopeError: Math.abs(wrapAngle(now.pitch - slopeAlong(normal, now.ahead))),
-        slip, bottomOut: predictBottomOut(normal),
+        slip,
+        bottomOut: predictBottomOut(
+          [front.suspension, rear.suspension], spec.mass, spec.riderMass,
+          Math.max(0, -dot(velocity, normal)), mix(TUNING.crash.stopSpeed)),
       });
       if (pose !== 'seated') crash('pose');
       if (slip > mix(TUNING.crash.landingSlip) && airTime > 0.3 &&
@@ -659,17 +717,6 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     };
   }
 
-  /** 0 until the suspension will reach 90% of its travel, 1 when it will hit the stop. */
-  function predictBottomOut(normal: Vec3): number {
-    const impact = Math.max(0, -dot(velocity, normal));
-    let worst = 0;
-    for (const w of wheels) {
-      const peak = predictPeak(w.suspension, mass * w.share, impact * w.axis.y, G) / w.suspension.travel;
-      worst = Math.max(worst, clamp((peak - 0.9) / 0.1, 0, 1));
-    }
-    return worst;
-  }
-
   function reset(at: Vec3, heading: number): void {
     const n = ground.normal(at.x, at.z);
     const ahead = vec(Math.sin(heading), 0, Math.cos(heading));
@@ -686,10 +733,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     // `at` may be a point on the ground or, for a drop, a higher centre of mass.
     if (at.y > position.y) position = vec(position.x, at.y, position.z);
     const dropped = at.y > position.y - 1e-9 && at.y > base + spec.comHeight + 0.02;
+    bikePosition = add(position, rotate(orientation, bikeCentre));
+    bikeVelocity = ZERO;
+    rider.reset(bikePosition, orientation);
     velocity = ZERO;
     spin = ZERO;
-    shift = ZERO;
-    shiftRate = ZERO;
     steerAngle = 0;
     steerInput = 0;
     airTime = 0;
@@ -710,6 +758,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       w.grounded = !dropped;
       w.load = dropped ? 0 : mass * w.share * G;
       w.sideUse = 0;
+      w.forkShare = 0;
       w.lengthUse = 0;
       w.contact = null;
     }
@@ -719,6 +768,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
   const view: BikeView = {
     position, orientation, velocity, steerAngle: 0, crashed: false, powertrain: powertrain.state,
+    rider: ZERO,
     front: { compression: 0, spin: 0, grounded: true },
     rear: { compression: 0, spin: 0, grounded: true },
   };
@@ -728,6 +778,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     view.orientation = orientation;
     view.velocity = velocity;
     view.steerAngle = steerAngle;
+    view.rider = rider.offset;
     view.crashed = crashed;
     view.powertrain = powertrain.state;
     view.front = { compression: front.compression, spin: front.angle, grounded: front.grounded };
@@ -741,9 +792,13 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     view, step, reset,
     get energy() { return energy(); },
     get crashReason() { return crashReason; },
+    get riderWork() { return rider.work; },
     launch(v, s = ZERO) {
-      velocity = v;
       spin = s;
+      const turning = rotate(orientation, s);
+      bikeVelocity = add(v, cross(turning, sub(bikePosition, position)));
+      rider.velocity = add(v, cross(turning, sub(rider.position, position)));
+      velocity = v;
       const rolling = dot(v, attitude().forward);
       for (const w of wheels) w.state.omega = rolling / w.spec.radius;
       syncView();

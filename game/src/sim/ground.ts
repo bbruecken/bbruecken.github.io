@@ -82,3 +82,26 @@ export function createTestTrack(): Ground {
   };
   return groundFromHeight(height, surface);
 }
+
+export type CornerShape = 'flat' | 'berm' | 'rut';
+
+/**
+ * An endless left-hand corner around (radius, 0), starting at the origin along
+ * +Z: flat, with a banked outside, or with a wheel-wide rut on the line.
+ */
+export function createCorner(shape: CornerShape, radius: number, surface: Surface): Ground {
+  const height = (x: number, z: number): number => {
+    const out = Math.hypot(x - radius, z) - radius;
+    if (shape === 'berm') {
+      const rise = clamp((out - 0.5) / 5, 0, 1.4);
+      return 2 * rise * rise;
+    }
+    if (shape === 'rut') {
+      const across = clamp(out / RUT.halfWidth, -1, 1);
+      return -RUT.depth * (1 - across * across) ** 2;
+    }
+    return 0;
+  };
+  return groundFromHeight(height, () => surface);
+}
+const RUT = { depth: 0.2, halfWidth: 0.65 };

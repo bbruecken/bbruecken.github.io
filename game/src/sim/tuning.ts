@@ -4,7 +4,8 @@ const DEG = Math.PI / 180;
 
 /**
  * Every number that shapes the feel and is not part of a BikeSpec.
- * Pairs written `[sim, assisted]` are blended by the `assist` setting (0 to 1).
+ * Pairs are `[raw, learner]`, for assist 0 and 1. In between, help grows with the
+ * square of assist, so the lower half of the scale stays close to raw.
  * The ones worth trying first when tuning by hand are marked (FEEL).
  */
 export const TUNING = {
@@ -13,8 +14,10 @@ export const TUNING = {
   airDrag: 0.36,
 
   chassis: {
-    /** Radius of gyration as a share of the wheelbase: pitch, yaw, roll. */
-    gyration: { pitch: 0.33, yaw: 0.29, roll: 0.22 },
+    /** Radius of gyration of the bare bike as a share of the wheelbase: pitch, yaw, roll. */
+    gyration: { pitch: 0.34, yaw: 0.3, roll: 0.17 },
+    /** The rider's own resistance to turning over, kg·m²: pitch, yaw, roll. */
+    riderInertia: { pitch: 6, yaw: 1.5, roll: 5 },
     /** Fork angle from vertical. */
     rake: 26 * DEG,
     /** Hard cap that keeps a violent tumble numerically sane, rad/s. */
@@ -38,26 +41,66 @@ export const TUNING = {
   },
 
   tyre: {
-    /** Grip gained per unit of slip before the limit. Higher = sharper. (FEEL) */
-    longStiffness: 11,
-    latStiffness: 9,
+    /** Grip gained per unit of slip at first; it then flattens towards the limit. (FEEL) */
+    longStiffness: 12,
+    latStiffness: 13,
     /** Distance rolled before grip builds up, m. */
     relaxation: 0.25,
-    /** Share of grip lost when fully sliding. Higher = slides are harder to catch. (FEEL) */
-    slideLoss: 0.18,
     /** Radius of the tyre's rounded cross-section, m. */
     crossSection: 0.05,
-    rollingResistance: {
-      hardpack: 0.02, loam: 0.035, sand: 0.09, mud: 0.08, grass: 0.04,
-    } satisfies Record<Surface, number>,
+    /**
+     * Character of each surface. `sharp` scales how fast grip builds with slip:
+     * low is vague but gives warning. `slideLoss` is the share of grip lost when
+     * fully sliding: high is hard to catch. `rolling` is drag as a share of
+     * load, growing by `sink` for each extra resting load pressed on it. (FEEL)
+     */
+    surfaces: {
+      hardpack: { sharp: 1.15, slideLoss: 0.28, rolling: 0.02, sink: 0.5 },
+      loam: { sharp: 0.9, slideLoss: 0.1, rolling: 0.035, sink: 0.7 },
+      sand: { sharp: 0.55, slideLoss: 0.02, rolling: 0.09, sink: 0.8 },
+      mud: { sharp: 0.6, slideLoss: 0.2, rolling: 0.08, sink: 0.7 },
+      grass: { sharp: 0.85, slideLoss: 0.3, rolling: 0.04, sink: 0.5 },
+    } satisfies Record<Surface, { sharp: number; slideLoss: number; rolling: number; sink: number }>,
   },
 
   rider: {
-    /** How far the rider's mass moves at full lean, m. (FEEL) */
-    reachForward: 0.26,
+    /** Height of the rider's centre of mass above ground at rest, m, and its place
+     * behind the combined centre of mass. */
+    height: 1.28,
+    behind: 0.04,
+    /** Where full lean puts the rider, m. Back is also down, over the rear fender;
+     * forward is slightly up. So pulling back and letting go is a preload. (FEEL) */
+    reachForward: 0.24,
+    reachBack: 0.28,
+    crouch: 0.26,
+    rise: 0.04,
     reachSide: 0.2,
-    /** Quickness of moving about, rad/s. */
-    quickness: 11,
+    /** Muscles: how eagerly the body goes where it is told, 1/s, and the most power, W. */
+    quickness: 14,
+    maxPower: 3000,
+    /**
+     * Arms and legs, by direction: sideways, up, forward. Stiffness N/m, damping
+     * N·s/m, strength N [pulling the rider that way back, pushing], reach m, and
+     * the fastest voluntary movement m/s. Legs push hard and pull little.
+     */
+    limbs: {
+      x: { stiffness: 12_000, damping: 1500, strength: [-1400, 1400], reach: [-0.3, 0.3], speed: 1.5 },
+      y: { stiffness: 10_000, damping: 800, strength: [-600, 4200], reach: [-0.36, 0.14], speed: 3 },
+      z: { stiffness: 7_000, damping: 1000, strength: [-1300, 1300], reach: [-0.36, 0.32], speed: 1.6 },
+    } as Record<'x' | 'y' | 'z', {
+      stiffness: number; damping: number; strength: readonly [number, number];
+      reach: readonly [number, number]; speed: number;
+    }>,
+    /** Seat, tank and straight arms at the end of the reach. */
+    stopStiffness: 50_000,
+    stopDamping: 2_500,
+    /** How well a crashed rider still hangs on. */
+    limpHold: 0.35,
+    /**
+     * In the air, moving the body one way turns the bike the other. A rider who
+     * bends at the hips cancels this share of that for fore-aft movement.
+     */
+    hipHinge: 0.8,
     /** Time to get hands and feet back on after a pose, s. */
     poseRecovery: 0.15,
     /** Poses only start once airborne this long, s. */
@@ -72,8 +115,14 @@ export const TUNING = {
     inputRate: 9,
     /** Tightest curve at walking pace, 1/m. */
     maxCurvature: 0.32,
-    /** Share of the available grip that full steering asks for. (FEEL) */
+    /**
+     * Cornering force that full steering asks for. A learner gets this share of
+     * the grip that is really there; otherwise the stick means the same lean
+     * everywhere (as if grip were `assumedGrip`) and slippery ground is the
+     * rider's problem. (FEEL)
+     */
     gripShare: 0.8,
+    assumedGrip: 1.05,
     /** Extra steering from leaning sideways. */
     fromLean: 0.3,
     maxLean: 62 * DEG,
@@ -86,15 +135,17 @@ export const TUNING = {
     /** How much of that is done by counter-steering. */
     steerShare: [0.75, 1],
     /** Limit on the direct lean torque, N·m. This is what decides which mistakes are saved. */
-    rollTorque: [160, 750],
+    rollTorque: [60, 750],
     /** Extra at walking pace: the rider's foot on the ground. */
     footTorque: 350,
+    /** Balance help fades while the rear slides between these angles. */
+    slideFade: [8 * DEG, 24 * DEG],
     yawTorque: [0, 160],
     yawGain: 6,
   },
 
-  /** The rider's legs and arms calming fore-aft pitching over bumps: gain 1/s, limit N·m. */
-  legs: { gain: 4, torque: [40, 350] },
+  /** Learner help against fore-aft pitching over bumps: gain 1/s, limit N·m. */
+  pitchCalm: { gain: 4, torque: [0, 350] },
 
   /** Holding wheelies and stoppies. Angles are relative to the ground. */
   pitchHold: {
@@ -118,7 +169,8 @@ export const TUNING = {
   /**
    * Assist while leaned over or steering: less throttle once the rear wheel
    * spins faster than the ground (share of speed), and less front brake: by
-   * `brakeCut` always (it pulls the front into the turn), and further while the rear carries under `rearLoad` of its resting weight, since a lifted rear
+   * `brakeCut` always (it pulls the front into the turn), and further while the
+   * rear carries under `rearLoad` of its resting weight, since a lifted rear
    * wheel cannot stop the bike from swapping ends.
    */
   leanHelp: { lean: [8 * DEG, 22 * DEG], wheelspin: [0.12, 0.4], throttleCut: 0.85, brakeCut: 0.65, rearLoad: 0.35 },
@@ -127,32 +179,35 @@ export const TUNING = {
   slipperClutch: [0.03, 0.12],
 
   air: {
-    /** Torque the rider can apply, N·m: pitch, yaw, roll. (FEEL) */
-    pitchTorque: 420,
-    yawTorque: 320,
-    rollTorque: 200,
-    /** Fastest rotation the rider can ask for, rad/s. (FEEL) */
-    pitchRate: 6.2,
-    yawRate: 5.2,
+    /**
+     * What the rider can still do beyond throttle, brakes and moving about, as
+     * torque N·m and fastest rotation rad/s. Trim answers to lean alone. (FEEL)
+     */
+    trimTorque: [90, 160],
+    trimRate: [0.55, 0.8],
+    /** Learner help for flips: needs full lean AND throttle (or rear brake, forwards). */
+    flipTorque: [0, 420],
+    flipRate: 6.2,
+    yawTorque: [70, 320],
+    yawRate: [2.2, 5.2],
+    rollTorque: [70, 200],
     /** 1/s: how sharply the asked-for rotation is chased. */
     rateGain: 9,
     /** Lean while whipping, and from leaning sideways, rad. */
     leanFromSteer: 0.35,
     leanFromSide: 0.9,
-    /** Self-levelling when there is no input. Sim keeps a little: the rider's instinct. (FEEL) */
-    levelTorque: [70, 450],
+    /** Self-levelling when there is no input. (FEEL) */
+    levelTorque: [12, 450],
     levelStiffness: 22,
     levelDamping: 8.5,
     /** Seconds before touchdown at which the bike starts matching the landing slope. */
     matchLanding: 0.9,
-    /** Air tricks fade in over this time after leaving the ground. */
+    /** Air control fades in over this time after leaving the ground. */
     fadeIn: 0.12,
-    /** Rotation is asked for in full only on flights this long (s); on hops shorter than
-     * the first number not at all, so leaning back through whoops is not a backflip. */
+    /** Turning is asked for in full only on flights this long (s); on hops shorter
+     * than the first number not at all. */
     shortHop: 0.3,
     fullControl: 0.9,
-    /** Input (after the above) at which the rider's wish fully replaces self-levelling. */
-    fullRequest: 0.4,
   },
 
   crash: {
