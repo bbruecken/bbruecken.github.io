@@ -13,8 +13,8 @@ Status: approved, in progress. Numbers marked *(start)* are first guesses to be 
 | Platform | Browser, desktop first, keyboard + gamepad | Runs from a link, and agents can build and test all of it in a headless container | Peak graphics and native force feedback |
 | Language and build | TypeScript, Vite, Vitest, Playwright | Typed contracts let agents work in parallel | – |
 | Graphics | Three.js, WebGL2 renderer | Mature, small, easy to test headless | Custom shaders need porting if we later move to WebGPU |
-| Rigid bodies and collision | Rapier (WASM) | Fast, runs in Node as well as the browser | Its built-in vehicle controller is for cars, so we don't use it |
-| Bike dynamics | Our own code on top of Rapier | This is the game's feel, and no library provides it | The largest risk in the project (see section 3) |
+| Rigid bodies and collision | Our own code (was Rapier) | Tested as accurate for one bike, and it reads the terrain directly. Rapier stays the fallback for ragdolls or bikes that collide | – |
+| Bike dynamics | Our own code | This is the game's feel, and no library provides it | The largest risk in the project (see section 3) |
 | Saves | Local, versioned JSON | No server needed | Rep can be edited by players, so no trusted global leaderboard |
 
 **When to choose differently:** if the real target is MX Bikes-level realism,
