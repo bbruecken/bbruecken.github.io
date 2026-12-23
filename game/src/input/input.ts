@@ -1,8 +1,9 @@
 /** Browser layer: polls gamepads, listens for keys, and picks the active device. */
 import type { RiderInput } from '../contracts/bike.ts';
 import {
-  DEFAULT_KEYS, DEFAULT_TUNING, FALLBACK_PAD, STANDARD_PAD,
-  type KeyBindings, type PadBindings, type PoseBinding, type Tuning,
+  DEFAULT_KEYS, DEFAULT_PRESET, DEFAULT_TUNING, fallbackPad, PAD_PRESETS, TUNING_LIMITS,
+  type AnalogPart, type KeyBindings, type PadBindings, type PadPresetName, type PoseBinding,
+  type StickTuning, type Tuning,
 } from './bindings.ts';
 import {
   AXES, mapKeys, mapPad, neutralControls, PRESSES, ramp,
@@ -30,6 +31,13 @@ export interface Input {
    * is "R2" on a DualShock 4 and "RT" otherwise. Follows the pad in use.
    */
   readonly buttonLabels: readonly string[];
+  /** Pad layout in use. Its indices are positions in `buttonLabels`. */
+  readonly preset: PadPresetName;
+  setPreset(name: PadPresetName): void;
+  /** Current values, for showing on sliders. Change them with `setTuning`. */
+  readonly tuning: Readonly<Tuning>;
+  /** Takes effect from the next read. Values are kept within `TUNING_LIMITS`. */
+  setTuning(part: AnalogPart, patch: Partial<StickTuning>): void;
   dispose(): void;
 }
 
@@ -54,8 +62,7 @@ export interface InputEnv {
 
 export interface InputOptions {
   keys?: KeyBindings;
-  /** Used for every pad; by default chosen by whether the layout is known. */
-  pad?: PadBindings;
+  preset?: PadPresetName;
   tuning?: Tuning;
   env?: InputEnv;
 }
@@ -102,7 +109,8 @@ const isTyping = (target: unknown): boolean => {
 export function createInput(options: InputOptions = {}): Input {
   const env = options.env ?? browserEnv();
   const keyMap = options.keys ?? DEFAULT_KEYS;
-  const tuning = options.tuning ?? DEFAULT_TUNING;
+  const tuning = structuredClone(options.tuning ?? DEFAULT_TUNING);
+  let preset = options.preset ?? DEFAULT_PRESET;
 
   const bound = new Set<string>(
     Object.values(keyMap).flatMap((v: KeyBindings[keyof KeyBindings]) =>
@@ -151,7 +159,8 @@ export function createInput(options: InputOptions = {}): Input {
         known = true;
       }
     }
-    return { snap, bindings: options.pad ?? (known ? STANDARD_PAD : FALLBACK_PAD) };
+    const bindings: PadBindings = PAD_PRESETS[preset];
+    return { snap, bindings: known ? bindings : fallbackPad(bindings) };
   }
 
   function poll(): void {
@@ -168,7 +177,7 @@ export function createInput(options: InputOptions = {}): Input {
       seen.add(pad.index);
       const { snap, bindings } = read(pad);
       const mapped = mapPad(snap, bindings, tuning);
-      const sticks = [bindings.move, bindings.whip].flatMap((s) => (s ? [s.x, s.y] : []));
+      const sticks = [bindings.steer, bindings.leanForward, bindings.leanSide].filter((i) => i !== null);
       const buttonCount = snap.buttons.length;
       const raw = [...snap.buttons, ...sticks.map((i) => snap.axes[i] ?? 0)];
 
@@ -319,6 +328,27 @@ export function createInput(options: InputOptions = {}): Input {
     },
     get buttonLabels() {
       return buttonLabels(labelId);
+    },
+    get preset() {
+      return preset;
+    },
+    setPreset(name) {
+      if (name === preset || !Object.hasOwn(PAD_PRESETS, name)) return;
+      preset = name;
+      // Buttons already held must not count as presses under their new meaning.
+      for (const state of pads.values()) state.stale = true;
+      for (const n of PRESSES) pending[n] = 0;
+      out = neutralControls();
+    },
+    get tuning() {
+      return tuning;
+    },
+    setTuning(part, patch) {
+      for (const key of ['deadZone', 'saturation', 'curve'] as const) {
+        const v = patch[key];
+        const { min, max } = TUNING_LIMITS[key];
+        if (v !== undefined && Number.isFinite(v)) tuning[part][key] = Math.min(Math.max(v, min), max);
+      }
     },
     dispose() {
       for (const [target, type, fn] of listeners) target.removeEventListener(type, fn);
