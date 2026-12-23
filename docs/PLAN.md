@@ -1,0 +1,231 @@
+# Motocross game: architecture and build plan
+
+Descenders' structure (short runs, tricks, rep, unlocks) with dirt bikes whose
+handling comes from simulated forces, in the direction of MX Bikes. Gas and
+electric bikes, with component upgrades that change how the bike performs.
+
+Status: proposed. Numbers marked *(start)* are first guesses to be tuned.
+
+## 1. Decisions
+
+| Area | Choice | Why | What we give up |
+|---|---|---|---|
+| Platform | Browser, desktop first, keyboard + gamepad | Runs from a link, and agents can build and test all of it in a headless container | Peak graphics and native force feedback |
+| Language and build | TypeScript, Vite, Vitest, Playwright | Typed contracts let agents work in parallel | – |
+| Graphics | Three.js, WebGL2 renderer | Mature, small, easy to test headless | Custom shaders need porting if we later move to WebGPU |
+| Rigid bodies and collision | Rapier (WASM) | Fast, runs in Node as well as the browser | Its built-in vehicle controller is for cars, so we don't use it |
+| Bike dynamics | Our own code on top of Rapier | This is the game's feel, and no library provides it | The largest risk in the project (see section 3) |
+| Saves | Local, versioned JSON | No server needed | Rep can be edited by players, so no trusted global leaderboard |
+
+**When to choose differently:** if the real target is MX Bikes-level realism,
+large online races or a Steam release, use Unity or Unreal from the start.
+Section 4's design would carry over; the code would not.
+
+### What was tested before choosing
+
+Throwaway tests in the development container, 2026-12-23:
+
+- Rapier in Node, 512×512 terrain grid, one body and two wheel raycasts at
+  240 steps/s: median 0.01–0.02 ms per step, against 4.2 ms available. Two runs
+  ended at the same position. Rotation was locked and there was no tyre model,
+  so this shows that there is room in the budget, not that a bike works.
+- Three.js in headless Chromium renders and takes screenshots, but on a software
+  renderer (49 ms for a simple 131k-triangle scene at 720p). Agents can check
+  **what** is drawn there. Frame rate has to be checked on a real GPU.
+
+## 2. Architecture
+
+```
+input ──► sim (fixed 240 Hz) ──► telemetry + events ──┬─► tricks ─► rep ─► unlocks
+             ▲                        │                └─► audio, HUD
+             │                        ▼
+   resolved bike spec          render (display rate, interpolated)
+             ▲
+   base bike + installed parts ◄── garage ◄── inventory ◄── unlocks
+```
+
+Rules that keep the parts independent:
+
+1. `sim`, `tricks` and `progression` never import Three.js or touch the DOM.
+   They run in Node, so they can be tested without a browser.
+2. Data flows one way. Rendering reads the simulation and never changes it.
+3. Upgrades never add special cases to the physics. A pure function turns
+   *base bike + parts* into a `BikeSpec`, and the sim only sees the result.
+4. Bikes, parts, tricks, levels and rewards are data files, checked on load.
+5. All randomness is seeded, so any run or track can be reproduced in a test.
+
+```
+game/
+  src/contracts/     shared types; changed only by the lead
+  src/sim/           chassis, suspension, tyres, rider, assists
+  src/sim/powertrain/  gas and electric
+  src/track/         seeded track generation, terrain heights, surfaces
+  src/tricks/        trick detection, combos
+  src/progression/   rep, levels, rewards, saves
+  src/garage/        parts, spec resolution
+  src/render/  src/audio/  src/ui/  src/input/
+  data/              bikes, parts, tricks, levels
+  tests/             unit, physics scenarios, browser
+```
+
+## 3. Physics
+
+**Model.** Bike and rider are one rigid body with a movable rider mass. Each
+wheel is a sprung contact point found by a shape or ray query against the
+terrain, not a jointed body; stiff joints at these forces tend to go unstable.
+
+- **Suspension:** spring, separate compression and rebound damping, progressive
+  bottom-out, anti-squat from chain force at the rear.
+- **Tyres:** longitudinal and lateral grip from slip, sharing one friction
+  limit, scaled by surface (hardpack, loam, sand, mud, grass).
+- **Wheel spin:** each wheel has its own rotation and inertia. Throttle and brake
+  in the air therefore pitch the bike, as on a real one.
+- **Rider:** lean forward/back and left/right moves the mass. This drives
+  wheelies, preload for jumps, whips and landings.
+- **Balance:** two wheels fall over unaided, so a controller applies limited
+  steering and lean corrections. Its strength is the difficulty setting, from
+  *Assisted* to *Sim*. It is a capped torque, so mistakes still cause crashes.
+- **Crash:** triggered by impact force, rider contact or tip-over angle, then a
+  ragdoll and a quick respawn.
+
+**Gas and electric** share one interface: controls and wheel speed in, wheel
+torque out.
+
+| | Gas | Electric |
+|---|---|---|
+| Torque | Curve with a power band | Full from zero, falling off at constant power |
+| Drivetrain | Clutch, 5 gears, stall, flywheel | Single gear, no clutch |
+| Off throttle | Engine braking | Adjustable regen |
+| Limits | Rev limiter, being in the wrong gear | Battery charge and heat reduce power |
+| Character | Harder to ride, higher top speed | Easier launch, heavier, quiet |
+
+**Main risk: feel.** Tests can show that a bike is stable and plausible but not
+that it is fun. So the bike is built on a plain grey test track before any art,
+and you ride it and approve it before other work depends on it.
+
+## 4. Rep and progression (built first)
+
+**A run:** ride a generated track start to finish. Rep comes from tricks, speed,
+clean landings, near misses, optional objectives and finishing.
+
+**Combos**
+
+- Tricks go into a *pending* pot. Riding away cleanly for 1.5 s *(start)* banks it.
+- Each different trick in a combo adds ×0.5, to a maximum of ×5 *(start)*.
+- Repeating a trick in the same run pays 100%, 70%, 50%, then 30% *(start)*.
+- A crash loses the pending pot. Banked rep is never taken away.
+- Landing quality (angle, sideways slip, suspension bottom-out) scales the pot
+  from ×0.5 to ×1.5 *(start)*.
+
+**Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
+frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
+
+**Levels.** Total rep needed for level *L* is `500 × (L − 1)^1.6` *(start)*:
+
+| Level | 2 | 5 | 10 | 20 | 30 |
+|---|---|---|---|---|---|
+| Total rep | 500 | 4,600 | 16,800 | 55,600 | 109,000 |
+
+A first run should reach level 2. Rep is never spent.
+
+**Items**
+
+- Every level gives something: usually a pick of one from three items, with fixed
+  milestones for the big unlocks (first electric bike, new bike class, new biome).
+- Item types: performance parts, bikes, and cosmetics (gear, liveries, plates).
+- Duplicates are not offered. There is no paid currency.
+
+**Performance parts**
+
+| Slot | Changes |
+|---|---|
+| Exhaust, intake, ECU (gas) | Torque curve, rev limit, throttle response |
+| Clutch, flywheel (gas) | Launch, stall resistance, how fast it revs |
+| Motor, controller, battery (electric) | Peak torque, regen, capacity, heat, weight |
+| Sprockets | Acceleration against top speed |
+| Forks, shock | Spring rate, damping, travel |
+| Tyres | Grip by surface |
+| Brakes, wheels, frame | Stopping power, wheel inertia, weight, stiffness |
+
+Descenders' unlocks are mostly cosmetic; ours change speed, which risks making
+veterans simply faster. To limit that, most parts are trade-offs (sand tyres are
+worse on hardpack), pure improvements are small and capped, and times are only
+compared within a bike's performance class.
+
+**Why it can be built before the bike:** it only consumes events such as
+`takeoff`, `landing`, `crash` and per-tick telemetry. Tests feed it scripted ones.
+
+## 5. Tracks and graphics
+
+- **Track:** a seeded path is laid out, shaped into terrain, then given jumps,
+  berms, whoops and ruts. Jump gaps are sized from the speed the bike can really
+  reach, and a simulated rider must finish a track before it is offered.
+- **One height source** feeds both physics and graphics, so wheels never float
+  or sink. Finer ruts are visual only at first.
+- **Look:** stylised rather than photoreal. Clean shapes, strong light and
+  shadow, fog, dust and roost particles. Achievable without an art team.
+- **Assets:** original or CC0 only, with a licence list. No real bike brands.
+- **Budget:** 60 fps at 1080p on a mid-range laptop GPU, under 300 draw calls,
+  under 1M triangles, first load under 25 MB *(start)*.
+
+## 6. Milestones
+
+Each ends in something you can open and judge.
+
+| # | Result | Done when |
+|---|---|---|
+| M0 | Project skeleton, contracts, automated checks | An empty scene runs; type, test and build checks pass |
+| M1a | Rep system | Scripted runs give the exact expected rep, levels and items; saves survive reload and version change; a debug page lets you play with it |
+| M1b | Rideable bike on a grey test track, gas and electric | Physics scenarios pass, and **you approve the feel** |
+| M2 | Joined up: ride, trick, crash, earn rep, unlock, fit a part | A full loop works in the browser, and a fitted part measurably changes the bike |
+| M3 | Generated tracks, first biome | 100 seeds are completed by the simulated rider |
+| M4 | Art, audio, particles, menus | Frame rate confirmed on your machine |
+| M5 | Content and balance | Simulated careers match the intended level pace |
+
+M1a and M1b run at the same time. Multiplayer, replays, mobile and a track editor
+are out of scope until M5.
+
+## 7. Working with multiple agents
+
+**Roles**
+
+- **Lead** (main session): writes contracts, assigns work, merges, reports to you.
+- **Builders:** one per folder, each in its own git worktree. A builder edits only
+  its own folder and asks the lead for contract changes.
+- **Verifiers:** separate agents that did not write the code. They get the
+  requirement and the code but not the builder's reasoning, and must try to break it.
+
+| Wave | Parallel builders | Verifier's focus |
+|---|---|---|
+| 1 (M0) | Lead only | – |
+| 2 (M1) | Progression · Tricks and combos · Bike dynamics · Powertrains and garage | Rep exploits, lost or corrupted saves; energy gain, instability |
+| 3 (M2) | HUD and garage UI · Integration | Full loop in a real browser |
+| 4 (M3–M4) | Tracks · Rendering · Audio | Impossible tracks, draw-call budget, screenshots |
+
+At most four builders at once: beyond that, merging costs more than it saves.
+
+**A task is finished only when all of these hold**
+
+1. Type check, lint, unit tests and build pass from a clean checkout.
+2. A verifier has confirmed each acceptance point with evidence (test output,
+   numbers or a screenshot).
+3. Tests were not weakened to pass; the verifier reads test changes first.
+4. The lead has run the merged result.
+
+**Physics scenarios** (run in Node on every change): settles at rest without
+jitter; coasting never gains energy; 0–60 km/h time, top speed and braking distance
+in range; a 20 m jump matches the expected arc; throttle and brake pitch the bike
+the correct way in the air; survives whoops at speed; no invalid numbers after 10
+minutes of random input; same input gives the same result.
+
+**What agents cannot judge:** handling feel, whether it is fun, and real frame rate.
+Those are your calls at M1b and M4.
+
+## 8. This repository
+
+- The game lives in `game/`. The existing root files stay as they are.
+- `.well-known/appspecific/com.tesla.3p.public-key.pem` must stay reachable at its
+  current URL. Any deployment we add has to include it and be checked for it,
+  since dot-folders are easily dropped from build uploads.
+- The repository is public, so all code and assets will be too.
+- Nothing goes live until you say so.
