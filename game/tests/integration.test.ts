@@ -3,6 +3,7 @@ import type { RiderInput } from '../src/contracts/bike.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
+import { createAutoShift } from '../src/sim/autoshift.ts';
 import { createBikeSim, flatGround } from '../src/sim/index.ts';
 import { createPowertrain } from '../src/sim/powertrain/index.ts';
 
@@ -55,4 +56,27 @@ test('gearing and motor parts change the real bike the way they promise', () => 
   expect(drag('bike-gas-250', ['sprocket-tall']).top).toBeGreaterThan(stock * 1.03);
   expect(drag('bike-gas-250', ['sprocket-short']).top).toBeLessThan(stock * 0.97);
   expect(drag('bike-electric-mx', ['motor-high-torque']).top).toBeLessThan(drag('bike-electric-mx').top * 0.98);
+});
+
+test.each(['bike-gas-125', 'bike-gas-250', 'bike-gas-450'])('automatic gearbox takes %s through every gear and back without hunting', (id) => {
+  const { spec, sim } = make(id);
+  const auto = createAutoShift(spec);
+  const gears = [1];
+  let top = 0;
+  const ride = (seconds: number, input: RiderInput) => {
+    for (let i = 0; i < seconds * TICK_HZ; i++) {
+      const s = sim.step(auto(input, sim.view, 1 / TICK_HZ));
+      top = Math.max(top, s.telemetry.speed * 3.6);
+      const { gear, stalled } = sim.view.powertrain;
+      expect(stalled).toBe(false);
+      if (gear !== gears.at(-1)) gears.push(gear);
+    }
+  };
+  ride(25, { ...idle, throttle: 1, leanForward: 0.6 });
+  expect(gears).toEqual([1, 2, 3, 4, 5]);
+  expect(top).toBeGreaterThan(drag(id).top * 0.97);
+  ride(12, { ...idle, frontBrake: 0.3, rearBrake: 0.2 });
+  expect(gears).toEqual([1, 2, 3, 4, 5, 4, 3, 2, 1]);
+  ride(3, { ...idle, throttle: 1, leanForward: 0.6 });
+  expect(sim.view.crashed).toBe(false);
 });
