@@ -6,10 +6,13 @@ export interface PoseBinding<T> { pose: Exclude<RiderPose, 'seated'>; hold: read
 
 /** Indices are W3C "standard" mapping positions; other layouts are converted first. */
 export interface PadBindings {
-  /** Left stick: X steers, Y leans rider forward and back. */
-  move: { x: number; y: number } | null;
-  /** Right stick: X leans sideways (whips). Y only counts towards the dead zone. */
-  whip: { x: number; y: number } | null;
+  /**
+   * Stick axis for each control, or null. Axes 0/1 are the left stick and 2/3
+   * the right; each stick's dead zone is radial over the axes bound on it.
+   */
+  steer: number | null;
+  leanForward: number | null;
+  leanSide: number | null;
   /** Buttons with a 0 to 1 value. */
   throttle: number;
   frontBrake: number;
@@ -22,33 +25,60 @@ export interface PadBindings {
   poses: readonly PoseBinding<number>[];
 }
 
-/** Named as DualShock 4 / Xbox. */
-export const STANDARD_PAD: PadBindings = {
-  move: { x: 0, y: 1 },
-  whip: { x: 2, y: 3 },
-  throttle: 7, // R2 / RT
-  frontBrake: 6, // L2 / LT
-  rearBrake: 0, // Cross / A
-  clutch: 4, // L1 / LB
-  shiftUp: [5], // R1 / RB
-  shiftDown: [1], // Circle / B
-  restart: [8], // Share / Back
-  pause: [9], // Options / Start
-  poses: [
-    { pose: 'superman', hold: [2, 3] }, // Square + Triangle / X + Y
-    { pose: 'no-hander', hold: [2] }, // Square / X
-    { pose: 'no-footer', hold: [3] }, // Triangle / Y
-    { pose: 'superman', hold: [12] }, // D-pad up
-    { pose: 'no-hander', hold: [14] }, // D-pad left
-    { pose: 'no-footer', hold: [15] }, // D-pad right
-  ],
-};
+const DPAD_TRICKS: readonly PoseBinding<number>[] = [
+  { pose: 'superman', hold: [12] }, // D-pad up
+  { pose: 'no-hander', hold: [14] }, // D-pad left
+  { pose: 'no-footer', hold: [15] }, // D-pad right
+];
+
+/** Layouts to offer in settings. Named as DualShock 4 / Xbox. */
+export const PAD_PRESETS = {
+  /** The right thumb stays on the stick: it is the rider's body. */
+  'body-stick': {
+    steer: 0, // left stick X
+    leanForward: 3, // right stick Y
+    leanSide: 2, // right stick X
+    throttle: 7, // R2 / RT
+    frontBrake: 6, // L2 / LT
+    rearBrake: 4, // L1 / LB
+    clutch: 5, // R1 / RB
+    shiftUp: [0], // Cross / A
+    shiftDown: [2], // Square / X
+    restart: [8], // Share / Back
+    pause: [9], // Options / Start
+    poses: DPAD_TRICKS,
+  },
+  /** Left stick steers and leans forward and back; right stick only whips. */
+  classic: {
+    steer: 0,
+    leanForward: 1,
+    leanSide: 2,
+    throttle: 7,
+    frontBrake: 6,
+    rearBrake: 0, // Cross / A
+    clutch: 4, // L1 / LB
+    shiftUp: [5], // R1 / RB
+    shiftDown: [1], // Circle / B
+    restart: [8],
+    pause: [9],
+    poses: [
+      { pose: 'superman', hold: [2, 3] }, // Square + Triangle / X + Y
+      { pose: 'no-hander', hold: [2] }, // Square / X
+      { pose: 'no-footer', hold: [3] }, // Triangle / Y
+      ...DPAD_TRICKS,
+    ],
+  },
+} as const satisfies Record<string, PadBindings>;
+
+export type PadPresetName = keyof typeof PAD_PRESETS;
+export const DEFAULT_PRESET: PadPresetName = 'body-stick';
 
 /**
  * For unknown pads the browser cannot map. Axes past the first two are not read:
  * on many such pads they are triggers resting at -1, which would hold a lean on.
+ * With no known right stick, forward lean moves to the left stick.
  */
-export const FALLBACK_PAD: PadBindings = { ...STANDARD_PAD, whip: null };
+export const fallbackPad = (b: PadBindings): PadBindings => ({ ...b, leanForward: 1, leanSide: null });
 
 export interface KeyBindings {
   throttle: readonly string[];
@@ -104,25 +134,36 @@ export type TriggerTuning = StickTuning;
 export interface Rate { attack: number; release: number }
 
 export interface Tuning {
-  move: StickTuning;
-  whip: StickTuning;
-  throttle: TriggerTuning;
-  brake: TriggerTuning;
-  clutch: TriggerTuning;
+  leftStick: StickTuning;
+  rightStick: StickTuning;
+  /** L2 / LT. */
+  leftTrigger: TriggerTuning;
+  /** R2 / RT. */
+  rightTrigger: TriggerTuning;
   keys: {
     throttle: Rate; frontBrake: Rate; rearBrake: Rate; clutch: Rate;
     steer: Rate; leanForward: Rate; leanSide: Rate;
   };
-  /** Smoothing for the on/off pad buttons, so Cross and L1 do not snap. */
+  /** Smoothing for the on/off pad buttons, so the brake and clutch do not snap. */
   padButtons: { rearBrake: Rate; clutch: Rate };
 }
 
+/** The parts of the tuning that have a dead zone and response curve. */
+export const ANALOG_PARTS = ['leftStick', 'rightStick', 'leftTrigger', 'rightTrigger'] as const;
+export type AnalogPart = (typeof ANALOG_PARTS)[number];
+
+/** Allowed ranges, for sliders. */
+export const TUNING_LIMITS = {
+  deadZone: { min: 0, max: 0.5 },
+  saturation: { min: 0.6, max: 1 },
+  curve: { min: 0.3, max: 4 },
+} as const satisfies Record<keyof StickTuning, { min: number; max: number }>;
+
 export const DEFAULT_TUNING: Tuning = {
-  move: { deadZone: 0.12, saturation: 0.92, curve: 1.5 },
-  whip: { deadZone: 0.15, saturation: 0.92, curve: 1.3 },
-  throttle: { deadZone: 0.04, saturation: 0.95, curve: 1 },
-  brake: { deadZone: 0.06, saturation: 0.95, curve: 1 },
-  clutch: { deadZone: 0.06, saturation: 0.95, curve: 1 },
+  leftStick: { deadZone: 0.12, saturation: 0.92, curve: 1.5 },
+  rightStick: { deadZone: 0.12, saturation: 0.92, curve: 1.3 },
+  leftTrigger: { deadZone: 0.06, saturation: 0.95, curve: 1 },
+  rightTrigger: { deadZone: 0.04, saturation: 0.95, curve: 1 },
   keys: {
     throttle: { attack: 4, release: 8 },
     frontBrake: { attack: 4, release: 10 },
