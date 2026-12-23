@@ -1,0 +1,157 @@
+import type { SimEvent, SimStep, Telemetry } from '../contracts/sim.ts';
+import { SCORING, TRICKS, type TrickId } from './catalog.ts';
+import { TrickDetector, type DetectedTrick } from './detector.ts';
+
+export type BankReason = 'combo' | 'objective' | 'finish' | 'speed' | 'no-crash';
+
+export type ScoreEvent =
+  | { type: 'trick'; id: TrickId; points: number; repeat: number }
+  | { type: 'landing'; quality: number }
+  /** Rep now belongs to the player. Always a whole number above zero. */
+  | { type: 'banked'; rep: number; reason: BankReason }
+  | { type: 'lost'; rep: number };
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** 0.5 (barely saved) to 1.5 (perfect). The worst of the three faults decides. */
+export function landingQuality(e: Extract<SimEvent, { type: 'landing' }>): number {
+  const fault = Math.max(
+    Math.abs(e.slopeError) / (Math.PI / 4),
+    Math.abs(e.slip) / (Math.PI / 4),
+    e.bottomOut,
+  );
+  const { landingMin, landingMax } = SCORING;
+  return landingMax - (landingMax - landingMin) * clamp(fault, 0, 1);
+}
+
+const usable = (t: Telemetry) =>
+  t.dt > 0 &&
+  [t.dt, t.speed, t.pitchRate, t.yawRate, t.roll, t.yawOffset].every(Number.isFinite);
+
+/** Scores one run. Feed it every sim step in order. */
+export class RunScorer {
+  private detector = new TrickDetector();
+  private potPoints = 0;
+  private potTricks = new Set<TrickId>();
+  private timesDone = new Map<TrickId, number>();
+  private objectives = new Set<string>();
+  private cleanTime = 0;
+  private down = false;
+  private crashes = 0;
+  private over = false;
+  private total = 0;
+
+  get multiplier(): number {
+    const { comboStep, comboMax } = SCORING;
+    return this.potTricks.size === 0 ? 1 : Math.min(comboMax, 1 + comboStep * (this.potTricks.size - 1));
+  }
+  /** Rep at stake right now. */
+  get pending(): number {
+    // The nudge stops summed tick times from turning an exact .5 into .4999.
+    return Math.round(this.potPoints * this.multiplier + 1e-6);
+  }
+  /** 0 to 1: how close the pot is to banking. */
+  get bankProgress(): number {
+    return this.potTricks.size === 0 ? 0 : clamp(this.cleanTime / SCORING.bankDelay, 0, 1);
+  }
+  get active(): DetectedTrick[] {
+    return this.detector.active;
+  }
+  get banked(): number {
+    return this.total;
+  }
+  get finished(): boolean {
+    return this.over;
+  }
+
+  step(step: SimStep): ScoreEvent[] {
+    if (this.over) return [];
+    const out: ScoreEvent[] = [];
+    const { events, telemetry } = step;
+
+    // A crash beats anything else that happened in the same tick.
+    if (events.some((e) => e.type === 'crash') && !this.down) {
+      this.down = true;
+      this.crashes++;
+      if (this.pending > 0) out.push({ type: 'lost', rep: this.pending });
+      this.clearPot();
+      this.detector.reset();
+    }
+
+    if (!this.down) {
+      let quality = 1;
+      for (const e of events) if (e.type === 'landing') quality = landingQuality(e);
+      if (usable(telemetry)) this.ride(step, quality, out);
+      for (const e of events)
+        if (e.type === 'near-miss') this.add({ id: 'near-miss', amount: 1, air: false }, 1, out);
+    }
+
+    for (const e of events) {
+      if (e.type === 'objective' && !this.objectives.has(e.id)) {
+        this.objectives.add(e.id);
+        this.bank(SCORING.objectiveRep, 'objective', out);
+      } else if (e.type === 'finish') {
+        this.finish(e, out);
+        return out;
+      }
+    }
+    if (events.some((e) => e.type === 'respawn')) this.down = false;
+    return out;
+  }
+
+  private ride(step: SimStep, quality: number, out: ScoreEvent[]): void {
+    const tricks = this.detector.step(step);
+    if (tricks.some((t) => t.air)) out.push({ type: 'landing', quality });
+    for (const t of tricks) this.add(t, quality, out);
+
+    // Bumps and new tricks pause the timer; only a finished trick restarts it.
+    // Restarting on every bump would make a pot impossible to bank in whoops.
+    if (this.potTricks.size > 0 && !this.detector.busy) {
+      this.cleanTime += step.telemetry.dt;
+      if (this.cleanTime >= SCORING.bankDelay) this.bankPot(out);
+    }
+  }
+
+  private add(t: DetectedTrick, quality: number, out: ScoreEvent[]): void {
+    const def = TRICKS[t.id];
+    const done = this.timesDone.get(t.id) ?? 0;
+    this.timesDone.set(t.id, done + 1);
+    const factors = SCORING.repeatFactors;
+    const repeat = factors[Math.min(done, factors.length - 1)]!;
+    const points = def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1);
+    this.potPoints += points;
+    this.potTricks.add(t.id);
+    this.cleanTime = 0;
+    out.push({ type: 'trick', id: t.id, points: Math.round(points), repeat });
+  }
+
+  private finish(e: Extract<SimEvent, { type: 'finish' }>, out: ScoreEvent[]): void {
+    if (!this.down) {
+      for (const t of this.detector.finish()) this.add(t, 1, out);
+      this.bankPot(out);
+    }
+    this.bank(SCORING.finishRep, 'finish', out);
+    // Full bonus at 25% under par, nothing at 25% over.
+    if (e.time > 0 && e.parTime > 0) {
+      const share = clamp((1.25 - e.time / e.parTime) / 0.5, 0, 1);
+      this.bank(Math.round(SCORING.speedRep * share), 'speed', out);
+    }
+    if (this.crashes === 0) this.bank(SCORING.noCrashRep, 'no-crash', out);
+    this.over = true;
+  }
+
+  private bankPot(out: ScoreEvent[]): void {
+    this.bank(this.pending, 'combo', out);
+    this.clearPot();
+  }
+  private clearPot(): void {
+    this.potPoints = 0;
+    this.potTricks.clear();
+    this.cleanTime = 0;
+  }
+  private bank(rep: number, reason: BankReason, out: ScoreEvent[]): void {
+    if (rep <= 0) return;
+    this.total += rep;
+    out.push({ type: 'banked', rep, reason });
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "bankDelay": 1.5,
+  "comboStep": 0.5,
+  "comboMax": 5,
+  "repeatFactors": [1, 0.7, 0.5, 0.3],
+  "landingMin": 0.5,
+  "landingMax": 1.5,
+  "finishRep": 200,
+  "speedRep": 200,
+  "noCrashRep": 100,
+  "objectiveRep": 150,
+  "levelBase": 500,
+  "levelExponent": 1.6,
+  "maxLevel": 30,
+  "milestones": {
+    "5": "bike-electric-mx",
+    "10": "bike-gas-250",
+    "18": "bike-electric-pro",
+    "25": "bike-gas-450",
+    "30": "livery-gold"
+  },
+  "starterItems": ["bike-gas-125"],
+  "rarityWeights": { "common": 6, "rare": 3, "epic": 1 }
+}

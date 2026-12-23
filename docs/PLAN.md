@@ -4,7 +4,7 @@ Descenders' structure (short runs, tricks, rep, unlocks) with dirt bikes whose
 handling comes from simulated forces, in the direction of MX Bikes. Gas and
 electric bikes, with component upgrades that change how the bike performs.
 
-Status: proposed. Numbers marked *(start)* are first guesses to be tuned.
+Status: approved, in progress. Numbers marked *(start)* are first guesses to be tuned.
 
 ## 1. Decisions
 
@@ -114,8 +114,9 @@ clean landings, near misses, optional objectives and finishing.
 - Each different trick in a combo adds ×0.5, to a maximum of ×5 *(start)*.
 - Repeating a trick in the same run pays 100%, 70%, 50%, then 30% *(start)*.
 - A crash loses the pending pot. Banked rep is never taken away.
-- Landing quality (angle, sideways slip, suspension bottom-out) scales the pot
-  from ×0.5 to ×1.5 *(start)*.
+- Landing quality (angle, sideways slip, suspension bottom-out) scales that jump's
+  tricks from ×0.5 to ×1.5 *(start)*. It does not scale the whole pot, or a string
+  of small perfect hops would multiply it without limit.
 
 **Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
 frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
@@ -190,6 +191,8 @@ are out of scope until M5.
 **Roles**
 
 - **Lead** (main session): writes contracts, assigns work, merges, reports to you.
+- **Models:** Sonnet for well-defined work (UI, data, powertrain formulas); the
+  stronger model for bike dynamics and verification.
 - **Builders:** one per folder, each in its own git worktree. A builder edits only
   its own folder and asks the lead for contract changes.
 - **Verifiers:** separate agents that did not write the code. They get the

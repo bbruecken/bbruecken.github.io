@@ -1,0 +1,15 @@
+{
+  "air-time":   { "name": "Air time",   "points": 60,  "per": "second", "max": 5 },
+  "wheelie":    { "name": "Wheelie",    "points": 35,  "per": "second", "max": 10 },
+  "stoppie":    { "name": "Stoppie",    "points": 80,  "per": "second", "max": 4 },
+  "drift":      { "name": "Drift",      "points": 40,  "per": "second", "max": 5 },
+  "whip":       { "name": "Whip",       "points": 120, "per": "45 degrees", "max": 2 },
+  "scrub":      { "name": "Scrub",      "points": 100, "per": "45 degrees", "max": 2 },
+  "backflip":   { "name": "Backflip",   "points": 250, "per": "rotation", "max": 4 },
+  "frontflip":  { "name": "Frontflip",  "points": 320, "per": "rotation", "max": 4 },
+  "spin-360":   { "name": "360",        "points": 280, "per": "rotation", "max": 4 },
+  "no-hander":  { "name": "No-hander",  "points": 150, "per": "second", "max": 3 },
+  "no-footer":  { "name": "No-footer",  "points": 130, "per": "second", "max": 3 },
+  "superman":   { "name": "Superman",   "points": 260, "per": "second", "max": 3 },
+  "near-miss":  { "name": "Near miss",  "points": 25,  "per": "event", "max": 1 }
+}

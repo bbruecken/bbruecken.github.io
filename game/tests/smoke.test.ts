@@ -1,0 +1,48 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import type { SimStep } from '../src/contracts/sim.ts';
+import { awardRep, claimReward, newProfile, nextReward } from '../src/progression/profile.ts';
+import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
+import { RideScript } from '../src/tricks/script.ts';
+import { RunScorer } from '../src/tricks/scorer.ts';
+
+const play = (steps: readonly SimStep[]) => {
+  const s = new RunScorer();
+  return { events: steps.flatMap((x) => s.step(x)), scorer: s };
+};
+
+test('a perfect one-second backflip banks exactly the expected rep', () => {
+  const { events } = play(new RideScript().ride(0.1).jump(1, { flips: 1 }).ride(2).steps);
+  // (60 air + 250 flip) x 1.5 landing x 1.5 for two different tricks
+  expect(events.filter((e) => e.type === 'banked')).toEqual([{ type: 'banked', rep: 698, reason: 'combo' }]);
+});
+
+test('a crash loses the pot but not banked rep', () => {
+  const { events, scorer } = play(
+    new RideScript().jump(1).ride(2).wheelie(2).ride(0.5).jump(1, { flips: 1, crash: true }).ride(3).steps,
+  );
+  expect(events.filter((e) => e.type === 'lost')).toEqual([{ type: 'lost', rep: 70 }]);
+  expect(scorer.banked).toBe(90);
+});
+
+test('a whole career can be claimed, always with three choices', () => {
+  for (let seed = 0; seed < 200; seed++) {
+    let p = awardRep(newProfile(seed), repForLevel(MAX_LEVEL));
+    expect(levelForRep(p.rep)).toBe(MAX_LEVEL);
+    for (let r = nextReward(p); r; r = nextReward(p)) {
+      if (r.kind === 'pick') expect(new Set(r.choices).size, `seed ${seed} level ${r.level}`).toBe(3);
+      p = claimReward(p, r.kind === 'pick' ? r.choices[0]!.id : undefined);
+    }
+    expect(p.claimedLevel).toBe(MAX_LEVEL);
+    expect(p.owned.length).toBe(MAX_LEVEL); // starter + one per level
+  }
+});
+
+test('game logic never imports graphics', () => {
+  for (const dir of ['contracts', 'tricks', 'progression', 'sim', 'garage']) {
+    let files: string[] = [];
+    try { files = readdirSync(`src/${dir}`, { recursive: true }) as string[]; } catch { continue; }
+    for (const f of files.filter((x) => x.endsWith('.ts')))
+      expect(readFileSync(`src/${dir}/${f}`, 'utf8'), f).not.toMatch(/from '(three|.*\/(render|ui|lab)\/)/);
+  }
+});
