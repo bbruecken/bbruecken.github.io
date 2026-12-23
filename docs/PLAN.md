@@ -181,6 +181,7 @@ Each ends in something you can open and judge.
 | M1a | Rep system | Scripted runs give the exact expected rep, levels and items; saves survive reload and version change; a debug page lets you play with it |
 | M1b | Rideable bike on a grey test track, gas and electric | Physics scenarios pass, and **you approve the feel** |
 | M2 | Joined up: ride, trick, crash, earn rep, unlock, fit a part | A full loop works in the browser, and a fitted part measurably changes the bike |
+| M2b | Local network play | Two browsers join one host and ride together; you confirm it across two real computers |
 | M3 | Generated tracks, first biome | 100 seeds are completed by the simulated rider |
 | M4 | Art, audio, particles, menus | Frame rate confirmed on your machine |
 | M5 | Content and balance | Simulated careers match the intended level pace |
@@ -188,20 +189,25 @@ Each ends in something you can open and judge.
 M1a and M1b run at the same time. Replays, mobile and a track editor are out of
 scope until M5.
 
-### Multiplayer (after M5, allowed for now)
+### Multiplayer: local network (M2b, after the full single-player loop)
 
-The design supports a hosted server, but none of it is built. What keeps it open:
-the sim has no graphics in it and runs in Node, ticks are fixed, all control goes
-through one small `RiderInput`, and tracks rebuild from a seed.
+One computer on the network hosts; the others open its address in a browser.
+Nothing is public and there is no hosting bill.
 
-- **Step 1, ghost lobbies:** everyone rides the same track and sees each other
-  without collisions. Each player simulates their own bike and a small server
-  relays positions. Suits Descenders-style play and hides lag well.
-- **Step 2, contact racing:** the server runs the physics and clients predict and
-  correct. Much more work; only if bumping bikes matters.
-- **Needs either way:** paid hosting for a long-running server (GitHub Pages only
-  serves files) and accounts. Rep must be awarded by the server if it is to be
-  trusted; today it is stored in the player's browser.
+- **Host:** one Node command that serves the built game and relays players over
+  WebSockets. Only the host needs Node installed.
+- **First version:** everyone rides the same track and sees each other, without
+  collisions. Each player's browser simulates its own bike and sends its position.
+- **Later, if wanted:** bikes that collide, with the host running the physics. This
+  is much more work, though low network lag makes it easier than over the internet.
+- **Rep** stays in each player's own browser. Fine among people who know each other.
+- **To settle by testing:** some browsers only allow gamepads on secure pages, so
+  the host may need a local HTTPS certificate that joining computers accept. The
+  host's firewall may also have to allow the port.
+
+The design already allows for it: the sim has no graphics in it and runs in Node,
+ticks are fixed, control goes through one small `RiderInput`, and tracks rebuild
+from a seed.
 
 ## 7. Working with multiple agents
 
