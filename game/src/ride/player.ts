@@ -1,6 +1,7 @@
 /** A recorded attempt ready to be watched: the whole of it simulated once. No DOM. */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
 import { TICK_HZ, type SimStep } from '../contracts/sim.ts';
+import { wrapAngle } from '../sim/math.ts';
 import type { Attempt } from './record.ts';
 import { rerun, type Check } from './rerun.ts';
 import type { Snapshot } from './rig.ts';
@@ -19,6 +20,7 @@ export interface Playback {
   at(time: number): {
     previous: Snapshot; current: Snapshot; blend: number; spec: BikeSpec; sim: { view: BikeView };
     telemetry: SimStep['telemetry']; input: RiderInput; reason: string | null;
+    wheelSpeeds: [number, number];
   };
 }
 
@@ -44,6 +46,9 @@ export function prepare(attempt: Attempt, ground: Ground): Playback {
       return {
         previous: a.snap, current: b.snap, blend: Math.min(1, exact - i), spec, sim: { view: b.view },
         telemetry: b.telemetry, input: b.input, reason: b.reason,
+        // Samples are close enough that a wheel turns less than half way between them.
+        wheelSpeeds: [wrapAngle(b.view.front.spin - a.view.front.spin), wrapAngle(b.view.rear.spin - a.view.rear.spin)]
+          .map((d) => (d * TICK_HZ) / KEEP) as [number, number],
       };
     },
   };

@@ -223,3 +223,29 @@ test('the replacement arithmetic is as accurate as needed', async () => {
   expect(m.atan(1)).toBeCloseTo(Math.PI / 4, 15);
   expect([m.atan2(0, -1), m.atan2(-0, -1), m.atan2(1, 0), m.hypot(3, 4)]).toEqual([Math.PI, -Math.PI, Math.PI / 2, 5]);
 });
+
+test('the short report leads with marks and crashes and stays small', async () => {
+  const { BUDGET, compactReport, indexText } = await import('../src/ride/compact.ts');
+  const { session } = parseSession(text);
+  session.marks[0]!.note = 'front kicked';
+  const report = analyse(session, ground);
+  const short = compactReport(report);
+  expect(new TextEncoder().encode(short).length).toBeLessThanOrEqual(BUDGET);
+  expect(short).toMatch(/Replay matches[\s\S]*MARK WRONG a1 at [\d.]+s: front kicked[\s\S]*CRASHES \(1\)[\s\S]*CRASH a\d[\s\S]*MEASUREMENTS/);
+  // The moments that matter come with their 3 s at 10 Hz.
+  expect(short.split('\n').filter((l) => /^\s*-?\d\.\d\s+\d+/.test(l)).length).toBeGreaterThan(40);
+  expect(short).toMatch(/slpF\s+slpR\s+gnd\s+frk\s+shk/);
+  expect(report.attempts.flatMap((a) => a.features).map((f) => f.id)).toContain('tabletop');
+  // Many marks: all are still listed, and the size holds.
+  session.marks = Array.from({ length: 30 }, (_, i) => ({ attempt: 1, tick: 400 + i, kind: 'bad' as const, note: 'x'.repeat(40) }));
+  const busy = compactReport(analyse(session, ground));
+  expect(new TextEncoder().encode(busy).length).toBeLessThanOrEqual(BUDGET);
+  expect(busy.match(/^MARK WRONG/gm)).toHaveLength(30);
+  expect(busy).toMatch(/left out for size/);
+
+  const index = indexText(session.attempts, session.marks, 'page/phys', 'now', new Map([[1, 'a.txt']]));
+  const lines = index.trim().split('\n');
+  expect(lines).toHaveLength(session.attempts.length + 1);
+  expect(lines[0]).toContain('build page/phys');
+  expect(lines.at(-1)).toMatch(/^a1 \| gas-125 \| assist 100% \| run \| marks: 30 wrong \| ok [\d.]+s \| a\.txt$/);
+});

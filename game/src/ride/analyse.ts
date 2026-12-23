@@ -34,6 +34,10 @@ export interface Row {
   slide: number;
   /** Rear wheel speed over ground speed, minus one: + spinning, -1 locked. */
   slip: number;
+  frontSlip: number;
+  /** Suspension used, 0 to 1. */
+  fork: number;
+  shock: number;
   grounded: string;
   throttle: number;
   frontBrake: number;
@@ -76,6 +80,44 @@ export interface Turn {
 
 export interface Braking { t: number; from: number; to: number; distance: number; decel: number; front: number; rear: number }
 
+/** One pass over a feature. */
+export interface Pass {
+  id: string;
+  /** km/h. */
+  entry: number;
+  slowest: number;
+  exit: number;
+  /** Degrees: furthest nose down and up, and largest lean. */
+  nose: [number, number];
+  lean: number;
+  /** Furthest from the centre line, m, and the most suspension used. */
+  wide: number;
+  fork: number;
+  shock: number;
+}
+
+/** Where each feature is, as distance along the track. */
+const SPANS = [['whoops', 50, 90], ['tabletop', 150, 183], ['double', 240, 270], ['berm', 340, 410]] as const;
+
+function passes(rows: Row[], wide: number[]): Pass[] {
+  return SPANS.flatMap(([id, from, to]) => {
+    const inside = (r: Row) => r.s >= from && r.s <= to;
+    const first = rows.findIndex(inside);
+    if (first < 0) return [];
+    let end = first;
+    while (end + 1 < rows.length && inside(rows[end + 1]!)) end++;
+    const span = rows.slice(first, end + 1);
+    const low = (pick: (r: Row) => number) => span.reduce((a, r) => Math.min(a, pick(r)), Infinity);
+    const high = (pick: (r: Row) => number) => span.reduce((a, r) => Math.max(a, pick(r)), -Infinity);
+    return [{
+      id, entry: round(span[0]!.speed), slowest: round(low((r) => r.speed)), exit: round(span.at(-1)!.speed),
+      nose: [round(low((r) => r.pitch)), round(high((r) => r.pitch))], lean: round(high((r) => Math.abs(r.lean))),
+      wide: round(wide.slice(first, end + 1).reduce((a, b) => Math.max(a, b), 0)),
+      fork: round(high((r) => r.fork), 2), shock: round(high((r) => r.shock), 2),
+    }];
+  });
+}
+
 export interface Axis { min: number; max: number; fullShare: number; jitter: number | null }
 
 export interface Outcome {
@@ -87,6 +129,7 @@ export interface Outcome {
   maxSpeed: number;
   meanSpeed: number;
   jumps: Jump[];
+  features: Pass[];
 }
 
 export interface AttemptReport extends Outcome {
@@ -118,7 +161,7 @@ export interface Report {
   attempts: AttemptReport[];
 }
 
-function rowOf(rig: Rig, ground: Ground, input: Row | Parameters<Rig['step']>[0], tick: number, previousSpin: number): Row {
+function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick: number, previous: { front: number; rear: number }): Row {
   const v = rig.sim.view;
   const forward = rotate(v.orientation, { x: 0, y: 0, z: 1 });
   const left = rotate(v.orientation, { x: 1, y: 0, z: 0 });
@@ -128,13 +171,15 @@ function rowOf(rig: Rig, ground: Ground, input: Row | Parameters<Rig['step']>[0]
   const pitch = Math.asin(Math.max(-1, Math.min(1, forward.y)));
   const slope = Math.atan2(-(n.x * forward.x + n.z * forward.z) / flat, n.y);
   const speed = Math.hypot(v.velocity.x, v.velocity.z);
-  const spin = wrapAngle(v.rear.spin - previousSpin) * TICK_HZ * rig.spec.rear.wheel.radius;
+  const over = (end: 'front' | 'rear') =>
+    (speed > 2 ? (wrapAngle(v[end].spin - previous[end]) * TICK_HZ * rig.spec[end].wheel.radius) / speed - 1 : 0);
   return {
     t: tick / TICK_HZ, s: locate(v.position.x, v.position.z).s, y: v.position.y, speed: speed * 3.6,
     pitch: pitch * DEG, pitchToGround: (pitch - slope) * DEG,
     lean: Math.atan2(left.y, up.y) * DEG, yaw: 0,
     slide: speed > 2 ? wrapAngle(Math.atan2(forward.x, forward.z) - Math.atan2(v.velocity.x, v.velocity.z)) * DEG : 0,
-    slip: speed > 2 ? spin / speed - 1 : 0,
+    slip: over('rear'), frontSlip: over('front'),
+    fork: v.front.compression / rig.spec.front.suspension.travel, shock: v.rear.compression / rig.spec.rear.suspension.travel,
     grounded: `${v.front.grounded ? 'F' : '-'}${v.rear.grounded ? 'R' : '-'}`,
     throttle: input.throttle, frontBrake: input.frontBrake, rearBrake: input.rearBrake, clutch: input.clutch,
     steer: input.steer, leanForward: input.leanForward, leanSide: input.leanSide,
@@ -153,12 +198,13 @@ const every = (rows: Row[], from: number, to: number, step: number) => {
 /** Runs an attempt and measures it. `bike` replaces the recorded one. */
 function ride(attempt: Attempt, ground: Ground, bike?: Override) {
   const rows: Row[] = [];
+  const wide: number[] = [];
   const points = new Map<number, Vec3>();
   const wanted = new Set<number>();
   for (let i = 0; i < attempt.checkpoints.length; i += CHECK) wanted.add(attempt.checkpoints[i]!);
   const jumps: Jump[] = [];
   let air: (Jump & { from: number }) | null = null;
-  let spin = 0;
+  let spin = { front: 0, rear: 0 };
   let heading: number | null = null;
   let crashTick = -1;
   let reason = '';
@@ -166,11 +212,12 @@ function ride(attempt: Attempt, ground: Ground, bike?: Override) {
   let last: { x: number; z: number } = attempt.start;
   const check = rerun(attempt, ground, ({ tick, input, step, rig, view }) => {
     const row = rowOf(rig, ground, input, tick, spin);
-    spin = view.rear.spin;
+    spin = { front: view.front.spin, rear: view.rear.spin };
     const h = Math.atan2(view.velocity.x, view.velocity.z);
     row.yaw = heading !== null && row.speed > 4 ? wrapAngle(h - heading) * TICK_HZ * DEG : 0;
     heading = h;
     rows.push(row);
+    wide.push(locate(view.position.x, view.position.z).off);
     if (wanted.has(tick)) points.set(tick, view.position);
     distance += Math.hypot(view.position.x - last.x, view.position.z - last.z);
     last = view.position;
@@ -229,6 +276,7 @@ function ride(attempt: Attempt, ground: Ground, bike?: Override) {
     maxSpeed: round(max(speeds)),
     meanSpeed: round(speeds.reduce((a, b) => a + b, 0) / Math.max(1, speeds.length)),
     jumps,
+    features: passes(rows, wide),
   };
   return { rows, points, check, outcome, crashTick };
 }
@@ -363,14 +411,14 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
         maxSlide: round(max(rows.map((r) => (r.grounded !== '--' && r.speed > 8 ? Math.abs(r.slide) : 0)))),
       },
       braking: braking(rows),
-      beforeCrash: crashTick < 0 ? null : every(rows, crashTick - 2 * TICK_HZ, crashTick, TICK_HZ / 5),
+      beforeCrash: crashTick < 0 ? null : every(rows, crashTick - 3 * TICK_HZ, crashTick, TICK_HZ / 10),
       controller: controllerUse(frames, session.pad),
       frames: {
         count: frames.length, medianMs: round(median(times)), worstMs: round(max(times)),
         slow: frames.filter((f) => f.dt > 25).slice(0, 20).map((f) => ({ t: sec(f.tick), ms: round(f.dt) })),
       },
       marks: session.marks.filter((m) => m.attempt === a.n).map((m) => ({
-        kind: m.kind, t: sec(m.tick), note: m.note, rows: every(rows, m.tick - 3 * TICK_HZ, m.tick, TICK_HZ / 4),
+        kind: m.kind, t: sec(m.tick), note: m.note, rows: every(rows, m.tick - 3 * TICK_HZ, m.tick, TICK_HZ / 10),
       })),
       now: null,
     };

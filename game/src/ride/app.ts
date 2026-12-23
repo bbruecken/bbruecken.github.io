@@ -32,7 +32,7 @@ export function startRide(root: HTMLElement): void {
   const recorder = new Recorder();
   const controller = () => ({ preset: input.preset, tuning: structuredClone(input.tuning) });
   const session = new RideSession(ground, { ...defaultConfig(), ...saved.config }, recorder, controller);
-  const capture = createCapture(recorder, () => recorder.finalCheck(session.sim));
+  const capture = createCapture(recorder, () => recorder.finalCheck(session.sim), (text) => say(text));
 
   const canvas = el('canvas', { 'aria-label': 'Test track', role: 'img' });
   root.append(el('h1', { class: 'hidden' }, 'Moto test track'), canvas);
@@ -105,6 +105,8 @@ export function startRide(root: HTMLElement): void {
     readout.node.classList.remove('floating');
     banner.hidden = true;
     readout.node.hidden = !telemetryWanted;
+    // The same Esc press is waiting in the input layer: it must not also resume.
+    while (input.takePause());
     rep.hidden = !repWanted;
     side.hidden = menu.hidden = false;
     go.focus();
@@ -123,7 +125,7 @@ export function startRide(root: HTMLElement): void {
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
     el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node), setup.node,
-      el('div', { class: 'row' }, ...saveButtons(), capture.folderButton ?? ''),
+      capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
       capture.status, replay.message));
@@ -180,8 +182,8 @@ export function startRide(root: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'F2' || e.repeat || replay.active) return;
     e.preventDefault();
-    // Straight to a file, with no questions: the dialog is there for notes.
-    void capture.save().then(() => say(capture.status.textContent ?? ''));
+    // Straight to files, with no questions: the dialog is there for notes.
+    void capture.save();
   });
 
   // ---- Events --------------------------------------------------------------

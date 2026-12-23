@@ -225,12 +225,13 @@ export class Recorder {
     return mark;
   }
 
-  /** The whole file's text, or only attempt `only`. */
-  text(meta: Omit<SessionMeta, 'format' | 'version'>, only?: number): string {
-    const attempts = this.done.filter((d) => only === undefined || d.attempt.n === only).map((d) => d.text);
+  /** The whole file's text, or only the attempts numbered in `only`. */
+  text(meta: Omit<SessionMeta, 'format' | 'version'>, only?: readonly number[]): string {
+    const wanted = (n: number) => only === undefined || only.includes(n);
+    const attempts = this.done.filter((d) => wanted(d.attempt.n)).map((d) => d.text);
     const open = this.open;
-    if (open && open.ticks > 0 && (only === undefined || open.n === only)) attempts.push(JSON.stringify(open));
-    const marks = this.marks.filter((m) => only === undefined || m.attempt === only);
+    if (open && open.ticks > 0 && wanted(open.n)) attempts.push(JSON.stringify(open));
+    const marks = this.marks.filter((m) => wanted(m.attempt));
     const head = JSON.stringify({ format: FORMAT, version: VERSION, ...meta, marks });
     return `${head.slice(0, -1)},"attempts":[${attempts.join(',')}]}`;
   }

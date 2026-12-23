@@ -6,7 +6,8 @@ const pad = (v: string | number, n: number) => String(v).padStart(n);
 function table(rows: Row[]): string[] {
   const columns: [keyof Row, string, number][] = [
     ['t', 't', 7], ['s', 's', 6], ['speed', 'km/h', 6], ['pitch', 'nose', 6], ['pitchToGround', 'toGnd', 6],
-    ['lean', 'lean', 6], ['yaw', 'yaw/s', 6], ['slide', 'slide', 6], ['slip', 'slip', 6], ['grounded', 'gnd', 4],
+    ['lean', 'lean', 6], ['yaw', 'yaw/s', 6], ['slide', 'slide', 6], ['slip', 'slipR', 6], ['frontSlip', 'slipF', 6], ['grounded', 'gnd', 4],
+    ['fork', 'fork', 5], ['shock', 'shock', 6],
     ['throttle', 'thr', 5], ['frontBrake', 'fbr', 5], ['rearBrake', 'rbr', 5], ['steer', 'steer', 6],
     ['leanForward', 'fwd', 6], ['leanSide', 'side', 6],
   ];
@@ -36,6 +37,9 @@ function attempt(a: AttemptReport): string[] {
         : 'not landed') +
       `; in air fwd ${i.leanForward.join('..')}, steer ${i.steer}, side ${i.leanSide}, throttle ${i.throttle}, rear brake ${i.rearBrake}`);
   }
+  for (const p of a.features)
+    out.push(`${p.id}: in ${p.entry}, slowest ${p.slowest}, out ${p.exit} km/h; nose ${p.nose.join('..')}°, lean ${p.lean}°, ` +
+      `${p.wide} m off centre, fork ${Math.round(p.fork * 100)}%, shock ${Math.round(p.shock * 100)}%`);
   if (a.turns.length) {
     out.push(`turns (${a.turns.length}): km/h / stick -> peak yaw°/s, lean°, seconds to 50% and 90%`);
     for (const t of a.turns.slice(0, 12))
@@ -54,7 +58,7 @@ function attempt(a: AttemptReport): string[] {
   const f = a.frames;
   out.push(`frames: ${f.count}, median ${f.medianMs} ms, worst ${f.worstMs} ms` +
     (f.slow.length ? `; slow at ${f.slow.map((s) => `${s.t} s (${s.ms} ms)`).join(', ')}` : ''));
-  if (a.beforeCrash) out.push('last 2 s before the crash:', ...table(a.beforeCrash));
+  if (a.beforeCrash) out.push('last 3 s before the crash:', ...table(a.beforeCrash));
   for (const m of a.marks)
     out.push(`MARK "${m.kind === 'bad' ? 'felt wrong' : 'felt good'}" at ${m.t} s${m.note ? `: ${m.note}` : ''}`, ...table(m.rows));
   if (a.now) {

@@ -55,3 +55,4 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .replay p { margin: 0; }
 .replay > input { width: 100%; }
 .telemetry.floating { position: fixed; top: 12px; right: 12px; }
+.folder p { margin: 0 0 4px; }

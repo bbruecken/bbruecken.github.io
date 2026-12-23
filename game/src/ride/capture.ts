@@ -1,15 +1,17 @@
-/** Saving what was recorded: downloads, the note dialog, and the optional folder. */
+/** Saving what was recorded: downloads, the note dialog, and the recordings folder. */
 import { el } from '../lab/dom.ts';
-import { gzip, type Attempt, type Recorder } from './record.ts';
-import { hash, physicsHash } from './rerun.ts';
+import { indexText } from './compact.ts';
+import { picker, pickFolder, rememberedFolder, rememberFolder, writeFile, type Folder } from './folder.ts';
 import { connectedPad } from './menu.ts';
+import type { Attempt, Recorder } from './record.ts';
+import ReportWorker from './report-worker.ts?worker&inline';
+import type { Done, Job } from './report-worker.ts';
+import { hash, physicsHash } from './rerun.ts';
 
-interface Writable { write(data: Blob): Promise<void>; close(): Promise<void> }
-interface Folder { name: string; getFileHandle(name: string, o: { create: boolean }): Promise<{ createWritable(): Promise<Writable> }> }
-type Picker = (o: { mode: 'readwrite' }) => Promise<Folder>;
-
-const CONTENTS = 'The file holds your controls and stick movements, the bike\'s motion and settings, ' +
+const CONTENTS = 'The files hold your controls and stick movements, the bike\'s motion and settings, ' +
   'your marks and notes, the controller\'s name, the browser version and the time. Nothing else.';
+/** Short attempts are gathered until they add up to this many ticks. */
+const BATCH_TICKS = 10 * 240;
 
 const browserName = () => {
   const found = [/Edg\/(\d+)/, /OPR\/(\d+)/, /Firefox\/(\d+)/, /(?:Headless)?Chrome\/(\d+)/, /Version\/(\d+).*Safari/]
@@ -29,21 +31,61 @@ const stamp = (d: Date) => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
 };
 
-export function createCapture(recorder: Recorder, finalCheck: () => void) {
+/** One recording file and its report, named after the attempts in it. */
+interface Batch { name: string; attempts: number[] }
+
+export function createCapture(recorder: Recorder, finalCheck: () => void, say: (text: string) => void) {
   const started = stamp(new Date());
   let note = '';
   let build: { page: string; physics: string } | null = null;
   let pad: string | null = null;
   const status = el('p', { class: 'saved', role: 'status', 'data-test': 'saved' });
+  const tell = (text: string) => (status.textContent = text);
 
-  function text(only?: number): string {
-    build ??= { page: pageBuild(), physics: physicsHash() };
+  const buildId = () => (build ??= { page: pageBuild(), physics: physicsHash() });
+  function text(only?: number[]): string {
     finalCheck();
     return recorder.text({
-      saved: new Date().toISOString(), browser: browserName(), pad: (pad = connectedPad()?.id ?? pad), build, note,
+      saved: new Date().toISOString(), browser: browserName(), pad: (pad = connectedPad()?.id ?? pad),
+      build: buildId(), note,
     }, only);
   }
 
+  // ---- Packing and reporting, in a worker -----------------------------------
+  let worker: Worker | null = null;
+  let jobs = 0;
+  const waiting = new Map<number, (done: Done | null) => void>();
+  function process(body: string): Promise<Done | null> {
+    return new Promise((resolve) => {
+      try {
+        if (!worker) {
+          worker = new ReportWorker();
+          worker.onmessage = (e: MessageEvent<Done>) => {
+            waiting.get(e.data.id)?.(e.data);
+            waiting.delete(e.data.id);
+          };
+          worker.onerror = () => {
+            for (const settle of waiting.values()) settle(null);
+            waiting.clear();
+            worker = null;
+          };
+        }
+        const id = ++jobs;
+        waiting.set(id, resolve);
+        worker.postMessage({ id, text: body } satisfies Job);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+  /** Without a worker the recording is still saved, only the report is missing. */
+  const plain = async (body: string): Promise<Done> => ({
+    id: 0, report: 'This browser would not start the report. The recording is complete: run scripts/replay.mjs on it.\n',
+    blob: await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).blob(),
+  });
+  const pack = async (body: string) => (await process(body)) ?? plain(body);
+
+  // ---- Download -------------------------------------------------------------
   function download(blob: Blob, name: string): void {
     const url = URL.createObjectURL(blob);
     const a = el('a', { href: url, download: name });
@@ -55,20 +97,135 @@ export function createCapture(recorder: Recorder, finalCheck: () => void) {
 
   async function save(): Promise<void> {
     if (recorder.attempts.length === 0) {
-      status.textContent = 'Nothing recorded yet: ride first.';
+      tell('Nothing recorded yet: ride first.');
+      say(status.textContent!);
       return;
     }
     try {
-      const name = `moto-session-${stamp(new Date())}.json.gz`;
-      const blob = await gzip(text());
-      download(blob, name);
-      status.textContent = `Saved ${name} (${Math.ceil(blob.size / 1024)} kB).`;
+      const name = `moto-session-${stamp(new Date())}`;
+      tell('Saving…');
+      const { blob, report } = await pack(text());
+      download(blob, `${name}.json.gz`);
+      download(new Blob([report], { type: 'text/plain' }), `${name}.txt`);
+      tell(`Saved ${name}.json.gz (${Math.ceil(blob.size / 1024)} kB) and its report ${name}.txt.`);
     } catch (e) {
-      status.textContent = `Could not save: ${e instanceof Error ? e.message : String(e)}`;
+      tell(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    say(status.textContent!);
+  }
+
+  // ---- The recordings folder ------------------------------------------------
+  let folder: Folder | null = null;
+  let kept: Folder | null = null;
+  let pending: number[] = [];
+  const batches: Batch[] = [];
+  let queue = Promise.resolve();
+
+  const choose = el('button', { type: 'button', 'data-test': 'folder', click: () => void pick() }, 'Choose the recordings folder');
+  const reconnect = el('button', {
+    type: 'button', class: 'go', hidden: '', 'data-test': 'reconnect', click: () => void allow(),
+  });
+  const folderNote = el('p', { class: 'saved', 'data-test': 'folder-note' },
+    'To save every ride by itself, pick the folder named "recordings" and allow the page to edit files there.');
+  const folderControls = picker() ? el('div', { class: 'folder' }, folderNote, el('div', { class: 'row' }, reconnect, choose)) : null;
+
+  function use(next: Folder): void {
+    folder = next;
+    reconnect.hidden = true;
+    choose.textContent = 'Change folder';
+    folderNote.textContent = `Saving each ride and its report to "${next.name}".` +
+      (next.name === 'recordings' ? '' : ' (Its name is not "recordings": check this is the one you meant.)');
+    // What was ridden before the folder was given goes there too.
+    const held = new Set([...batches.flatMap((b) => b.attempts), ...pending]);
+    pending.push(...recorder.attempts.filter((a) => a.end !== 'open' && !held.has(a.n)).map((a) => a.n));
+    flush();
+  }
+
+  async function pick(): Promise<void> {
+    choose.blur();
+    try {
+      const next = await pickFolder();
+      await rememberFolder(next);
+      use(next);
+    } catch (e) {
+      const name = (e as Error).name;
+      if (name === 'SecurityError') tell('Click that button with the mouse: the browser will not open it from the controller.');
+      else if (name !== 'AbortError') tell('This page may not use a folder. Use Save session instead.');
     }
   }
 
-  // ---- The dialog ----------------------------------------------------------
+  async function allow(): Promise<void> {
+    reconnect.blur();
+    try {
+      if ((await kept!.requestPermission!({ mode: 'readwrite' })) === 'granted') use(kept!);
+    } catch {
+      tell('The browser would not reconnect. Choose the folder again.');
+    }
+  }
+
+  if (picker())
+    void rememberedFolder().then(async (found) => {
+      if (!found || folder) return;
+      kept = found;
+      if ((await found.queryPermission?.({ mode: 'readwrite' })) === 'granted') return use(found);
+      reconnect.textContent = `Reconnect "${found.name}"`;
+      reconnect.hidden = false;
+    }).catch(() => {});
+
+  /** Writes a batch's recording and report, then the index. One at a time. */
+  function write(batch: Batch): void {
+    const to = folder;
+    if (!to) return;
+    const body = text(batch.attempts);
+    queue = queue.then(async () => {
+      const { blob, report } = await pack(body);
+      await writeFile(to, `${batch.name}.json.gz`, blob);
+      await writeFile(to, `${batch.name}.txt`, report);
+      await writeIndex(to);
+    }).catch(() => {
+      folder = null;
+      tell('Automatic saving stopped: the folder could not be written. Use Save session instead.');
+      say(status.textContent!);
+    });
+  }
+
+  function writeIndex(to: Folder): Promise<void> {
+    const files = new Map(batches.flatMap((b) => b.attempts.map((n) => [n, `${b.name}.txt`] as const)));
+    const { page, physics } = buildId();
+    return writeFile(to, 'latest.txt', indexText(recorder.attempts, recorder.marks, `${page}/${physics}`, started, files));
+  }
+
+  /** Puts everything waiting, and the attempt being ridden, into a batch and writes it. */
+  function flush(): void {
+    if (!folder) return;
+    const open = recorder.attempts.find((a) => a.end === 'open');
+    const attempts = [...pending, ...(open ? [open.n] : [])];
+    if (attempts.length === 0) return;
+    const name = `moto-${started}_a${String(attempts[0]).padStart(3, '0')}`;
+    const old = batches.findIndex((b) => b.name === name);
+    const batch = { name, attempts };
+    if (old < 0) batches.push(batch);
+    else batches[old] = batch;
+    // The open attempt stays in this batch until it ends and fills it up.
+    write(batch);
+  }
+
+  function ended(attempt: Attempt): void {
+    const written = batches.find((b) => b.attempts.includes(attempt.n) && !pending.includes(attempt.n) &&
+      !pending.some((n) => b.attempts.includes(n)));
+    // A mark made late, on an attempt already on disk.
+    if (written) return write(written);
+    if (!pending.includes(attempt.n)) pending.push(attempt.n);
+    const all = recorder.attempts.filter((a) => pending.includes(a.n));
+    const worth = all.reduce((n, a) => n + a.ticks, 0) >= BATCH_TICKS || attempt.crash !== null ||
+      recorder.marks.some((m) => pending.includes(m.attempt));
+    if (!worth) return;
+    flush();
+    pending = [];
+  }
+  recorder.onClose = ended;
+
+  // ---- The dialog -----------------------------------------------------------
   const noteBox = el('textarea', { rows: '3', 'data-test': 'note', placeholder: 'Anything to add? (optional)' });
   const markList = el('div', { class: 'marks' });
   const dialog = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Save session', hidden: '', 'data-test': 'save-dialog' },
@@ -79,6 +236,9 @@ export function createCapture(recorder: Recorder, finalCheck: () => void) {
           click: () => {
             note = noteBox.value;
             dialog.hidden = true;
+            // Notes belong in the folder's reports as well.
+            for (const batch of batches)
+              if (recorder.marks.some((m) => m.note && batch.attempts.includes(m.attempt))) write(batch);
             void save();
           },
         }, 'Download'),
@@ -86,64 +246,16 @@ export function createCapture(recorder: Recorder, finalCheck: () => void) {
 
   function openDialog(): void {
     noteBox.value = note;
-    const rows = recorder.marks.map((mark, i) => {
+    markList.replaceChildren(...recorder.marks.map((mark, i) => {
       const box = el('input', { type: 'text', 'data-test': `mark-note-${i}`, maxlength: '200', placeholder: 'What happened?' });
       box.value = mark.note;
       box.addEventListener('input', () => (mark.note = box.value));
       const what = `Attempt ${mark.attempt}, ${(mark.tick / 240).toFixed(1)} s, felt ${mark.kind === 'bad' ? 'wrong' : 'good'}`;
       return el('label', { class: 'field' }, el('span', {}, what), box);
-    });
-    markList.replaceChildren(...rows);
+    }));
     dialog.hidden = false;
     noteBox.focus();
   }
 
-  // ---- Automatic saving to a folder -----------------------------------------
-  const picker = (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;
-  let folder: Folder | null = null;
-  let queue = Promise.resolve();
-  const folderButton = picker
-    ? el('button', { type: 'button', 'data-test': 'folder', click: () => void choose() }, 'Save automatically to a folder')
-    : null;
-
-  async function choose(): Promise<void> {
-    try {
-      folder = await picker!.call(window, { mode: 'readwrite' });
-      status.textContent = `Each attempt is now saved to "${folder.name}" as it ends.`;
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') status.textContent = 'This page may not use a folder. Use Save session instead.';
-    }
-  }
-
-  function write(attempt: Attempt): void {
-    const to = folder;
-    // A reset straight after a reset is not worth a file.
-    if (!to || (attempt.ticks < 240 && !recorder.marks.some((m) => m.attempt === attempt.n))) return;
-    const body = text(attempt.n);
-    const name = `moto-session-${started}_attempt-${String(attempt.n).padStart(3, '0')}.json.gz`;
-    queue = queue.then(async () => {
-      try {
-        const out = await (await to.getFileHandle(name, { create: true })).createWritable();
-        await out.write(await gzip(body));
-        await out.close();
-      } catch {
-        folder = null;
-        status.textContent = 'Automatic saving stopped: the folder could not be written. Use Save session instead.';
-      }
-    });
-  }
-  recorder.onClose = write;
-
-  return {
-    save,
-    openDialog,
-    dialog,
-    status,
-    folderButton,
-    /** Keeps the attempt still being ridden on disk too, when the game pauses. */
-    flush() {
-      const open = recorder.attempts.at(-1);
-      if (open?.end === 'open') write(open);
-    },
-  };
+  return { save, openDialog, dialog, status, folderControls, flush };
 }

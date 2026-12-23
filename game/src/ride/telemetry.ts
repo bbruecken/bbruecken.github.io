@@ -3,7 +3,10 @@ import { el, setText } from '../lab/dom.ts';
 import { rotate } from '../sim/math.ts';
 import type { RideSession } from './session.ts';
 
-export type Readable = Pick<RideSession, 'spec' | 'telemetry' | 'input'> & { sim: Pick<RideSession['sim'], 'view'> };
+export type Readable = Pick<RideSession, 'spec' | 'telemetry' | 'input'> & { sim: Pick<RideSession['sim'], 'view'> } & {
+  /** Front and rear wheel rotation, rad/s, where known; else worked out from the angles seen. */
+  wheelSpeeds?: [number, number];
+};
 
 const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
 const pct = (v: number) => `${String(Math.round(v * 100)).padStart(4)}%`;
@@ -35,11 +38,12 @@ export function telemetryPanel() {
       if (node.hidden || !t || !input) return;
       const forward = rotate(v.orientation, { x: 0, y: 0, z: 1 });
       const travel = (c: number, max: number, down: boolean) => `${pct(c / max)} ${down ? 'down' : 'air'}`;
+      const turning = session.wheelSpeeds ?? omega;
       const ground = (radius: number, w: number) => `${String(Math.round(w * radius * 3.6)).padStart(4)}`;
       setText(node, [
         'from controls     bike',
-        `throttle ${pct(input.throttle)}   rear ${ground(spec.rear.wheel.radius, omega[1])} km/h`,
-        `frnt brk ${pct(input.frontBrake)}   frnt ${ground(spec.front.wheel.radius, omega[0])} km/h`,
+        `throttle ${pct(input.throttle)}   rear ${ground(spec.rear.wheel.radius, turning[1])} km/h`,
+        `frnt brk ${pct(input.frontBrake)}   frnt ${ground(spec.front.wheel.radius, turning[0])} km/h`,
         `rear brk ${pct(input.rearBrake)}   spd  ${String(Math.round(t.speed * 3.6)).padStart(4)} km/h`,
         `clutch   ${pct(input.clutch)}   yaw  ${deg(t.yawRate)}/s`,
         `steer    ${pct(input.steer)}   bars ${deg(v.steerAngle)}`,
