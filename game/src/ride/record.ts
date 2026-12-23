@@ -10,7 +10,7 @@ import { ANALOG, STEPS, type Start } from './rig.ts';
 import type { RideConfig } from './setup.ts';
 
 export const FORMAT = 'moto-session';
-export const VERSION = 1;
+export const VERSION = 2;
 /** A state checkpoint every this many ticks. */
 export const CHECK_EVERY = TICK_HZ / 4;
 export const KEEP_TICKS = 20 * 60 * TICK_HZ;
@@ -22,7 +22,9 @@ const RUN = 9;
 export const CHECK_FIELDS = [
   'tick', 'x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'steer',
   'frontCompression', 'frontSpin', 'frontGrounded', 'rearCompression', 'rearSpin', 'rearGrounded',
-  'crashed', 'rpm', 'gear', 'stalled', 'charge', 'heat',
+  'crashed', 'rpm', 'gear', 'stalled', 'charge', 'heat', 'riderX', 'riderY', 'riderZ',
+  'frontLoad', 'frontSlip', 'frontSlipAngle', 'frontGripUsed', 'frontSag',
+  'rearLoad', 'rearSlip', 'rearSlipAngle', 'rearGripUsed', 'rearSag',
 ] as const;
 export const CHECK = CHECK_FIELDS.length;
 /** Numbers per display frame, each stored as the change from the frame before. */
@@ -37,6 +39,8 @@ export interface Change {
   /** The sliders moved: the choices, and the bike that resulted. */
   config?: RideConfig;
   spec?: BikeSpec;
+  /** Sim sliders moved, by path. */
+  tuning?: Record<string, number>;
   controller?: Controller;
 }
 
@@ -50,6 +54,8 @@ export interface Attempt {
   spec: BikeSpec;
   assist: number;
   tuning: unknown;
+  /** The sim sliders away from their defaults, so the same can be tried on another build. */
+  sliders: Record<string, number>;
   ground: { id: string; hash: string };
   controller: Controller;
   /** The feature being practised, if any. */
@@ -73,7 +79,8 @@ export interface SessionMeta {
   saved: string;
   browser: string;
   pad: string | null;
-  build: { page: string; physics: string };
+  /** `page` tells builds of the page apart; `sim` builds of the physics and track. */
+  build: { page: string; sim: string };
   note: string;
 }
 export interface Session extends SessionMeta { attempts: Attempt[]; marks: Mark[] }
@@ -82,7 +89,7 @@ export interface Session extends SessionMeta { attempts: Attempt[]; marks: Mark[
 export interface RawPad { axes: readonly number[]; buttons: readonly number[] }
 
 export type AttemptStart = Pick<Attempt,
-  'config' | 'spec' | 'assist' | 'tuning' | 'ground' | 'controller' | 'feature' | 'start' | 'launch'>;
+  'config' | 'spec' | 'assist' | 'tuning' | 'sliders' | 'ground' | 'controller' | 'feature' | 'start' | 'launch'>;
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -94,7 +101,8 @@ export function stateOf(sim: MotoSim, tick: number): number[] {
     tick, v.position.x, v.position.y, v.position.z, q.x, q.y, q.z, q.w,
     v.velocity.x, v.velocity.y, v.velocity.z, v.steerAngle,
     v.front.compression, v.front.spin, +v.front.grounded, v.rear.compression, v.rear.spin, +v.rear.grounded,
-    +v.crashed, p.rpm, p.gear, +p.stalled, p.charge, p.heat,
+    +v.crashed, p.rpm, p.gear, +p.stalled, p.charge, p.heat, v.rider.x, v.rider.y, v.rider.z,
+    ...[sim.tyres.front, sim.tyres.rear].flatMap((t) => [t.load, t.slip, t.slipAngle, t.gripUsed, t.sag]),
   ];
 }
 
@@ -157,7 +165,10 @@ export class Recorder {
     if (!a) return;
     // A slider dragged while paused would otherwise leave a copy for every step.
     const last = a.changes.at(-1);
-    if (last?.tick === a.ticks) Object.assign(last, copy(change));
+    if (last?.tick === a.ticks) {
+      const tuning = { ...last.tuning, ...change.tuning };
+      Object.assign(last, copy(change), Object.keys(tuning).length ? { tuning } : {});
+    }
     else a.changes.push({ tick: a.ticks, ...copy(change) });
   }
 
@@ -336,7 +347,7 @@ export function parseSession(text: string): Opened {
   const session: Session = {
     format: FORMAT, version: VERSION, saved: String(data.saved ?? ''), browser: String(data.browser ?? ''),
     pad: typeof data.pad === 'string' ? data.pad : null,
-    build: { page: String(build.page ?? '?'), physics: String(build.physics ?? '?') },
+    build: { page: String(build.page ?? '?'), sim: String(build.sim ?? '?') },
     note: typeof data.note === 'string' ? data.note : '', attempts, marks,
   };
   return { session, problems };

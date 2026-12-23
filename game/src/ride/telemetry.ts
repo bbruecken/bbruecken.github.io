@@ -4,12 +4,25 @@ import { rotate } from '../sim/math.ts';
 import type { RideSession } from './session.ts';
 
 export type Readable = Pick<RideSession, 'spec' | 'telemetry' | 'input'> & { sim: Pick<RideSession['sim'], 'view'> } & {
+  /** Given by a replay; a live sim has its own. */
+  tyres?: RideSession['sim']['tyres'];
   /** Front and rear wheel rotation, rad/s, where known; else worked out from the angles seen. */
   wheelSpeeds?: [number, number];
 };
 
 const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
 const pct = (v: number) => `${String(Math.round(v * 100)).padStart(4)}%`;
+
+type Reading = RideSession['sim']['tyres']['front'];
+const TYRE_ROWS: [string, (t: Reading) => string][] = [
+  ['load N', (t) => String(Math.round(t.load))],
+  ['slip', (t) => `${Math.round(t.slip * 100)}%`],
+  ['slip ang', (t) => deg(t.slipAngle)],
+  ['grip used', (t) => `${Math.round(t.gripUsed * 100)}%`],
+  ['sag mm', (t) => String(Math.round(t.sag * 1000))],
+];
+const tyreRows = (t: { front: Reading; rear: Reading }) =>
+  TYRE_ROWS.map(([name, of]) => `${name.padEnd(9)}${of(t.front).padStart(7)}${of(t.rear).padStart(8)}`);
 
 export function telemetryPanel() {
   const node = el('pre', { class: 'panel telemetry', hidden: '', 'data-test': 'telemetry' });
@@ -52,6 +65,8 @@ export function telemetryPanel() {
         `                  slide ${deg(t.yawOffset)}`,
         `fork  ${travel(v.front.compression, spec.front.suspension.travel, v.front.grounded)}`,
         `shock ${travel(v.rear.compression, spec.rear.suspension.travel, v.rear.grounded)}`,
+        'tyres      front    rear',
+        ...tyreRows(session.tyres ?? (session.sim as RideSession['sim']).tyres),
       ].join('\n'));
     },
   };

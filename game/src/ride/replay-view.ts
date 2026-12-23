@@ -3,6 +3,7 @@ import type { Ground } from '../contracts/bike.ts';
 import { el, setText } from '../lab/dom.ts';
 import { prepare, type Playback } from './player.ts';
 import { readSession, SessionError, type Session } from './record.ts';
+import { simBuild } from './rerun.ts';
 
 const SPEEDS = [1, 0.5, 0.25, 0.1];
 
@@ -54,16 +55,18 @@ export function replayView(ground: Ground, onOpen: () => void, onClose: () => vo
   function select(index: number): void {
     if (!session?.attempts[index]) return;
     play(false);
-    playback = prepare(session.attempts[index], ground);
+    playback = prepare(session.attempts[index], ground, session.build.sim);
     pick.value = String(index);
     scrub.max = String(playback.length);
     const { attempt: a, check } = playback;
     info.textContent = [
       `${a.config.bike}, assist ${Math.round(a.assist * 100)}%`,
       a.crash ? `crashed: ${a.crash.reason}` : 'no crash',
-      check.mismatch
-        ? `This replay drifts from what was ridden from ${(check.mismatch.tick / 240).toFixed(2)} s.`
-        : 'Matches the recording.',
+      !check.sameBuild
+        ? `Recorded on another build (${session.build.sim}; this is ${simBuild()}): you see what this build does with those controls, not what was ridden.`
+        : check.mismatch
+          ? `This replay drifts from what was ridden from ${(check.mismatch.tick / 240).toFixed(2)} s.`
+          : 'Matches the recording.',
       ...problems,
     ].join(' · ');
     marks.replaceChildren(...session.marks.filter((m) => m.attempt === a.n).map((m) => el('button', {
@@ -125,7 +128,10 @@ export function replayView(ground: Ground, onOpen: () => void, onClose: () => vo
       return !node.hidden;
     },
     attempts: () => session?.attempts.map((a) => ({ n: a.n, ticks: a.ticks, crash: a.crash })) ?? [],
-    state: () => playback && { time, playing, speed, length: playback.length, exact: !playback.check.mismatch, checked: playback.check.checked },
+    state: () => playback && {
+      time, playing, speed, length: playback.length, sameBuild: playback.check.sameBuild,
+      exact: playback.check.sameBuild && !playback.check.mismatch, checked: playback.check.checked,
+    },
     /** Moves playback on by a frame and says what to draw. */
     frame(dt: number) {
       if (!playback) return null;

@@ -49,12 +49,12 @@ interface Block { head: string; rows: Row[] | null }
 
 export function compactReport(report: Report, budget = BUDGET): string {
   const top = [
-    `RIDE REPORT ${report.saved} | build ${report.build.recorded.page}/${report.build.recorded.physics} | ${report.browser}`,
+    `RIDE REPORT ${report.saved} | build ${report.build.recorded.page}.${report.build.recorded.sim} | ${report.browser}`,
     ...(report.note ? [`NOTE: ${report.note.slice(0, 500)}`] : []),
     ...report.warnings.map((w) => `WARNING: ${w}`),
   ];
-  const off = report.attempts.filter((a) => !a.match.exact);
-  top.push(off.length
+  const off = report.attempts.filter((a) => a.match.sameBuild && !a.match.exact);
+  if (report.attempts.every((a) => a.match.sameBuild)) top.push(off.length
     ? `REPLAY DIFFERS on attempt ${off.map((a) => a.n).join(', ')}: figures are approximate there.`
     : 'Replay matches the ride exactly.');
 

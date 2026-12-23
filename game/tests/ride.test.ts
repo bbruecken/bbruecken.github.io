@@ -8,11 +8,12 @@ import { ChaseCamera } from '../src/render/chase.ts';
 import { tileData } from '../src/render/terrain.ts';
 import { wheelGaps } from '../src/ride/gaps.ts';
 import { geometryOf, placeBike } from '../src/ride/pose.ts';
-import { CRASH_PAUSE, DT, MAX_CATCH_UP, RideSession, riderOffset } from '../src/ride/session.ts';
-import { loadSettings, saveSettings, SETTINGS_KEY } from '../src/ride/settings.ts';
+import { CRASH_PAUSE, DT, MAX_CATCH_UP, RideSession } from '../src/ride/session.ts';
+import { loadSettings, OLD_SETTINGS_KEY, saveSettings, SETTINGS_KEY } from '../src/ride/settings.ts';
 import { applyFeel, buildSpec, defaultConfig, settingsText } from '../src/ride/setup.ts';
 import { CHECKPOINTS, LENGTH, locate, pointAt, Progress } from '../src/ride/track.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
+import { DEFAULT_ASSIST } from '../src/sim/index.ts';
 
 const ground = createTestTrack();
 const idle: RiderInput = {
@@ -123,17 +124,12 @@ test('catch-up is capped and reads input once for every tick', () => {
   expect(reads).toBe(Math.round(MAX_CATCH_UP / DT));
 });
 
-test('the drawn rider follows view.rider as soon as the sim has it', () => {
-  expect(riderOffset({}, { x: 0.1, z: 0.2 })).toEqual({ x: 0.1, y: 0, z: 0.2 });
-  expect(riderOffset({ rider: { x: 1, y: 2, z: 3 } }, { x: 0.1, z: 0.2 })).toEqual({ x: 1, y: 2, z: 3 });
-});
-
 test('feel changes apply to a moving bike; weight and bike choice rebuild it', () => {
   const s = session();
   for (let i = 0; i < 2 / DT; i++) s.tick(cruise(s, 30));
   const { sim } = s;
   const z = sim.view.position.z;
-  s.configure({ ...s.config, feel: { ...s.config.feel, frontSpring: 1.2, grip: 0.8, power: 1.1 } });
+  s.configure({ ...s.config, feel: { ...s.config.feel, frontSpring: 1.2, power: 1.1 } });
   expect(s.sim).toBe(sim);
   expect(s.spec.front.suspension.springRate).toBeCloseTo(buildSpec(defaultConfig()).spec.front.suspension.springRate * 1.2);
   s.configure({ ...s.config, feel: { ...s.config.feel, mass: 1.2 } });
@@ -188,4 +184,19 @@ test('the camera follows travel, ignores the bike turning, and stays above groun
     camera.update({ position: { x: p.x, y, z: p.z }, velocity: v, forward: v, settled: true }, ground, 1 / 60);
     expect(camera.eye.y).toBeGreaterThan(ground.height(camera.eye.x, camera.eye.z) + 0.55);
   }
+});
+
+test('settings from the old physics keep everything but the assist', () => {
+  const kept: Record<string, string> = {
+    [OLD_SETTINGS_KEY]: JSON.stringify({ bike: 'bike-electric-mx', assist: 1, preset: 'classic', tuning: { rightTrigger: { deadZone: 0.2 } } }),
+  };
+  const store = () => ({ getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v) });
+  const loaded = loadSettings(store);
+  expect(loaded).toMatchObject({ config: { bike: 'bike-electric-mx' }, preset: 'classic' });
+  expect(loaded.config.assist).toBeUndefined();
+  expect(loaded.tuning!.rightTrigger.deadZone).toBe(0.2);
+  // From then on the rider's own choice of assist is kept.
+  saveSettings({ ...defaultConfig(), assist: 0.8 }, { preset: 'classic', tuning: loaded.tuning! }, store);
+  expect(loadSettings(store).config.assist).toBe(0.8);
+  expect(defaultConfig().assist).toBe(DEFAULT_ASSIST);
 });

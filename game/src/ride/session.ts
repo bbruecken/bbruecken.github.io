@@ -7,14 +7,15 @@ import type { SimStep } from '../contracts/sim.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
+import { writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import type { Controller, Recorder } from './record.ts';
 import { groundHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
-import { applyFeel, buildSpec, type RideConfig } from './setup.ts';
+import { applyFeel, buildSpec, changedSliders, type RideConfig } from './setup.ts';
 import { Progress, type FeatureId } from './track.ts';
 
-export { DT, riderOffset, type Snapshot } from './rig.ts';
+export { DT, type Snapshot } from './rig.ts';
 /** Most time caught up in one frame, s. */
 export const MAX_CATCH_UP = 0.1;
 export const CRASH_PAUSE = 1.5;
@@ -77,6 +78,7 @@ export class RideSession {
       this.recorder.begin({
         config: this.config, spec: this.spec, assist: this.config.assist, tuning: simTuning(),
         ground: { id: GROUND_ID, hash: this.groundKey }, controller, feature: this.progress.pinned, start, launch,
+        sliders: changedSliders(),
       });
     }
     this.auto = createAutoShift(this.spec);
@@ -101,6 +103,12 @@ export class RideSession {
     this.progress.startAt(feature);
     this.lapTime = 0;
     this.respawn();
+  }
+
+  /** Changes one of the sim's numbers, for every bike from the next tick. */
+  setTuning(path: string, value: number): void {
+    writeTuning(path, value);
+    this.recorder?.change({ tuning: { [path]: value } });
   }
 
   /**

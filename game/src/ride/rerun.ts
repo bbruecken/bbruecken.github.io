@@ -1,13 +1,13 @@
 /** Runs a recorded attempt through the sim again, tick by tick. No DOM. */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
 import type { SimStep } from '../contracts/sim.ts';
-import { createBikeSim } from '../sim/index.ts';
-import { flatGround } from '../sim/ground.ts';
+import { createBikeSim, DEFAULT_ASSIST, writeTuning } from '../sim/index.ts';
+import { createTestTrack } from '../sim/ground.ts';
 import { createPowertrain } from '../sim/powertrain/index.ts';
-import { BIKES } from '../garage/bikes.ts';
 import { resolveSpec } from '../garage/resolve.ts';
 import { CHECK, CHECK_FIELDS, decodeInputs, stateOf, type Attempt, type Change } from './record.ts';
-import { Rig } from './rig.ts';
+import { Rig, simTuning, useTuning } from './rig.ts';
+import { buildSpec } from './setup.ts';
 
 /** FNV-1a. */
 export function hash(text: string): string {
@@ -24,16 +24,31 @@ export function groundHash(ground: Ground): string {
   return hash(text);
 }
 
-/** Tells versions of the physics apart: where a fixed two-second ride ends up. */
-export function physicsHash(): string {
-  const spec = resolveSpec([...BIKES.keys()][0]!, []);
-  const sim = createBikeSim({ spec, ground: flatGround(), powertrain: createPowertrain(spec.powertrain), assist: 0.5 });
-  for (let i = 0; i < 480; i++)
-    sim.step({
-      throttle: 0.6, frontBrake: i > 400 ? 0.3 : 0, rearBrake: 0, clutch: 0, steer: i > 200 ? 0.4 : 0,
-      leanForward: -0.2, leanSide: 0, shiftUp: false, shiftDown: false, pose: 'seated',
-    });
-  return hash(stateOf(sim, 480).map((v) => v.toPrecision(10)).join());
+let build = '';
+/**
+ * Tells builds of the sim apart, the same in the page and in Node: the sim's
+ * numbers and the track, and where a fixed ride over it with jumps, braking and
+ * air control ends up. Call once before any slider is moved; it is kept.
+ */
+export function simBuild(ground: Ground = createTestTrack()): string {
+  if (build) return build;
+  const states: string[] = [];
+  for (const bike of ['bike-gas-125', 'bike-electric-mx']) {
+    const spec = resolveSpec(bike, []);
+    const sim = createBikeSim({ spec, ground, powertrain: createPowertrain(spec.powertrain), assist: DEFAULT_ASSIST });
+    sim.reset({ x: 0, y: ground.height(0, 138), z: 138 }, 0);
+    sim.launch({ x: 0, y: 0, z: 14 });
+    for (let i = 0; i < 720; i++) {
+      sim.step({
+        throttle: i < 200 || i > 500 ? 0.6 : 0, frontBrake: i > 600 ? 0.8 : 0, rearBrake: i > 300 && i < 400 ? 1 : 0,
+        clutch: 0, steer: i > 480 ? 0.4 : 0, leanForward: i > 100 && i < 250 ? -1 : 0.2, leanSide: i > 350 && i < 450 ? 0.5 : 0,
+        shiftUp: i === 120, shiftDown: false, pose: 'seated',
+      });
+      if (i % 120 === 119) states.push(stateOf(sim, i).map((v) => v.toPrecision(10)).join());
+    }
+  }
+  build = hash([JSON.stringify(simTuning()), groundHash(ground), ...states].join(';'));
+  return build;
 }
 
 /** Copies values into `target` without replacing its objects, which the sim holds on to. */
@@ -64,44 +79,72 @@ export interface Tick {
   view: BikeView;
 }
 
-export interface Check { checked: number; mismatch: Mismatch | null; worstPosition: number }
+export interface Check {
+  /** False if the recording is from another build: then nothing is compared. */
+  sameBuild: boolean;
+  checked: number;
+  mismatch: Mismatch | null;
+  worstPosition: number;
+}
 
 /** A bike other than the recorded one, at the start and after each change. */
 export interface Override { start: BikeSpec; after(change: Change): BikeSpec | undefined }
 
 /**
- * Re-simulates an attempt, giving each tick to `visit`, and compares the state
- * with the recorded checkpoints. `bike` overrides the recorded one, for seeing
- * what the same controls do now.
+ * Re-simulates an attempt, giving each tick to `visit`. On the build it was
+ * recorded with, the recorded tuning is restored and the state is compared with
+ * the checkpoints. On another build, or with `bike` overriding the recorded one,
+ * it shows what the same controls and slider changes do now. The sim's tuning
+ * is left as it was found.
  */
-export function rerun(attempt: Attempt, ground: Ground, visit: (t: Tick) => void, bike?: Override): Check {
-  const fresh = (s: BikeSpec) => JSON.parse(JSON.stringify(s)) as BikeSpec;
-  const own = fresh(bike?.start ?? attempt.spec);
-  const rig = new Rig(own, ground, attempt.assist, attempt.start, attempt.launch);
-  const result: Check = { checked: 0, mismatch: null, worstPosition: 0 };
-  const points = attempt.checkpoints;
-  let next = 0;
-  let change = 0;
-  let tick = 0;
-  for (const input of decodeInputs(attempt.inputs)) {
-    for (; change < attempt.changes.length && attempt.changes[change]!.tick <= tick; change++) {
-      const made = attempt.changes[change]!;
-      const s = bike ? bike.after(made) : made.spec;
-      if (s) assignSpec(own, fresh(s));
+export function rerun(
+  attempt: Attempt, ground: Ground, visit: (t: Tick) => void, recordedBuild: string, bike?: Override,
+): Check {
+  const fresh = <T>(v: T) => JSON.parse(JSON.stringify(v)) as T;
+  const sameBuild = recordedBuild === simBuild();
+  const exact = sameBuild && !bike;
+  const restore = useTuning(exact ? attempt.tuning : simTuning());
+  try {
+    if (!exact) for (const [path, value] of Object.entries(attempt.sliders ?? {})) tryTuning(path, value);
+    const own = fresh(bike?.start ?? (sameBuild ? attempt.spec : buildSpec(attempt.config).spec));
+    const rig = new Rig(own, ground, attempt.assist, attempt.start, attempt.launch);
+    const result: Check = { sameBuild, checked: 0, mismatch: null, worstPosition: 0 };
+    const points = exact ? attempt.checkpoints : [];
+    let next = 0;
+    let change = 0;
+    let tick = 0;
+    for (const input of decodeInputs(attempt.inputs)) {
+      for (; change < attempt.changes.length && attempt.changes[change]!.tick <= tick; change++) {
+        const made = attempt.changes[change]!;
+        const s = bike ? bike.after(made) : sameBuild ? made.spec : made.config && buildSpec(made.config).spec;
+        if (s) assignSpec(own, fresh(s));
+        for (const [path, value] of Object.entries(made.tuning ?? {})) tryTuning(path, value);
+      }
+      const step = rig.step(input);
+      tick++;
+      if (next < points.length && points[next] === tick) {
+        const now = stateOf(rig.sim, tick);
+        result.checked++;
+        result.worstPosition = Math.max(result.worstPosition,
+          Math.hypot(now[1]! - points[next + 1]!, now[2]! - points[next + 2]!, now[3]! - points[next + 3]!));
+        for (let i = 1; i < CHECK && !result.mismatch; i++)
+          if (now[i] !== points[next + i]! && !(now[i] === 0 && points[next + i] === 0))
+            result.mismatch = { tick, field: CHECK_FIELDS[i]!, recorded: points[next + i]!, replayed: now[i]! };
+        next += CHECK;
+      }
+      visit({ tick, input, step, rig, view: rig.sim.view });
     }
-    const step = rig.step(input);
-    tick++;
-    if (next < points.length && points[next] === tick) {
-      const now = stateOf(rig.sim, tick);
-      result.checked++;
-      result.worstPosition = Math.max(result.worstPosition,
-        Math.hypot(now[1]! - points[next + 1]!, now[2]! - points[next + 2]!, now[3]! - points[next + 3]!));
-      for (let i = 1; i < CHECK && !result.mismatch; i++)
-        if (now[i] !== points[next + i]! && !(now[i] === 0 && points[next + i] === 0))
-          result.mismatch = { tick, field: CHECK_FIELDS[i]!, recorded: points[next + i]!, replayed: now[i]! };
-      next += CHECK;
-    }
-    visit({ tick, input, step, rig, view: rig.sim.view });
+    return result;
+  } finally {
+    restore();
   }
-  return result;
+}
+
+/** A slider this build no longer has is simply not applied. */
+function tryTuning(path: string, value: number): void {
+  try {
+    writeTuning(path, value);
+  } catch {
+    // Gone from the sim.
+  }
 }

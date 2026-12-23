@@ -25,6 +25,14 @@ const CRASHES: Record<string, string> = {
   'loop-out': 'looped out or went over the bars',
 };
 
+/** Shown on the start screen. */
+const CHANGES = [
+  'The stick that moves the rider now preloads the suspension and pitches the bike in the air.',
+  'In the air, throttle lifts the nose and rear brake drops it.',
+  'Assist now starts at 50%.',
+  'A full pull on the front brake can lock the wheel.',
+];
+
 export function startRide(root: HTMLElement): void {
   const ground = createTestTrack();
   const saved = loadSettings();
@@ -49,6 +57,7 @@ export function startRide(root: HTMLElement): void {
   const gear = el('div', { 'data-test': 'gear' });
   const engine = el('div', { class: 'bar' }, el('span'));
   const rep = el('small', { 'data-test': 'rep' });
+  const build = el('small', { class: 'build', 'data-test': 'build' }, `build ${capture.build}`);
   const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, rep);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
@@ -83,7 +92,7 @@ export function startRide(root: HTMLElement): void {
     remember();
   };
   const setup = setupPanel(() => config, change, input, remember);
-  const feel = feelPanel(() => config, change, input, remember);
+  const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
   const startAt = (feature: FeatureId | null) => {
     session.startAt(feature);
     resume();
@@ -124,7 +133,11 @@ export function startRide(root: HTMLElement): void {
     } }, 'Watch a replay'),
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node), setup.node,
+    el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node),
+      el('div', { class: 'changes', 'data-test': 'changes' },
+        el('strong', {}, `New in this build (${capture.build})`),
+        el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
+      setup.node,
       capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
@@ -136,7 +149,7 @@ export function startRide(root: HTMLElement): void {
     el('div', { class: 'panel row' }, ...saveButtons()),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
-  root.append(drive, banner, toast, side, pauseButton, menu, replay.node, replay.file, capture.dialog);
+  root.append(drive, banner, toast, side, pauseButton, build, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
   let paused = true;

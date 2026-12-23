@@ -1,14 +1,15 @@
 /** Turns a recorded session into numbers about how it was ridden. No DOM. */
 import type { Ground, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
+import { TEST_TRACK } from '../sim/ground.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
 import {
-  CHECK, decodeFrames, type Attempt, type Frame, type Mark, type Session,
+  CHECK, CHECK_EVERY, CHECK_FIELDS, decodeFrames, type Attempt, type Frame, type Mark, type Session,
 } from './record.ts';
-import { groundHash, physicsHash, rerun, type Check, type Override } from './rerun.ts';
-import { simTuning, type Rig } from './rig.ts';
+import { rerun, simBuild, type Check, type Override } from './rerun.ts';
+import type { Rig } from './rig.ts';
 import { buildSpec } from './setup.ts';
-import { FEATURES, locate } from './track.ts';
+import { locate } from './track.ts';
 
 const DEG = 180 / Math.PI;
 const round = (v: number, places = 1) => Number(v.toFixed(places));
@@ -35,6 +36,11 @@ export interface Row {
   /** Rear wheel speed over ground speed, minus one: + spinning, -1 locked. */
   slip: number;
   frontSlip: number;
+  /** Load as a share of that at rest, and share of the grip in use. */
+  load: number;
+  frontLoad: number;
+  gripUsed: number;
+  frontGripUsed: number;
   /** Suspension used, 0 to 1. */
   fork: number;
   shock: number;
@@ -97,7 +103,12 @@ export interface Pass {
 }
 
 /** Where each feature is, as distance along the track. */
-const SPANS = [['whoops', 50, 90], ['tabletop', 150, 183], ['double', 240, 270], ['berm', 340, 410]] as const;
+const mound = (m: { start: number; up: number; top: number; down: number }) => m.start + m.up + m.top + m.down;
+const { whoops: W, tabletop, doubleTakeoff, doubleLanding, berm } = TEST_TRACK;
+const SPANS = [
+  ['whoops', W.start, W.start + W.spacing * W.count], ['tabletop', tabletop.start, mound(tabletop)],
+  ['double', doubleTakeoff.start, mound(doubleLanding)], ['berm', berm.startZ, berm.startZ + Math.PI * berm.radius],
+] as const;
 
 function passes(rows: Row[], wide: number[]): Pass[] {
   return SPANS.flatMap(([id, from, to]) => {
@@ -139,7 +150,7 @@ export interface AttemptReport extends Outcome {
   assist: number;
   practising: string | null;
   end: string;
-  match: { checked: number; exact: boolean; firstMismatch: Check['mismatch']; worstPosition: number };
+  match: { sameBuild: boolean; checked: number; exact: boolean; firstMismatch: Check['mismatch']; worstPosition: number };
   turns: Turn[];
   wheel: { maxSpin: number; spinSeconds: number; lockSeconds: number; maxSlide: number };
   braking: Braking[];
@@ -156,12 +167,12 @@ export interface Report {
   browser: string;
   pad: string | null;
   note: string;
-  build: { recorded: Session['build']; physicsNow: string };
+  build: { recorded: Session['build']; simNow: string };
   warnings: string[];
   attempts: AttemptReport[];
 }
 
-function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick: number, previous: { front: number; rear: number }): Row {
+function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick: number): Row {
   const v = rig.sim.view;
   const forward = rotate(v.orientation, { x: 0, y: 0, z: 1 });
   const left = rotate(v.orientation, { x: 1, y: 0, z: 0 });
@@ -171,14 +182,14 @@ function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick
   const pitch = Math.asin(Math.max(-1, Math.min(1, forward.y)));
   const slope = Math.atan2(-(n.x * forward.x + n.z * forward.z) / flat, n.y);
   const speed = Math.hypot(v.velocity.x, v.velocity.z);
-  const over = (end: 'front' | 'rear') =>
-    (speed > 2 ? (wrapAngle(v[end].spin - previous[end]) * TICK_HZ * rig.spec[end].wheel.radius) / speed - 1 : 0);
+  const tyres = rig.sim.tyres;
   return {
     t: tick / TICK_HZ, s: locate(v.position.x, v.position.z).s, y: v.position.y, speed: speed * 3.6,
     pitch: pitch * DEG, pitchToGround: (pitch - slope) * DEG,
     lean: Math.atan2(left.y, up.y) * DEG, yaw: 0,
     slide: speed > 2 ? wrapAngle(Math.atan2(forward.x, forward.z) - Math.atan2(v.velocity.x, v.velocity.z)) * DEG : 0,
-    slip: over('rear'), frontSlip: over('front'),
+    slip: speed > 2 ? tyres.rear.slip : 0, frontSlip: speed > 2 ? tyres.front.slip : 0,
+    load: tyres.rear.loadShare, frontLoad: tyres.front.loadShare, gripUsed: tyres.rear.gripUsed, frontGripUsed: tyres.front.gripUsed,
     fork: v.front.compression / rig.spec.front.suspension.travel, shock: v.rear.compression / rig.spec.rear.suspension.travel,
     grounded: `${v.front.grounded ? 'F' : '-'}${v.rear.grounded ? 'R' : '-'}`,
     throttle: input.throttle, frontBrake: input.frontBrake, rearBrake: input.rearBrake, clutch: input.clutch,
@@ -196,7 +207,7 @@ const every = (rows: Row[], from: number, to: number, step: number) => {
 };
 
 /** Runs an attempt and measures it. `bike` replaces the recorded one. */
-function ride(attempt: Attempt, ground: Ground, bike?: Override) {
+function ride(attempt: Attempt, ground: Ground, recordedBuild: string, bike?: Override) {
   const rows: Row[] = [];
   const wide: number[] = [];
   const points = new Map<number, Vec3>();
@@ -204,15 +215,13 @@ function ride(attempt: Attempt, ground: Ground, bike?: Override) {
   for (let i = 0; i < attempt.checkpoints.length; i += CHECK) wanted.add(attempt.checkpoints[i]!);
   const jumps: Jump[] = [];
   let air: (Jump & { from: number }) | null = null;
-  let spin = { front: 0, rear: 0 };
   let heading: number | null = null;
   let crashTick = -1;
   let reason = '';
   let distance = 0;
   let last: { x: number; z: number } = attempt.start;
   const check = rerun(attempt, ground, ({ tick, input, step, rig, view }) => {
-    const row = rowOf(rig, ground, input, tick, spin);
-    spin = { front: view.front.spin, rear: view.rear.spin };
+    const row = rowOf(rig, ground, input, tick);
     const h = Math.atan2(view.velocity.x, view.velocity.z);
     row.yaw = heading !== null && row.speed > 4 ? wrapAngle(h - heading) * TICK_HZ * DEG : 0;
     heading = h;
@@ -260,7 +269,7 @@ function ride(attempt: Attempt, ground: Ground, bike?: Override) {
       if (jump.airTime >= 0.25) jumps.push(jump);
       air = null;
     }
-  }, bike);
+  }, recordedBuild, bike);
   // A crash can follow its landing by a few ticks.
   for (const j of jumps)
     if (j.landing && crashTick >= 0 && crashTick / TICK_HZ - (j.t + j.airTime) < 0.5 && crashTick / TICK_HZ >= j.t)
@@ -272,7 +281,7 @@ function ride(attempt: Attempt, ground: Ground, bike?: Override) {
     crash: crashTick < 0 ? null : { at: sec(crashTick), reason },
     distance: round(distance),
     furthest: round(furthest),
-    reached: FEATURES.filter((f) => furthest >= f.s + 45 && (rows[0]?.s ?? 0) <= f.s + 45).map((f) => f.id),
+    reached: SPANS.filter(([, , end]) => furthest > end && (rows[0]?.s ?? 0) < end).map(([id]) => id),
     maxSpeed: round(max(speeds)),
     meanSpeed: round(speeds.reduce((a, b) => a + b, 0) / Math.max(1, speeds.length)),
     jumps,
@@ -351,14 +360,42 @@ function controllerUse(frames: Frame[], pad: string | null): AttemptReport['cont
   };
 }
 
-function differences(then: Outcome, now: Outcome): string[] {
+/** What the checkpoints alone say happened, for a recording this build cannot reproduce. */
+function recorded(a: Attempt): Pick<Outcome, 'crash' | 'distance' | 'furthest' | 'maxSpeed'> & { air: number } {
+  const col = (name: (typeof CHECK_FIELDS)[number]) => CHECK_FIELDS.indexOf(name);
+  let { x, z } = a.start;
+  let distance = 0;
+  let furthest = locate(x, z).s;
+  let fastest = 0;
+  let air = 0;
+  for (let i = 0; i + CHECK <= a.checkpoints.length; i += CHECK) {
+    const at = (name: (typeof CHECK_FIELDS)[number]) => a.checkpoints[i + col(name)]!;
+    distance += Math.hypot(at('x') - x, at('z') - z);
+    ({ x, z } = { x: at('x'), z: at('z') });
+    furthest = Math.max(furthest, locate(x, z).s);
+    fastest = Math.max(fastest, Math.hypot(at('vx'), at('vz')) * 3.6);
+    if (!at('frontGrounded') && !at('rearGrounded') && !at('crashed')) air += CHECK_EVERY;
+  }
+  return {
+    crash: a.crash && { at: sec(a.crash.tick), reason: a.crash.reason ?? 'unknown' },
+    distance: round(distance), furthest: round(furthest), maxSpeed: round(fastest), air: sec(air),
+  };
+}
+
+type Then = Pick<Outcome, 'crash' | 'distance' | 'furthest' | 'maxSpeed'> & { jumps?: Jump[]; air?: number };
+function differences(then: Then, now: Outcome): string[] {
   const out: string[] = [];
-  const crash = (o: Outcome) => (o.crash ? `${o.crash.reason} at ${o.crash.at} s` : 'no crash');
+  const crash = (o: Then) => (o.crash ? `${o.crash.reason} at ${o.crash.at} s` : 'no crash');
   if (crash(then) !== crash(now)) out.push(`crash: then ${crash(then)}, now ${crash(now)}`);
   for (const [name, key, unit, by] of [
     ['distance', 'distance', 'm', 1], ['furthest point', 'furthest', 'm', 1], ['top speed', 'maxSpeed', 'km/h', 1],
   ] as const)
     if (Math.abs(then[key] - now[key]) >= by) out.push(`${name}: then ${then[key]} ${unit}, now ${now[key]} ${unit}`);
+  if (!then.jumps) {
+    const air = round(now.jumps.reduce((n, j) => n + j.airTime, 0), 2);
+    if (Math.abs((then.air ?? 0) - air) > 0.5) out.push(`time in the air: then about ${then.air} s, now ${air} s`);
+    return out;
+  }
   if (then.jumps.length !== now.jumps.length) out.push(`jumps: then ${then.jumps.length}, now ${now.jumps.length}`);
   for (let i = 0; i < Math.min(then.jumps.length, now.jumps.length); i++) {
     const a = then.jumps[i]!;
@@ -382,24 +419,22 @@ export interface Options {
  */
 export function analyse(session: Session, ground: Ground, options: Options = {}): Report {
   const warnings: string[] = [];
-  const physicsNow = physicsHash();
-  if (physicsNow !== session.build.physics)
-    warnings.push('The physics has changed since this was recorded, or this machine computes it differently.');
-  const groundNow = groundHash(ground);
-  if (session.attempts.some((a) => a.ground.hash !== groundNow)) warnings.push('The terrain has changed since this was recorded.');
-  const tuningNow = JSON.stringify(simTuning());
-  if (session.attempts.some((a) => JSON.stringify(a.tuning) !== tuningNow))
-    warnings.push('The sim tuning values differ from the recorded ones.');
+  const simNow = simBuild();
+  const sameBuild = session.build.sim === simNow;
+  if (!sameBuild)
+    warnings.push(`Recorded on another build (${session.build.sim}; this is ${simNow}), so it is not checked against the ` +
+      'recording. The figures show what this build does with the same controls, not what was ridden.');
 
   const attempts = session.attempts.map((a): AttemptReport => {
-    const recorded = ride(a, ground);
-    const { rows, check, outcome, crashTick } = recorded;
+    const replayed = ride(a, ground, session.build.sim);
+    const { rows, check, outcome, crashTick } = replayed;
     const frames = decodeFrames(a.frames);
     const times = frames.map((f) => f.dt);
     const report: AttemptReport = {
       n: a.n, at: round(a.at), bike: a.config.bike, assist: a.assist, practising: a.feature, end: a.end,
       match: {
-        checked: check.checked, exact: !check.mismatch && check.checked === a.checkpoints.length / CHECK,
+        sameBuild: check.sameBuild, checked: check.checked,
+        exact: check.sameBuild && !check.mismatch && check.checked === a.checkpoints.length / CHECK,
         firstMismatch: check.mismatch, worstPosition: check.worstPosition,
       },
       ...outcome,
@@ -423,10 +458,9 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
       now: null,
     };
     if (options.against) {
-      const next = ride(a, ground, options.recordedSpec ? undefined : {
-        start: buildSpec(a.config).spec,
-        after: (change) => (change.config ? buildSpec(change.config).spec : undefined),
-      });
+      const next = ride(a, ground, session.build.sim, options.recordedSpec
+        ? { start: a.spec, after: (change) => change.spec }
+        : { start: buildSpec(a.config).spec, after: (change) => (change.config ? buildSpec(change.config).spec : undefined) });
       let divergedAt: number | null = null;
       let apart = 0;
       for (let i = 0; i + CHECK <= a.checkpoints.length; i += CHECK) {
@@ -437,13 +471,14 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
         if (divergedAt === null && d > 0.01) divergedAt = sec(a.checkpoints[i]!);
       }
       report.now = {
-        ...next.outcome, divergedAt, maxApart: round(apart, 2), differences: differences(outcome, next.outcome),
+        ...next.outcome, divergedAt, maxApart: round(apart, 2),
+        differences: differences(sameBuild ? outcome : recorded(a), next.outcome),
       };
     }
     return report;
   });
   return {
     saved: session.saved, browser: session.browser, pad: session.pad, note: session.note,
-    build: { recorded: session.build, physicsNow }, warnings, attempts,
+    build: { recorded: session.build, simNow }, warnings, attempts,
   };
 }

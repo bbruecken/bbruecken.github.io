@@ -10,7 +10,10 @@ import {
 import type { KeyValueStore } from '../progression/save.ts';
 import type { RideConfig } from './setup.ts';
 
-export const SETTINGS_KEY = 'moto.ride.settings';
+/** Raised when the physics changes what a stored value means. */
+export const SETTINGS_KEY = 'moto.ride.settings.v2';
+/** From the old physics: its assist does not carry over, the rest does. */
+export const OLD_SETTINGS_KEY = 'moto.ride.settings';
 
 export interface Saved {
   config: Partial<Pick<RideConfig, 'bike' | 'assist'>>;
@@ -24,8 +27,11 @@ const browser = (): KeyValueStore => window.localStorage;
 export function loadSettings(open: () => KeyValueStore = browser): Saved {
   const out: Saved = { config: {} };
   try {
-    const data = JSON.parse(open().getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
-    const { bike, assist, preset, tuning } = data;
+    const store = open();
+    const now = store.getItem(SETTINGS_KEY);
+    const data = JSON.parse(now ?? store.getItem(OLD_SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
+    const { bike, preset, tuning } = data;
+    const assist = now === null ? undefined : data.assist;
     if (typeof bike === 'string' && BIKES.has(bike)) out.config.bike = bike;
     if (typeof assist === 'number' && assist >= 0 && assist <= 1) out.config.assist = assist;
     if (typeof preset === 'string' && Object.hasOwn(PAD_PRESETS, preset)) out.preset = preset as PadPresetName;

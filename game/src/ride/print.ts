@@ -7,6 +7,7 @@ function table(rows: Row[]): string[] {
   const columns: [keyof Row, string, number][] = [
     ['t', 't', 7], ['s', 's', 6], ['speed', 'km/h', 6], ['pitch', 'nose', 6], ['pitchToGround', 'toGnd', 6],
     ['lean', 'lean', 6], ['yaw', 'yaw/s', 6], ['slide', 'slide', 6], ['slip', 'slipR', 6], ['frontSlip', 'slipF', 6], ['grounded', 'gnd', 4],
+    ['frontLoad', 'loadF', 6], ['load', 'loadR', 6], ['frontGripUsed', 'gripF', 6], ['gripUsed', 'gripR', 6],
     ['fork', 'fork', 5], ['shock', 'shock', 6],
     ['throttle', 'thr', 5], ['frontBrake', 'fbr', 5], ['rearBrake', 'rbr', 5], ['steer', 'steer', 6],
     ['leanForward', 'fwd', 6], ['leanSide', 'side', 6],
@@ -21,7 +22,9 @@ function attempt(a: AttemptReport): string[] {
   const out = [
     '',
     `== Attempt ${a.n} at ${a.at} s: ${a.bike}, assist ${Math.round(a.assist * 100)}%${a.practising ? `, practising ${a.practising}` : ''}`,
-    a.match.exact
+    !a.match.sameBuild
+      ? 'from another build: not checked'
+      : a.match.exact
       ? `replay matches all ${a.match.checked} checkpoints exactly`
       : `REPLAY DIFFERS: ${a.match.firstMismatch
         ? `first at tick ${a.match.firstMismatch.tick} (${a.match.firstMismatch.field}: recorded ${a.match.firstMismatch.recorded}, replayed ${a.match.firstMismatch.replayed})`
@@ -71,7 +74,7 @@ function attempt(a: AttemptReport): string[] {
 export function reportText(r: Report): string {
   return [
     `Ride session saved ${r.saved}; ${r.browser}; ${r.pad ?? 'no controller'}`,
-    `build ${r.build.recorded.page}, physics ${r.build.recorded.physics} (now ${r.build.physicsNow})`,
+    `build ${r.build.recorded.page}, sim ${r.build.recorded.sim} (now ${r.build.simNow})`,
     ...(r.note ? [`note: ${r.note}`] : []),
     ...r.warnings.map((w) => `WARNING: ${w}`),
     ...r.attempts.flatMap(attempt),

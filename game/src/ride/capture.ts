@@ -6,7 +6,7 @@ import { connectedPad } from './menu.ts';
 import type { Attempt, Recorder } from './record.ts';
 import ReportWorker from './report-worker.ts?worker&inline';
 import type { Done, Job } from './report-worker.ts';
-import { hash, physicsHash } from './rerun.ts';
+import { hash, simBuild } from './rerun.ts';
 
 const CONTENTS = 'The files hold your controls and stick movements, the bike\'s motion and settings, ' +
   'your marks and notes, the controller\'s name, the browser version and the time. Nothing else.';
@@ -37,17 +37,16 @@ interface Batch { name: string; attempts: number[] }
 export function createCapture(recorder: Recorder, finalCheck: () => void, say: (text: string) => void) {
   const started = stamp(new Date());
   let note = '';
-  let build: { page: string; physics: string } | null = null;
-  let pad: string | null = null;
+    let pad: string | null = null;
   const status = el('p', { class: 'saved', role: 'status', 'data-test': 'saved' });
   const tell = (text: string) => (status.textContent = text);
 
-  const buildId = () => (build ??= { page: pageBuild(), physics: physicsHash() });
+  const build = { page: pageBuild(), sim: simBuild() };
   function text(only?: number[]): string {
     finalCheck();
     return recorder.text({
       saved: new Date().toISOString(), browser: browserName(), pad: (pad = connectedPad()?.id ?? pad),
-      build: buildId(), note,
+      build, note,
     }, only);
   }
 
@@ -191,8 +190,7 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
 
   function writeIndex(to: Folder): Promise<void> {
     const files = new Map(batches.flatMap((b) => b.attempts.map((n) => [n, `${b.name}.txt`] as const)));
-    const { page, physics } = buildId();
-    return writeFile(to, 'latest.txt', indexText(recorder.attempts, recorder.marks, `${page}/${physics}`, started, files));
+    return writeFile(to, 'latest.txt', indexText(recorder.attempts, recorder.marks, `${build.page}.${build.sim}`, started, files));
   }
 
   /** Puts everything waiting, and the attempt being ridden, into a batch and writes it. */
@@ -257,5 +255,5 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     noteBox.focus();
   }
 
-  return { save, openDialog, dialog, status, folderControls, flush };
+  return { save, openDialog, dialog, status, folderControls, flush, build: `${build.page}.${build.sim}` };
 }

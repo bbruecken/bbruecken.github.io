@@ -8,7 +8,8 @@ import {
 import type { Input } from '../input/input.ts';
 import { standardFromRawDs4 } from '../input/pads.ts';
 import { el } from '../lab/dom.ts';
-import { FEEL_KEYS, FEEL_NAMES, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
+import { FEEL_SLIDERS, readTuning } from '../sim/index.ts';
+import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
 import { FEATURES, type FeatureId } from './track.ts';
 
 type Change = (next: RideConfig) => void;
@@ -157,8 +158,37 @@ export function setupPanel(
   };
 }
 
+/** What each of the sim's sliders does, in a rider's words. "No assist" marks the raw end of the assist scale. */
+const SIM_NAMES: Record<string, string> = {
+  'tyre.sideGrip': 'Cornering grip',
+  'steering.assumedGrip': 'Lean at full stick',
+  'balance.stiffness': 'How fast it tips into turns',
+  'balance.damping': 'Settling in turns',
+  'balance.rollTorque.0': 'Catches a fall (no assist)',
+  'air.trimAngle': 'Body tilt in the air',
+  'air.levelTorque.0': 'Auto-levelling in air (no assist)',
+  'air.throttleLift': 'Throttle lifts nose',
+  'air.brakeDrop': 'Rear brake drops nose',
+  'rider.limbs.y.stiffness': 'Leg stiffness',
+  'rider.crouch': 'Crouch depth',
+  'rider.reachForward': 'How far forward you move',
+  'rider.reachBack': 'How far back you move',
+  'steering.slideDamping': 'Calms a sliding tail',
+  'steering.inputRate': 'Steering response',
+  'tyre.latStiffness': 'Sharpness of the tyres',
+  'crash.stopSpeed.0': 'Hard landings survived (no assist)',
+};
+/** About 50 steps across a range, in round numbers. */
+const niceStep = (range: number) => {
+  const ten = 10 ** Math.floor(Math.log10(range / 50));
+  return [1, 2, 5, 10].map((m) => m * ten).find((s) => s >= range / 80)!;
+};
+
 /** Collapsible live sliders, and a button that copies the numbers. */
-export function feelPanel(get: () => RideConfig, change: Change, controller: Input, onTuning: () => void) {
+export function feelPanel(
+  get: () => RideConfig, change: Change, controller: Input, onTuning: () => void,
+  tune: (path: string, value: number) => void,
+) {
   const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.feel = 'assist';
   const feel = FEEL_KEYS.map((key) => {
@@ -166,6 +196,31 @@ export function feelPanel(get: () => RideConfig, change: Change, controller: Inp
       change({ ...get(), feel: { ...get().feel, [key]: v } }));
     s.input.dataset.feel = key;
     return { key, ...s };
+  });
+  const sim = FEEL_SLIDERS.map(({ path, name, min, max }) => {
+    const step = niceStep(max - min);
+    const format = (v: number) => v.toFixed(Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
+    const s = slider(SIM_NAMES[path] ?? name, min, max, readTuning(path), (v) => {
+      tune(path, v);
+      mark();
+    }, step, format);
+    s.input.dataset.sim = path;
+    const back = el('button', {
+      type: 'button', title: 'Reset to default', 'data-reset': path,
+      click: (e) => {
+        e.preventDefault();
+        restore();
+      },
+    }, '↺');
+    const mark = () => (back.disabled = readTuning(path) === SLIDER_DEFAULTS.get(path));
+    const restore = () => {
+      back.blur();
+      tune(path, SLIDER_DEFAULTS.get(path)!);
+      s.set(SLIDER_DEFAULTS.get(path)!);
+      mark();
+    };
+    mark();
+    return { node: el('div', { class: 'tune' }, s.row, back), restore };
   });
   const PART_NAMES: Record<AnalogPart, string> = {
     leftStick: 'Left stick', rightStick: 'Right stick', leftTrigger: 'L2', rightTrigger: 'R2',
@@ -219,11 +274,14 @@ export function feelPanel(get: () => RideConfig, change: Change, controller: Inp
       reset.blur();
       for (const f of feel) f.set(1);
       change({ ...get(), feel: defaultFeel() });
+      for (const s of sim) s.restore();
     },
-  }, 'Back to 100%');
+  }, 'Reset to default');
   return {
     node: el('details', { class: 'feel panel' },
-      el('summary', {}, 'Feel'), assist.row, ...feel.map((f) => f.row),
+      el('summary', {}, 'Feel'), assist.row,
+      el('h3', {}, 'Handling'), ...sim.map((s) => s.node),
+      el('h3', {}, 'This bike'), ...feel.map((f) => f.row),
       el('details', { class: 'sticks' }, el('summary', {}, 'Controller'), ...tuning.map((t) => t.row), resetTuning),
       el('div', { class: 'row' }, copy, reset, copied), text),
     update() {
