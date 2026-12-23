@@ -55,18 +55,27 @@ export function poseFrom<T>(bindings: readonly PoseBinding<T>[], held: (c: T) =>
 
 /** Gamepad sticks are + right and + down; RiderInput is + left and + forward. */
 export function mapPad(pad: PadSnapshot, b: PadBindings, t: Tuning): Mapped {
-  const move = b.move ? shapeStick(axis(pad, b.move.x), axis(pad, b.move.y), t.move) : { x: 0, y: 0 };
-  const whip = b.whip ? shapeStick(axis(pad, b.whip.x), axis(pad, b.whip.y), t.whip) : { x: 0, y: 0 };
+  const used = [b.steer, b.leanForward, b.leanSide];
+  const read = (i: number) => (used.includes(i) ? axis(pad, i) : 0);
+  const left = shapeStick(read(0), read(1), t.leftStick);
+  const right = shapeStick(read(2), read(3), t.rightStick);
+  const sticks = [left.x, left.y, right.x, right.y];
+  const lean = (i: number | null) => 0 - (i === null ? 0 : (sticks[i] ?? 0));
   const down = (i: number) => button(pad, i) > PRESSED;
+  // Only the triggers are analog on a standard pad; other buttons pass straight through.
+  const analog = (i: number) =>
+    i === 6 ? shape(button(pad, i), t.leftTrigger)
+    : i === 7 ? shape(button(pad, i), t.rightTrigger)
+    : button(pad, i);
   return {
     controls: {
-      throttle: shape(button(pad, b.throttle), t.throttle),
-      frontBrake: shape(button(pad, b.frontBrake), t.brake),
-      rearBrake: shape(button(pad, b.rearBrake), t.brake),
-      clutch: shape(button(pad, b.clutch), t.clutch),
-      steer: 0 - move.x,
-      leanForward: 0 - move.y,
-      leanSide: 0 - whip.x,
+      throttle: analog(b.throttle),
+      frontBrake: analog(b.frontBrake),
+      rearBrake: analog(b.rearBrake),
+      clutch: analog(b.clutch),
+      steer: lean(b.steer),
+      leanForward: lean(b.leanForward),
+      leanSide: lean(b.leanSide),
       pose: poseFrom(b.poses, down),
     },
     held: {

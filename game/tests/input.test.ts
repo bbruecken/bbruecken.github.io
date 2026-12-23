@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { TICK_HZ } from '../src/contracts/sim.ts';
-import { DEFAULT_KEYS, DEFAULT_TUNING, STANDARD_PAD } from '../src/input/bindings.ts';
+import { DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, type PadPresetName } from '../src/input/bindings.ts';
 import { createInput, type PadLike } from '../src/input/input.ts';
 import { AXES, mapKeys, mapPad, ramp, shape, shapeStick } from '../src/input/mapping.ts';
 import { buttonLabels, isDualShock4 } from '../src/input/pads.ts';
@@ -14,7 +14,8 @@ const snap = (axes: number[] = [0, 0, 0, 0], held: Record<number, number> = {}) 
   axes,
   buttons: Array.from({ length: 17 }, (_, i) => held[i] ?? 0),
 });
-const map = (s: ReturnType<typeof snap>) => mapPad(s, STANDARD_PAD, DEFAULT_TUNING);
+const map = (s: ReturnType<typeof snap>, preset: PadPresetName = 'body-stick') =>
+  mapPad(s, PAD_PRESETS[preset], DEFAULT_TUNING);
 
 class FakePad implements PadLike {
   connected = true;
@@ -28,10 +29,14 @@ class FakePad implements PadLike {
 }
 
 function rig(...start: FakePad[]) {
+  return rigWith('body-stick', ...start);
+}
+
+function rigWith(preset: PadPresetName, ...start: FakePad[]) {
   const win = new EventTarget();
   const doc = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => true });
   const pads: (FakePad | null)[] = [...start];
-  const input = createInput({ env: { window: win, document: doc, getGamepads: () => pads } });
+  const input = createInput({ preset, env: { window: win, document: doc, getGamepads: () => pads } });
   const key = (type: string, code: string, extra: object = {}, target?: object) => {
     const e = new Event(type, { cancelable: true });
     Object.assign(e, { code, key: code, repeat: false, ...extra });
@@ -56,33 +61,54 @@ describe('pad mapping', () => {
   test('signs match the contract', () => {
     expect(map(snap([1, 0, 0, 0])).controls.steer).toBe(-1); // stick right = steer right
     expect(map(snap([-1, 0, 0, 0])).controls.steer).toBe(1);
-    expect(map(snap([0, -1, 0, 0])).controls.leanForward).toBe(1); // stick up = forward
-    expect(map(snap([0, 1, 0, 0])).controls.leanForward).toBe(-1);
+    expect(map(snap([0, 0, 0, -1])).controls.leanForward).toBe(1); // stick up = forward
+    expect(map(snap([0, 0, 0, 1])).controls.leanForward).toBe(-1);
+    expect(map(snap([0, -1, 0, 0]), 'classic').controls.leanForward).toBe(1);
     expect(map(snap([0, 0, 1, 0])).controls.leanSide).toBe(-1);
     expect(map(snap([0, 0, -1, 0])).controls.leanSide).toBe(1);
   });
 
-  test('buttons go where the layout says', () => {
-    const m = map(snap([0, 0, 0, 0], { [BTN.r2]: 1, [BTN.l2]: 0.5, [BTN.cross]: 1, [BTN.l1]: 1 }));
-    expect(m.controls).toMatchObject({ throttle: 1, rearBrake: 1, clutch: 1 });
-    expect(m.controls.frontBrake).toBeCloseTo((0.5 - 0.06) / 0.89);
-    expect(map(snap([], { [BTN.r1]: 1 })).held).toMatchObject({ shiftUp: true, shiftDown: false });
-    expect(map(snap([], { [BTN.circle]: 1 })).held.shiftDown).toBe(true);
-    expect(map(snap([], { [BTN.share]: 1 })).held.restart).toBe(true);
-    expect(map(snap([], { [BTN.options]: 1 })).held.pause).toBe(true);
+  test('body-stick: left stick only steers, right stick is the body', () => {
+    const c = map(snap([0.6, -1, 0, 0])).controls;
+    expect(c).toMatchObject({ leanForward: 0, leanSide: 0 });
+    expect(c.steer).toBe(map(snap([0.6, 0, 0, 0])).controls.steer); // Y does not dilute steering
+    const body = map(snap([0, 0, -1, -1])).controls;
+    expect(body.leanForward).toBeCloseTo(Math.SQRT1_2);
+    expect(body.leanSide).toBeCloseTo(Math.SQRT1_2);
   });
 
-  test('tricks: single buttons, chord, d-pad', () => {
-    const pose = (held: Record<number, number>) => map(snap([], held)).controls.pose;
-    expect(pose({})).toBe('seated');
-    expect(pose({ [BTN.square]: 1 })).toBe('no-hander');
-    expect(pose({ [BTN.triangle]: 1 })).toBe('no-footer');
-    expect(pose({ [BTN.square]: 1, [BTN.triangle]: 1 })).toBe('superman');
-    expect(pose({ [BTN.up]: 1 })).toBe('superman');
+  test('body-stick buttons', () => {
+    const m = map(snap([], { [BTN.r2]: 1, [BTN.l2]: 0.5, [BTN.l1]: 1, [BTN.r1]: 1 }));
+    expect(m.controls).toMatchObject({ throttle: 1, rearBrake: 1, clutch: 1 });
+    expect(m.controls.frontBrake).toBeCloseTo((0.5 - 0.06) / 0.89);
+    expect(map(snap([], { [BTN.cross]: 1 })).held).toMatchObject({ shiftUp: true, shiftDown: false });
+    expect(map(snap([], { [BTN.square]: 1 })).held.shiftDown).toBe(true);
+    expect(map(snap([], { [BTN.share]: 1 })).held.restart).toBe(true);
+    expect(map(snap([], { [BTN.options]: 1 })).held.pause).toBe(true);
+    const unused = map(snap([], { [BTN.circle]: 1, [BTN.triangle]: 1 }));
+    expect(unused.controls.pose).toBe('seated');
+    expect(Object.values(unused.held)).not.toContain(true);
+  });
+
+  test('classic buttons', () => {
+    const m = map(snap([], { [BTN.cross]: 1, [BTN.l1]: 1 }), 'classic');
+    expect(m.controls).toMatchObject({ rearBrake: 1, clutch: 1 });
+    expect(map(snap([], { [BTN.r1]: 1 }), 'classic').held.shiftUp).toBe(true);
+    expect(map(snap([], { [BTN.circle]: 1 }), 'classic').held.shiftDown).toBe(true);
+  });
+
+  test('tricks: d-pad in both, face buttons only in classic', () => {
+    for (const [held, pose] of [[12, 'superman'], [14, 'no-hander'], [15, 'no-footer']] as const) {
+      expect(map(snap([], { [held]: 1 })).controls.pose).toBe(pose);
+      expect(map(snap([], { [held]: 1 }), 'classic').controls.pose).toBe(pose);
+    }
+    expect(map(snap([], { [BTN.square]: 1 })).controls.pose).toBe('seated');
+    const chord = snap([], { [BTN.square]: 1, [BTN.triangle]: 1 });
+    expect(map(chord, 'classic').controls.pose).toBe('superman');
   });
 
   test('triggers stay analog, continuous and reach full', () => {
-    const t = DEFAULT_TUNING.throttle;
+    const t = DEFAULT_TUNING.rightTrigger;
     expect(shape(t.deadZone, t)).toBe(0);
     expect(shape(t.deadZone + 0.001, t)).toBeLessThan(0.002);
     expect(shape(t.saturation, t)).toBe(1);
@@ -90,7 +116,7 @@ describe('pad mapping', () => {
   });
 
   test('radial dead zone has no jump and keeps direction', () => {
-    const t = DEFAULT_TUNING.move;
+    const t = DEFAULT_TUNING.leftStick;
     for (let a = 0; a < 6.3; a += 0.3) {
       const at = (m: number) => shapeStick(Math.cos(a) * m, Math.sin(a) * m, t);
       expect(Math.hypot(at(t.deadZone * 0.99).x, at(t.deadZone * 0.99).y)).toBe(0);
@@ -108,9 +134,10 @@ describe('pad mapping', () => {
     }
   });
 
-  test('a worn stick still reaches full; a square-gated corner stays in range', () => {
+  test('a worn stick still reaches full; corners stay in range', () => {
     expect(map(snap([0.93, 0, 0, 0])).controls.steer).toBe(-1);
-    expect(map(snap([1, 1, 0, 0])).controls.steer).toBeCloseTo(-Math.SQRT1_2);
+    expect(map(snap([1, 1, 0, 0])).controls.steer).toBe(-1); // steer only
+    expect(map(snap([0, 0, 1, 1])).controls.leanSide).toBeCloseTo(-Math.SQRT1_2);
   });
 
   test('missing and malformed readings give neutral controls', () => {
@@ -118,7 +145,7 @@ describe('pad mapping', () => {
       { axes: [], buttons: [] },
       { axes: [NaN, Infinity, undefined as unknown as number], buttons: [NaN, -3] },
     ]) {
-      const c = mapPad(s, STANDARD_PAD, DEFAULT_TUNING).controls;
+      const c = mapPad(s, PAD_PRESETS['body-stick'], DEFAULT_TUNING).controls;
       for (const a of AXES) expect(c[a]).toBe(0);
     }
   });
@@ -131,23 +158,24 @@ describe('DualShock 4', () => {
     for (const id of ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
       'Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'Wireless Controller (Vendor: 1234 Product: 0001)', ''])
       expect(isDualShock4(id), id).toBe(false);
-    expect(buttonLabels(DS4_ID)[STANDARD_PAD.throttle]).toBe('R2');
-    expect(buttonLabels(DS4_ID)[STANDARD_PAD.rearBrake]).toBe('Cross');
-    expect(buttonLabels('pad')[STANDARD_PAD.rearBrake]).toBe('A');
+    const layout = PAD_PRESETS['body-stick'];
+    expect(buttonLabels(DS4_ID)[layout.throttle]).toBe('R2');
+    expect(buttonLabels(DS4_ID)[layout.rearBrake]).toBe('L1');
+    expect(buttonLabels('pad')[layout.shiftUp[0]]).toBe('A');
     const r = rig(new FakePad());
     r.input.poll();
-    expect(r.input.buttonLabels[STANDARD_PAD.pause[0]!]).toBe('Options');
+    expect(r.input.buttonLabels[PAD_PRESETS[r.input.preset].pause[0]]).toBe('Options');
   });
 
   // Raw layouts: button index of each physical button, and axis of each analog part.
   const layouts = {
     'HID order (10 axes, hat)': {
-      axes: 10, square: 0, cross: 1, circle: 2, triangle: 3, rx: 2, l2: 3, r2: 4,
+      axes: 10, square: 0, cross: 1, circle: 2, triangle: 3, l1: 4, r1: 5, rx: 2, ry: 5, l2: 3, r2: 4,
       idle: [[9, 1.2857]] as const, up: [[9, -1]] as const,
       left: [[9, 0.714]] as const, right: [[9, -0.428]] as const,
     },
     'Linux driver (8 axes)': {
-      axes: 8, cross: 0, circle: 1, triangle: 2, square: 3, rx: 3, l2: 2, r2: 5,
+      axes: 8, cross: 0, circle: 1, triangle: 2, square: 3, l1: 4, r1: 5, rx: 3, ry: 4, l2: 2, r2: 5,
       idle: [] as const, up: [[7, -1]] as const, left: [[6, -1]] as const, right: [[6, 1]] as const,
     },
   };
@@ -171,16 +199,18 @@ describe('DualShock 4', () => {
       expect(i.frontBrake).toBeCloseTo((0.502 - 0.06) / 0.89, 2);
       pad.axes[l.rx] = 1;
       expect(r.input.read(DT).leanSide).toBe(-1);
-      pad.set(l.square, 1);
-      expect(r.input.read(DT).pose).toBe('no-hander');
-      pad.set(l.square, 0);
-      pad.set(l.triangle, 1);
-      expect(r.input.read(DT).pose).toBe('no-footer');
-      pad.set(l.triangle, 0);
-      pad.set(l.circle, 1);
-      expect(r.input.read(DT).shiftDown).toBe(true);
+      pad.axes[l.rx] = 0;
+      pad.axes[l.ry] = -1;
+      expect(r.input.read(DT).leanForward).toBe(1);
+      pad.axes[l.ry] = 0;
       pad.set(l.cross, 1);
-      expect(r.run(0.5).rearBrake).toBe(1);
+      expect(r.input.read(DT).shiftUp).toBe(true);
+      pad.set(l.square, 1);
+      expect(r.input.read(DT).shiftDown).toBe(true);
+      pad.set(l.l1, 1);
+      expect(r.run(0.5)).toMatchObject({ rearBrake: 1, clutch: 0 });
+      pad.set(l.r1, 1);
+      expect(r.run(0.5).clutch).toBe(1);
       for (const [dir, pose] of [[l.up, 'superman'], [l.left, 'no-hander'], [l.right, 'no-footer']] as const) {
         const before = [...pad.axes];
         for (const [a, v] of dir) pad.axes[a] = v;
@@ -194,8 +224,11 @@ describe('DualShock 4', () => {
     const pad = new FakePad(0, 'mystery');
     pad.mapping = '';
     pad.axes = [0, 0, -1, 0, 0, -1];
-    const i = rig(pad).run(0.1);
+    const r = rig(pad);
+    const i = r.run(0.1);
     for (const a of AXES) expect(i[a]).toBe(0);
+    pad.axes[1] = -1; // no known right stick, so the left one leans
+    expect(r.input.read(DT)).toMatchObject({ leanForward: 1, leanSide: 0 });
   });
 });
 
@@ -243,16 +276,18 @@ describe('keyboard', () => {
 });
 
 describe('presses', () => {
-  for (const fps of [30, 60, 144, 500]) {
-    test(`each press is read exactly once at ${fps} Hz`, () => {
+  for (const [preset, fps] of (['body-stick', 'classic'] as const).flatMap((p) =>
+    [30, 60, 144, 500].map((f) => [p, f] as const))) {
+    test(`${preset}: each press is read exactly once at ${fps} Hz`, () => {
       const pad = new FakePad();
-      const r = rig(pad);
+      const r = rigWith(preset, pad);
+      const layout = PAD_PRESETS[preset];
       let owed = 0;
       const seen = { up: 0, down: 0, restart: 0, pause: 0 };
       for (let frame = 0; frame < fps * 3; frame++) {
         const phase = frame % fps; // one press of each per second, held for a while
         const pressedFrom = (start: number) => (phase >= start && phase < start + Math.ceil(fps / 10) ? 1 : 0);
-        for (const b of [BTN.r1, BTN.circle]) pad.set(b, pressedFrom(3));
+        for (const b of [layout.shiftUp[0], layout.shiftDown[0]]) pad.set(b, pressedFrom(3));
         // Later, because restart and pause drop shifts still waiting.
         for (const b of [BTN.share, BTN.options]) pad.set(b, pressedFrom(Math.ceil(fps / 2)));
         r.input.poll();
@@ -401,7 +436,7 @@ describe('device switching', () => {
     const b = new FakePad(1);
     const r = rig(a, b);
     r.input.poll();
-    b.set(BTN.r1, 1);
+    b.set(BTN.cross, 1);
     expect(r.input.read(DT).shiftUp).toBe(true);
     expect(r.input.buttonLabels[0]).toBe('Cross');
     b.set(BTN.r2, 1);
@@ -412,7 +447,7 @@ describe('device switching', () => {
     const pad = new FakePad();
     const r = rig(pad);
     r.input.poll();
-    pad.set(BTN.cross, 1);
+    pad.set(BTN.l1, 1);
     expect(r.input.read(DT).rearBrake).toBeCloseTo(8 * DT);
     const blocked = createInput({
       env: { window: r.win, document: r.doc, getGamepads: () => { throw new Error('SecurityError'); } },
@@ -426,5 +461,40 @@ describe('device switching', () => {
     r.input.dispose();
     expect(r.down('KeyW').defaultPrevented).toBe(false);
     expect(r.run(0.1).throttle).toBe(0);
+  });
+});
+
+describe('settings', () => {
+  test('presets switch live, and a held button is not a new press', () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    expect(r.input.preset).toBe('body-stick');
+    pad.set(BTN.r1, 1); // clutch now, shift up in classic
+    expect(r.run(0.5)).toMatchObject({ clutch: 1, shiftUp: false });
+    r.input.setPreset('classic');
+    expect(r.input.read(DT)).toMatchObject({ clutch: 0, shiftUp: false });
+    expect(r.input.read(DT).shiftUp).toBe(false);
+    pad.set(BTN.r1, 0);
+    r.input.read(DT);
+    pad.set(BTN.r1, 1);
+    expect(r.input.read(DT).shiftUp).toBe(true);
+    expect(r.input.device).toBe('gamepad');
+  });
+
+  test('dead zone and curve change live, within limits', () => {
+    const pad = new FakePad();
+    const r = rig(pad);
+    r.input.poll();
+    pad.axes[0] = -0.52;
+    pad.set(BTN.r2, 0.495);
+    expect(r.input.read(DT).steer).toBeCloseTo(0.5 ** 1.5);
+    r.input.setTuning('leftStick', { curve: 1 });
+    r.input.setTuning('rightTrigger', { curve: 2 });
+    expect(r.input.read(DT).steer).toBeCloseTo(0.5);
+    expect(r.input.read(DT).throttle).toBeCloseTo(0.25);
+    r.input.setTuning('leftStick', { deadZone: 9, curve: NaN });
+    expect(r.input.tuning.leftStick).toMatchObject({ deadZone: 0.5, curve: 1 });
+    expect(DEFAULT_TUNING.leftStick).toMatchObject({ deadZone: 0.12, curve: 1.5 });
   });
 });
