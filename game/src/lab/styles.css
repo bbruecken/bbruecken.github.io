@@ -86,6 +86,7 @@ button[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .landing output { min-width: 11ch; font-size: 0.85rem; color: var(--soft); }
 button.run { background: var(--ink); border-color: var(--ink); color: #fff; min-width: 9.5em; }
 button.run:hover { background: #33383f; }
+.ends { flex-wrap: nowrap; }
 .queued { min-height: 1.4em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .side { display: flex; flex-direction: column; gap: 12px; }
@@ -166,7 +167,7 @@ button.danger { color: var(--bad); border-color: var(--bad); }
   .stage canvas { position: absolute; inset: 0; }
   .feed { grid-area: 2 / 1; z-index: 1; align-self: start; padding: 6px 8px; pointer-events: none; }
   .feed li { font-size: 0.76rem; padding: 1px 7px; }
-  .feed li:nth-child(n + 4) { display: none; }
+  .feed li:nth-child(n + 3) { display: none; }
   .pot { grid-row: 3; }
   .level { font-size: 1.1rem; }
   .pending { font-size: 1.4rem; }
@@ -178,7 +179,8 @@ button.danger { color: var(--bad); border-color: var(--bad); }
   .group-name { grid-column: 1 / -1; width: auto; margin: 0; }
   .group button { padding: 7px 4px; min-height: 42px; }
   .landing input { flex: 1; min-width: 120px; }
-  button.run { flex: 1; min-height: 44px; }
+  .ends { width: 100%; }
+  .ends button { flex: 1; min-height: 44px; }
   /* Keyboard focus must not end up hidden under the sticky picture. */
   .controls button, .controls input, .side button, .side h2 { scroll-margin-top: 70svh; }
 }

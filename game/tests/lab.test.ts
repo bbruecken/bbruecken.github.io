@@ -93,6 +93,11 @@ test('storage that throws falls back to memory', () => {
   expect(profiles.profile.rep).toBe(500);
   expect(profiles.notices).toEqual(['memory']);
 
+  const denied = open({ getItem: () => { throw new Error('denied'); }, setItem: () => {} });
+  denied.award(500);
+  expect(denied.profile.rep).toBe(500);
+  expect(denied.notices).toEqual(['memory']);
+
   const full = new ProfileStore(() => ({ getItem: () => null, setItem: () => { throw new Error('full'); } }), () => 1);
   full.award(500);
   expect(full.profile.rep).toBe(500);
@@ -123,4 +128,56 @@ test('effects say which way is better', () => {
     { text: '−20% battery size', verdict: 'worse' },
   ]);
   expect(effects(ITEM_BY_ID.get('forks-plush')!).map((e) => e.verdict)).toEqual(['better', 'worse', 'feel']);
+});
+
+const repeats = (run: LabRun) =>
+  playFor(run, 5).events.flatMap((e) => (e.type === 'trick' && e.id === 'backflip' ? [e.repeat] : []));
+
+test('abandoning a run keeps repeat penalties and finishing clears them', () => {
+  const run = new LabRun();
+  run.play('backflip', 0);
+  expect(repeats(run)).toEqual([1]);
+  run.restart();
+  run.play('backflip', 0);
+  expect(repeats(run)).toEqual([0.7]);
+  run.play('finish', 0);
+  playFor(run, 2);
+  run.restart();
+  run.play('backflip', 0);
+  expect(repeats(run)).toEqual([1]);
+});
+
+test('a save that turns out to be stale keeps both tabs\' rep', () => {
+  const { data, store } = fakeStorage();
+  const profiles = open(store);
+  profiles.award(100);
+  // The other tab writes after this one has read, before it writes.
+  const theirs = serialize({ ...profiles.profile, rep: 5000 });
+  let reads = 0;
+  const get = store.getItem;
+  store.getItem = (k) => {
+    if (k === SAVE_KEY && ++reads === 2) data.set(SAVE_KEY, theirs);
+    return get(k);
+  };
+  profiles.award(30);
+  expect(profiles.profile.rep).toBe(5030);
+  expect(JSON.parse(data.get(SAVE_KEY)!).rep).toBe(5030);
+});
+
+test('a newer save arriving mid-session stops saving', () => {
+  const { data, store } = fakeStorage();
+  const profiles = open(store);
+  data.set(SAVE_KEY, '{"version":99}');
+  profiles.award(100);
+  expect(profiles.notices).toEqual(['newer']);
+  expect(data.get(SAVE_KEY)).toBe('{"version":99}');
+});
+
+test('a reset sticks even if the new seed comes out the same', () => {
+  const { data, store } = fakeStorage();
+  const profiles = open(store);
+  profiles.award(1000);
+  profiles.reset();
+  expect(profiles.profile.rep).toBe(0);
+  expect(JSON.parse(data.get(SAVE_KEY)!).rep).toBe(0);
 });

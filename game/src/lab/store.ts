@@ -1,5 +1,5 @@
 import { awardRep, claimReward, newProfile, nextReward, type Profile } from '../progression/profile.ts';
-import { loadProfile, SAVE_KEY, saveProfile, type KeyValueStore } from '../progression/save.ts';
+import { loadProfile, SAVE_KEY, saveProfile, type KeyValueStore, type SaveResult } from '../progression/save.ts';
 
 export type Notice = 'memory' | 'newer' | 'unreadable';
 
@@ -21,7 +21,6 @@ export class ProfileStore {
   constructor(open: () => KeyValueStore, private freshSeed: () => number) {
     try {
       this.store = open();
-      this.store.getItem(SAVE_KEY);
     } catch {
       this.store = memoryStore(null);
       this.memory = true;
@@ -33,10 +32,12 @@ export class ProfileStore {
       else {
         this.profile = loaded.profile;
         this.unreadable = loaded.status === 'unreadable';
+        if (loaded.status === 'blocked') this.fallBack();
         // Saved at once so the seed, and so the reward offers, survive a reload.
-        if (loaded.status !== 'ok') this.save();
+        else if (loaded.status !== 'ok') this.save();
       }
     } catch {
+      // Setting an unreadable save aside needs a write, which may be refused.
       this.fallBack();
     }
   }
@@ -56,12 +57,17 @@ export class ProfileStore {
       this.newer = loaded.status === 'newer';
       // A missing or damaged save never replaces the profile in use.
       if (loaded.status === 'ok') this.profile = loaded.profile;
+      else if (loaded.status === 'blocked') this.fallBack();
     } catch {
       this.fallBack();
     }
   }
 
   award(rep: number): void {
+    this.reload();
+    this.profile = awardRep(this.profile, rep);
+    if (this.save() !== 'stale') return;
+    // Another tab wrote in between: keep its progress and add only this rep.
     this.reload();
     this.profile = awardRep(this.profile, rep);
     this.save();
@@ -73,23 +79,31 @@ export class ProfileStore {
     const reward = nextReward(this.profile);
     if (reward?.level !== level) return false;
     this.profile = claimReward(this.profile, itemId);
-    this.save();
-    return true;
+    if (this.save() !== 'stale') return true;
+    this.reload();
+    return false;
   }
 
   reset(): void {
     this.reload();
-    this.profile = newProfile(this.freshSeed());
+    // A save with the same seed and more rep counts as further progress and
+    // would be refused as stale, so starting over needs a different one.
+    let seed = this.freshSeed() >>> 0;
+    if (seed === this.profile.seed) seed = (seed + 1) >>> 0;
+    this.profile = newProfile(seed);
     this.unreadable = false;
     this.save();
   }
 
-  private save(): void {
-    if (this.newer) return;
+  private save(): SaveResult {
+    if (this.newer) return 'newer';
     try {
-      saveProfile(this.store, this.profile);
+      const result = saveProfile(this.store, this.profile);
+      if (result === 'newer') this.newer = true;
+      return result;
     } catch {
       this.fallBack();
+      return 'saved';
     }
   }
 

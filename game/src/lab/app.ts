@@ -14,13 +14,14 @@ import { ProfileStore, type Notice } from './store.ts';
 import { BANK_NAMES, landingWord, number } from './text.ts';
 
 const NOTICES: Record<Notice, string> = {
-  newer: 'Your save is from a newer version of the game. Nothing you do here will be saved over it.',
+  newer: 'A newer version of the game has saved here. Nothing you do in this tab will be saved over it.',
   unreadable: 'Your old save could not be read. It was set aside and you are starting fresh.',
   memory: 'This browser is blocking storage, so progress lasts only until you close the page.',
 };
 /** Spokes at true speed look as if they turn backwards on screen. */
 const SPIN_SHOWN = 0.3;
 const FEED_LENGTH = 6;
+const FEED_OVERLAY = 46;
 
 export function startLab(root: HTMLElement): void {
   const store = new ProfileStore(
@@ -83,16 +84,23 @@ export function startLab(root: HTMLElement): void {
   runButton.addEventListener('click', () => {
     if (run.scorer.finished) {
       run.restart();
-      feed.replaceChildren();
-      post('New run. Repeat penalties are cleared.');
+      newRun('New run. Repeat penalties are cleared.');
     } else run.play('finish', fault());
+  });
+  const abandonButton = el('button', { type: 'button', class: 'abandon', 'data-move': 'abandon' }, 'Abandon run');
+  abandonButton.addEventListener('click', () => {
+    if (run.scorer.finished) return;
+    const dropped = run.scorer.pending;
+    run.restart();
+    newRun(`Run abandoned${dropped ? `, ${number(dropped)} rep dropped` : ''}. Repeat penalties carry over.`);
   });
   const queued = el('p', { class: 'small queued', 'data-test': 'queued' });
   const controls = el('section', { class: 'panel controls', 'aria-label': 'Moves' },
     group('ground', 'Ground'), group('air', 'Air'), group('event', 'Events'),
     el('div', { class: 'row foot' },
       el('div', { class: 'landing' }, el('label', { for: 'landing' }, 'Jump landings'), landing, landingValue),
-      runButton),
+      el('div', { class: 'row ends' }, runButton, abandonButton)),
+    el('p', { class: 'small' }, 'Finish: bonus rep, repeat penalties clear. Abandon: no bonus, pot lost, penalties stay.'),
     queued);
 
   // Side column.
@@ -110,9 +118,9 @@ export function startLab(root: HTMLElement): void {
     },
     () => {
       store.reset();
-      run.restart();
+      run.wipe();
       feed.replaceChildren();
-      post('Profile erased. Starting fresh.');
+      newRun('Profile erased. Starting fresh.');
       refresh();
     },
   );
@@ -140,10 +148,18 @@ export function startLab(root: HTMLElement): void {
     refresh();
   }
 
+  /** Puts the picture back on its wheels for the run that replaces this one. */
+  function newRun(message: string): void {
+    crashed = false;
+    pose.roll = 0;
+    post(message);
+  }
+
   function report(e: ScoreEvent): void {
     switch (e.type) {
       case 'trick': {
-        const again = e.repeat < 1 ? ` (repeat, worth ${Math.round(e.repeat * 100)}%)` : '';
+        const percent = Math.round(e.repeat * 100);
+        const again = e.repeat < 1 ? ` (repeat, worth ${percent || 'under 1'}%)` : '';
         post(`${TRICKS[e.id].name} +${number(e.points)}${again}`);
         if (e.id === 'near-miss') world?.nearMiss();
         break;
@@ -214,6 +230,7 @@ export function startLab(root: HTMLElement): void {
 
     const closing = run.closing;
     for (const b of moveButtons) b.setAttribute('aria-disabled', String(closing));
+    abandonButton.setAttribute('aria-disabled', String(scorer.finished));
     setText(runButton, scorer.finished ? 'Start new run' : closing ? 'Finishing…' : 'Finish run');
     runButton.setAttribute('aria-disabled', String(closing && !scorer.finished));
     const [now, ...next] = run.waiting;
@@ -235,7 +252,8 @@ export function startLab(root: HTMLElement): void {
           width: width - hud.offsetWidth - side.offsetWidth - 48,
           height: height - controls.offsetHeight - 16,
         }
-      : { x: 0, y: 0, width, height };
+      // Narrow screens show the newest events over the top of the picture.
+      : { x: 0, y: FEED_OVERLAY, width, height: height - FEED_OVERLAY };
     world.resize(width, height, window.devicePixelRatio, frame);
   }
   const watch = new ResizeObserver(layout);

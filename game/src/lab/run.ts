@@ -35,8 +35,21 @@ export class LabRun {
     return true;
   }
 
+  /**
+   * Starts another run, leaving this one finished or abandoned. The scorer's
+   * `carry` goes with it, so abandoning does not clear repeat penalties.
+   */
   restart(): void {
-    this.scorer = new RunScorer();
+    this.begin(new RunScorer(this.scorer.carry));
+  }
+
+  /** A clean slate, for a profile that has just been erased. */
+  wipe(): void {
+    this.begin(new RunScorer());
+  }
+
+  private begin(scorer: RunScorer): void {
+    this.scorer = scorer;
     this.queue = [];
     this.time = 0;
   }
