@@ -2,13 +2,16 @@ import { createInput } from '../input/input.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { createTestTrack } from '../sim/ground.ts';
+import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
 import { connectedPad, feelPanel, padNavigator, setupPanel, startButtons } from './menu.ts';
+import { Recorder } from './record.ts';
+import { replayView } from './replay-view.ts';
 import { RideScene } from './scene.ts';
 import { loadSettings, saveSettings } from './settings.ts';
 import { RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
-import { telemetryPanel } from './telemetry.ts';
+import { telemetryPanel, type Readable } from './telemetry.ts';
 import type { FeatureId } from './track.ts';
 
 const CRASHES: Record<string, string> = {
@@ -25,8 +28,11 @@ const CRASHES: Record<string, string> = {
 export function startRide(root: HTMLElement): void {
   const ground = createTestTrack();
   const saved = loadSettings();
-  const session = new RideSession(ground, { ...defaultConfig(), ...saved.config });
   const input = createInput({ preset: saved.preset, tuning: saved.tuning });
+  const recorder = new Recorder();
+  const controller = () => ({ preset: input.preset, tuning: structuredClone(input.tuning) });
+  const session = new RideSession(ground, { ...defaultConfig(), ...saved.config }, recorder, controller);
+  const capture = createCapture(recorder, () => recorder.finalCheck(session.sim));
 
   const canvas = el('canvas', { 'aria-label': 'Test track', role: 'img' });
   root.append(el('h1', { class: 'hidden' }, 'Moto test track'), canvas);
@@ -46,6 +52,14 @@ export function startRide(root: HTMLElement): void {
   const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, rep);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
+  let repWanted = true;
+  const toast = el('div', { class: 'toast', role: 'status', hidden: '', 'data-test': 'toast' });
+  let toastUntil = 0;
+  const say = (text: string) => {
+    toast.textContent = text;
+    toast.hidden = false;
+    toastUntil = performance.now() + 1500;
+  };
   const toggle = (label: string, on: boolean, test: string, set: (on: boolean) => void) => {
     const box = el('input', { type: 'checkbox', 'data-test': test });
     box.checked = on;
@@ -59,7 +73,10 @@ export function startRide(root: HTMLElement): void {
 
   // ---- Menu and feel -------------------------------------------------------
   let config = session.config;
-  const remember = () => saveSettings(config, input);
+  const remember = () => {
+    recorder.change({ controller: controller() });
+    saveSettings(config, input);
+  };
   const change = (next: RideConfig) => {
     config = next;
     session.configure(next);
@@ -76,15 +93,48 @@ export function startRide(root: HTMLElement): void {
   const go = el('button', { type: 'button', class: 'go', 'data-test': 'go', click: () => resume() }, 'Ride');
   const title = el('h2', {}, 'Test track');
   const why = el('p', { class: 'why' });
+  let telemetryWanted = false;
+  const replay = replayView(ground, () => {
+    pause('');
+    for (const node of [menu, side, pauseButton, rep, banner, capture.dialog]) node.hidden = true;
+    side.after(readout.node);
+    readout.node.classList.add('floating');
+    readout.node.hidden = false;
+  }, () => {
+    side.append(readout.node);
+    readout.node.classList.remove('floating');
+    banner.hidden = true;
+    readout.node.hidden = !telemetryWanted;
+    rep.hidden = !repWanted;
+    side.hidden = menu.hidden = false;
+    go.focus();
+  });
+  const saveButtons = () => [
+    el('button', { type: 'button', 'data-test': 'save', click: (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      pause('');
+      capture.openDialog();
+    } }, 'Save session (F2)'),
+    el('button', { type: 'button', 'data-test': 'watch', click: (e) => {
+      (e.currentTarget as HTMLElement).blur();
+      pause('');
+      replay.file.click();
+    } }, 'Watch a replay'),
+  ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node), setup.node));
+    el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node), setup.node,
+      el('div', { class: 'row' }, ...saveButtons(), capture.folderButton ?? ''),
+      el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
+        'N or Circle = felt good (Classic layout: R3 and L3).'),
+      capture.status, replay.message));
   const side = el('div', { class: 'side' }, el('div', { class: 'panel' }, sideStarts.node), feel.node,
     el('div', { class: 'panel row' },
-      toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !on)),
-      toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !on))),
+      toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
+      toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on)))),
+    el('div', { class: 'panel row' }, ...saveButtons()),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
-  root.append(drive, banner, side, pauseButton, menu);
+  root.append(drive, banner, toast, side, pauseButton, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
   let paused = true;
@@ -98,12 +148,15 @@ export function startRide(root: HTMLElement): void {
     setText(title, 'Paused');
     go.textContent = 'Resume';
     go.focus();
+    capture.flush();
   }
   function resume(): void {
+    capture.dialog.hidden = true;
     // Presses made in the menu are not for the bike. Cross, which pressed
     // "Ride", is also gear up: reading a few times empties the queued shifts.
     while (input.takeRestart());
     for (let i = 0; i < 3; i++) input.read(0);
+    while (input.takeMark());
     paused = false;
     started = true;
     menu.hidden = true;
@@ -119,7 +172,16 @@ export function startRide(root: HTMLElement): void {
   // The input layer ignores keys while a list or slider has focus; still let Esc close.
   window.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement;
-    if (e.code === 'Escape' && paused && (t.tagName === 'SELECT' || (t as HTMLInputElement).type === 'range')) resume();
+    if (e.code !== 'Escape') return;
+    if (replay.active) return replay.close();
+    if (paused && (t.tagName === 'SELECT' || (t as HTMLInputElement).type === 'range')) resume();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'F2' || e.repeat || replay.active) return;
+    e.preventDefault();
+    // Straight to a file, with no questions: the dialog is there for notes.
+    void capture.save().then(() => say(capture.status.textContent ?? ''));
   });
 
   // ---- Events --------------------------------------------------------------
@@ -146,17 +208,17 @@ export function startRide(root: HTMLElement): void {
   let hadPad = false;
   let last = performance.now();
   /** Milliseconds per frame, newest last. */
-  const times = { sim: [] as number[], render: [] as number[] };
+  const times = { sim: [] as number[], render: [] as number[], record: [] as number[] };
   const note = (list: number[], v: number) => {
     list.push(v);
     if (list.length > 600) list.shift();
   };
 
-  function updateHud(now: number): void {
-    const t = session.telemetry;
-    const p = session.sim.view.powertrain;
+  function updateHud(from: Readable, now: number): void {
+    const t = from.telemetry;
+    const p = from.sim.view.powertrain;
     setText(speed, String(Math.round((t?.speed ?? 0) * 3.6)));
-    const spec = session.spec.powertrain;
+    const spec = from.spec.powertrain;
     let share = p.charge;
     if (p.kind === 'gas' && spec.kind === 'gas') {
       setText(gear, `Gear ${p.gear} · ${p.stalled ? 'stalled: clutch + throttle' : `${Math.round(p.rpm / 100) * 100} rpm`}`);
@@ -167,7 +229,7 @@ export function startRide(root: HTMLElement): void {
     setText(rep, `Rep ${number(scorer.banked)} · at stake ${number(scorer.pending)} ×${scorer.multiplier}`);
     menuStarts.update(session.progress.pinned);
     sideStarts.update(session.progress.pinned);
-    readout.update(session, now);
+    readout.update(from, now);
   }
 
   function frame(now: number): void {
@@ -179,6 +241,22 @@ export function startRide(root: HTMLElement): void {
     if (hadPad && !pad && device === 'gamepad') pause('Controller disconnected.');
     hadPad = pad !== null;
 
+    const playback = replay.active ? replay.frame(dt) : null;
+    if (playback) {
+      // Options or Esc leaves the replay. Nothing is recorded meanwhile.
+      if (input.takePause()) replay.close();
+      while (input.takeRestart());
+      while (input.takeMark());
+      updateHud(playback, playback.time * 1000);
+      banner.hidden = !playback.sim.view.crashed;
+      if (playback.sim.view.crashed) {
+        banner.textContent = `CRASHED: ${CRASHES[playback.reason ?? ''] ?? 'down'}`;
+        banner.className = 'banner bad';
+      }
+      scene.render(playback, playback.blend, playback.dt);
+      requestAnimationFrame(frame);
+      return;
+    }
     if (input.takePause()) {
       if (paused) resume();
       else pause('');
@@ -187,16 +265,23 @@ export function startRide(root: HTMLElement): void {
     if (!paused) {
       // Instant, and before this frame's ticks.
       if (input.takeRestart()) session.respawn();
+      const marked = input.takeMark();
+      if (marked && recorder.mark(marked)) say(`Marked: felt ${marked === 'bad' ? 'wrong' : 'good'}`);
+      const before = performance.now();
+      recorder.frame(dt * 1000, connectedPad());
+      note(times.record, performance.now() - before);
       const from = performance.now();
       blend = session.advance(dt, (step) => input.read(step), report);
       note(times.sim, performance.now() - from);
     } else {
       setup.update(pad?.id ?? null, input.buttonLabels);
       feel.update();
-      navigate(pad);
+      if (capture.dialog.hidden) navigate(pad);
+      while (input.takeMark());
     }
-    updateHud(now);
+    updateHud(session, now);
     if (now > bannerUntil) banner.hidden = true;
+    if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
     scene.render(session, blend, paused ? 0 : dt);
     note(times.render, performance.now() - from);
@@ -206,8 +291,12 @@ export function startRide(root: HTMLElement): void {
 
   // For checks from the browser console and automated tests.
   Object.assign(window, {
+    replay: {
+      load: replay.load, select: replay.select, seek: replay.seek, play: replay.play,
+      attempts: replay.attempts, state: replay.state, close: replay.close,
+    },
     moto: {
-      session, ground, log, times,
+      session, ground, log, times, recorder,
       get paused() { return paused; },
       get info() { return scene.info; },
       get camera() { return scene.chase; },

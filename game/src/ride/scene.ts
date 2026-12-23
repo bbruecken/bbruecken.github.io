@@ -3,7 +3,7 @@ import {
   Matrix4, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Sprite, SpriteMaterial,
   SRGBColorSpace, WebGLRenderer,
 } from 'three';
-import type { Ground } from '../contracts/bike.ts';
+import type { BikeView, Ground } from '../contracts/bike.ts';
 import { BikeModel } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import { buildTerrain } from '../render/terrain.ts';
@@ -34,6 +34,9 @@ function sign(text: string): Sprite {
   s.scale.set(2.8, 0.7, 1);
   return s;
 }
+
+/** What can be drawn: the ride, or a replay of one. */
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns'> & { sim: { view: BikeView } };
 
 export class RideScene {
   private renderer: WebGLRenderer;
@@ -117,7 +120,7 @@ export class RideScene {
   }
 
   /** A different bike has its wheels in different places, so the model is rebuilt. */
-  private fit(session: RideSession): BikeModel {
+  private fit(session: Drawable): BikeModel {
     const g = geometryOf(session.spec);
     const key = JSON.stringify(g);
     if (this.bike && key === this.bikeKey) return this.bike;
@@ -135,7 +138,7 @@ export class RideScene {
     this.camera.updateProjectionMatrix();
   }
 
-  render(session: RideSession, blend: number, dt: number): void {
+  render(session: Drawable, blend: number, dt: number): void {
     const bike = this.fit(session);
     const snap = session.respawns !== this.respawns;
     this.respawns = session.respawns;

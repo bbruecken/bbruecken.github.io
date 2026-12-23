@@ -1,3 +1,4 @@
+import '../src/ride/same-math.ts';
 import { expect, test } from 'vitest';
 import type { RiderInput } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';

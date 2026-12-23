@@ -1,0 +1,225 @@
+import '../src/ride/same-math.ts';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { expect, test } from 'vitest';
+import type { RiderInput } from '../src/contracts/bike.ts';
+import { DEFAULT_TUNING } from '../src/input/bindings.ts';
+import { analyse } from '../src/ride/analyse.ts';
+import { reportText } from '../src/ride/print.ts';
+import { prepare } from '../src/ride/player.ts';
+import {
+  decodeFrames, decodeInputs, gzip, parseSession, readSession, Recorder, SessionError,
+} from '../src/ride/record.ts';
+import { groundHash, physicsHash, rerun } from '../src/ride/rerun.ts';
+import { DT, quantise } from '../src/ride/rig.ts';
+import { RideSession } from '../src/ride/session.ts';
+import { defaultConfig } from '../src/ride/setup.ts';
+import { createTestTrack } from '../src/sim/ground.ts';
+
+const ground = createTestTrack();
+const controller = () => ({ preset: 'body-stick' as const, tuning: structuredClone(DEFAULT_TUNING) });
+const meta = () => ({
+  saved: '2026-01-01T00:00:00.000Z', browser: 'test', pad: 'pad', note: 'a note',
+  build: { page: 'x', physics: physicsHash() },
+});
+
+/** Controls that vary all the time, as a real rider's do. */
+function wiggle(s: RideSession, i: number, kmh: number): RiderInput {
+  const t = i * DT;
+  return {
+    throttle: Math.max(0, Math.min(1, 0.45 + (kmh / 3.6 - (s.telemetry?.speed ?? 0)) * 0.35)),
+    frontBrake: 0, rearBrake: 0, clutch: 0, steer: 0.0501 * Math.sin(t * 3.7), leanForward: -0.11 * Math.sin(t * 2.3),
+    leanSide: 0.07 * Math.sin(t * 5.1), shiftUp: false, shiftDown: false, pose: 'seated',
+  };
+}
+
+/** A session with a crash and its reset, slider changes, and a bike change. */
+function ridden() {
+  const recorder = new Recorder();
+  const s = new RideSession(ground, defaultConfig(), recorder, controller);
+  let i = 0;
+  const run = (seconds: number, kmh: number) => {
+    for (const end = i + seconds / DT; i < end; i++) {
+      s.tick(wiggle(s, i, kmh));
+      if (i % 4 === 0) recorder.frame(16.7, { axes: [0.01, -0.02, 0.5, 1], buttons: [0, 0, 0, 0, 0, 0, 0.25, 1] });
+    }
+  };
+  run(2, 40);
+  s.configure({ ...s.config, feel: { ...s.config.feel, frontSpring: 1.3, grip: 0.8, power: 1.15 } });
+  run(2, 40);
+  recorder.mark('bad');
+  s.startAt('tabletop');
+  run(9, 75); // overshoots, crashes, resets by itself
+  s.configure({ ...s.config, bike: 'bike-electric-mx' });
+  run(2, 40);
+  s.configure({ ...s.config, assist: 0.6 }); // while riding: carries speed over
+  run(2, 30);
+  s.respawn();
+  run(1, 20);
+  recorder.finalCheck(s.sim);
+  return { recorder, session: s };
+}
+
+const { recorder } = ridden();
+const text = recorder.text(meta());
+
+test('controls are quantised, and never -0 or not a number', () => {
+  const q = quantise({ ...wiggle({ telemetry: null } as RideSession, 0, 20), steer: -0.0001, throttle: NaN, leanSide: 0.12345 });
+  expect(Object.is(q.steer, 0)).toBe(true);
+  expect(q.throttle).toBe(0);
+  expect(q.leanSide).toBe(0.123);
+});
+
+test('a saved session replays to the same state at every checkpoint', async () => {
+  const bytes = await (await gzip(text)).arrayBuffer();
+  const { session, problems } = await readSession(bytes);
+  expect(problems).toEqual([]);
+  expect(session.attempts.some((a) => a.end === 'crash' && a.crash)).toBe(true);
+  expect(session.attempts.some((a) => a.end === 'rebuild' && a.changes.length === 0)).toBe(true);
+  expect(session.attempts.some((a) => a.changes.some((c) => c.spec))).toBe(true);
+  expect(session.attempts.some((a) => a.launch)).toBe(true);
+  expect(new Set(session.attempts.map((a) => a.config.bike)).size).toBe(2);
+  for (const a of session.attempts) {
+    const check = rerun(a, ground, () => {});
+    expect(check.mismatch, `attempt ${a.n}`).toBeNull();
+    expect(check.checked).toBe(a.checkpoints.length / 24);
+    expect(check.worstPosition).toBe(0);
+    expect([...decodeInputs(a.inputs)].length).toBe(a.ticks);
+  }
+  expect(decodeFrames(session.attempts[0]!.frames)[1]).toMatchObject({ tick: 5, dt: 16.7, r2: 1, l2: 0.25 });
+});
+
+test('a changed control shows where the replay parts company', () => {
+  const { session } = parseSession(text);
+  const a = session.attempts[0]!;
+  a.inputs[5] = a.inputs[5]! + 300; // steer of the first run
+  const check = rerun(a, ground, () => {});
+  expect(check.mismatch!.tick).toBeGreaterThan(0);
+  expect(check.worstPosition).toBeGreaterThan(0);
+});
+
+test('the report covers the crash, the mark and a comparison with the current sim', () => {
+  const report = analyse(parseSession(text).session, ground, { against: true, recordedSpec: true });
+  expect(report.warnings).toEqual([]);
+  expect(report.attempts.every((a) => a.match.exact)).toBe(true);
+  expect(report.attempts.every((a) => a.now!.differences.length === 0 && a.now!.divergedAt === null)).toBe(true);
+  const crashed = report.attempts.find((a) => a.crash)!;
+  expect(crashed.beforeCrash!.length).toBeGreaterThan(8);
+  expect(crashed.jumps.at(-1)!.landing!.quality).toBe('crash');
+  expect(report.attempts[0]!.marks[0]!.rows.length).toBeGreaterThan(8);
+  expect(reportText(report)).toMatch(/MARK "felt wrong"[\s\S]*CRASH at/);
+  // A different bike today: the comparison says so.
+  const other = parseSession(text).session;
+  other.attempts[0]!.config.feel.power = 0.6;
+  expect(analyse(other, ground, { against: true }).attempts[0]!.now!.differences.length).toBeGreaterThan(0);
+  const player = prepare(parseSession(text).session.attempts[0]!, ground);
+  expect(player.check.mismatch).toBeNull();
+  expect(player.at(player.length).current.position.z).toBeGreaterThan(20);
+});
+
+test('damaged, foreign and other-version files are refused or partly read, with a reason', async () => {
+  const bytes = new Uint8Array(await (await gzip(text)).arrayBuffer());
+  const open = (b: Uint8Array) => readSession(b.slice().buffer);
+  await expect(open(bytes.slice(0, bytes.length / 2))).rejects.toThrow(/damaged or was cut short/);
+  const flipped = bytes.slice();
+  flipped[200] = flipped[200]! ^ 0xff;
+  await expect(open(flipped)).rejects.toThrow(SessionError);
+  await expect(open(new TextEncoder().encode(text.slice(0, 500)))).rejects.toThrow(/cannot be read/);
+  await expect(open(new Uint8Array())).rejects.toThrow(SessionError);
+  expect(() => parseSession('{"a":1}')).toThrow(/not a ride session/);
+  expect(() => parseSession(text.replace('"version":1', '"version":0'))).toThrow(/version 0/);
+  expect(() => parseSession(text.replace('"version":1', '"version":2'))).toThrow(/version 2/);
+  const data = JSON.parse(text);
+  data.attempts[0].inputs.pop();
+  data.attempts[1].ticks += 1;
+  data.attempts[2] = null;
+  const { session, problems } = parseSession(JSON.stringify(data));
+  expect(problems).toHaveLength(3);
+  expect(session.attempts).toHaveLength(data.attempts.length - 3);
+  // An older build of the physics or terrain is read, and called out.
+  data.build.physics = '00000000';
+  data.attempts[3].ground.hash = 'ffffffff';
+  data.attempts[3].tuning = { old: true };
+  const report = analyse(parseSession(JSON.stringify(data)).session, ground);
+  expect(report.warnings).toHaveLength(3);
+  expect(groundHash(ground)).toMatch(/^[0-9a-f]{8}$/);
+});
+
+test('only the latest minutes are kept, dropping whole attempts and their marks', () => {
+  const r = new Recorder(9 / DT);
+  const s = new RideSession(ground, defaultConfig(), r, controller);
+  for (let n = 0; n < 5; n++) {
+    for (let i = 0; i < 3 / DT; i++) s.tick(wiggle(s, i, 20));
+    r.mark('good');
+    s.respawn();
+  }
+  expect(r.attempts.map((a) => a.n)).toEqual([3, 4, 5]);
+  expect(r.marks.map((m) => m.attempt)).toEqual([3, 4, 5]);
+});
+
+test('a mark just after a reset belongs to the attempt before it', () => {
+  const r = new Recorder();
+  const s = new RideSession(ground, defaultConfig(), r, controller);
+  for (let i = 0; i < 3 / DT; i++) s.tick(wiggle(s, i, 20));
+  s.respawn();
+  for (let i = 0; i < 0.5 / DT; i++) s.tick(wiggle(s, i, 20));
+  expect(r.mark('bad')).toMatchObject({ attempt: 1, tick: 720 });
+});
+
+test('the command line replays a saved file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'moto-'));
+  try {
+    const file = join(dir, 's.json.gz');
+    writeFileSync(file, Buffer.from(await (await gzip(text)).arrayBuffer()));
+    const out = execFileSync('node', ['scripts/replay.mjs', file, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const report = JSON.parse(out) as ReturnType<typeof analyse>;
+    expect(report.attempts.every((a) => a.match.exact)).toBe(true);
+    writeFileSync(file, 'nonsense');
+    expect(() => execFileSync('node', ['scripts/replay.mjs', file], { stdio: 'pipe' })).toThrow(/cannot be read/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 40_000);
+
+test('recording costs little, and the file is small', async () => {
+  const time = (record: boolean) => {
+    const r = record ? new Recorder() : null;
+    const s = new RideSession(ground, defaultConfig(), r, controller);
+    const from = performance.now();
+    for (let i = 0; i < 20 / DT; i++) {
+      s.tick(wiggle(s, i, 30));
+      if (i % 4 === 0) r?.frame(16.7, { axes: [Math.sin(i), 0, 0, 0], buttons: [0, 0, 0, 0, 0, 0, 0, 0.5] });
+    }
+    return { ms: performance.now() - from, r };
+  };
+  time(true);
+  const without = Math.min(time(false).ms, time(false).ms);
+  const { ms, r } = time(true);
+  const size = (await gzip(r!.text(meta()))).size;
+  const closing = performance.now();
+  r!.close('reset');
+  console.log(`sim 20 s: ${without.toFixed(0)} ms, recording adds ${(ms - without).toFixed(0)} ms (${(((ms - without) / (20 * 60)) * 1000).toFixed(0)} µs per frame); ` +
+    `file ${((size * 3) / 1024).toFixed(0)} kB per minute; closing a 20 s attempt ${(performance.now() - closing).toFixed(1)} ms`);
+  expect(size * 3).toBeLessThan(600_000);
+});
+
+test('the replacement arithmetic is as accurate as needed', async () => {
+  // Reference values from series that do not go through Math's own functions.
+  const { sameMath: m } = await import('../src/ride/same-math.ts');
+  for (let x = -20; x <= 20; x += 0.0137) {
+    expect(m.sin(x) ** 2 + m.cos(x) ** 2).toBeCloseTo(1, 14);
+    expect(m.sin(2 * x)).toBeCloseTo(2 * m.sin(x) * m.cos(x), 13);
+    expect(m.atan2(m.sin(x), m.cos(x))).toBeCloseTo(x - 2 * Math.PI * Math.round(x / (2 * Math.PI)), 12);
+    expect(m.exp(x) * m.exp(-x)).toBeCloseTo(1, 13);
+    const u = x / 20;
+    expect(m.sin(m.asin(u))).toBeCloseTo(u, 14);
+    expect(m.cos(m.acos(u))).toBeCloseTo(u, 14);
+    expect(m.tan(m.atan(x))).toBeCloseTo(x, 10);
+  }
+  expect(m.exp(1)).toBeCloseTo(2.718281828459045, 15);
+  expect(m.atan(1)).toBeCloseTo(Math.PI / 4, 15);
+  expect([m.atan2(0, -1), m.atan2(-0, -1), m.atan2(1, 0), m.hypot(3, 4)]).toEqual([Math.PI, -Math.PI, Math.PI / 2, 5]);
+});

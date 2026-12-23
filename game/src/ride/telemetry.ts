@@ -3,6 +3,8 @@ import { el, setText } from '../lab/dom.ts';
 import { rotate } from '../sim/math.ts';
 import type { RideSession } from './session.ts';
 
+export type Readable = Pick<RideSession, 'spec' | 'telemetry' | 'input'> & { sim: Pick<RideSession['sim'], 'view'> };
+
 const deg = (r: number) => `${Math.round((r * 180) / Math.PI)}°`;
 const pct = (v: number) => `${String(Math.round(v * 100)).padStart(4)}%`;
 
@@ -13,19 +15,19 @@ export function telemetryPanel() {
   let at = 0;
   return {
     node,
-    update(session: RideSession, now: number) {
+    update(session: Readable, now: number) {
       const { sim, spec, telemetry: t, input } = session;
       const v = sim.view;
       // Wheel speed from how far each wheel has turned, a few times a second.
       const angles: [number, number] = [v.front.spin, v.rear.spin];
       const dt = (now - at) / 1000;
-      if (dt > 0.1) {
+      if (dt > 0.1 || dt < 0) {
         omega = [0, 1].map((i) => {
           const speed = omega[i]!;
           // The angle wraps, so take the turn count nearest the last reading.
           let d = angles[i]! - spin[i]!;
           d += Math.round((speed * dt - d) / (2 * Math.PI)) * 2 * Math.PI;
-          return d / dt;
+          return dt > 0 ? d / dt : speed;
         }) as [number, number];
         spin = angles;
         at = now;

@@ -7,7 +7,7 @@ export interface PadSnapshot { axes: readonly number[]; buttons: readonly number
 export const AXES = [
   'throttle', 'frontBrake', 'rearBrake', 'clutch', 'steer', 'leanForward', 'leanSide',
 ] as const;
-export const PRESSES = ['shiftUp', 'shiftDown', 'restart', 'pause'] as const;
+export const PRESSES = ['shiftUp', 'shiftDown', 'restart', 'pause', 'markBad', 'markGood'] as const;
 export type AxisName = (typeof AXES)[number];
 export type PressName = (typeof PRESSES)[number];
 
@@ -83,6 +83,8 @@ export function mapPad(pad: PadSnapshot, b: PadBindings, t: Tuning): Mapped {
       shiftDown: b.shiftDown.some(down),
       restart: b.restart.some(down),
       pause: b.pause.some(down),
+      markBad: b.markBad.some(down),
+      markGood: b.markGood.some(down),
     },
   };
 }

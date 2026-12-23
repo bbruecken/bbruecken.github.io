@@ -3,7 +3,7 @@ import { Quaternion } from 'three';
 import type { BikeSpec, Vec3 } from '../contracts/bike.ts';
 import type { BikeGeometry, BikeModel } from '../render/bike.ts';
 import { TUNING } from '../sim/tuning.ts';
-import type { Snapshot } from './session.ts';
+import type { Snapshot } from './rig.ts';
 
 export function geometryOf(spec: BikeSpec): BikeGeometry {
   const rearZ = -spec.comForward * spec.wheelbase;

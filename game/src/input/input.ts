@@ -25,6 +25,8 @@ export interface Input {
   takeRestart(): boolean;
   /** True once per press of pause. Also drops shifts pressed before it. */
   takePause(): boolean;
+  /** One waiting "that felt wrong" or "that felt good" press, or null. */
+  takeMark(): 'bad' | 'good' | null;
   readonly device: Device;
   /**
    * Pad button names by standard position: `buttonLabels[STANDARD_PAD.throttle]`
@@ -118,7 +120,9 @@ export function createInput(options: InputOptions = {}): Input {
   );
   const keys = new Set<string>();
   const pads = new Map<number, PadState>();
-  const pending: Record<PressName, number> = { shiftUp: 0, shiftDown: 0, restart: 0, pause: 0 };
+  const pending: Record<PressName, number> = {
+    shiftUp: 0, shiftDown: 0, restart: 0, pause: 0, markBad: 0, markGood: 0,
+  };
   let device: Device = 'keyboard';
   let activePad: number | null = null;
   let labelId = '';
@@ -322,6 +326,11 @@ export function createInput(options: InputOptions = {}): Input {
       if (!take('pause')) return false;
       pending.shiftUp = pending.shiftDown = 0;
       return true;
+    },
+    takeMark() {
+      poll();
+      if (take('markBad')) return 'bad';
+      return take('markGood') ? 'good' : null;
     },
     get device() {
       return device;

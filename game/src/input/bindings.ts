@@ -22,6 +22,9 @@ export interface PadBindings {
   shiftDown: readonly number[];
   restart: readonly number[];
   pause: readonly number[];
+  /** Flag the last few seconds as wrong or good, for the session recording. */
+  markBad: readonly number[];
+  markGood: readonly number[];
   poses: readonly PoseBinding<number>[];
 }
 
@@ -46,6 +49,8 @@ export const PAD_PRESETS = {
     shiftDown: [2], // Square / X
     restart: [8], // Share / Back
     pause: [9], // Options / Start
+    markBad: [3], // Triangle / Y
+    markGood: [1], // Circle / B
     poses: DPAD_TRICKS,
   },
   /** Left stick steers and leans forward and back; right stick only whips. */
@@ -61,6 +66,8 @@ export const PAD_PRESETS = {
     shiftDown: [1], // Circle / B
     restart: [8],
     pause: [9],
+    markBad: [11], // R3: Triangle is a pose here
+    markGood: [10], // L3
     poses: [
       { pose: 'superman', hold: [2, 3] }, // Square + Triangle / X + Y
       { pose: 'no-hander', hold: [2] }, // Square / X
@@ -95,6 +102,8 @@ export interface KeyBindings {
   shiftDown: readonly string[];
   restart: readonly string[];
   pause: readonly string[];
+  markBad: readonly string[];
+  markGood: readonly string[];
   poses: readonly PoseBinding<string>[];
 }
 
@@ -114,6 +123,8 @@ export const DEFAULT_KEYS: KeyBindings = {
   shiftDown: ['KeyQ'],
   restart: ['KeyR'],
   pause: ['Escape', 'KeyP'],
+  markBad: ['KeyM'],
+  markGood: ['KeyN'],
   poses: [
     { pose: 'no-hander', hold: ['KeyJ'] },
     { pose: 'no-footer', hold: ['KeyK'] },

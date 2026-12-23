@@ -2,41 +2,24 @@
  * The ride itself, with no DOM and no graphics: sim, gearbox, scorer, respawns
  * and the state to draw. One call to `tick` is one sim step.
  */
-import type { BikeSpec, Ground, Quat, RiderInput, Vec3 } from '../contracts/bike.ts';
-import { TICK_HZ, type RiderPose, type SimStep } from '../contracts/sim.ts';
+import type { BikeSpec, Ground, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { SimStep } from '../contracts/sim.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
-import { createBikeSim, type CrashReason, type MotoSim } from '../sim/index.ts';
+import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
-import { createPowertrain } from '../sim/powertrain/index.ts';
-import { compressionAt } from '../sim/suspension.ts';
-import { TUNING } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
+import type { Controller, Recorder } from './record.ts';
+import { groundHash } from './rerun.ts';
+import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
 import { applyFeel, buildSpec, type RideConfig } from './setup.ts';
 import { Progress, type FeatureId } from './track.ts';
 
-export const DT = 1 / TICK_HZ;
+export { DT, riderOffset, type Snapshot } from './rig.ts';
 /** Most time caught up in one frame, s. */
 export const MAX_CATCH_UP = 0.1;
 export const CRASH_PAUSE = 1.5;
 export const PAR_TIME = 55;
-
-/** One moment to draw. `origin` is the model's origin: on the ground under a resting bike. */
-export interface Snapshot {
-  position: Vec3;
-  origin: Vec3;
-  orientation: Quat;
-  frontTravel: number;
-  rearTravel: number;
-  frontSpin: number;
-  rearSpin: number;
-  steer: number;
-  leanSide: number;
-  leanUp: number;
-  leanForward: number;
-  pose: RiderPose;
-  frontGrounded: boolean;
-  rearGrounded: boolean;
-}
+export const GROUND_ID = 'test-track';
 
 export type RideEvent =
   | ScoreEvent
@@ -44,26 +27,15 @@ export type RideEvent =
   | { type: 'reset' }
   | { type: 'lap'; time: number; rep: number };
 
-/**
- * How far the rider's body is from seated, in bike axes, m. The one place that
- * knows where this comes from: the sim's `view.rider` once it has one, and until
- * then the copy of its movement kept here.
- */
-export function riderOffset(view: object, mirrored: { x: number; z: number }): Vec3 {
-  return (view as { rider?: Vec3 }).rider ?? { x: mirrored.x, y: 0, z: mirrored.z };
-}
-
 export class RideSession {
   config: RideConfig;
+  private rig!: Rig;
   sim!: MotoSim;
   spec!: BikeSpec;
   private base!: BikeSpec;
   scorer = new RunScorer();
   readonly progress = new Progress();
   private auto!: ReturnType<typeof createAutoShift>;
-  private sag = { front: 0, rear: 0 };
-  /** The sim does not expose where the rider is, so this repeats its movement. */
-  private shift = { x: 0, z: 0, vx: 0, vz: 0 };
   previous!: Snapshot;
   current!: Snapshot;
   telemetry: SimStep['telemetry'] | null = null;
@@ -75,8 +47,14 @@ export class RideSession {
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;
+  private groundKey = '';
 
-  constructor(private ground: Ground, config: RideConfig) {
+  constructor(
+    private ground: Ground, config: RideConfig,
+    /** Keeps what the sim is fed, if given. */
+    private recorder: Recorder | null = null,
+    private controller: () => Controller | null = () => null,
+  ) {
     this.config = config;
     this.build();
     this.respawn();
@@ -86,33 +64,33 @@ export class RideSession {
     const { spec, base } = buildSpec(this.config);
     this.spec = spec;
     this.base = base;
-    const mass = spec.mass + spec.riderMass;
-    const g = TUNING.gravity;
-    this.sag = {
-      front: compressionAt(spec.front.suspension, mass * spec.comForward * g * Math.cos(TUNING.chassis.rake)),
-      rear: compressionAt(spec.rear.suspension, mass * (1 - spec.comForward) * g),
-    };
-    this.sim = createBikeSim({
-      spec, ground: this.ground, powertrain: createPowertrain(spec.powertrain), assist: this.config.assist,
-    });
-    this.auto = createAutoShift(spec);
   }
 
-  /** Stands the bike at a point, at rest. */
-  private place(x: number, z: number, heading: number): void {
-    this.sim.reset({ x, y: this.ground.height(x, z), z }, heading);
+  /** Stands the bike at a point, at rest or already moving, on a fresh sim. */
+  private place(x: number, z: number, heading: number, launch: Vec3 | null = null): void {
+    const start = { x, y: this.ground.height(x, z), z, heading };
+    this.rig = new Rig(this.spec, this.ground, this.config.assist, start, launch);
+    this.sim = this.rig.sim;
+    const controller = this.controller();
+    if (this.recorder && controller) {
+      this.groundKey ||= groundHash(this.ground);
+      this.recorder.begin({
+        config: this.config, spec: this.spec, assist: this.config.assist, tuning: simTuning(),
+        ground: { id: GROUND_ID, hash: this.groundKey }, controller, feature: this.progress.pinned, start, launch,
+      });
+    }
     this.auto = createAutoShift(this.spec);
-    this.shift = { x: 0, z: 0, vx: 0, vz: 0 };
     this.downFor = 0;
     this.crashReason = null;
     this.telemetry = null;
     this.input = null;
     this.respawns++;
-    this.previous = this.current = this.snapshot('seated');
+    this.previous = this.current = this.rig.snapshot('seated');
   }
 
   /** Back to the last safe spot, at once. The pot is lost, as the scorer sees a respawn. */
   respawn(): void {
+    if (this.sim) this.recorder?.finalCheck(this.sim);
     const { x, z, heading } = this.progress.spot;
     this.place(x, z, heading);
   }
@@ -136,62 +114,26 @@ export class RideSession {
     this.config = next;
     if (!rebuild) {
       applyFeel(this.spec, this.base, next.feel);
+      this.recorder?.change({ config: next, spec: this.spec });
       return;
     }
     const { position, velocity, orientation, crashed } = this.sim.view;
     const riding = !crashed && this.current.rearGrounded;
+    this.recorder?.finalCheck(this.sim);
+    this.recorder?.close('rebuild');
     this.build();
     if (!riding) return this.respawn();
     const forward = rotate(orientation, { x: 0, y: 0, z: 1 });
-    this.place(position.x, position.z, Math.atan2(forward.x, forward.z));
-    this.sim.launch({ x: velocity.x, y: 0, z: velocity.z });
-  }
-
-  private moveRider(input: RiderInput): void {
-    const T = TUNING.rider;
-    const axis = (v: number) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0);
-    const down = this.sim.view.crashed;
-    const s = this.shift;
-    const wantX = down ? 0 : axis(input.leanSide) * T.reachSide;
-    const wantZ = down ? 0 : axis(input.leanForward) * T.reachForward;
-    s.vx += ((wantX - s.x) * T.quickness ** 2 - 2 * T.quickness * s.vx) * DT;
-    s.vz += ((wantZ - s.z) * T.quickness ** 2 - 2 * T.quickness * s.vz) * DT;
-    s.x += s.vx * DT;
-    s.z += s.vz * DT;
-  }
-
-  private snapshot(pose: RiderPose): Snapshot {
-    const v = this.sim.view;
-    const share = this.spec.riderMass / (this.spec.mass + this.spec.riderMass);
-    const rider = riderOffset(v, this.shift);
-    const offset = rotate(v.orientation, {
-      x: -rider.x * share, y: -this.spec.comHeight - rider.y * share, z: -rider.z * share,
-    });
-    return {
-      position: v.position,
-      origin: { x: v.position.x + offset.x, y: v.position.y + offset.y, z: v.position.z + offset.z },
-      orientation: v.orientation,
-      frontTravel: v.front.compression - this.sag.front,
-      rearTravel: v.rear.compression - this.sag.rear,
-      frontSpin: v.front.spin,
-      rearSpin: v.rear.spin,
-      steer: v.steerAngle,
-      leanSide: rider.x,
-      leanUp: rider.y,
-      leanForward: rider.z,
-      pose,
-      frontGrounded: v.front.grounded,
-      rearGrounded: v.rear.grounded,
-    };
+    this.place(position.x, position.z, Math.atan2(forward.x, forward.z), { x: velocity.x, y: 0, z: velocity.z });
   }
 
   tick(raw: RiderInput): RideEvent[] {
-    const input = this.config.autoGearbox ? this.auto(raw, this.sim.view, DT) : raw;
+    const input = quantise(this.config.autoGearbox ? this.auto(raw, this.sim.view, DT) : raw);
     this.input = input;
-    this.moveRider(input);
-    const step = this.sim.step(input);
+    const step = this.rig.step(input);
+    this.recorder?.tick(input, this.sim);
     this.previous = this.current;
-    this.current = this.snapshot(step.telemetry.pose);
+    this.current = this.rig.snapshot(step.telemetry.pose);
     this.telemetry = step.telemetry;
     this.lapTime += DT;
 
@@ -200,6 +142,7 @@ export class RideSession {
     for (const e of step.events)
       if (e.type === 'crash') {
         this.crashReason = this.sim.crashReason;
+        this.recorder?.crashed(this.crashReason);
         out.push({ type: 'crash', reason: this.crashReason });
       }
 

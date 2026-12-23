@@ -85,9 +85,11 @@ describe('pad mapping', () => {
     expect(map(snap([], { [BTN.square]: 1 })).held.shiftDown).toBe(true);
     expect(map(snap([], { [BTN.share]: 1 })).held.restart).toBe(true);
     expect(map(snap([], { [BTN.options]: 1 })).held.pause).toBe(true);
-    const unused = map(snap([], { [BTN.circle]: 1, [BTN.triangle]: 1 }));
-    expect(unused.controls.pose).toBe('seated');
-    expect(Object.values(unused.held)).not.toContain(true);
+    const marks = map(snap([], { [BTN.circle]: 1, [BTN.triangle]: 1 }));
+    expect(marks.controls.pose).toBe('seated');
+    expect(marks.held).toEqual({
+      shiftUp: false, shiftDown: false, restart: false, pause: false, markBad: true, markGood: true,
+    });
   });
 
   test('classic buttons', () => {
@@ -496,5 +498,36 @@ describe('settings', () => {
     r.input.setTuning('leftStick', { deadZone: 9, curve: NaN });
     expect(r.input.tuning.leftStick).toMatchObject({ deadZone: 0.5, curve: 1 });
     expect(DEFAULT_TUNING.leftStick).toMatchObject({ deadZone: 0.12, curve: 1.5 });
+  });
+});
+
+describe('mark buttons', () => {
+  const press = (r: ReturnType<typeof rig>, pad: FakePad, button: number) => {
+    pad.set(button, 1);
+    r.input.poll();
+    pad.set(button, 0);
+    r.input.poll();
+    return r.input.takeMark();
+  };
+
+  test('Triangle and Circle mark; in classic, R3 and L3 do', () => {
+    for (const [preset, bad, good] of [['body-stick', BTN.triangle, BTN.circle], ['classic', 11, 10]] as const) {
+      const pad = new FakePad();
+      const r = rigWith(preset, pad);
+      r.input.poll();
+      expect(press(r, pad, bad)).toBe('bad');
+      expect(press(r, pad, good)).toBe('good');
+      expect(r.input.takeMark()).toBeNull();
+    }
+  });
+
+  test('M and N mark, and a mark survives a reset pressed after it', () => {
+    const r = rig();
+    r.down('KeyM');
+    r.down('KeyR');
+    expect(r.input.takeRestart()).toBe(true);
+    expect(r.input.takeMark()).toBe('bad');
+    r.down('KeyN');
+    expect(r.input.takeMark()).toBe('good');
   });
 });
