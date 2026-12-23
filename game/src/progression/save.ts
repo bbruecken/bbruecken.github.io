@@ -99,7 +99,12 @@ export function loadProfile(
     }
     return { status: 'ok', profile: validate(data) };
   } catch {
-    backUp(store, text);
+    try {
+      backUp(store, text);
+    } catch {
+      // No copy was made, so the caller must not save over the original.
+      return { status: 'blocked', profile: newProfile(freshSeed) };
+    }
     return { status: 'unreadable', profile: newProfile(freshSeed) };
   }
 }

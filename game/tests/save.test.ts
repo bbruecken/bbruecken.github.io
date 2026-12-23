@@ -47,9 +47,9 @@ describe('unreadable saves', () => {
     expect(store.data.get(SAVE_KEY)).toBe(text);
   });
 
-  test('if the backup cannot be written, loading fails loudly and the save survives', () => {
+  test('if the backup cannot be written, storage is reported as blocked and the save survives', () => {
     const store = { ...memory('broken'), setItem: () => { throw new Error('quota'); } };
-    expect(() => loadProfile(store, 5)).toThrow('quota');
+    expect(loadProfile(store, 5).status).toBe('blocked');
     expect(store.data.get(SAVE_KEY)).toBe('broken');
   });
 
