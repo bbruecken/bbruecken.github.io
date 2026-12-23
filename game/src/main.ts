@@ -1,2 +1,3 @@
-import { Scene } from 'three';
-export const scene = new Scene();
+import { startLab } from './lab/app.ts';
+
+startLab(document.getElementById('app')!);
