@@ -85,6 +85,8 @@ terrain, not a jointed body; stiff joints at these forces tend to go unstable.
 - **Balance:** two wheels fall over unaided, so a controller applies limited
   steering and lean corrections. Its strength is the difficulty setting, from
   *Assisted* to *Sim*. It is a capped torque, so mistakes still cause crashes.
+- **Controls:** gamepad first, with analog throttle, brakes, steering and rider
+  lean passed through unrounded. Keyboard works too, with keys ramped smoothly.
 - **Crash:** triggered by impact force, rider contact or tip-over angle, then a
   ragdoll and a quick respawn.
 
@@ -183,8 +185,23 @@ Each ends in something you can open and judge.
 | M4 | Art, audio, particles, menus | Frame rate confirmed on your machine |
 | M5 | Content and balance | Simulated careers match the intended level pace |
 
-M1a and M1b run at the same time. Multiplayer, replays, mobile and a track editor
-are out of scope until M5.
+M1a and M1b run at the same time. Replays, mobile and a track editor are out of
+scope until M5.
+
+### Multiplayer (after M5, allowed for now)
+
+The design supports a hosted server, but none of it is built. What keeps it open:
+the sim has no graphics in it and runs in Node, ticks are fixed, all control goes
+through one small `RiderInput`, and tracks rebuild from a seed.
+
+- **Step 1, ghost lobbies:** everyone rides the same track and sees each other
+  without collisions. Each player simulates their own bike and a small server
+  relays positions. Suits Descenders-style play and hides lag well.
+- **Step 2, contact racing:** the server runs the physics and clients predict and
+  correct. Much more work; only if bumping bikes matters.
+- **Needs either way:** paid hosting for a long-running server (GitHub Pages only
+  serves files) and accounts. Rep must be awarded by the server if it is to be
+  trusted; today it is stored in the player's browser.
 
 ## 7. Working with multiple agents
 
@@ -201,7 +218,7 @@ are out of scope until M5.
 | Wave | Parallel builders | Verifier's focus |
 |---|---|---|
 | 1 (M0) | Lead only | – |
-| 2 (M1) | Progression · Tricks and combos · Bike dynamics · Powertrains and garage | Rep exploits, lost or corrupted saves; energy gain, instability |
+| 2 (M1) | Rep lab page · Bike dynamics · Powertrains and garage · Input | Rep exploits, lost or corrupted saves; energy gain, instability |
 | 3 (M2) | HUD and garage UI · Integration | Full loop in a real browser |
 | 4 (M3–M4) | Tracks · Rendering · Audio | Impossible tracks, draw-call budget, screenshots |
 
