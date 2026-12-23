@@ -36,6 +36,7 @@ export function placeBike(model: BikeModel, a: Snapshot, b: Snapshot, t: number,
     rearSpin: turn(a.rearSpin, b.rearSpin, t),
     steer: mix(a.steer, b.steer, t),
     leanSide: mix(a.leanSide, b.leanSide, t),
+    leanUp: mix(a.leanUp, b.leanUp, t),
     leanForward: mix(a.leanForward, b.leanForward, t),
     rider: b.pose,
   }, dt);

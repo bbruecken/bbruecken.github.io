@@ -1,7 +1,9 @@
 /** What the rider has chosen, and the bike that results. */
 import type { BikeSpec } from '../contracts/bike.ts';
 import type { PartItem, PartSlot, Powertrain } from '../contracts/items.ts';
+import type { PadPresetName, Tuning } from '../input/bindings.ts';
 import { BIKES } from '../garage/bikes.ts';
+import { ANALOG_PARTS } from '../input/bindings.ts';
 import { resolveSpec } from '../garage/resolve.ts';
 import { ITEMS } from '../progression/catalog.ts';
 
@@ -26,9 +28,12 @@ export interface RideConfig {
   feel: Feel;
 }
 
+/** How much help the rider gets to begin with. To come from src/sim once it exports one. */
+export const DEFAULT_ASSIST = 1;
+
 export const defaultFeel = (): Feel => Object.fromEntries(FEEL_KEYS.map((k) => [k, 1])) as Feel;
 export const defaultConfig = (): RideConfig => ({
-  bike: 'bike-gas-125', parts: {}, assist: 1, autoGearbox: true, feel: defaultFeel(),
+  bike: 'bike-gas-125', parts: {}, assist: DEFAULT_ASSIST, autoGearbox: true, feel: defaultFeel(),
 });
 
 export const powertrainOf = (bike: string): Powertrain => BIKES.get(bike)!.powertrain.kind;
@@ -87,7 +92,9 @@ export function buildSpec(config: RideConfig): { spec: BikeSpec; base: BikeSpec 
 }
 
 /** The numbers worth sending back after a tuning session. */
-export function settingsText(config: RideConfig): string {
+export function settingsText(
+  config: RideConfig, controller: { preset: PadPresetName; tuning: Readonly<Tuning> },
+): string {
   const { spec } = buildSpec(config);
   const end = (e: BikeSpec['front']) => ({
     springRate: Math.round(e.suspension.springRate),
@@ -99,6 +106,10 @@ export function settingsText(config: RideConfig): string {
   const p = spec.powertrain;
   return JSON.stringify({
     ...config,
+    controller: {
+      preset: controller.preset,
+      ...Object.fromEntries(ANALOG_PARTS.map((part) => [part, controller.tuning[part]])),
+    },
     resolved: {
       mass: Number(spec.mass.toFixed(1)), stability: Number(spec.stability.toFixed(2)),
       front: end(spec.front), rear: end(spec.rear),

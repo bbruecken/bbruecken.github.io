@@ -1,7 +1,11 @@
 /** The setup panel, the feel sliders, and moving round them with a controller. */
 import type { PartSlot } from '../contracts/items.ts';
 import { BIKES } from '../garage/bikes.ts';
-import { DEFAULT_KEYS, STANDARD_PAD } from '../input/bindings.ts';
+import {
+  ANALOG_PARTS, DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
+  type AnalogPart, type PadPresetName, type StickTuning,
+} from '../input/bindings.ts';
+import type { Input } from '../input/input.ts';
 import { standardFromRawDs4 } from '../input/pads.ts';
 import { el } from '../lab/dom.ts';
 import { FEEL_KEYS, FEEL_NAMES, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
@@ -11,12 +15,15 @@ type Change = (next: RideConfig) => void;
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
-function slider(label: string, min: number, max: number, value: number, change: (v: number) => void) {
-  const input = el('input', { type: 'range', min: String(min), max: String(max), step: '0.05', 'aria-label': label });
+function slider(
+  label: string, min: number, max: number, value: number, change: (v: number) => void,
+  step = 0.05, format = percent,
+) {
+  const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': label });
   input.value = String(value);
-  const shown = el('output', {}, percent(value));
+  const shown = el('output', {}, format(value));
   input.addEventListener('input', () => {
-    shown.textContent = percent(Number(input.value));
+    shown.textContent = format(Number(input.value));
     change(Number(input.value));
   });
   // A focused slider swallows the arrow keys the bike needs, so let go of it.
@@ -26,7 +33,7 @@ function slider(label: string, min: number, max: number, value: number, change: 
     input,
     set(v: number) {
       input.value = String(v);
-      shown.textContent = percent(Number(input.value));
+      shown.textContent = format(Number(input.value));
     },
   };
 }
@@ -56,8 +63,13 @@ const keyName = (code: string) =>
   ({ Escape: 'Esc', Space: 'Space', ShiftLeft: 'Left Shift' } as Record<string, string>)[code] ??
   code.replace(/^Key/, '').replace(/^Arrow(\w+)/, '$1 arrow');
 
-function controlList(labels: readonly string[]): HTMLElement {
-  const P = STANDARD_PAD;
+const PRESET_NAMES: Record<PadPresetName, string> = {
+  'body-stick': 'Right stick moves rider', classic: 'Classic',
+};
+const STICK_AXES = ['Left stick ←→', 'Left stick ↑↓', 'Right stick ←→', 'Right stick ↑↓'];
+
+function controlList(labels: readonly string[], preset: PadPresetName): HTMLElement {
+  const P = PAD_PRESETS[preset];
   const K = DEFAULT_KEYS;
   const b = (...i: readonly number[]) => i.map((n) => labels[n]).join(' + ');
   const k = (...codes: readonly (readonly string[])[]) => codes.map((c) => keyName(c[0]!)).join(' / ');
@@ -65,14 +77,16 @@ function controlList(labels: readonly string[]): HTMLElement {
     ['Throttle', b(P.throttle), k(K.throttle)],
     ['Front brake', b(P.frontBrake), k(K.frontBrake)],
     ['Rear brake', b(P.rearBrake), k(K.rearBrake)],
-    ['Steer', 'Left stick', k(K.steerLeft, K.steerRight)],
-    ['Lean forward / back', 'Left stick', k(K.leanForward, K.leanBack)],
-    ['Whip', 'Right stick', k(K.leanLeft, K.leanRight)],
+    ['Steer', STICK_AXES[P.steer]!, k(K.steerLeft, K.steerRight)],
+    ['Rider forward / back', STICK_AXES[P.leanForward]!, k(K.leanForward, K.leanBack)],
+    ['Rider side to side, whip', STICK_AXES[P.leanSide]!, k(K.leanLeft, K.leanRight)],
     ['Clutch', b(P.clutch), k(K.clutch)],
     ['Gear up / down', `${b(...P.shiftUp)} / ${b(...P.shiftDown)}`, k(K.shiftUp, K.shiftDown)],
-    ['No-hander', b(2), 'J'],
-    ['No-footer', b(3), 'K'],
-    ['Superman', b(2, 3), 'L'],
+    ...(['no-hander', 'no-footer', 'superman'] as const).map((pose, i): [string, string, string] => [
+      { 'no-hander': 'No-hander', 'no-footer': 'No-footer', superman: 'Superman' }[pose],
+      P.poses.filter((p) => p.pose === pose).map((p) => b(...p.hold)).join(', or '),
+      ['J', 'K', 'L'][i]!,
+    ]),
     ['Reset', b(...P.restart), k(K.restart)],
     ['Pause', b(...P.pause), k(K.pause)],
   ];
@@ -82,7 +96,9 @@ function controlList(labels: readonly string[]): HTMLElement {
 }
 
 /** Bike, parts, assist and gearbox, plus the control list. */
-export function setupPanel(get: () => RideConfig, change: Change) {
+export function setupPanel(
+  get: () => RideConfig, change: Change, input: Input, onPreset: () => void,
+) {
   const bike = el('select', { 'data-test': 'bike' },
     ...[...BIKES.values()].map((b) => el('option', { value: b.id }, b.name)));
   const parts = el('div', { class: 'parts' });
@@ -90,6 +106,13 @@ export function setupPanel(get: () => RideConfig, change: Change) {
   const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.test = 'assist';
   const controls = el('div');
+  const preset = el('select', { 'data-test': 'preset' },
+    ...(Object.keys(PAD_PRESETS) as PadPresetName[]).map((id) => el('option', { value: id }, PRESET_NAMES[id])));
+  preset.value = input.preset;
+  preset.addEventListener('change', () => {
+    input.setPreset(preset.value as PadPresetName);
+    onPreset();
+  });
   const pad = el('p', { class: 'pad', role: 'status', 'data-test': 'pad' });
 
   const drawParts = () => {
@@ -122,20 +145,20 @@ export function setupPanel(get: () => RideConfig, change: Change) {
         assist.row,
         el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox),
         el('details', {}, el('summary', {}, 'Parts'), parts)),
-      el('div', {}, pad, controls)),
+      el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset), controls)),
     update(detected: string | null, labels: readonly string[]) {
       assist.set(get().assist);
-      const key = `${detected}|${labels.join()}`;
+      const key = `${detected}|${labels.join()}|${input.preset}`;
       if (key === shown) return;
       shown = key;
       pad.textContent = detected ? `Controller detected: ${detected}` : 'No controller detected: press any button on it.';
-      controls.replaceChildren(controlList(labels));
+      controls.replaceChildren(controlList(labels, input.preset));
     },
   };
 }
 
 /** Collapsible live sliders, and a button that copies the numbers. */
-export function feelPanel(get: () => RideConfig, change: Change) {
+export function feelPanel(get: () => RideConfig, change: Change, controller: Input, onTuning: () => void) {
   const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.feel = 'assist';
   const feel = FEEL_KEYS.map((key) => {
@@ -144,12 +167,41 @@ export function feelPanel(get: () => RideConfig, change: Change) {
     s.input.dataset.feel = key;
     return { key, ...s };
   });
+  const PART_NAMES: Record<AnalogPart, string> = {
+    leftStick: 'Left stick', rightStick: 'Right stick', leftTrigger: 'L2', rightTrigger: 'R2',
+  };
+  const FIELDS: Record<keyof StickTuning, [string, number, (v: number) => string]> = {
+    deadZone: ['dead zone', 0.01, percent], saturation: ['full at', 0.01, percent],
+    curve: ['curve', 0.05, (v) => v.toFixed(2)],
+  };
+  const tuning = ANALOG_PARTS.flatMap((part) =>
+    (Object.keys(FIELDS) as (keyof StickTuning)[]).map((field) => {
+      const [name, step, format] = FIELDS[field];
+      const { min, max } = TUNING_LIMITS[field];
+      const s = slider(`${PART_NAMES[part]} ${name}`, min, max, controller.tuning[part][field], (v) => {
+        controller.setTuning(part, { [field]: v });
+        onTuning();
+      }, step, format);
+      s.input.dataset.tuning = `${part}.${field}`;
+      return { part, field, ...s };
+    }));
+  const resetTuning = el('button', {
+    type: 'button',
+    click: () => {
+      resetTuning.blur();
+      for (const t of tuning) {
+        controller.setTuning(t.part, { [t.field]: DEFAULT_TUNING[t.part][t.field] });
+        t.set(DEFAULT_TUNING[t.part][t.field]);
+      }
+      onTuning();
+    },
+  }, 'Default controller feel');
   const text = el('textarea', { readonly: '', rows: '8', hidden: '', 'data-test': 'settings' });
   const copied = el('span', { role: 'status' });
   const copy = el('button', { type: 'button', 'data-test': 'copy', click: () => void copyOut() }, 'Copy settings');
   async function copyOut(): Promise<void> {
     copy.blur();
-    text.value = settingsText(get());
+    text.value = settingsText(get(), controller);
     text.hidden = false;
     try {
       await navigator.clipboard.writeText(text.value);
@@ -172,6 +224,7 @@ export function feelPanel(get: () => RideConfig, change: Change) {
   return {
     node: el('details', { class: 'feel panel' },
       el('summary', {}, 'Feel'), assist.row, ...feel.map((f) => f.row),
+      el('details', { class: 'sticks' }, el('summary', {}, 'Controller'), ...tuning.map((t) => t.row), resetTuning),
       el('div', { class: 'row' }, copy, reset, copied), text),
     update() {
       assist.set(get().assist);

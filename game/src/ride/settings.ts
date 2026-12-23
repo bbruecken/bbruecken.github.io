@@ -1,0 +1,61 @@
+/**
+ * What this page remembers between visits, under a key of its own. It never
+ * reads or writes the rep profile.
+ */
+import { BIKES } from '../garage/bikes.ts';
+import {
+  ANALOG_PARTS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
+  type PadPresetName, type StickTuning, type Tuning,
+} from '../input/bindings.ts';
+import type { KeyValueStore } from '../progression/save.ts';
+import type { RideConfig } from './setup.ts';
+
+export const SETTINGS_KEY = 'moto.ride.settings';
+
+export interface Saved {
+  config: Partial<Pick<RideConfig, 'bike' | 'assist'>>;
+  preset?: PadPresetName;
+  tuning?: Tuning;
+}
+
+const browser = (): KeyValueStore => window.localStorage;
+
+/** Anything missing, damaged or refused by the browser falls back to the default. */
+export function loadSettings(open: () => KeyValueStore = browser): Saved {
+  const out: Saved = { config: {} };
+  try {
+    const data = JSON.parse(open().getItem(SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
+    const { bike, assist, preset, tuning } = data;
+    if (typeof bike === 'string' && BIKES.has(bike)) out.config.bike = bike;
+    if (typeof assist === 'number' && assist >= 0 && assist <= 1) out.config.assist = assist;
+    if (typeof preset === 'string' && Object.hasOwn(PAD_PRESETS, preset)) out.preset = preset as PadPresetName;
+    if (typeof tuning === 'object' && tuning !== null) {
+      const next = structuredClone(DEFAULT_TUNING);
+      for (const part of ANALOG_PARTS) {
+        const stored = (tuning as Record<string, Partial<StickTuning> | undefined>)[part];
+        for (const key of ['deadZone', 'saturation', 'curve'] as const) {
+          const v = stored?.[key];
+          const { min, max } = TUNING_LIMITS[key];
+          if (typeof v === 'number' && v >= min && v <= max) next[part][key] = v;
+        }
+      }
+      out.tuning = next;
+    }
+  } catch {
+    // Storage blocked or text unreadable: start from the defaults.
+  }
+  return out;
+}
+
+export function saveSettings(
+  config: RideConfig, controller: { preset: PadPresetName; tuning: Readonly<Tuning> },
+  open: () => KeyValueStore = browser,
+): void {
+  const tuning = Object.fromEntries(ANALOG_PARTS.map((part) => [part, controller.tuning[part]]));
+  try {
+    open().setItem(SETTINGS_KEY, JSON.stringify(
+      { bike: config.bike, assist: config.assist, preset: controller.preset, tuning }));
+  } catch {
+    // Nothing to do: the settings last until the page is closed.
+  }
+}

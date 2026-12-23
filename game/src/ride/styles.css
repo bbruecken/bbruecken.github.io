@@ -31,6 +31,7 @@ summary { cursor: pointer; font-weight: 700; }
 .field select { grid-column: 2 / -1; min-width: 0; }
 .field output { min-width: 3.2em; text-align: right; }
 .feel .field { grid-template-columns: 7em 1fr auto; }
+.sticks .field { grid-template-columns: 9.5em 1fr auto; font-size: 0.85rem; }
 textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace; }
 .telemetry { margin: 0; font: 11.5px/1.45 ui-monospace, monospace; }
 .check { cursor: pointer; }

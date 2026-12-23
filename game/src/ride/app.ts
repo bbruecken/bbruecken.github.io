@@ -5,6 +5,7 @@ import { createTestTrack } from '../sim/ground.ts';
 import { wheelGaps } from './gaps.ts';
 import { connectedPad, feelPanel, padNavigator, setupPanel, startButtons } from './menu.ts';
 import { RideScene } from './scene.ts';
+import { loadSettings, saveSettings } from './settings.ts';
 import { RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { telemetryPanel } from './telemetry.ts';
@@ -23,8 +24,9 @@ const CRASHES: Record<string, string> = {
 
 export function startRide(root: HTMLElement): void {
   const ground = createTestTrack();
-  const session = new RideSession(ground, defaultConfig());
-  const input = createInput();
+  const saved = loadSettings();
+  const session = new RideSession(ground, { ...defaultConfig(), ...saved.config });
+  const input = createInput({ preset: saved.preset, tuning: saved.tuning });
 
   const canvas = el('canvas', { 'aria-label': 'Test track', role: 'img' });
   root.append(el('h1', { class: 'hidden' }, 'Moto test track'), canvas);
@@ -57,12 +59,14 @@ export function startRide(root: HTMLElement): void {
 
   // ---- Menu and feel -------------------------------------------------------
   let config = session.config;
+  const remember = () => saveSettings(config, input);
   const change = (next: RideConfig) => {
     config = next;
     session.configure(next);
+    remember();
   };
-  const setup = setupPanel(() => config, change);
-  const feel = feelPanel(() => config, change);
+  const setup = setupPanel(() => config, change, input, remember);
+  const feel = feelPanel(() => config, change, input, remember);
   const startAt = (feature: FeatureId | null) => {
     session.startAt(feature);
     resume();
@@ -96,8 +100,10 @@ export function startRide(root: HTMLElement): void {
     go.focus();
   }
   function resume(): void {
-    // Presses made in the menu are not for the bike.
+    // Presses made in the menu are not for the bike. Cross, which pressed
+    // "Ride", is also gear up: reading a few times empties the queued shifts.
     while (input.takeRestart());
+    for (let i = 0; i < 3; i++) input.read(0);
     paused = false;
     started = true;
     menu.hidden = true;

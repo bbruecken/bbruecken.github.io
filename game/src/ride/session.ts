@@ -31,6 +31,7 @@ export interface Snapshot {
   rearSpin: number;
   steer: number;
   leanSide: number;
+  leanUp: number;
   leanForward: number;
   pose: RiderPose;
   frontGrounded: boolean;
@@ -42,6 +43,15 @@ export type RideEvent =
   | { type: 'crash'; reason: CrashReason | null }
   | { type: 'reset' }
   | { type: 'lap'; time: number; rep: number };
+
+/**
+ * How far the rider's body is from seated, in bike axes, m. The one place that
+ * knows where this comes from: the sim's `view.rider` once it has one, and until
+ * then the copy of its movement kept here.
+ */
+export function riderOffset(view: object, mirrored: { x: number; z: number }): Vec3 {
+  return (view as { rider?: Vec3 }).rider ?? { x: mirrored.x, y: 0, z: mirrored.z };
+}
 
 export class RideSession {
   config: RideConfig;
@@ -153,8 +163,9 @@ export class RideSession {
   private snapshot(pose: RiderPose): Snapshot {
     const v = this.sim.view;
     const share = this.spec.riderMass / (this.spec.mass + this.spec.riderMass);
+    const rider = riderOffset(v, this.shift);
     const offset = rotate(v.orientation, {
-      x: -this.shift.x * share, y: -this.spec.comHeight, z: -this.shift.z * share,
+      x: -rider.x * share, y: -this.spec.comHeight - rider.y * share, z: -rider.z * share,
     });
     return {
       position: v.position,
@@ -165,8 +176,9 @@ export class RideSession {
       frontSpin: v.front.spin,
       rearSpin: v.rear.spin,
       steer: v.steerAngle,
-      leanSide: this.shift.x,
-      leanForward: this.shift.z,
+      leanSide: rider.x,
+      leanUp: rider.y,
+      leanForward: rider.z,
       pose,
       frontGrounded: v.front.grounded,
       rearGrounded: v.rear.grounded,

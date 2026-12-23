@@ -40,6 +40,7 @@ export interface BikeParts {
   /** How far the rider's body has moved from the seated position, m. */
   leanSide: number;
   leanForward: number;
+  leanUp: number;
 }
 
 type V = readonly [number, number, number];
@@ -187,7 +188,7 @@ class Rider {
     const k = 1 - Math.exp(-dt * 16);
     const target = STANCES[p.rider];
     for (const j of JOINTS) this.joints[j].lerp(v(target[j]), k);
-    this.lean.set(p.leanSide, 0, p.leanForward);
+    this.lean.set(p.leanSide, p.leanUp, p.leanForward);
     this.turn = p.steer;
     this.apply();
   }
@@ -339,7 +340,7 @@ export class BikeModel {
     this.animate({
       frontTravel: p.frontCompression, rearTravel: p.rearCompression,
       frontSpin: p.frontSpin, rearSpin: p.rearSpin, steer: p.steer, rider: p.rider,
-      leanSide: 0, leanForward: 0,
+      leanSide: 0, leanForward: 0, leanUp: 0,
     }, dt);
   }
 }
