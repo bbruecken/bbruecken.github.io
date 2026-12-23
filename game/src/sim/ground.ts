@@ -37,14 +37,23 @@ export function moundHeight(m: Mound, z: number): number {
 /** Layout of the test track, in metres along +Z from the start at the origin. */
 export const TEST_TRACK = {
   whoops: { start: 50, spacing: 4, count: 10, height: 0.45 },
-  /** Lip angle atan(2 * 2.2 / 9), about 26 degrees. */
-  tabletop: { start: 150, up: 9, top: 13, down: 11, height: 2.2 },
-  doubleTakeoff: { start: 240, up: 9, top: 0.5, down: 3.5, height: 2.2 },
-  doubleLanding: { start: 259, up: 3.5, top: 0.5, down: 11, height: 2.2 },
+  /** Lip angle is atan(2 * height / up): 18 degrees here, 22 on the double. */
+  tabletop: { start: 150, up: 13.5, top: 11, down: 19, height: 2.2 },
+  doubleTakeoff: { start: 240, up: 11, top: 0.5, down: 5, height: 2.2 },
+  doubleLanding: { start: 256, up: 6, top: 1, down: 21, height: 2 },
   /** Half-circle to the left; the track then runs back along x = 2 * radius. */
-  berm: { startZ: 340, radius: 22, height: 2.2, width: 6 },
+  berm: { startZ: 340, radius: 22, height: 6, width: 10 },
   halfWidth: 7,
 } as const;
+
+/** Ever steeper up to `CREST` of the width, then rounded off until level at `END`. */
+const CREST = 0.7;
+const END = 1.15;
+function bermProfile(u: number): number {
+  if (u < CREST) return Math.max(0, u) ** 2;
+  const past = Math.min(u, END) - CREST;
+  return CREST ** 2 + 2 * CREST * past - (CREST / (END - CREST)) * past * past;
+}
 
 /** Straight with whoops, a tabletop and a double, then a banked left U-turn. */
 export function createTestTrack(): Ground {
@@ -57,10 +66,9 @@ export function createTestTrack(): Ground {
       // Distance outside the centre line; before the turn proper it is just -x.
       const dz = Math.max(0, z - T.berm.startZ);
       const out = Math.hypot(x - T.berm.radius, dz) - T.berm.radius;
-      const rise = clamp((out - 0.5) / T.berm.width, 0, 1);
-      const bank = rise * rise * T.berm.height;
+      const bank = T.berm.height * bermProfile((out - 0.5) / T.berm.width);
       const fadeIn = smoothstep(T.berm.startZ - 10, T.berm.startZ + 8, z);
-      const back = 1 - smoothstep(T.berm.width + 3, T.berm.width + 8, out);
+      const back = 1 - smoothstep(T.berm.width + 3, T.berm.width + 12, out);
       return bank * fadeIn * back;
     }
     const lane = 1 - smoothstep(T.halfWidth, T.halfWidth + 4, Math.abs(x));
@@ -83,25 +91,13 @@ export function createTestTrack(): Ground {
   return groundFromHeight(height, surface);
 }
 
-export type CornerShape = 'flat' | 'berm' | 'rut';
-
 /**
  * An endless left-hand corner around (radius, 0), starting at the origin along
- * +Z: flat, with a banked outside, or with a wheel-wide rut on the line.
+ * +Z: flat, or with a banked outside. For measuring cornering speed.
  */
-export function createCorner(shape: CornerShape, radius: number, surface: Surface): Ground {
-  const height = (x: number, z: number): number => {
-    const out = Math.hypot(x - radius, z) - radius;
-    if (shape === 'berm') {
-      const rise = clamp((out - 0.5) / 5, 0, 1.4);
-      return 2 * rise * rise;
-    }
-    if (shape === 'rut') {
-      const across = clamp(out / RUT.halfWidth, -1, 1);
-      return -RUT.depth * (1 - across * across) ** 2;
-    }
-    return 0;
-  };
-  return groundFromHeight(height, () => surface);
+export function createCorner(banked: boolean, radius: number, surface: Surface): Ground {
+  return groundFromHeight((x, z) => {
+    const rise = clamp((Math.hypot(x - radius, z) - radius - 0.5) / 5, 0, 1.4);
+    return banked ? 2 * rise * rise : 0;
+  }, () => surface);
 }
-const RUT = { depth: 0.2, halfWidth: 0.65 };

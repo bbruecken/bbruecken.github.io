@@ -8,7 +8,7 @@ const DEG = Math.PI / 180;
  * square of assist, so the lower half of the scale stays close to raw.
  * The ones worth trying first when tuning by hand are marked (FEEL).
  */
-export const TUNING = {
+const START = {
   gravity: 9.81,
   /** Half air density times drag area, N per (m/s)². */
   airDrag: 0.36,
@@ -44,6 +44,12 @@ export const TUNING = {
     /** Grip gained per unit of slip at first; it then flattens towards the limit. (FEEL) */
     longStiffness: 12,
     latStiffness: 13,
+    /** How much more a leaned, knobbly tyre holds sideways than along. (FEEL) */
+    sideGrip: 1.15,
+    /** A locked front wheel takes this long (1/s) to start wandering, by this share
+     * of its load. That is the time a rider has to let go of the lever. (FEEL) */
+    lockRate: 4,
+    lockWander: 0.12,
     /** Distance rolled before grip builds up, m. */
     relaxation: 0.25,
     /** Radius of the tyre's rounded cross-section, m. */
@@ -52,15 +58,17 @@ export const TUNING = {
      * Character of each surface. `sharp` scales how fast grip builds with slip:
      * low is vague but gives warning. `slideLoss` is the share of grip lost when
      * fully sliding: high is hard to catch. `rolling` is drag as a share of
-     * load, growing by `sink` for each extra resting load pressed on it. (FEEL)
+     * load, growing by `sink` for each extra resting load pressed on it. `plough`
+     * is the dirt a sideways tyre pushes ahead of it, as a share of load when fully
+     * sideways: it is what lets a slide settle at an angle. (FEEL)
      */
     surfaces: {
-      hardpack: { sharp: 1.15, slideLoss: 0.28, rolling: 0.02, sink: 0.5 },
-      loam: { sharp: 0.9, slideLoss: 0.1, rolling: 0.035, sink: 0.7 },
-      sand: { sharp: 0.55, slideLoss: 0.02, rolling: 0.09, sink: 0.8 },
-      mud: { sharp: 0.6, slideLoss: 0.2, rolling: 0.08, sink: 0.7 },
-      grass: { sharp: 0.85, slideLoss: 0.3, rolling: 0.04, sink: 0.5 },
-    } satisfies Record<Surface, { sharp: number; slideLoss: number; rolling: number; sink: number }>,
+      hardpack: { sharp: 1.15, slideLoss: 0.28, rolling: 0.02, sink: 0.5, plough: 0.08 },
+      loam: { sharp: 0.9, slideLoss: 0.1, rolling: 0.035, sink: 0.7, plough: 0.3 },
+      sand: { sharp: 0.55, slideLoss: 0.02, rolling: 0.09, sink: 0.8, plough: 0.45 },
+      mud: { sharp: 0.6, slideLoss: 0.2, rolling: 0.08, sink: 0.7, plough: 0.3 },
+      grass: { sharp: 0.85, slideLoss: 0.3, rolling: 0.04, sink: 0.5, plough: 0.12 },
+    } satisfies Record<Surface, { sharp: number; slideLoss: number; rolling: number; sink: number; plough: number }>,
   },
 
   rider: {
@@ -70,7 +78,7 @@ export const TUNING = {
     behind: 0.04,
     /** Where full lean puts the rider, m. Back is also down, over the rear fender;
      * forward is slightly up. So pulling back and letting go is a preload. (FEEL) */
-    reachForward: 0.24,
+    reachForward: 0.3,
     reachBack: 0.28,
     crouch: 0.26,
     rise: 0.04,
@@ -112,7 +120,7 @@ export const TUNING = {
     /** Fork response, rad/s. */
     quickness: 28,
     /** Smoothing of the player's input, 1/s. Lower = calmer, lazier. (FEEL) */
-    inputRate: 9,
+    inputRate: 14,
     /** Tightest curve at walking pace, 1/m. */
     maxCurvature: 0.32,
     /**
@@ -121,25 +129,39 @@ export const TUNING = {
      * everywhere (as if grip were `assumedGrip`) and slippery ground is the
      * rider's problem. (FEEL)
      */
-    gripShare: 0.8,
-    assumedGrip: 1.05,
+    gripShare: 0.88,
+    assumedGrip: 0.95,
     /** Extra steering from leaning sideways. */
     fromLean: 0.3,
-    maxLean: 62 * DEG,
+    maxLean: 68 * DEG,
+    /** Slide angle from which the lean is matched to the grip that is left, rad. */
+    looseFrom: 6 * DEG,
+    /** Most the bars turn into a slide by themselves, rad, and how much they calm a
+     * tail that is swinging out or back, s. (FEEL) */
+    counterSteer: 0.6,
+    slideDamping: 0.1,
+    /** How far ahead, in seconds, the rider allows for the ground tilting. */
+    lookAhead: 0.4,
+    /** Smoothing of the weight the rider feels under them, 1/s, which sets how hard to turn. */
+    feltRate: 12,
   },
 
   balance: {
     /** Stiffness (1/s²) and damping (1/s) of the return to the wanted lean. (FEEL) */
-    stiffness: 34,
-    damping: 11,
-    /** How much of that is done by counter-steering. */
-    steerShare: [0.75, 1],
+    stiffness: 65,
+    damping: 16.5,
+    /** How much of that is done by counter-steering. Much more makes the bike weave at speed. */
+    steerShare: 0.6,
     /** Limit on the direct lean torque, N·m. This is what decides which mistakes are saved. */
-    rollTorque: [60, 750],
+    rollTorque: [120, 750],
+    /** The same for leaning further in, which is left to counter-steering. */
+    leanInTorque: 60,
     /** Extra at walking pace: the rider's foot on the ground. */
     footTorque: 350,
     /** Balance help fades while the rear slides between these angles. */
-    slideFade: [8 * DEG, 24 * DEG],
+    slideFade: [12 * DEG, 36 * DEG],
+    /** And between these angles past the lean that the grip can hold. */
+    leanFade: [2 * DEG, 14 * DEG],
     yawTorque: [0, 160],
     yawGain: 6,
   },
@@ -149,7 +171,7 @@ export const TUNING = {
 
   /** Holding wheelies and stoppies. Angles are relative to the ground. */
   pitchHold: {
-    torque: [0, 450],
+    torque: [0, 600],
     stiffness: 40,
     damping: 11,
     /** Wheelie angle with the rider sitting still, and leaning fully back. (FEEL) */
@@ -181,15 +203,22 @@ export const TUNING = {
   air: {
     /**
      * What the rider can still do beyond throttle, brakes and moving about, as
-     * torque N·m and fastest rotation rad/s. Trim answers to lean alone. (FEEL)
+     * torque N·m and fastest rotation rad/s.
      */
-    trimTorque: [90, 160],
-    trimRate: [0.55, 0.8],
-    /** Learner help for flips: needs full lean AND throttle (or rear brake, forwards). */
-    flipTorque: [0, 420],
+    /** Moving the body tips the bike this far, rad, no further, and back again after. */
+    trimAngle: 0.5,
+    /** 1/s: how briskly it does so, and the torque limit. */
+    trimQuickness: 5,
+    trimTorque: 260,
+    /** Assist aims this much higher on the throttle and lower on the brakes, rad,
+     * so that it goes along with what the wheels do instead of cancelling it. */
+    throttleLift: 0.3,
+    brakeDrop: 0.45,
+    /** Extra body effort for flips. Needs full lean AND throttle (or rear brake, forwards). */
+    flipTorque: [80, 420],
     flipRate: 6.2,
     yawTorque: [70, 320],
-    yawRate: [2.2, 5.2],
+    yawRate: [2.2, 4.2],
     rollTorque: [70, 200],
     /** 1/s: how sharply the asked-for rotation is chased. */
     rateGain: 9,
@@ -197,7 +226,7 @@ export const TUNING = {
     leanFromSteer: 0.35,
     leanFromSide: 0.9,
     /** Self-levelling when there is no input. (FEEL) */
-    levelTorque: [12, 450],
+    levelTorque: [15, 450],
     levelStiffness: 22,
     levelDamping: 8.5,
     /** Seconds before touchdown at which the bike starts matching the landing slope. */
@@ -212,7 +241,7 @@ export const TUNING = {
 
   crash: {
     /** Speed left when the suspension hits its stop, m/s. */
-    stopSpeed: [5.5, 8.5],
+    stopSpeed: [6, 7.2],
     /** Speed of frame parts into the ground, m/s. */
     frameSpeed: [3.5, 5],
     /** Lean and nose-up/nose-down angles from the ground, rad. */
@@ -235,6 +264,53 @@ export const TUNING = {
   /** Assist works the clutch below this multiple of idle rpm. */
   autoClutch: 1.35,
 } as const;
+
+type Loose<T> = T extends number ? number
+  : T extends readonly [number, number] ? [number, number]
+  : T extends object ? { -readonly [K in keyof T]: Loose<T[K]> } : T;
+/** Read afresh every tick, so changing a number here changes a bike being ridden. */
+export const TUNING = START as unknown as Loose<typeof START>;
+
+/** One number worth a slider. For a [raw, learner] pair, `path` ends in its index. */
+export interface FeelSlider { path: string; name: string; min: number; max: number }
+/** The numbers that change the feel most, best first, over ranges that stay rideable. */
+export const FEEL_SLIDERS: readonly FeelSlider[] = [
+  { path: 'tyre.sideGrip', name: 'Cornering grip', min: 0.9, max: 1.4 },
+  { path: 'steering.assumedGrip', name: 'Full-stick lean', min: 0.7, max: 1.2 },
+  { path: 'balance.stiffness', name: 'Turn-in speed', min: 30, max: 90 },
+  { path: 'balance.damping', name: 'Turn-in calm', min: 10, max: 22 },
+  { path: 'balance.rollTorque.0', name: 'Saves, raw', min: 40, max: 250 },
+  { path: 'air.trimAngle', name: 'Body tilt in the air', min: 0.2, max: 0.9 },
+  { path: 'air.levelTorque.0', name: 'Self-levelling, raw', min: 0, max: 150 },
+  { path: 'air.throttleLift', name: 'Throttle in the air', min: 0, max: 0.6 },
+  { path: 'air.brakeDrop', name: 'Brake in the air', min: 0, max: 0.8 },
+  { path: 'rider.limbs.y.stiffness', name: 'Leg stiffness', min: 5000, max: 16000 },
+  { path: 'rider.crouch', name: 'Crouch depth', min: 0.1, max: 0.3 },
+  { path: 'rider.reachForward', name: 'Forward reach', min: 0.15, max: 0.35 },
+  { path: 'rider.reachBack', name: 'Backward reach', min: 0.15, max: 0.35 },
+  { path: 'steering.slideDamping', name: 'Slide calm', min: 0, max: 0.3 },
+  { path: 'steering.inputRate', name: 'Stick response', min: 5, max: 25 },
+  { path: 'tyre.latStiffness', name: 'Tyre sharpness', min: 7, max: 20 },
+  { path: 'crash.stopSpeed.0', name: 'Hardest landing, raw', min: 4, max: 9 },
+];
+function place(path: string): [Record<string, number>, string] {
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  let at: unknown = TUNING;
+  for (const k of keys) at = (at as Record<string, unknown> | undefined)?.[k];
+  const found = at as Record<string, number> | undefined;
+  if (typeof found?.[last] !== 'number') throw new Error(`no tuning number at ${path}`);
+  return [found, last];
+}
+export function readTuning(path: string): number {
+  const [at, key] = place(path);
+  return at[key]!;
+}
+/** Takes effect on the next tick of every sim. */
+export function writeTuning(path: string, value: number): void {
+  const [at, key] = place(path);
+  if (Number.isFinite(value)) at[key] = value;
+}
 
 /**
  * Solid parts, measured on the bike at rest: `at.y` is height above ground,

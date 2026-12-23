@@ -39,6 +39,8 @@ export interface TyreOutput {
   lat: number;
   /** Total drive plus brake torque that acted on the wheel, N·m. */
   torque: number;
+  /** Share of the grip in use, 0 to 1. */
+  used: number;
 }
 
 /**
@@ -72,7 +74,7 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
    * feels before a slide. `kept` is how much of the stretch the patch can hold.
    */
   const limited = (rawLong: number) => {
-    const raw = Math.hypot(rawLong, rawLat);
+    const raw = Math.hypot(rawLong, rawLat / T.sideGrip);
     if (raw < 1e-9 || limit < 1e-9) return { long: 0, lat: 0, kept: limit < 1e-9 ? 0 : 1 };
     const kept = Math.min(1, (2 * limit) / raw);
     const x = (raw * kept) / limit;
@@ -102,5 +104,7 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   // Only the travel of the patch is remembered; the damping part of the force is not.
   w.stretchLong = force.kept * (w.stretchLong * relax + dt * slipLong);
   w.stretchLat = force.kept * (w.stretchLat * relax - dt * (i.velLat + (rawLat * dt) / SIDE_MASS));
-  return { long: force.long, lat: force.lat, torque };
+  const used = limit > 1 ? Math.min(1, Math.hypot(force.long, force.lat / T.sideGrip) / limit) : 0;
+  const ploughed = (S.plough * i.load * i.velLat) / Math.max(3, Math.hypot(i.velLong, i.velLat));
+  return { long: force.long, lat: force.lat - ploughed, torque, used };
 }
