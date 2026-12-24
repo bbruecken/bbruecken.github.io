@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig(({ mode }) => ({
   base: './', // works from any sub-folder of the site
-  test: { include: ['tests/**/*.test.ts'] },
+  // Many tests ride for minutes of game time, and the machines that run them differ in speed.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
   build: {
     chunkSizeWarningLimit: 1200,
     // Each page is built on its own, so each is one script with no shared chunks
