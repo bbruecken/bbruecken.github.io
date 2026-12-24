@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Serves MotoX to this computer only, gets the newest build, and saves rides.
 
-    play.py FOLDER [--port 8137] [--kept FILE] [--serve] [--source URL]
+    play.py FOLDER [--port 8137] [--home DIR] [--serve] [--source URL]
 
 Starts itself again with --serve in the background, opens the page and ends:
 macOS calls an app that stays without a window "not responding".
 
 Listens on 127.0.0.1, so no other computer can reach it. It writes only its own
-copy of the build and ride files in FOLDER/recordings. macOS lets it replace
-files there that it made itself, but not those of other programs, so its list
-of rides has a name of its own. The one thing it asks the internet for is the
+copy of the build and ride files. Rides go to its own folder first, where macOS
+never interferes, and are copied to FOLDER/recordings, which is on the Desktop:
+there macOS now and then refuses to replace a file, even one of its own. The one thing it asks the internet for is the
 newest build. Python 3.9, standard library.
 """
 import argparse
 import http.client
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -22,12 +23,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2"
+VERSION = "3"
 SOURCE = ("https://raw.githubusercontent.com/bbruecken/bbruecken.github.io/"
           "claude/adoring-albattani-l0vhyu/game/builds/MotoX.html")
 RIDE = re.compile(r"/recordings/(latest\.txt|moto-[A-Za-z0-9_-]{1,80}\.(?:txt|json\.gz))")
-LIST = "newest-rides.txt"     # what the page calls latest.txt
-KEPT = os.path.expanduser("~/Library/Application Support/MotoX/MotoX.html")
+LIST = "newest-rides.txt"     # what the page calls latest.txt; another program made that one
+HOME = os.path.expanduser("~/Library/Application Support/MotoX")
 MARK = b'<meta name="moto-play" content="1">'
 MAX_FILE = 64 * 1024 * 1024
 IDLE = 2 * 3600               # leaves by itself when no page has called for this long, s
@@ -65,7 +66,23 @@ def newest(kept, source):
         return None
 
 
-def make_server(folder, port, source, kept):
+def copy(path, data):
+    for wait in (0, 1, 3, 10):
+        time.sleep(wait)
+        try:
+            return put(path, data)
+        except OSError:
+            pass
+
+
+def make_server(folder, port, source, home):
+    kept = os.path.join(home, "MotoX.html")
+    copies = queue.Queue()
+
+    def copier():
+        while True:
+            copy(*copies.get())
+    threading.Thread(target=copier, daemon=True).start()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -126,7 +143,9 @@ def make_server(folder, port, source, kept):
             if len(data) != size:
                 return
             try:
-                put(os.path.join(folder, "recordings", LIST if ride[1] == "latest.txt" else ride[1]), data)
+                name = LIST if ride[1] == "latest.txt" else ride[1]
+                put(os.path.join(home, "recordings", name), data)
+                copies.put((os.path.join(folder, "recordings", name), data))
             except OSError as e:
                 return self.answer(500, str(e.strerror).encode())
             self.answer(200)
@@ -156,7 +175,7 @@ def serve(a):
     server = None
     for _ in range(20):
         try:
-            server = make_server(os.path.abspath(a.folder), a.port, a.source, a.kept)
+            server = make_server(os.path.abspath(a.folder), a.port, a.source, a.home)
             break
         except OSError:
             time.sleep(0.25)
@@ -175,7 +194,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("folder")
     p.add_argument("--port", type=int, default=8137)
-    p.add_argument("--kept", default=KEPT)
+    p.add_argument("--home", default=HOME)
     p.add_argument("--serve", action="store_true")
     p.add_argument("--source", default=SOURCE)
     a = p.parse_args()

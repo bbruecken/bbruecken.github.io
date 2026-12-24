@@ -118,6 +118,8 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
   let kept: Folder | null = null;
   let pending: number[] = [];
   const batches: Batch[] = [];
+  /** Refused by the MotoX app for now; tried again until it works. */
+  const unsaved = new Set<Batch>();
   let queue = Promise.resolve();
 
   const choose = el('button', { type: 'button', 'data-test': 'folder', click: () => void pick() }, 'Choose the recordings folder');
@@ -174,6 +176,11 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
       const ticks = recorder.attempts.find((r) => r.end === 'open')?.ticks ?? 0;
       if (ticks > 0 && ticks !== had) flush();
       had = ticks;
+      // Later batches of the same name hold all that the earlier ones did.
+      for (const batch of [...unsaved]) {
+        unsaved.delete(batch);
+        if (batches.includes(batch)) write(batch);
+      }
     }, 30_000);
   } else if (picker())
     void rememberedFolder().then(async (found) => {
@@ -194,7 +201,13 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
       await writeFile(to, `${batch.name}.json.gz`, blob);
       await writeFile(to, `${batch.name}.txt`, report);
       await writeIndex(to);
+      unsaved.delete(batch);
     }).catch(() => {
+      if (to === appFolder) {
+        unsaved.add(batch);
+        say('That ride is not saved yet: trying again soon.');
+        return;
+      }
       folder = null;
       tell('Automatic saving stopped: the folder could not be written. Use Save session instead.');
       say(status.textContent!);
