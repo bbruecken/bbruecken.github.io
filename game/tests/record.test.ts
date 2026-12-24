@@ -60,10 +60,10 @@ function ridden() {
   run(4, 75);
   s.startAt('tabletop');
   // Thrown into a flip that is never stopped: crashes on landing, and resets by itself.
-  for (const end = i + 9 / DT; i < end; i++) {
+  for (const end = i + 11 / DT; i < end; i++) {
     const { frontGrounded, rearGrounded } = s.current;
     const flip = !frontGrounded && !rearGrounded && s.current.position.z > 125;
-    s.tick({ ...wiggle(s, i, 70), ...(flip ? { leanForward: -1, throttle: 1 } : {}) });
+    s.tick({ ...wiggle(s, i, 60), ...(flip ? { leanForward: -1, throttle: 1 } : {}) });
   }
   s.configure({ ...s.config, bike: 'bike-electric-mx' });
   run(2, 40);
@@ -187,7 +187,7 @@ test('a recording from another build says so, and reports no mismatch', () => {
   const check = rerun(session.attempts[0]!, ground, () => {}, session.build.sim);
   expect(check).toMatchObject({ sameBuild: false, checked: 0, mismatch: null });
   const report = analyse(session, ground);
-  expect(report.warnings).toEqual([expect.stringContaining('another build (00000000')]);
+  expect(report.warnings).toEqual([expect.stringContaining('another build (00000000'), expect.stringContaining('different track')]);
   expect(report.attempts.every((a) => !a.match.sameBuild && a.match.firstMismatch === null)).toBe(true);
   expect(reportText(report)).toContain('from another build: not checked');
   expect(reportText(report)).not.toMatch(/matches|diverge/i);

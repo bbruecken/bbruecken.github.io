@@ -1,4 +1,3 @@
-import type { Surface } from '../contracts/bike.ts';
 import { clamp, smoothstep } from './math.ts';
 import { TUNING } from './tuning.ts';
 
@@ -15,13 +14,16 @@ export interface WheelState {
   stretchLat: number;
 }
 
+/** How a surface behaves under a tyre; TUNING.tyre.surfaces explains each number. */
+export interface SurfaceFeel { sharp: number; slideLoss: number; rolling: number; sink: number; plough: number; dig: number }
+
 export interface TyreInput {
   dt: number;
   load: number;
   /** Load when standing still, N. */
   restLoad: number;
   grip: number;
-  surface: Surface;
+  surface: SurfaceFeel;
   radius: number;
   inertia: number;
   /** Velocity of the axle along the ground, and of the contact patch to the left, m/s. */
@@ -54,12 +56,13 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   const T = TUNING.tyre;
   const { dt, radius: r, inertia } = i;
   const speed = Math.max(Math.abs(i.velLong), Math.abs(w.omega * r));
-  const S = T.surfaces[i.surface];
+  const S = i.surface;
   const relax = 1 / (1 + (dt * speed) / T.relaxation);
 
   const slideSpeed = Math.hypot(w.omega * r - i.velLong, i.velLat);
   const sliding = smoothstep(0.15, 0.9, slideSpeed / Math.max(3, Math.abs(i.velLong)));
-  const limit = i.load * i.grip * (1 - S.slideLoss * sliding);
+  const digging = smoothstep(T.digging[0], T.digging[1], (w.omega * r - i.velLong) / Math.max(1, Math.abs(i.velLong)));
+  const limit = i.load * i.grip * (1 - S.slideLoss * sliding) * (1 - S.dig * digging);
 
   const kLong = (T.longStiffness * S.sharp * i.load) / T.relaxation;
   const kLat = (T.latStiffness * S.sharp * i.load) / T.relaxation;

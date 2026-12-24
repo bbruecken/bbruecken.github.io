@@ -1,7 +1,7 @@
 /** Where the test track goes, as a distance along its centre line. */
 import { TEST_TRACK } from '../sim/ground.ts';
 
-const { startZ: BERM_Z, radius: R } = TEST_TRACK.berm;
+const { berm: { startZ: BERM_Z, radius: R }, surfaces: SURFACES } = TEST_TRACK;
 const ARC = Math.PI * R;
 export const BACK_X = 2 * R;
 /** Out, round the berm and back to level with the start. */
@@ -36,9 +36,8 @@ export const CHECKPOINTS: readonly number[] = [
   195, // double at 240
   285, // berm at 340
   BERM_Z + ARC / 2,
-  BERM_Z + ARC + 30,
-  BERM_Z + ARC + 130,
-  BERM_Z + ARC + 230,
+  // One where each surface starts on the way back, and one after the last.
+  ...[0, 1, 2, 3, 4, 5].map((n) => BERM_Z + ARC + BERM_Z - SURFACES.startZ + n * SURFACES.length),
 ];
 
 /** Places to practise one thing over and over. */
@@ -47,6 +46,7 @@ export const FEATURES = [
   { id: 'tabletop', name: 'Tabletop', s: 100 },
   { id: 'double', name: 'Double', s: 195 },
   { id: 'berm', name: 'Berm', s: 285 },
+  { id: 'surfaces', name: 'Surfaces', s: BERM_Z + ARC + 15 },
 ] as const;
 export type FeatureId = (typeof FEATURES)[number]['id'];
 

@@ -43,6 +43,8 @@ export const TEST_TRACK = {
   doubleLanding: { start: 256, up: 6, top: 1, down: 21, height: 2 },
   /** Half-circle to the left; the track then runs back along x = 2 * radius. */
   berm: { startZ: 340, radius: 22, height: 6, width: 10 },
+  /** On the way back, one surface after another, from this z downwards. */
+  surfaces: { startZ: 310, length: 45, order: ['hardpack', 'loam', 'sand', 'mud', 'grass'] },
   halfWidth: 7,
 } as const;
 
@@ -55,7 +57,7 @@ function bermProfile(u: number): number {
   return CREST ** 2 + 2 * CREST * past - (CREST / (END - CREST)) * past * past;
 }
 
-/** Straight with whoops, a tabletop and a double, then a banked left U-turn. */
+/** Straight with whoops, a tabletop and a double, a banked left U-turn, and a flat way back over every surface. */
 export function createTestTrack(): Ground {
   const T = TEST_TRACK;
   const mounds: Mound[] = [T.tabletop, T.doubleTakeoff, T.doubleLanding];
@@ -85,8 +87,9 @@ export function createTestTrack(): Ground {
       const out = Math.hypot(x - T.berm.radius, Math.max(0, z - T.berm.startZ)) - T.berm.radius;
       return Math.abs(out) < T.berm.width + 2 ? 'loam' : 'grass';
     }
-    const onLane = Math.abs(x) < T.halfWidth || Math.abs(x - 2 * T.berm.radius) < T.halfWidth;
-    return onLane ? 'hardpack' : 'grass';
+    if (Math.abs(x) < T.halfWidth) return 'hardpack';
+    if (Math.abs(x - 2 * T.berm.radius) >= T.halfWidth) return 'grass';
+    return T.surfaces.order[Math.floor((T.surfaces.startZ - z) / T.surfaces.length)] ?? 'hardpack';
   };
   return groundFromHeight(height, surface);
 }

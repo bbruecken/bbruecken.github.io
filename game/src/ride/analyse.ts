@@ -6,7 +6,7 @@ import { rotate, wrapAngle } from '../sim/math.ts';
 import {
   CHECK, CHECK_EVERY, CHECK_FIELDS, decodeFrames, type Attempt, type Frame, type Mark, type Session,
 } from './record.ts';
-import { rerun, simBuild, type Check, type Override } from './rerun.ts';
+import { groundHash, rerun, simBuild, type Check, type Override } from './rerun.ts';
 import type { Rig } from './rig.ts';
 import { buildSpec } from './setup.ts';
 import { locate } from './track.ts';
@@ -424,6 +424,10 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
   if (!sameBuild)
     warnings.push(`Recorded on another build (${session.build.sim}; this is ${simNow}), so it is not checked against the ` +
       'recording. The figures show what this build does with the same controls, not what was ridden.');
+
+  const here = groundHash(ground);
+  if (session.attempts.some((a) => a.ground && a.ground.hash !== here))
+    warnings.push('Ridden on a different track from the one in this build, so places and surfaces may not match.');
 
   const attempts = session.attempts.map((a): AttemptReport => {
     const replayed = ride(a, ground, session.build.sim);

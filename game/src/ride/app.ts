@@ -30,11 +30,9 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Stoppies: brake hard at the front, right stick forward to lift the rear higher, back to lower it. Full brake and full forward for too long still goes over.',
-  'Burnouts: from a standstill, turn hard and floor it to swing the rear out. Hold the front brake as well to spin on the spot.',
-  'In the air, a whip goes to a limit and swings back when you let go. Leaning back no longer rolls the bike.',
-  'Full gas from a standstill no longer loops the bike unless you hang off the back, and bumps throw you over less.',
-  'Engine sound is steadier and a little deeper.',
+  'The way back after the berm now runs over hardpack, loam, sand, mud and grass, with a sign at each. Start at "Surfaces" to try them.',
+  'Each surface rides differently: loam grips best, hardpack lets go suddenly, sand slows you down, mud is slippery and grass is slick once you slide.',
+  'Burnouts now swing the rear out on loam as well.',
 ];
 
 export function startRide(root: HTMLElement): void {

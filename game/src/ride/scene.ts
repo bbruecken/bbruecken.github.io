@@ -117,6 +117,12 @@ export class RideScene {
       s.position.set(T.halfWidth + 1.5, 2.2, z);
       this.scene.add(s);
     }
+    // On the way back the rider's left is towards -x.
+    T.surfaces.order.forEach((name, i) => {
+      const s = sign(name.toUpperCase());
+      s.position.set(BACK_X - T.halfWidth - 1.5, 2.2, T.surfaces.startZ - i * T.surfaces.length);
+      this.scene.add(s);
+    });
   }
 
   /** A different bike has its wheels in different places, so the model is rebuilt. */

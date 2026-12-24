@@ -1,4 +1,5 @@
 import type { Surface, Vec3 } from '../contracts/bike.ts';
+import type { SurfaceFeel } from './tyre.ts';
 
 const DEG = Math.PI / 180;
 
@@ -60,15 +61,27 @@ const START = {
      * fully sliding: high is hard to catch. `rolling` is drag as a share of
      * load, growing by `sink` for each extra resting load pressed on it. `plough`
      * is the dirt a sideways tyre pushes ahead of it, as a share of load when fully
-     * sideways: it is what lets a slide settle at an angle. (FEEL)
+     * sideways: it is what lets a slide settle at an angle. `dig` is the further
+     * share lost when the wheel spins several times faster than the ground: the
+     * knobs throw loose dirt away instead of biting into it.
+     *
+     * Peak grip per surface is in data/bikes.json. Published figures, all for car
+     * tyres: earth road 0.68 peak and 0.65 sliding when dry, 0.55 and 0.4 to 0.5
+     * wet; rolling 0.05 on unpaved road, 0.1 to 0.35 on a field, 0.3 on sand (Wong;
+     * Bosch); grass 0.68 to 0.80 dragged slowly, 0.21 to 0.38 locked (Cenek et al.).
+     * Knobs bite deeper, so ours are higher; loam, sand and mud are estimates. (FEEL)
      */
     surfaces: {
-      hardpack: { sharp: 1.15, slideLoss: 0.28, rolling: 0.02, sink: 0.5, plough: 0.08 },
-      loam: { sharp: 0.9, slideLoss: 0.1, rolling: 0.035, sink: 0.7, plough: 0.3 },
-      sand: { sharp: 0.55, slideLoss: 0.02, rolling: 0.09, sink: 0.8, plough: 0.45 },
-      mud: { sharp: 0.6, slideLoss: 0.2, rolling: 0.08, sink: 0.7, plough: 0.3 },
-      grass: { sharp: 0.85, slideLoss: 0.3, rolling: 0.04, sink: 0.5, plough: 0.12 },
-    } satisfies Record<Surface, { sharp: number; slideLoss: number; rolling: number; sink: number; plough: number }>,
+      hardpack: { sharp: 1.3, slideLoss: 0.32, rolling: 0.018, sink: 0.4, plough: 0.06, dig: 0 },
+      loam: { sharp: 0.85, slideLoss: 0.08, rolling: 0.04, sink: 0.7, plough: 0.3, dig: 0.3 },
+      sand: { sharp: 0.5, slideLoss: 0.03, rolling: 0.12, sink: 0.9, plough: 0.45, dig: 0.15 },
+      mud: { sharp: 0.6, slideLoss: 0.18, rolling: 0.08, sink: 0.7, plough: 0.25, dig: 0.2 },
+      grass: { sharp: 1, slideLoss: 0.35, rolling: 0.035, sink: 0.5, plough: 0.1, dig: 0.05 },
+    } satisfies Record<Surface, SurfaceFeel>,
+    /** Wheel spin over ground speed at which digging starts and is complete. */
+    digging: [0.5, 2],
+    /** Crossing to another surface, the tyre takes about this far to change over, m. */
+    crossing: 0.5,
   },
 
   rider: {
@@ -154,6 +167,10 @@ const START = {
     slideDamping: 0.1,
     /** How far ahead, in seconds, the rider allows for the ground tilting. */
     lookAhead: 0.4,
+    /** The same for a change to a slippery surface, s. */
+    seeSurface: 0.8,
+    /** Share of the new surface's grip used until it is reached. (FEEL) */
+    crossingCare: 0.75,
     /** Smoothing of the weight the rider feels under them, 1/s, which sets how hard to turn. */
     feltRate: 12,
   },
@@ -285,9 +302,9 @@ const START = {
     creep: 0.5,
     /** Keeping it upright and in line, and how far stick and bars turn it, rad. */
     rollTorque: 700,
-    yawTorque: 700,
+    yawTorque: 1100,
     lineStiffness: 40,
-    lineDamping: 12,
+    lineDamping: 18,
     steer: 0.12,
     bars: 0.12,
   },
@@ -306,13 +323,15 @@ const START = {
   /** Below these speeds, m/s, this much throttle spins up the rear and swings it out. (FEEL) */
   burnout: { speed: [6, 8.5], throttle: [0.45, 0.85],
     /** Front brake while turning like this: least, and most when the rider holds it. */
-    drag: 0.12, hold: 0.16,
+    drag: 0.06, hold: 0.08,
     /** Throttle let off, up to this share, as the rear comes this far round. (FEEL) */
     ease: 1, slide: [26 * DEG, 46 * DEG],
     /** The rider sees a slide coming this long ahead, s. */
-    foresee: 0.45,
+    foresee: 0.55,
     /** That care lasts about this long after, s. */
     settle: 2,
+    /** Below these grips the throttle is eased in a slide at any speed. */
+    slippery: [0.72, 0.85],
     /** The rider keeps the tyre from spinning faster than about this, m/s. (FEEL) */
     spin: [14, 20],
     /** Weight the rider puts on the front meanwhile, N·m, none with the body back. */

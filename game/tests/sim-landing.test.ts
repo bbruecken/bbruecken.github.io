@@ -38,8 +38,7 @@ describe('recorded landings', () => {
         // It costs something, and the bike stays on the ground, above it, and settles.
         expect(r.bottomOut, what).toBeGreaterThan(0.6);
         expect(r.gained, what).toBeLessThan(20);
-        // Over the end of the tabletop this is the ground falling away, not a rebound.
-        expect(r.bounce, what).toBeLessThan(at === TABLE ? 2.4 : 1.8);
+        expect(r.bounce, what).toBeLessThan(1.8);
         expect(r.lowest, what).toBeGreaterThan(0.2);
         expect(r.sway, what).toBeLessThan(0.2);
       }

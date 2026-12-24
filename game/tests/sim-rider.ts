@@ -92,6 +92,7 @@ export function jump(
     /** Lean at touchdown; then the highest bounce, the lowest the bike got, energy beyond the rider's own work, and spin left at the end. */
     lean: 0, bounce: 0, lowest: Infinity, gained: 0, sway: 0 };
   let energy = 0;
+  let since = 0;
   for (let i = 0; i < 7 * TICK_HZ && !b.sim.view.crashed; i++) {
     const { z, y } = b.sim.view.position;
     if (flying(last) && z > lip && !r.landed) {
@@ -111,7 +112,9 @@ export function jump(
     if (r.landed) {
       const p = b.sim.view.position;
       const height = p.y - ground.height(p.x, p.z);
-      if (flying(last)) r.bounce = Math.max(r.bounce, height);
+      // Later on it may coast up the next jump, which is no bounce.
+      since += DT;
+      if (flying(last) && since < 2) r.bounce = Math.max(r.bounce, height);
       r.lowest = Math.min(r.lowest, height);
       r.gained = Math.max(r.gained, b.sim.energy - b.sim.riderWork - energy);
     }
