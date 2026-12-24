@@ -592,7 +592,8 @@ class Server:
             return await reply("200 OK", self.page, "text/html; charset=utf-8")
         if path == "/host" and peer.startswith("127."):
             # How the app finds a host that is already running.
-            return await reply("200 OK", json.dumps({"app": "motox-host", "version": VERSION}).encode())
+            return await reply("200 OK", json.dumps(
+                {"app": "motox-host", "version": VERSION, "stopping": self.stop_at is not None}).encode())
         if path == "/favicon.ico":
             return await reply("204 No Content")
         await reply("404 Not Found", b"Not here.\n")

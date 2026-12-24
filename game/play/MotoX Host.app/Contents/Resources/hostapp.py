@@ -24,14 +24,23 @@ STATE = "host.json"           # where the running host listens
 
 
 def running(home):
-    """(port, version) of the host that is running, or None."""
+    """(port, version) of the host that is running, or None. Waits for one that is stopping."""
+    end = time.monotonic() + 15
+    said = ask(home)
+    while said and said[1].get("stopping") and time.monotonic() < end:
+        time.sleep(0.2)
+        said = ask(home)
+    return (said[0], said[1]["version"]) if said else None
+
+
+def ask(home):
     try:
         with open(os.path.join(home, STATE)) as f:
             port = int(json.load(f)["port"])
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
         c.request("GET", "/host")
         said = json.loads(c.getresponse().read().decode())
-        return (port, said["version"]) if said.get("app") == "motox-host" else None
+        return (port, said) if said.get("app") == "motox-host" and "version" in said else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException):
         return None
 
