@@ -33,6 +33,7 @@ const CHANGES = [
   'The way back after the berm now runs over hardpack, loam, sand, mud and grass, with a sign at each. Start at "Surfaces" to try them.',
   'Each surface rides differently: loam grips best, hardpack lets go suddenly, sand slows you down, mud is slippery and grass is slick once you slide.',
   'Burnouts now swing the rear out on loam as well.',
+  'The tyres throw dirt when they slip: the bigger the spray, the more the rear is spinning or sliding.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -184,7 +185,8 @@ export function startRide(root: HTMLElement): void {
   const side = el('div', { class: 'side' }, el('div', { class: 'panel' }, sideStarts.node), feel.node,
     el('div', { class: 'panel row' },
       toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
-      toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on)))),
+      toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on))),
+      toggle('Dirt spray', true, 'show-dirt', (on) => (scene.roost.on = on))),
     el('div', { class: 'panel row' }, ...saveButtons()),
     el('div', { class: 'panel' }, sideSound.node),
     readout.node);
@@ -368,6 +370,7 @@ export function startRide(root: HTMLElement): void {
       get paused() { return paused; },
       get info() { return scene.info; },
       get camera() { return scene.chase; },
+      get roost() { return scene.roost.state; },
       gaps: () => (scene.bike ? wheelGaps(scene.bike, ground) : null),
     },
   });

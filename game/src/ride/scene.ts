@@ -6,6 +6,7 @@ import {
 import type { BikeView, Ground } from '../contracts/bike.ts';
 import { BikeModel } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
+import { createRoost } from '../render/roost-layer.ts';
 import { buildTerrain } from '../render/terrain.ts';
 import { TEST_TRACK } from '../sim/ground.ts';
 import { rotate } from '../sim/math.ts';
@@ -47,6 +48,7 @@ export class RideScene {
   bike: BikeModel | null = null;
   private bikeKey = '';
   private respawns = -1;
+  readonly roost = createRoost();
 
   constructor(canvas: HTMLCanvasElement, private ground: Ground) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -59,7 +61,7 @@ export class RideScene {
     this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 });
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(buildTerrain(ground, REGION));
+    this.scene.add(buildTerrain(ground, REGION), this.roost.group);
     this.addMarkers();
   }
 
@@ -162,6 +164,8 @@ export class RideScene {
     const { eye, target } = this.chase;
     this.camera.position.set(eye.x, eye.y, eye.z);
     this.camera.lookAt(target.x, target.y, target.z);
+    if (snap) this.roost.clear();
+    this.roost.update(session, this.ground, dt);
     this.sun.position.set(position.x - 5, position.y + 14, position.z - 4);
     this.sun.target.position.set(position.x, position.y, position.z);
     this.renderer.render(this.scene, this.camera);
