@@ -58,9 +58,9 @@ interface Kind {
 
 /** Each surface's lumps and dust, at full intensity. */
 const SURFACES: Record<Surface, Kind> = {
-  hardpack: { clods: { rate: 140, size: 0.063 }, dust: { rate: 150, size: 0.45, alpha: 0.55, life: 0.9 } },
-  loam: { clods: { rate: 320, size: 0.13 }, dust: { rate: 50, size: 0.35, alpha: 0.3 } },
-  sand: { clods: { rate: 160, size: 0.055, spread: 0.55 }, dust: { rate: 130, size: 0.55, alpha: 0.45, life: 0.8 } },
+  hardpack: { clods: { rate: 140, size: 0.063 }, dust: { rate: 150, size: 0.45, alpha: 0.42, life: 1.5 } },
+  loam: { clods: { rate: 320, size: 0.13 }, dust: { rate: 50, size: 0.35, alpha: 0.28, life: 1.1 } },
+  sand: { clods: { rate: 160, size: 0.055, spread: 0.55 }, dust: { rate: 130, size: 0.55, alpha: 0.36, life: 1.3 } },
   mud: { clods: { rate: 170, size: 0.17, gravity: 16, spread: 0.3 }, dust: { rate: 0, size: 0.2 } },
   grass: { clods: { rate: 180, size: 0.09 }, dust: { rate: 15, size: 0.3, alpha: 0.22 } },
 };
@@ -102,10 +102,29 @@ const stream = (): Stream => ({
  * One wheel's emission, eased so it neither flickers at the threshold nor
  * jumps. `scale` makes the front wheel's smaller. The result is reused.
  */
-export function createEmitter(tones: Tones, scale = 1) {
+export function createEmitter(first: Tones, scale = 1) {
+  let tones = first;
   const out: Emission = { intensity: 0, mode: 'drive', clods: stream(), dust: stream() };
   let level = 0;
+  let made: Surface | null = null;
+  /** The parts of both streams that only depend on the ground. */
+  function make(surface: Surface): void {
+    made = surface;
+    const tone = tones[surface], k = SURFACES[surface];
+    Object.assign(out.clods, stream(), k.clods);
+    Object.assign(out.dust, stream(), { gravity: 0.6, drag: 2.2, life: 0.7, alpha: 0.3, soft: 1, spread: 0.45 }, k.dust);
+    // Dirt turned over is darker than the ground; dust is paler.
+    out.clods.colour = shade(tone, 0.78);
+    out.clods.speck = surface === 'grass' ? tones.loam : shade(tone, 1.25);
+    out.dust.colour = shade(tone, 1.05);
+    out.dust.speck = shade(tone, 1.35);
+  }
   return {
+    /** Another place, with dirt of other colours. */
+    retone(to: Tones): void {
+      tones = to;
+      made = null;
+    },
     reset(): void {
       level = 0;
       out.intensity = out.clods.rate = out.dust.rate = 0;
@@ -134,29 +153,24 @@ export function createEmitter(tones: Tones, scale = 1) {
       }
       const right = Math.sign(w.across) * Math.min(6, sideways) * 0.8;
 
-      const kind = SURFACES[w.surface];
-      const tone = tones[w.surface];
-      // Dirt turned over is darker than the ground; dust is paler.
-      const colours = {
-        clods: [shade(tone, 0.5), w.surface === 'grass' ? tones.loam : shade(tone, 1.3)],
-        dust: [shade(tone, 1.05), shade(tone, 1.35)],
-      };
-      for (const name of ['clods', 'dust'] as const) {
-        const s = out[name];
-        const k = kind[name];
-        const dust = name === 'dust';
-        Object.assign(s, stream(), dust ? { gravity: 0.6, drag: 2.2, life: 0.7, alpha: 0.3, soft: 1, spread: 0.45 } : {}, k);
-        // A trickle of crumbs as it starts to go, then far more than in proportion.
-        s.rate = k.rate * i ** 1.6 * scale;
-        s.size = k.size * (0.55 + 0.45 * i) * (scale < 1 ? 0.8 : 1);
-        s.grow = dust ? s.size * 1.6 : 0;
-        s.back = back * (dust && slip >= 0 ? 0.55 : 1);
-        s.right = right * (dust ? 0.6 : 1);
-        s.up = up * (dust ? 0.6 : 1);
-        // Pushed dust keeps going ahead of the tyre rather than hanging where it rose.
-        if (dust && slip < 0) s.drag = 0.6;
-        [s.colour, s.speck] = colours[name] as [number, number];
-      }
+      if (w.surface !== made) make(w.surface);
+      const k = SURFACES[w.surface], low = scale < 1 ? 0.8 : 1;
+      // A trickle of crumbs as it starts to go, then far more than in proportion.
+      const much = i ** 1.6 * scale, big = (0.55 + 0.45 * i) * low;
+      const { clods, dust } = out;
+      clods.rate = k.clods.rate * much;
+      clods.size = k.clods.size * big;
+      clods.back = back;
+      clods.right = right;
+      clods.up = up;
+      dust.rate = k.dust.rate * much;
+      dust.size = k.dust.size * big;
+      dust.grow = dust.size * 1.6;
+      dust.back = back * (slip >= 0 ? 0.55 : 1);
+      dust.right = right * 0.6;
+      dust.up = up * 0.6;
+      // Pushed dust keeps going ahead of the tyre rather than hanging where it rose.
+      dust.drag = slip < 0 ? 0.6 : 2.2;
       return out;
     },
   };

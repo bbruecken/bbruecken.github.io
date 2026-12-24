@@ -1,14 +1,19 @@
-import {
-  BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry,
-  TorusGeometry, Vector3, type BufferGeometry, type Material, type Object3D,
-} from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+/** A dirt bike and its rider as one skinned mesh: a single draw, however many parts move. */
+import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import type { RiderPose } from '../contracts/sim.ts';
+import { BONE, buildBike, type Engine, type Layout } from './bike-mesh.ts';
+import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
+import { decalSheet, type Livery } from './decals.ts';
+import { bendJoint, face, hang } from './ik.ts';
+import { ModelKit } from './model-kit.ts';
+import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
+import { ARM, buildRider, LEG, R, REST } from './rider-mesh.ts';
+import { createShared, type Shared } from './shade.ts';
+import { LOOKS, tonesOf } from './theme.ts';
 
+export { TYRE_SECTION } from './bike-mesh.ts';
 export const WHEEL_RADIUS = 0.34;
-/** Radius of the tyre's rounded cross-section, as the physics has it. */
-export const TYRE_SECTION = 0.05;
 
 /**
  * Where the wheels are on the model at rest. The origin is on the ground under
@@ -21,6 +26,7 @@ export interface BikeGeometry {
   frontRadius: number;
   /** Fork angle from vertical, rad. */
   rake: number;
+  engine?: Engine;
 }
 
 export const PLACEHOLDER: BikeGeometry = {
@@ -43,289 +49,303 @@ export interface BikeParts {
   leanUp: number;
 }
 
+export const DEFAULT_LIVERY: Livery = { plastic: 0xe8491d, trim: 0xf0eee8, jersey: 0x1f5f8b, trousers: 0x22303f, number: 27, name: 'Rider' };
+
 type V = readonly [number, number, number];
 const v = ([x, y, z]: V) => new Vector3(x, y, z);
-const UP = new Vector3(0, 1, 0);
 
-const mat = (color: number, roughness = 0.6, metalness = 0.1) =>
-  new MeshStandardMaterial({ color, roughness, metalness });
+// ---- Shapes, shared by every bike that has the same measurements ----
 
-const RUBBER = mat(0x17181a, 0.95, 0);
-const METAL = mat(0xc4c9cf, 0.35, 0.7);
-const DARK = mat(0x34373c, 0.5, 0.5);
-const PLASTIC = mat(0xf2541b, 0.45);
-const WHITE = mat(0xf4f1ea, 0.5);
-const KIT = mat(0x1f6f8b, 0.8, 0);
-const PANTS = mat(0x23303f, 0.85, 0);
-const GLOVE = mat(0x141414, 0.8, 0);
-const VISOR = mat(0x0c1a26, 0.15, 0.4);
-
-function mesh(geometry: BufferGeometry, material: Material, parent: Object3D, at?: V): Mesh {
-  const m = new Mesh(geometry, material);
-  if (at) m.position.set(...at);
-  m.castShadow = true;
-  parent.add(m);
-  return m;
+function layoutOf(g: BikeGeometry): Layout {
+  const axis = new Vector3(0, Math.cos(g.rake), -Math.sin(g.rake));
+  const forkLength = (1.0 - g.frontRadius) / Math.cos(g.rake);
+  const frontAxle = new Vector3(0, g.frontRadius, g.frontZ), rearAxle = new Vector3(0, g.rearRadius, g.rearZ);
+  const pivot = new Vector3(0, 0.46, -0.14);
+  return {
+    axis, forkLength, frontAxle, rearAxle, pivot, head: frontAxle.clone().addScaledVector(axis, forkLength),
+    shockLow: pivot.clone().lerp(rearAxle, 0.3).add(new Vector3(0, 0.03, 0)), shockTop: new Vector3(0, 0.82, -0.2),
+  };
 }
 
-const unitTube = new CylinderGeometry(1, 1, 1, 12);
-
-/** Stretches a mesh of length 1 along +Y so that it joins two points. */
-function span(m: Mesh, a: Vector3, b: Vector3, radius: number): void {
-  const d = b.clone().sub(a);
-  const length = d.length();
-  m.position.copy(a).addScaledVector(d, 0.5);
-  m.quaternion.setFromUnitVectors(UP, d.normalize());
-  m.scale.set(radius, length, radius);
-}
-
-function tube(parent: Object3D, a: V, b: V, radius: number, material: Material): Mesh {
-  const m = mesh(unitTube, material, parent);
-  span(m, v(a), v(b), radius);
-  return m;
-}
-
-function block(parent: Object3D, size: V, at: V, tilt: number, material: Material): Mesh {
-  const m = mesh(new BoxGeometry(...size), material, parent, at);
-  m.rotation.x = tilt;
-  return m;
-}
-
-function wheel(radius: number): Group {
-  const g = new Group();
-  const tyre = mesh(new TorusGeometry(radius - TYRE_SECTION, TYRE_SECTION, 12, 48), RUBBER, g);
-  tyre.rotation.y = Math.PI / 2;
-  const rim = mesh(new TorusGeometry(radius - 0.135, 0.016, 8, 40), METAL, g);
-  rim.rotation.y = Math.PI / 2;
-  // Knobs and spokes are one mesh each, to keep the number of draw calls down.
-  const knobs: BufferGeometry[] = [];
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const r = radius - 0.0175;
-    knobs.push(new BoxGeometry(0.085, 0.035, 0.045)
-      .applyMatrix4(new Matrix4().makeRotationX(a).setPosition(0, Math.cos(a) * r, Math.sin(a) * r)));
+const shapes = new Map<string, BufferGeometry>();
+function shapeOf(g: BikeGeometry, fine: boolean): BufferGeometry {
+  const key = JSON.stringify([g.rearZ, g.frontZ, g.rearRadius, g.frontRadius, g.rake, g.engine, fine].map((n) => (typeof n === 'number' ? Math.round(n * 1e4) : n)));
+  let made = shapes.get(key);
+  if (!made) {
+    const kit = new ModelKit();
+    buildBike(kit, layoutOf(g), g.engine ?? 'two-stroke', fine);
+    buildRider(kit, fine);
+    shapes.set(key, (made = kit.build()));
   }
-  mesh(mergeGeometries(knobs), RUBBER, g);
-  const spokes: BufferGeometry[] = [];
-  for (let i = 0; i < 9; i++) {
-    const length = radius - 0.13;
-    spokes.push(new CylinderGeometry(0.008, 0.008, length, 5)
-      .translate(0, length / 2, 0).applyMatrix4(new Matrix4().makeRotationX((i / 9) * Math.PI * 2)));
-  }
-  mesh(mergeGeometries(spokes), METAL, g);
-  tube(g, [-0.07, 0, 0], [0.07, 0, 0], 0.045, DARK);
-  return g;
+  return made;
 }
+
+// ---- How the rider sits ----
 
 /** Joint positions for one side; x is mirrored for the other. */
 interface Stance { hip: V; shoulder: V; head: V; elbow: V; hand: V; knee: V; foot: V }
 
-const HAND: V = [0.31, 1.14, 0.39];
-const PEG: V = [0.19, 0.44, -0.08];
+const HAND: V = [0.325, 1.147, 0.387];
+const PEG: V = [0.19, 0.42, -0.085];
 const SEATED: Stance = {
-  hip: [0.11, 0.99, -0.27], shoulder: [0.19, 1.42, -0.01], head: [0, 1.64, 0.1],
-  elbow: [0.34, 1.24, 0.14], hand: HAND, knee: [0.2, 0.92, 0.15], foot: PEG,
+  hip: [0.11, 1.03, -0.27], shoulder: [0.19, 1.44, 0.0], head: [0, 1.55, 0.07],
+  elbow: [0.5, 1.36, 0.12], hand: HAND, knee: [0.2, 0.92, 0.15], foot: PEG,
 };
 const STANCES: Record<RiderPose, Stance> = {
   seated: SEATED,
   'no-hander': {
-    ...SEATED, shoulder: [0.2, 1.5, -0.14], head: [0, 1.75, -0.1],
-    elbow: [0.52, 1.6, -0.12], hand: [0.82, 1.82, -0.06],
+    ...SEATED, shoulder: [0.2, 1.51, -0.16], head: [0, 1.66, -0.13],
+    elbow: [0.52, 1.6, -0.12], hand: [0.72, 1.84, -0.06],
   },
   'no-footer': { ...SEATED, knee: [0.4, 1.14, 0.22], foot: [0.62, 1.04, 0.66] },
   superman: {
-    hip: [0.11, 1.34, -0.66], shoulder: [0.19, 1.42, -0.14], head: [0, 1.62, 0.04],
-    elbow: [0.3, 1.3, 0.14], hand: HAND, knee: [0.14, 1.37, -1.08], foot: [0.15, 1.4, -1.52],
+    hip: [0.11, 1.34, -0.66], shoulder: [0.19, 1.42, -0.14], head: [0, 1.5, 0.0],
+    elbow: [0.4, 1.3, 0.14], hand: HAND, knee: [0.14, 1.37, -1.08], foot: [0.15, 1.4, -1.52],
   },
 };
 const JOINTS = Object.keys(SEATED) as (keyof Stance)[];
+const TARGETS = Object.fromEntries(Object.entries(STANCES).map(([pose, s]) =>
+  [pose, Object.fromEntries(JOINTS.map((j) => [j, v(s[j])]))])) as Record<RiderPose, Record<keyof Stance, Vector3>>;
 
 /** How much of the rider's movement each joint follows. */
 const FOLLOW: Record<keyof Stance, number> = {
   hip: 1, shoulder: 1.3, head: 1.5, elbow: 0.6, hand: 0, knee: 0.35, foot: 0,
 };
+const GRIP = v(HAND), REST_PEG = v(PEG);
+/** The ankle and wrist from the points that touch the peg and the grip. */
+const ANKLE = new Vector3(0, 0.095, -0.045), WRIST = new Vector3(0, 0.022, -0.092);
+const SPINE = REST.shoulder[1] - REST.hips[1];
 
-class Rider {
-  readonly group = new Group();
-  private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
-  private limbs: { mesh: Mesh; from: keyof Stance; to: keyof Stance; side: number; radius: number }[] = [];
-  private kit = KIT.clone();
-  private torso = mesh(new CapsuleGeometry(0.15, 0.3, 6, 12), this.kit, this.group);
-  private hips = mesh(new SphereGeometry(0.14, 16, 12), PANTS, this.group);
-  private head = new Group();
-  private hands: Mesh[] = [];
-  private boots: Mesh[] = [];
-  private lean = new Vector3();
-  private turn = 0;
+const ZERO = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0, 1);
+// Scratch, so that a frame makes no garbage.
+const hipMid = new Vector3(), chestMid = new Vector3(), lean = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+const spine = new Vector3(), pull = new Vector3(), hint = new Vector3(), joint = new Vector3(), end = new Vector3();
+const q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
+const ankles = [new Vector3(), new Vector3()] as const;
+const fade = (from: number, to: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
 
-  constructor(private barPivot: Vector3, private barAxis: Vector3) {
-    const limb = (from: keyof Stance, to: keyof Stance, radius: number, material: Material) => {
-      for (const side of [-1, 1])
-        this.limbs.push({ mesh: mesh(unitTube, material, this.group), from, to, side, radius });
-    };
-    limb('shoulder', 'elbow', 0.062, this.kit);
-    limb('elbow', 'hand', 0.05, this.kit);
-    limb('hip', 'knee', 0.085, PANTS);
-    limb('knee', 'foot', 0.062, PANTS);
-    for (const side of [-1, 1]) {
-      this.hands[side + 1] = mesh(new SphereGeometry(0.06, 10, 8), GLOVE, this.group);
-      this.boots[side + 1] = mesh(new BoxGeometry(0.13, 0.13, 0.23), WHITE, this.group);
-    }
-    this.group.add(this.head);
-    mesh(new SphereGeometry(0.155, 24, 18), WHITE, this.head);
-    mesh(new TorusGeometry(0.15, 0.022, 8, 32), PLASTIC, this.head).rotation.y = Math.PI / 2;
-    mesh(new BoxGeometry(0.21, 0.08, 0.06), VISOR, this.head, [0, 0.005, 0.135]);
-    block(this.head, [0.19, 0.025, 0.15], [0, 0.11, 0.15], -0.15, PLASTIC);
-    block(this.head, [0.17, 0.08, 0.11], [0, -0.09, 0.11], 0.1, PLASTIC);
-    this.apply();
-  }
-
-  setColour(hex: number): void {
-    this.kit.color.setHex(hex);
-  }
-
-  update(p: BikeParts, dt: number): void {
-    const k = 1 - Math.exp(-dt * 16);
-    const target = STANCES[p.rider];
-    for (const j of JOINTS) this.joints[j].lerp(v(target[j]), k);
-    this.lean.set(p.leanSide, p.leanUp, p.leanForward);
-    this.turn = p.steer;
-    this.apply();
-  }
-
-  private point(joint: keyof Stance, side: number): Vector3 {
-    const p = this.joints[joint].clone();
-    p.x *= side;
-    // Hands stay on the bars as they turn.
-    if (joint === 'hand' && p.y < 1.3) p.sub(this.barPivot).applyAxisAngle(this.barAxis, this.turn).add(this.barPivot);
-    return p.addScaledVector(this.lean, FOLLOW[joint]);
-  }
-
-  private apply(): void {
-    for (const l of this.limbs) span(l.mesh, this.point(l.from, l.side), this.point(l.to, l.side), l.radius);
-    const hip = this.point('hip', 0);
-    const chest = this.point('shoulder', 0);
-    this.torso.position.copy(hip).lerp(chest, 0.55);
-    this.torso.quaternion.setFromUnitVectors(UP, chest.clone().sub(hip).normalize());
-    this.torso.scale.set(1.2, chest.distanceTo(hip) / 0.5, 0.85);
-    this.hips.position.copy(hip);
-    this.head.position.copy(this.point('head', 0));
-    for (const side of [-1, 1]) {
-      this.hands[side + 1]!.position.copy(this.point('hand', side));
-      this.boots[side + 1]!.position.copy(this.point('foot', side)).z += 0.04;
-    }
-  }
-}
-
-/** Placeholder dirt bike and rider built from primitives. */
 export class BikeModel {
   readonly root = new Group();
   /** Sits at the pivot point and carries the rotation. */
   private body = new Group();
   private inner = new Group();
-  readonly rearWheel: Group;
-  readonly frontWheel: Group;
-  private steering = new Group();
-  private frontEnd = new Group();
-  private forkAxis: Vector3;
-  private forkHead: Vector3;
-  private forkLength: number;
-  private swingTubes: Mesh[] = [];
-  private shock: Mesh[] = [];
-  private rider: Rider;
+  readonly rearWheel: Object3D;
+  readonly frontWheel: Object3D;
+  readonly mesh: SkinnedMesh;
+  readonly mud: Mud;
+  readonly uniforms: BikeUniforms;
+  private bones: Bone[] = [];
+  private layout: Layout;
+  private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
+  private livery: Livery = DEFAULT_LIVERY;
+  private fine = true;
 
-  constructor(readonly geometry: BikeGeometry = PLACEHOLDER) {
-    const { rake, frontZ, frontRadius } = geometry;
-    this.forkAxis = new Vector3(0, Math.cos(rake), -Math.sin(rake));
-    this.forkLength = (1.0 - frontRadius) / Math.cos(rake);
-    this.forkHead = new Vector3(0, frontRadius, frontZ).addScaledVector(this.forkAxis, this.forkLength);
-    this.rearWheel = wheel(geometry.rearRadius);
-    this.frontWheel = wheel(frontRadius);
-    this.rider = new Rider(this.forkHead, this.forkAxis);
-    this.root.add(this.body);
+  constructor(readonly geometry: BikeGeometry = PLACEHOLDER, shared: Shared = createShared()) {
+    const l = (this.layout = layoutOf(geometry));
+    this.mud = new Mud(tonesOf(LOOKS.training));
+    const { material, uniforms } = bikeMaterial(this.mud, shared);
+    this.uniforms = uniforms;
+
+    for (let i = 0; i < R.count; i++) this.bones.push(new Bone());
+    const B = this.bones;
+    // The bike's bones: wheels hang from the parts that carry them.
+    this.inner.add(...B.filter((_, i) => i !== BONE.fork && i !== BONE.frontWheel));
+    B[BONE.steering]!.add(B[BONE.fork]!);
+    B[BONE.fork]!.add(B[BONE.frontWheel]!);
+    B[BONE.steering]!.position.copy(l.head);
+    this.frontWheel = B[BONE.frontWheel]!;
+    this.rearWheel = B[BONE.rearWheel]!;
+
+    // Bike pieces are written in their bone's own space; the rider is written standing up.
+    const rest = B.map(() => new Matrix4());
+    const from = (bone: number, x: number, y: number, z = 0) => rest[bone]!.makeTranslation(-x, -y, -z);
+    from(R.hips, ...REST.hips);
+    from(R.chest, ...REST.chest);
+    for (const [side, s] of [[0, 1], [1, -1]] as const) {
+      from(R.upperArm + side, s * REST.shoulder[0], REST.shoulder[1]);
+      from(R.foreArm + side, s * REST.shoulder[0], REST.shoulder[1] - ARM[0]);
+      from(R.thigh + side, s * REST.hip[0], REST.hip[1]);
+      from(R.shin + side, s * REST.hip[0], REST.hip[1] - LEG[0]);
+    }
+    this.mesh = new SkinnedMesh(shapeOf(geometry, true), material);
+    this.mesh.bind(new Skeleton(B, rest), new Matrix4());
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    // Always near the middle of the bike, and never worth measuring.
+    this.mesh.frustumCulled = false;
+    this.inner.add(this.mesh);
     this.body.add(this.inner);
     this.body.rotation.order = 'YXZ';
-    this.buildFrame();
-    this.buildFront();
-    this.buildRear();
-    this.inner.add(this.rider.group);
+    this.root.add(this.body);
+    this.setLivery(DEFAULT_LIVERY);
+    this.placeRider(0, ZERO);
   }
 
-  private buildFrame(): void {
-    const g = this.inner;
-    const y = this.forkHead.y - 0.04;
-    const z = this.forkHead.z - 0.04;
-    for (const x of [-0.09, 0.09]) {
-      tube(g, [x, y, z], [x, 0.4, 0.2], 0.025, DARK);
-      tube(g, [x, 0.4, 0.2], [x, 0.38, -0.14], 0.025, DARK);
-      tube(g, [x, 0.38, -0.14], [x, 0.8, -0.24], 0.025, DARK);
-      tube(g, [x, y, z], [x, 0.8, -0.24], 0.028, PLASTIC);
-      tube(g, [x, 0.8, -0.24], [x, 0.88, -0.7], 0.018, DARK);
-      tube(g, [x * 1.4, 0.43, -0.08], [x * 2.6, 0.43, -0.08], 0.018, METAL);
-    }
-    block(g, [0.24, 0.24, 0.34], [0, 0.5, 0.02], 0.1, DARK); // engine
-    block(g, [0.18, 0.2, 0.18], [0, 0.7, 0.1], -0.25, METAL);
-    block(g, [0.3, 0.22, 0.34], [0, 0.89, 0.14], 0.2, PLASTIC); // tank
-    block(g, [0.19, 0.09, 0.66], [0, 0.93, -0.33], -0.07, RUBBER); // seat
-    block(g, [0.22, 0.05, 0.42], [0, 0.95, -0.76], 0.24, PLASTIC); // rear fender
-    for (const x of [-0.14, 0.14]) {
-      block(g, [0.03, 0.22, 0.34], [x, 0.78, -0.42], 0.3, WHITE); // side plate
-      block(g, [0.04, 0.3, 0.2], [x * 1.1, 0.79, 0.27], -0.5, PLASTIC); // radiator shroud
-    }
-    tube(g, [0.12, 0.62, 0.2], [0.16, 0.66, -0.3], 0.035, METAL); // exhaust
-    tube(g, [0.16, 0.66, -0.3], [0.17, 0.82, -0.82], 0.058, DARK);
-  }
-
-  private buildFront(): void {
-    this.steering.position.copy(this.forkHead);
-    this.inner.add(this.steering);
-    const g = this.steering;
-    const u = this.forkAxis;
-    const along = (x: number, d: number): V => [x, u.y * d, u.z * d];
-    for (const x of [-0.1, 0.1]) {
-      tube(g, along(x, 0.06), along(x, -0.34), 0.03, METAL);
-      tube(this.frontEnd, along(x, 0), along(x, 0.42), 0.042, WHITE);
-      tube(g, along(x, 0.06), [x, 0.14, 0.02], 0.015, DARK);
-      tube(g, [x * 2.4, 0.15, 0.02], [x * 3.6, 0.14, 0.02], 0.028, RUBBER);
-    }
-    tube(g, [-0.36, 0.14, 0.02], [0.36, 0.14, 0.02], 0.016, DARK);
-    tube(g, [-0.12, 0.05, -0.02], [0.12, 0.05, -0.02], 0.03, DARK);
-    block(g, [0.22, 0.19, 0.03], [0, -0.01, 0.1], -0.3, WHITE); // number plate
-    const rest = u.clone().multiplyScalar(-this.forkLength);
-    block(g, [0.17, 0.035, 0.44], [0, rest.y + 0.56, rest.z - 0.06], -0.12, PLASTIC); // fender
-    this.frontEnd.add(this.frontWheel);
-    g.add(this.frontEnd);
-  }
-
-  private buildRear(): void {
-    for (let i = 0; i < 2; i++) this.swingTubes.push(mesh(unitTube, METAL, this.inner));
-    this.shock = [mesh(unitTube, METAL, this.inner), mesh(unitTube, PLASTIC, this.inner)];
-    this.inner.add(this.rearWheel);
+  setLivery(l: Livery): void {
+    this.livery = { ...l };
+    paint(this.uniforms, l);
+    this.uniforms.uDecals.value.dispose();
+    this.uniforms.uDecals.value = decalSheet(l);
   }
 
   setRiderColour(hex: number): void {
-    this.rider.setColour(hex);
+    if (this.livery.jersey !== hex) this.setLivery({ ...this.livery, jersey: hex });
+  }
+
+  /** A plainer shape for bikes far away. */
+  setDetail(fine: boolean): void {
+    if (fine === this.fine) return;
+    this.fine = fine;
+    this.mesh.geometry = shapeOf(this.geometry, fine);
+  }
+
+  /** Gives back what belongs to this bike alone; shapes are shared and stay. */
+  dispose(): void {
+    this.root.removeFromParent();
+    (this.mesh.material as { dispose(): void }).dispose();
+    this.uniforms.uDecals.value.dispose();
+    this.mesh.skeleton.dispose();
   }
 
   /** Moves wheels, suspension, bars and rider. Placing the whole bike is the caller's job. */
   animate(p: BikeParts, dt: number): void {
-    const g = this.geometry;
-    this.steering.quaternion.setFromAxisAngle(this.forkAxis, p.steer);
-    this.frontEnd.position.copy(this.forkAxis).multiplyScalar(p.frontTravel - this.forkLength);
+    const g = this.geometry, l = this.layout, B = this.bones;
+    B[BONE.steering]!.quaternion.setFromAxisAngle(l.axis, p.steer);
+    B[BONE.fork]!.position.copy(l.axis).multiplyScalar(p.frontTravel - l.forkLength);
     this.frontWheel.rotation.x = p.frontSpin;
-    const axle = new Vector3(0, g.rearRadius + p.rearTravel, g.rearZ);
-    this.rearWheel.position.copy(axle);
+    const axle = this.rearWheel.position.set(0, g.rearRadius + p.rearTravel, g.rearZ);
     this.rearWheel.rotation.x = p.rearSpin;
-    const pivot = new Vector3(0, 0.46, -0.14);
-    this.swingTubes.forEach((m, i) => {
-      const side = new Vector3(i ? 0.1 : -0.1, 0, 0);
-      span(m, pivot.clone().add(side), axle.clone().add(side), 0.032);
-    });
-    const low = pivot.clone().lerp(axle, 0.35);
-    const top = new Vector3(0, 0.82, -0.2);
-    span(this.shock[0]!, low, top, 0.028);
-    span(this.shock[1]!, low.clone().lerp(top, 0.25), low.clone().lerp(top, 0.8), 0.055);
-    this.rider.update(p, dt);
+    const arm = B[BONE.swingarm]!;
+    arm.position.copy(l.pivot);
+    a.copy(l.pivot).sub(axle);
+    face(a, UP, arm.quaternion);
+    // The shock's lower eye rides on the swingarm.
+    const shock = B[BONE.shock]!;
+    a.copy(l.pivot).lerp(axle, 0.3);
+    a.y += 0.03;
+    shock.position.copy(a);
+    b.copy(l.shockTop).sub(a);
+    shock.scale.y = b.length();
+    shock.quaternion.setFromUnitVectors(UP, b.normalize());
+
+    const k = 1 - Math.exp(-dt * 16);
+    const target = TARGETS[p.rider];
+    for (const j of JOINTS) this.joints[j].lerp(target[j], k);
+    lean.set(p.leanSide, p.leanUp, p.leanForward);
+    this.placeRider(p.steer, lean);
+  }
+
+  private placeRider(steer: number, moved: Vector3): void {
+    const J = this.joints, B = this.bones, l = this.layout;
+    const onBar = 1 - fade(0.04, 0.22, J.hand.distanceTo(GRIP));
+    const onPeg = 1 - fade(0.04, 0.22, J.foot.distanceTo(REST_PEG));
+
+    // Where the hands and ankles have to be.
+    q.setFromAxisAngle(l.axis, steer * onBar);
+    for (const side of [0, 1] as const) {
+      const s = side ? -1 : 1;
+      const grip = grips[side].copy(J.hand);
+      grip.x *= s;
+      grip.sub(l.head).applyQuaternion(q).add(l.head).addScaledVector(moved, FOLLOW.hand * (1 - onBar));
+      const ankle = ankles[side].copy(J.foot);
+      ankle.x *= s;
+      ankle.addScaledVector(ANKLE, onPeg);
+    }
+
+    hipMid.set(0, J.hip.y, J.hip.z).addScaledVector(moved, FOLLOW.hip);
+    chestMid.set(0, J.shoulder.y, J.shoulder.z).addScaledVector(moved, FOLLOW.shoulder);
+    // A spine does not stretch: the chest sits its own length from the hips.
+    spine.copy(chestMid).sub(hipMid).normalize();
+    chestMid.copy(hipMid).addScaledVector(spine, SPINE);
+    // Arms and legs only reach so far; beyond that they pull the body along.
+    const reach = (from: Vector3, x: number, to: Vector3, most: number) => {
+      a.set(x, 0, 0).add(from);
+      pull.copy(to).sub(a);
+      const over = pull.length() - most;
+      return over > 0 ? pull.multiplyScalar(over / (over + most)) : pull.set(0, 0, 0);
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      for (const side of [0, 1] as const) {
+        reach(chestMid, (side ? -1 : 1) * REST.shoulder[0], grips[side], ARM[0] + ARM[1] + 0.03);
+        chestMid.addScaledVector(pull, 0.6);
+        hipMid.addScaledVector(pull, 0.45);
+      }
+      for (const side of [0, 1] as const) {
+        reach(hipMid, (side ? -1 : 1) * REST.hip[0], ankles[side], (LEG[0] + LEG[1]) * 0.985);
+        hipMid.addScaledVector(pull, 0.6);
+        chestMid.addScaledVector(pull, 0.45);
+      }
+    }
+    // However far back or down they go, they do not pass through the seat or the fender.
+    const over = 1.055 + Math.max(0, -0.55 - hipMid.z) * 0.22 - Math.max(0, Math.abs(hipMid.x) - 0.08) * 0.9;
+    if (hipMid.y < over) {
+      chestMid.y += (over - hipMid.y) * 0.5;
+      hipMid.y = over;
+    }
+    spine.copy(chestMid).sub(hipMid).normalize();
+
+    // Body: the chest turns a little with the bars, the hips stay with the bike.
+    a.copy(spine).negate();
+    hang(a, FRONT, qSpine);
+    b.set(0, 1, 0).lerp(spine, 0.65).normalize().negate();
+    hang(b, FRONT, B[R.hips]!.quaternion);
+    B[R.hips]!.position.copy(hipMid);
+    q2.setFromAxisAngle(UP, steer * 0.3 * onBar);
+    B[R.chest]!.quaternion.copy(q2).multiply(qSpine);
+    B[R.chest]!.position.copy(hipMid).addScaledVector(spine, REST.chest[1] - REST.hips[1]);
+
+    // Head: on the neck, eyes ahead and level with the horizon as far as a neck allows.
+    const chestQ = B[R.chest]!.quaternion;
+    const head = B[R.head]!;
+    head.position.set(0, REST.neck[1] - REST.chest[1] + 0.015, 0.012).applyQuaternion(chestQ).add(B[R.chest]!.position);
+    q.copy(this.root.quaternion).multiply(this.body.quaternion).invert();
+    c.copy(UP).applyQuaternion(q);
+    const roll = c.y > 0.2 ? Math.max(-0.55, Math.min(0.55, Math.atan2(c.x, c.y) * 0.65)) : 0;
+    const nod = Math.max(-0.1, Math.min(0.32, (J.shoulder.y - J.hip.y < 0.25 ? -0.1 : 0.08)));
+    head.quaternion.setFromAxisAngle(UP, steer * 0.7).multiply(q2.setFromAxisAngle(FRONT, -roll)).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), nod));
+
+    for (const side of [0, 1] as const) {
+      const s = side ? -1 : 1;
+      // ---- Arm: hand on the grip, or held out at the end of the forearm ----
+      const hand = B[R.hand + side]!;
+      q.setFromAxisAngle(l.axis, steer).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.3));
+      end.copy(grips[side]).addScaledVector(a.copy(WRIST).applyQuaternion(q), onBar);
+      a.set(s * REST.shoulder[0], REST.shoulder[1] - REST.chest[1], 0).applyQuaternion(chestQ).add(B[R.chest]!.position);
+      hint.copy(J.elbow);
+      hint.x *= s;
+      hint.addScaledVector(moved, FOLLOW.elbow);
+      let stretch = bendJoint(a, end, ARM[0], ARM[1], hint, joint);
+      this.limb(R.upperArm + side, a, joint, b.set(-s * 0.2, 0.2, 1), stretch);
+      this.limb(R.foreArm + side, joint, end, b.set(0, 0.6, 1), stretch);
+      hand.position.copy(end);
+      b.copy(end).sub(joint);
+      face(b, UP, hand.quaternion).slerp(q, onBar);
+
+      // ---- Leg: foot flat on the peg, or pointing on from the shin ----
+      const foot = B[R.foot + side]!;
+      a.set(s * REST.hip[0], REST.hip[1] - REST.hips[1], 0).applyQuaternion(B[R.hips]!.quaternion).add(hipMid);
+      hint.copy(J.knee);
+      hint.x *= s;
+      hint.addScaledVector(moved, FOLLOW.knee);
+      stretch = bendJoint(a, ankles[side], LEG[0], LEG[1], hint, joint);
+      c.copy(joint).sub(a).add(b.copy(joint).sub(ankles[side])).normalize(); // out over the knee
+      this.limb(R.thigh + side, a, joint, c, stretch);
+      this.limb(R.shin + side, joint, ankles[side], c, stretch);
+      foot.position.copy(ankles[side]);
+      b.set(s * 0.2, 0.06, 1);
+      face(b, UP, q);
+      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.7)).slerp(q, onPeg);
+    }
+  }
+
+  private limb(bone: number, from: Vector3, to: Vector3, front: Vector3, stretch: number): void {
+    const o = this.bones[bone]!;
+    o.position.copy(from);
+    o.scale.y = stretch;
+    pull.copy(to).sub(from);
+    hang(pull, front, o.quaternion);
   }
 
   /** The scripted rep lab's way of posing the bike. */

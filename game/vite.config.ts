@@ -4,7 +4,7 @@ export default defineConfig(({ mode }) => ({
   base: './', // works from any sub-folder of the site
   test: { include: ['tests/**/*.test.ts'] },
   build: {
-    chunkSizeWarningLimit: 800,
+    chunkSizeWarningLimit: 1200,
     // Each page is built on its own, so each is one script with no shared chunks
     // and can be packed into a single file. `--mode ride` adds the test track.
     ...(mode === 'ride' ? { emptyOutDir: false, rollupOptions: { input: 'ride.html' } } : {}),

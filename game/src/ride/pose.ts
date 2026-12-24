@@ -10,6 +10,7 @@ export function geometryOf(spec: BikeSpec): BikeGeometry {
   return {
     rearZ, frontZ: rearZ + spec.wheelbase, rearRadius: spec.rear.wheel.radius,
     frontRadius: spec.front.wheel.radius, rake: TUNING.chassis.rake,
+    engine: spec.powertrain.kind === 'electric' ? 'electric' : /two-stroke/i.test(spec.name) ? 'two-stroke' : 'four-stroke',
   };
 }
 
@@ -24,8 +25,8 @@ const qa = new Quaternion();
 const qb = new Quaternion();
 
 export function placeBike(model: BikeModel, a: Snapshot, b: Snapshot, t: number, dt: number): void {
-  const o = mixVec(a.origin, b.origin, t);
-  model.root.position.set(o.x, o.y, o.z);
+  const { x, y, z } = a.origin;
+  model.root.position.set(mix(x, b.origin.x, t), mix(y, b.origin.y, t), mix(z, b.origin.z, t));
   qa.set(a.orientation.x, a.orientation.y, a.orientation.z, a.orientation.w);
   qb.set(b.orientation.x, b.orientation.y, b.orientation.z, b.orientation.w);
   model.root.quaternion.slerpQuaternions(qa, qb, t);

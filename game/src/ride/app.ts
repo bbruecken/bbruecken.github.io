@@ -14,6 +14,7 @@ import type { RemoteRider } from '../contracts/map.ts';
 import type { RiderInput } from '../contracts/bike.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
+import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { connectedPad, feelPanel, mapPicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
@@ -43,6 +44,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Three new maps: Pine Ridge, Stadium Cross and Dust Bowl. Pick one at the top of this screen.',
+  'New look: real dirt, skies, a detailed bike and rider, and mud that builds up as you ride. If it runs slowly, lower the Graphics setting.',
   'Multiplayer on your own network: one computer runs "Host MotoX", the others open the address it shows. Race or free ride, up to 8.',
   'Full stick and full gas slides the rear out and holds it, from standstill to about 50 km/h. Ease the gas and it grips again.',
   'Lock the rear brake and steer to swing the rear out either way. Letting go hooks it up gently.',
@@ -89,7 +92,7 @@ export function startRide(root: HTMLElement): void {
       ), seconds));
   }
 
-  let canvas = el('canvas', { role: 'img' });
+  const canvas = el('canvas', { role: 'img' });
   root.append(el('h1', { class: 'hidden' }, 'Moto'), canvas);
   let scene: RideScene;
   try {
@@ -99,18 +102,10 @@ export function startRide(root: HTMLElement): void {
     return;
   }
   canvas.setAttribute('aria-label', shown.name);
-  /** Draws another map, on a fresh canvas so that nothing of the old one is left in graphics memory. */
   function show(map: MapDef): void {
-    if (map === shown) return;
     shown = map;
-    scene.dispose();
-    const next = el('canvas', { role: 'img', 'aria-label': map.name });
-    canvas.replaceWith(next);
-    canvas = next;
-    const { on } = scene.roost;
-    scene = new RideScene(canvas, map);
-    scene.roost.on = on;
-    size();
+    canvas.setAttribute('aria-label', map.name);
+    scene.setMap(map);
   }
 
   // ---- Heads-up display ----------------------------------------------------
@@ -160,6 +155,13 @@ export function startRide(root: HTMLElement): void {
     remember();
   }, () => rumble.test()));
   const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
+  const graphics = loadGraphics();
+  const applyGraphics = () => scene.setGraphics(graphics);
+  applyGraphics();
+  const graphicsBlock = graphicsPanel(graphics, () => {
+    applyGraphics();
+    saveGraphics(graphics);
+  });
   // ---- Multiplayer: nothing connects until the player asks ------------------
   const online = createOnline({
     mapId: () => session.map.id,
@@ -175,6 +177,7 @@ export function startRide(root: HTMLElement): void {
     },
     raceStarting: () => {
       if (replay.active) replay.close();
+      scene.wash();
       resume();
     },
   }, { key: playerKey, build: capture.build });
@@ -186,13 +189,15 @@ export function startRide(root: HTMLElement): void {
       ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike }, dt * 1000)
       : [];
     if (riders.length || others)
-      (scene as { setRemote?(r: readonly RemoteRider[]): void }).setRemote?.(replay.active ? [] : riders);
+      scene.setRemote(replay.active ? [] : riders);
     others = riders.length;
     net.frame(menuOpen);
   }
   const startAt = (feature: FeatureId | null) => {
     // No jumping about the track in the middle of a race.
     if (online.racing && online.room?.phase !== 'results') return;
+    // From the start line is a new outing, on a clean bike.
+    if (feature === null) scene.wash();
     session.startAt(feature);
     resume();
   };
@@ -287,7 +292,7 @@ export function startRide(root: HTMLElement): void {
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
       setup.node,
-      menuSound.node,
+      menuSound.node, graphicsBlock,
       capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
@@ -411,6 +416,7 @@ export function startRide(root: HTMLElement): void {
 
   function frame(now: number): void {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    if (!paused || replay.active) scene.paced(now - last);
     last = now;
     const device = input.device;
     input.poll();
@@ -491,7 +497,7 @@ export function startRide(root: HTMLElement): void {
       attempts: replay.attempts, state: replay.state, close: replay.close,
     },
     moto: {
-      session, ground, log, times, recorder, chooseMap,
+      session, ground, log, times, recorder, chooseMap, scene,
       get map() { return shown; },
       sound,
       get paused() { return paused; },

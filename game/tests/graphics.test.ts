@@ -1,0 +1,286 @@
+import '../src/ride/same-math.ts';
+import { Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import type { Surface } from '../src/contracts/bike.ts';
+import type { RiderPose } from '../src/contracts/sim.ts';
+import { riderState } from '../src/net/state.ts';
+import { BIKES } from '../src/garage/bikes.ts';
+import { getMap, MAPS } from '../src/maps/index.ts';
+import { BikeModel, type BikeParts } from '../src/render/bike.ts';
+import { createFeel } from '../src/render/feel.ts';
+import { pastEdge, readGround, routeField, tiled } from '../src/render/ground-maps.ts';
+import { bendJoint } from '../src/render/ik.ts';
+import { Mud, type MudInput } from '../src/render/mud.ts';
+import { AUTO, Governor } from '../src/render/quality.ts';
+import { fbm2, noise2 } from '../src/render/rand.ts';
+import { ARM, LEG, R } from '../src/render/rider-mesh.ts';
+import { sagOf, standingPoint } from '../src/render/riders.ts';
+import { createRoost } from '../src/render/roost-layer.ts';
+import { tileData } from '../src/render/terrain.ts';
+import { LOOKS, tonesOf } from '../src/render/theme.ts';
+import { DEFAULT_GRAPHICS, GRAPHICS_KEY, loadGraphics, saveGraphics } from '../src/ride/graphics.ts';
+import { geometryOf } from '../src/ride/pose.ts';
+import { DT, RideSession } from '../src/ride/session.ts';
+import { defaultConfig } from '../src/ride/setup.ts';
+
+const tones = tonesOf(LOOKS.training);
+
+// ---- Dirt on the bike ----
+
+const riding = (surface: Surface, over: Partial<MudInput> = {}, slip = 0): MudInput => ({
+  speed: 12, front: { grounded: true, surface, slip: 0 }, rear: { grounded: true, surface, slip }, landing: 0, ...over,
+});
+function dirty(surface: Surface, seconds: number, over: Partial<MudInput> = {}, slip = 0): Mud {
+  const m = new Mud(tones);
+  for (let i = 0; i < seconds * 60; i++) m.update(riding(surface, over, slip), 1 / 60);
+  return m;
+}
+const total = (m: Mud) => m.cover.reduce((sum, v, i) => (i % 4 === 3 ? sum + v : sum), 0);
+
+test('mud builds up with riding, fastest in mud, and settles below its limit', () => {
+  const by = (s: Surface) => total(dirty(s, 8));
+  expect(by('mud')).toBeGreaterThan(by('loam') * 1.3);
+  expect(by('loam')).toBeGreaterThan(by('hardpack') * 1.5);
+  expect(total(dirty('loam', 4))).toBeLessThan(by('loam'));
+  for (const s of ['mud', 'sand', 'hardpack'] as const)
+    for (const z of ['rearWheel', 'under', 'back', 'head'] as const) expect(dirty(s, 200).amount(z)).toBeLessThanOrEqual(1);
+  expect(dirty('hardpack', 300).amount('back')).toBeLessThan(0.35);
+});
+
+test('wheelspin and landings add more; standing still or flying adds none', () => {
+  expect(total(dirty('loam', 3, {}, 1))).toBeGreaterThan(total(dirty('loam', 3)) * 1.3);
+  const landed = dirty('loam', 1);
+  const before = total(landed);
+  landed.update(riding('loam', { landing: 0.8 }), 1 / 60);
+  expect(total(landed) - before).toBeGreaterThan(0.2);
+  expect(total(dirty('mud', 5, { speed: 0 }))).toBe(0);
+  const air = { grounded: false, surface: 'mud' as const, slip: 1 };
+  expect(total(dirty('mud', 5, { front: air, rear: air }))).toBe(0);
+});
+
+test('the lower parts get it worst, and the rear wheel throws it up the back', () => {
+  const m = dirty('loam', 6, {}, 0.6);
+  for (const z of ['under', 'legs', 'back', 'head'] as const) expect(m.amount('rearWheel')).toBeGreaterThan(m.amount(z));
+  expect(m.amount('back')).toBeGreaterThan(m.amount('head'));
+  expect(m.amount('back')).toBeGreaterThan(0.1);
+});
+
+test('it takes the colour of the ground, dries, and is flung off the tyres at speed', () => {
+  const m = dirty('mud', 6);
+  const [r, g, b] = [16, 8, 0].map((s) => ((tones.mud >> s) & 255) / 255);
+  [r, g, b].forEach((v, i) => expect(m.cover[2 * 4 + i]).toBeCloseTo(v!, 1));
+  expect(m.wet[1]).toBeGreaterThan(0.8);
+  const [wheel, under] = [m.amount('rearWheel'), m.amount('under')];
+  const off = { grounded: false, surface: 'mud' as const, slip: 0 };
+  for (let i = 0; i < 60 * 60; i++) m.update(riding('hardpack', { speed: 24, front: off, rear: off }), 1 / 60);
+  expect(m.wet[1]).toBeLessThan(0.4);
+  expect(m.amount('rearWheel')).toBeLessThan(wheel * 0.5);
+  expect(m.amount('under')).toBeGreaterThan(under * 0.4);
+  m.wash();
+  expect(total(m)).toBe(0);
+});
+
+// ---- Ground ----
+
+test('noise that must repeat does', () => {
+  for (const [x, y] of [[0.3, 2.7], [5.9, 1.1]] as const) {
+    expect(noise2(x + 8, y, 3, 8)).toBeCloseTo(noise2(x, y, 3, 8), 10);
+    expect(fbm2(x, y + 8, 4, 3, 8)).toBeCloseTo(fbm2(x, y, 4, 3, 8), 10);
+  }
+});
+
+test.each(MAPS.map((m) => m.id))('%s: the drawn track is where the wheels are, and the route is known on it', (id) => {
+  const map = getMap(id);
+  let worst = 0;
+  for (let k = 0; k < 24; k++) {
+    const p = map.route.at((map.route.length * (k + 0.5)) / 24);
+    const r = map.region;
+    const x0 = r.x0 + Math.floor((p.x - r.x0) / 8) * 8, z0 = r.z0 + Math.floor((p.z - r.z0) / 8) * 8;
+    const t = tileData(map.ground, x0, z0);
+    for (let i = 0; i < t.indices.length; i += 3) {
+      const v = [0, 1, 2].map((c) => t.indices[i + c]! * 3);
+      const [x, y, z] = [0, 1, 2].map((a) => v.reduce((sum, q) => sum + t.positions[q + a]! / 3, 0)) as [number, number, number];
+      worst = Math.max(worst, Math.abs(y - map.ground.height(x, z)));
+    }
+  }
+  expect(worst).toBeLessThan(0.02);
+
+  const grid = { x0: map.region.x0, z0: map.region.z0, cell: 1, width: Math.ceil(map.region.x1 - map.region.x0) + 1, depth: Math.ceil(map.region.z1 - map.region.z0) + 1 };
+  const field = routeField(map.route, grid);
+  for (let s = 5; s < map.route.length - 5; s += 31) {
+    const p = map.route.at(s);
+    const i = Math.round(p.x - grid.x0), j = Math.round(p.z - grid.z0), n = (j * grid.width + i) * 4;
+    expect(Math.abs(field[n]!)).toBeLessThan(1.2);
+    expect(Math.hypot(field[n + 2]!, field[n + 3]!) * 16).toBeGreaterThan(1);
+  }
+});
+
+test('surfaces, hollows and the edge of the track are read off a map', () => {
+  const map = getMap('test-track');
+  const m = readGround(map);
+  expect(m.region).toEqual(tiled(map.region));
+  const at = (x: number, z: number) => Math.round((z - m.grid.z0) / m.grid.cell) * m.grid.width + Math.round((x - m.grid.x0) / m.grid.cell);
+  expect(Array.from(m.surfaces.slice(at(0, 20) * 4, at(0, 20) * 4 + 4))).toEqual([255, 0, 0, 0]);
+  expect(Array.from(m.surfaces.slice(at(-20, 20) * 4, at(-20, 20) * 4 + 4))).toEqual([0, 0, 0, 0]);
+  // Between two whoops, and on top of one.
+  expect(m.hollow[at(0, 54)]).toBeGreaterThan(0.1);
+  expect(m.hollow[at(0, 52)]).toBeLessThan(-0.1);
+  expect(pastEdge(m, 0, 100)).toBeLessThan(0);
+  expect(pastEdge(m, 12, 100)).toBeGreaterThan(2);
+  expect(pastEdge(m, -30, 200)).toBeGreaterThan(100);
+});
+
+// ---- Rider ----
+
+test('a two-bone limb reaches its target, bends towards the hint and stretches only when it must', () => {
+  const a = new Vector3(0, 1, 0), c = new Vector3(0, 0.5, 0.1), out = new Vector3();
+  expect(bendJoint(a, c, 0.3, 0.3, new Vector3(0, 0.7, 1), out)).toBe(1);
+  expect(out.distanceTo(a)).toBeCloseTo(0.3, 6);
+  expect(out.distanceTo(c)).toBeCloseTo(0.3, 6);
+  expect(out.z).toBeGreaterThan(0.1);
+  expect(bendJoint(a, new Vector3(0, 0, 0), 0.3, 0.3, new Vector3(0, 0.7, 1), out)).toBeGreaterThan(1.6);
+});
+
+const parts = (over: Partial<BikeParts> = {}): BikeParts => ({
+  frontTravel: 0, rearTravel: 0, frontSpin: 0, rearSpin: 0, steer: 0, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0, ...over,
+});
+
+test.each([...BIKES.values()].map((b) => [b.id, b] as const))('%s: hands stay on the bars and feet on the pegs through every move', (_, spec) => {
+  const model = new BikeModel(geometryOf(spec));
+  const at = (bone: number) => new Vector3().setFromMatrixPosition(model.mesh.skeleton.bones[bone]!.matrixWorld);
+  const show = (p: BikeParts) => {
+    model.animate(p, 10);
+    model.root.updateMatrixWorld(true);
+  };
+  show(parts());
+  const foot = at(R.foot), grip = at(R.hand);
+  for (const leanSide of [-0.25, 0, 0.25])
+    for (const leanForward of [-0.35, 0, 0.3])
+      for (const [leanUp, steer] of [[0, 0.5], [0.25, -0.5], [-0.12, 0]] as const) {
+        show(parts({ leanSide, leanForward, leanUp, steer }));
+        expect(at(R.foot).distanceTo(foot)).toBeLessThan(1e-6);
+        if (steer === 0) expect(at(R.hand).distanceTo(grip)).toBeLessThan(1e-6);
+        // Limbs keep their length, give or take a shrug of the shoulders.
+        for (const side of [0, 1]) {
+          expect(at(R.foreArm + side).distanceTo(at(R.upperArm + side))).toBeLessThan(ARM[0] * 1.12);
+          expect(at(R.shin + side).distanceTo(at(R.thigh + side))).toBeLessThan(LEG[0] * 1.06);
+          expect(at(R.foreArm + side).distanceTo(at(R.upperArm + side))).toBeGreaterThan(ARM[0] * 0.99);
+        }
+      }
+  // Poses let go of what they are named after, and only that.
+  const off = (pose: RiderPose) => {
+    show(parts({ rider: pose }));
+    return [at(R.hand).distanceTo(grip) > 0.3, at(R.foot).distanceTo(foot) > 0.3];
+  };
+  expect(off('no-hander')).toEqual([true, false]);
+  expect(off('no-footer')).toEqual([false, true]);
+  expect(off('superman')).toEqual([false, true]);
+  expect(off('seated')).toEqual([false, false]);
+});
+
+test('one bike is one mesh of a sane size, and a plain one is far smaller', () => {
+  const model = new BikeModel();
+  const triangles = () => model.mesh.geometry.index!.count / 3;
+  const fine = triangles();
+  model.setDetail(false);
+  console.log('bike and rider triangles:', fine, 'plain', triangles());
+  expect(fine).toBeLessThan(45_000);
+  expect(triangles()).toBeLessThan(fine / 2);
+  const p = model.mesh.geometry.getAttribute('position');
+  for (let i = 0; i < p.count * 3; i++) if (!Number.isFinite(p.array[i])) throw new Error('bad vertex');
+});
+
+test('the resting height of the wheels for other riders is what the ride itself uses', () => {
+  for (const spec of BIKES.values()) {
+    const s = new RideSession(getMap('test-track'), { ...defaultConfig(), bike: spec.id });
+    const sag = sagOf(s.spec);
+    expect(sag.front).toBeCloseTo(s.sim.tyres.front.sag, 6);
+    expect(sag.rear).toBeCloseTo(s.sim.tyres.rear.sag, 6);
+  }
+});
+
+test.each(MAPS.map((m) => m.id))('%s: another rider stands where their own screen shows them', (id) => {
+  for (const bike of BIKES.keys()) {
+    const s = new RideSession(getMap(id), { ...defaultConfig(), bike });
+    const at = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 2 / DT; i++) {
+      s.tick({ throttle: 0.7, frontBrake: 0, rearBrake: 0, clutch: 0, steer: 0.1, leanForward: Math.sin(i / 60), leanSide: 0.3, shiftUp: false, shiftDown: false, pose: 'seated' });
+      if (i % 40) continue;
+      const state = riderState(s), own = s.current;
+      standingPoint(state, s.spec, at);
+      expect(Math.hypot(at.x - own.origin.x, at.y - own.origin.y, at.z - own.origin.z)).toBeLessThan(1e-6);
+      const sag = sagOf(s.spec);
+      expect(state.front - sag.front).toBeCloseTo(own.frontTravel, 6);
+      expect(state.rear - sag.rear).toBeCloseTo(own.rearTravel, 6);
+    }
+  }
+});
+
+// ---- Spray ----
+
+test('a landing is reported once, and hooked-up riding leaves nothing in the air', () => {
+  const map = getMap('test-track');
+  const s = new RideSession(map, defaultConfig());
+  s.startAt('tabletop');
+  const roost = createRoost(tones);
+  const landings: number[] = [];
+  for (let i = 0; i < 9 / DT; i++) {
+    const v = s.telemetry?.speed ?? 0;
+    s.tick({ throttle: v < 16 ? 0.6 : 0.1, frontBrake: 0, rearBrake: 0, clutch: 0, steer: 0, leanForward: 0, leanSide: 0, shiftUp: false, shiftDown: false, pose: 'seated' });
+    if (i % 4 !== 3) continue;
+    roost.update(s, map.ground, 1 / 60);
+    if (roost.main.landing > 0.05) landings.push(roost.main.landing);
+  }
+  expect(landings.length).toBeGreaterThanOrEqual(1);
+  expect(landings.length).toBeLessThanOrEqual(3);
+});
+
+// ---- Quality, camera and settings ----
+
+test('auto steps down when frames run late, comes back when they do not, and ignores pauses', () => {
+  const g = new Governor();
+  const run = (ms: number, seconds: number) => {
+    for (let i = 0; i < (seconds * 1000) / ms; i++) g.frame(ms);
+  };
+  run(16.7, 60);
+  expect(g.step).toBe(0);
+  for (let i = 0; i < 100; i++) g.frame(400);
+  expect(g.step).toBe(0);
+  run(24, 1.5);
+  expect(g.step).toBe(1);
+  run(45, 10);
+  expect(g.step).toBe(AUTO.length - 1);
+  run(16.7, 14);
+  expect(g.step).toBe(AUTO.length - 2);
+  // A step up that proves too much is not tried again at once.
+  run(24, 1);
+  expect(g.step).toBe(AUTO.length - 1);
+  run(16.7, 14);
+  expect(g.step).toBe(AUTO.length - 1);
+});
+
+test('the view widens a little with speed and dips on landing, unless turned off', () => {
+  const both = { widen: true, shake: true };
+  const feel = createFeel();
+  for (let i = 0; i < 600; i++) feel.update(30, 0, 1 / 60, both);
+  expect(feel.update(30, 0, 1 / 60, both).widen).toBeGreaterThan(4);
+  expect(feel.update(30, 0, 1 / 60, both).drop).toBeCloseTo(0, 9);
+  let most = 0;
+  feel.update(30, 1, 1 / 60, both);
+  for (let i = 0; i < 60; i++) most = Math.max(most, Math.abs(feel.update(30, 0, 1 / 60, both).drop));
+  expect(most).toBeGreaterThan(0.015);
+  expect(most).toBeLessThan(0.08);
+  expect(feel.update(30, 1, 1 / 60, { widen: false, shake: false })).toEqual({ widen: 0, drop: -0, tilt: 0 });
+});
+
+test('graphics settings survive a reload, and bad or blocked storage is harmless', () => {
+  const kept = new Map<string, string>();
+  const store = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  saveGraphics({ quality: 'low', widen: false, shake: true }, store);
+  expect(loadGraphics(store)).toEqual({ quality: 'low', widen: false, shake: true });
+  kept.set(GRAPHICS_KEY, '{"quality":"toString","widen":3}');
+  expect(loadGraphics(store)).toEqual(DEFAULT_GRAPHICS);
+  const blocked = () => { throw new Error('blocked'); };
+  saveGraphics(DEFAULT_GRAPHICS, blocked);
+  expect(loadGraphics(blocked)).toEqual(DEFAULT_GRAPHICS);
+});

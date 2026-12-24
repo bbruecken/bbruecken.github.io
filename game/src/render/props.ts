@@ -1,0 +1,465 @@
+/** Everything beside the track, drawn in as few calls as possible: one instanced mesh per shape and part of the map. */
+import {
+  BufferAttribute, CanvasTexture, Color, DoubleSide, FrontSide, Group, IcosahedronGeometry, InstancedMesh,
+  Matrix4, Mesh, MeshLambertMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material,
+} from 'three';
+import type { MapDef, Prop, Theme } from '../contracts/map.ts';
+import { foliageTexture } from './foliage-texture.ts';
+import { Kit, type P3 } from './kit.ts';
+import { hash2, seeded } from './rand.ts';
+import { decorate, type Shared } from './shade.ts';
+import type { Look } from './theme.ts';
+import { bushShape, cactus, treeShape } from './trees.ts';
+
+export const TEAM = [0xe8491d, 0x1763c6, 0xf2b81c, 0x18a05a, 0xd42a55] as const;
+const team = (n: number) => TEAM[((n % TEAM.length) + TEAM.length) % TEAM.length]!;
+const WHITE = 0xf1efe8, BLACK = 0x17191c, STEEL = 0x9aa1a8;
+/** Trees and the like are kept apart in squares this big, so those out of view are skipped. */
+const PATCH = 150;
+const DETAIL_AT = 70;
+
+// ---- Shapes, at natural size, standing on the origin ----
+
+function cone(): BufferGeometry {
+  return new Kit().color(0x1d1e20).box([0.36, 0.035, 0.36], [0, 0.018, 0])
+    .color(0xf4581a).bar([0, 0.03, 0], [0, 0.2, 0], 0.135, 0.098, 12, true)
+    .color(0xf6f3ea).bar([0, 0.2, 0], [0, 0.31, 0], 0.098, 0.072, 12, true)
+    .color(0xf4581a).bar([0, 0.31, 0], [0, 0.5, 0], 0.072, 0.026, 12).build();
+}
+
+function post(n: number): BufferGeometry {
+  const k = new Kit().color(WHITE).box([0.09, 1.5, 0.09], [0, 0.65, 0]);
+  return k.color(team(n)).box([0.1, 0.34, 0.1], [0, 1.18, 0]).color(BLACK).box([0.1, 0.05, 0.1], [0, 0.96, 0]).build();
+}
+
+/** A tall feather flag. */
+function flag(n: number): BufferGeometry {
+  const k = new Kit().color(0x2b2e33).bar([0, 0, 0], [0, 2.9, 0], 0.02, 0.012, 6);
+  const steps = 7;
+  const width = (t: number) => 0.62 * Math.sin(Math.min(1, t * 1.5 + 0.28) * Math.PI * 0.5) * (t > 0.86 ? 1 - ((t - 0.86) / 0.14) ** 2 * 0.75 : 1);
+  for (let i = 0; i < steps; i++) {
+    const a = i / steps, b = (i + 1) / steps, y0 = 0.55 + a * 2.35, y1 = 0.55 + b * 2.35;
+    k.color(i === 2 || i === 4 ? WHITE : team(n));
+    k.quad([0.01, y0, 0], [0.01, y0, -width(a)], [0.01, y1, -width(b)], [0.01, y1, 0]);
+    k.quad([-0.01, y0, -width(a)], [-0.01, y0, 0], [-0.01, y1, 0], [-0.01, y1, -width(b)]);
+  }
+  return k.build();
+}
+
+function bale(n: number): BufferGeometry {
+  const k = new Kit();
+  const next = seeded(n + 3);
+  const one = (y: number, z: number, turn: number) => {
+    k.color(0xb5975a, 0.92 + 0.16 * next()).box([0.52, 0.46, 1.16], [0, y, z], [0, turn, 0]);
+    k.color(0x7a5a24).box([0.53, 0.47, 0.025], [0, y, z + 0.3], [0, turn, 0]).box([0.53, 0.47, 0.025], [0, y, z - 0.3], [0, turn, 0]);
+    k.color(0xc9b075);
+    for (let i = 0; i < 16; i++) // stray straw
+      k.box([0.012, 0.012, 0.2], [(next() < 0.5 ? -1 : 1) * 0.262, y - 0.2 + 0.4 * next(), z - 0.5 + next()], [next() * 2, next(), next()]);
+  };
+  one(0.23, 0, (next() - 0.5) * 0.1);
+  if (n % 3 === 2) one(0.69, 0.1, (next() - 0.5) * 0.3);
+  return k.build();
+}
+
+function tyres(n: number): BufferGeometry {
+  const k = new Kit();
+  for (let i = 0; i < 4; i++) {
+    const m = new Matrix4().makeRotationX(Math.PI / 2).setPosition(0.03 * Math.sin(i * 2.1 + n), 0.11 + i * 0.205, 0.03 * Math.cos(i * 1.7 + n));
+    k.color((i + n) % 2 ? 0x1c1d1f : n % 2 ? team(n) : 0xe9e6de, (i + n) % 2 ? 1 : 0.85).add(new TorusGeometry(0.25, 0.115, 7, 16), m);
+  }
+  return k.build();
+}
+
+/** One panel 2.5 m long, along the heading. */
+function fence(theme: Theme, n: number): BufferGeometry {
+  const k = new Kit();
+  if (theme === 'forest' || theme === 'coast' || theme === 'training') {
+    k.color(0x8a6d4b).box([0.1, 1.25, 0.1], [0, 0.55, -1.25]);
+    for (const [y, t] of [[0.42, 0.01], [0.92, -0.012]] as const) k.color(0xa08562, 0.9 + 0.1 * (n % 2)).box([0.045, 0.13, 2.52], [0.06, y, 0], [t, 0, 0]);
+    return k.build();
+  }
+  // Crowd barrier.
+  k.color(STEEL);
+  k.bar([0, 1.08, -1.2], [0, 1.08, 1.2], 0.022, 0.022, 6).bar([0, 0.16, -1.2], [0, 0.16, 1.2], 0.022, 0.022, 6);
+  for (const z of [-1.2, 1.2]) k.bar([0, 0, z], [0, 1.08, z], 0.022, 0.022, 6).box([0.5, 0.03, 0.05], [0, 0.015, z]);
+  for (let i = 1; i < 12; i++) k.bar([0, 0.16, -1.2 + i * 0.2], [0, 1.08, -1.2 + i * 0.2], 0.009, 0.009, 4, true);
+  return k.build();
+}
+
+function rock(n: number, theme: Theme): BufferGeometry {
+  const next = seeded(n * 7 + 2);
+  const g = new IcosahedronGeometry(0.62, 2);
+  const p = g.getAttribute('position') as BufferAttribute;
+  const cuts = Array.from({ length: 7 }, () => new Vector3(next() - 0.5, next() * 0.8 - 0.2, next() - 0.5).normalize());
+  const reach = cuts.map(() => 0.36 + next() * 0.16);
+  const a = new Vector3();
+  for (let i = 0; i < p.count; i++) {
+    a.fromBufferAttribute(p, i);
+    // Flat faces, as if split along planes.
+    cuts.forEach((c, j) => {
+      const over = a.dot(c) - reach[j]!;
+      if (over > 0) a.addScaledVector(c, -over);
+    });
+    a.x *= 1.25;
+    p.setXYZ(i, a.x, a.y * 0.85 + 0.16, a.z);
+  }
+  g.computeVertexNormals();
+  const tone = theme === 'desert' ? 0xb07850 : 0x8f8b82;
+  return new Kit().color(tone).add(g).build();
+}
+
+function mast(): BufferGeometry {
+  const k = new Kit().color(0x7f868d);
+  const h = 13;
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const)
+    k.bar([x * 0.55, 0, z * 0.55], [x * 0.22, h, z * 0.22], 0.045, 0.035, 5, true);
+  for (let i = 0; i < 9; i++) {
+    const y = (i / 9) * h, r = 0.55 - 0.33 * (i / 9), r2 = 0.55 - 0.33 * ((i + 1) / 9), y2 = ((i + 1) / 9) * h;
+    k.bar([-r, y, r], [r2, y2, r2], 0.018, 0.018, 4, true).bar([r, y, -r], [-r2, y2, -r2], 0.018, 0.018, 4, true);
+    k.bar([r, y, r], [r2, y2, -r2], 0.018, 0.018, 4, true).bar([-r, y, -r], [-r2, y2, r2], 0.018, 0.018, 4, true);
+  }
+  k.color(0x3a3e44).box([3.4, 0.12, 0.2], [0, h + 0.2, 0.1]).box([3.4, 0.12, 0.2], [0, h + 1.1, 0.1]);
+  for (let i = 0; i < 8; i++) {
+    const x = -1.35 + (i % 4) * 0.9, y = h + 0.25 + Math.floor(i / 4) * 0.9;
+    k.color(0x2a2d31).box([0.74, 0.6, 0.22], [x, y, 0.2], [0.32, 0, 0]);
+    // Brighter than white, so the lamps read as lit.
+    k.color(0xfffdf4, 2.4).box([0.64, 0.5, 0.02], [x, y - 0.035, 0.315], [0.32, 0, 0]);
+  }
+  return k.build();
+}
+
+function tent(n: number): BufferGeometry {
+  const k = new Kit().color(0xc9ccd0);
+  for (const [x, z] of [[-1.45, -1.45], [1.45, -1.45], [1.45, 1.45], [-1.45, 1.45]] as const) k.bar([x, 0, z], [x, 2.15, z], 0.03, 0.03, 6);
+  const c = team(n), e = 1.55, top: P3 = [0, 3.05, 0];
+  const corner: P3[] = [[-e, 2.15, e], [e, 2.15, e], [e, 2.15, -e], [-e, 2.15, -e]];
+  for (let i = 0; i < 4; i++) {
+    const a = corner[i]!, b = corner[(i + 1) % 4]!;
+    k.color(i % 2 ? c : WHITE).quad(a, b, top, top);
+    k.color(c).quad([a[0], 1.85, a[2]], [b[0], 1.85, b[2]], b, a);
+    k.color(c, 0.55).quad([b[0], 1.85, b[2]], [a[0], 1.85, a[2]], a, b);
+    k.color(c, 0.5).quad(b, a, top, top);
+  }
+  k.color(0x54585e).box([2.2, 0.75, 0.6], [0, 0.38, -0.9]).color(WHITE).box([2.3, 0.05, 0.7], [0, 0.78, -0.9]);
+  return k.color(team(n + 1)).box([0.45, 0.32, 0.4], [-0.6, 0.96, -0.9]).color(BLACK).box([0.5, 0.4, 0.45], [0.5, 1, -0.9]).build();
+}
+
+/** Raked seats full of people; it faces +Z. */
+function stand(): BufferGeometry {
+  const k = new Kit(), next = seeded(12);
+  const rows = 8, wide = 12;
+  for (let r = 0; r < rows; r++) {
+    const y = 0.5 + r * 0.42, z = 2.6 - r * 0.72;
+    k.color(0x8c9299).box([wide, 0.07, 0.72], [0, y, z]).color(0x5d646c).box([wide, 0.36, 0.03], [0, y - 0.2, z + 0.35]);
+    for (let i = 0; i < 20; i++) {
+      if (next() < 0.16) continue;
+      const x = -wide / 2 + 0.35 + i * 0.595 + (next() - 0.5) * 0.12, up = next() < 0.25 ? 0.3 : 0;
+      const shirt = [0xd8452a, 0x2a62b8, 0xe9e4d8, 0x2c2f35, 0xe5b52c, 0x3d8a52, 0x8a93a0, 0xa83a5c][Math.floor(next() * 8)]!;
+      k.color(0x2b3340).box([0.34, 0.3 + up, 0.3], [x, y + 0.18 + up / 2, z - 0.05]);
+      k.color(shirt).box([0.38, 0.46, 0.24], [x, y + 0.55 + up, z - 0.12], [0.1, (next() - 0.5) * 0.5, 0]);
+      k.color([0xc79270, 0xe2b594, 0x7c5238][Math.floor(next() * 3)]!).add(new IcosahedronGeometry(0.115, 1), new Matrix4().setPosition(x, y + 0.92 + up, z - 0.1));
+      if (next() < 0.5) k.color(next() < 0.5 ? shirt : BLACK).box([0.22, 0.08, 0.26], [x, y + 1 + up, z - 0.07]);
+    }
+  }
+  k.color(0x6b727a);
+  for (let i = 0; i <= 6; i++) {
+    const x = -wide / 2 + i * 2;
+    k.bar([x, 0, -3], [x, 6, -3], 0.05, 0.05, 6, true).bar([x, 0, 2.8], [x, 1.5, 2.95], 0.03, 0.03, 5, true);
+  }
+  k.bar([-wide / 2, 1.5, 2.95], [wide / 2, 1.5, 2.95], 0.03, 0.03, 5, true).bar([-wide / 2, 1, 2.95], [wide / 2, 1, 2.95], 0.02, 0.02, 5, true);
+  k.color(team(1), 0.9).box([wide + 0.6, 0.1, 5.2], [0, 6.15, -0.9], [0.1, 0, 0]);
+  return k.build();
+}
+
+/** Frame of a board `w` by `h` whose bottom is at `y`; it stands across the heading. */
+function board(k: Kit, w: number, h: number, y: number): void {
+  k.color(0x4a4e54);
+  for (const x of [-w * 0.42, w * 0.42]) k.bar([x, -0.1, 0], [x, y + h, 0], 0.035, 0.035, 6);
+  k.color(0x24272b).box([w + 0.08, h + 0.08, 0.05], [0, y + h / 2, 0]);
+}
+
+// ---- Words: every text on the map in one picture ----
+
+const CELL_W = 256, CELL_H = 64, ACROSS = 4, DOWN = 16;
+interface Words { texture: CanvasTexture; uv(text: string, style: number): readonly [number, number, number, number] }
+
+function words(wanted: Iterable<string>): Words {
+  const canvas = document.createElement('canvas');
+  canvas.width = CELL_W * ACROSS;
+  canvas.height = CELL_H * DOWN;
+  const c = canvas.getContext('2d')!;
+  const cells = new Map<string, number>();
+  for (const key of wanted) {
+    if (cells.has(key) || cells.size >= ACROSS * DOWN) continue;
+    const n = cells.size, x = (n % ACROSS) * CELL_W, y = Math.floor(n / ACROSS) * CELL_H;
+    cells.set(key, n);
+    const style = Number(key[0]), text = key.slice(1);
+    const back = style === 0 ? '#14171b' : `#${team(style - 1).toString(16).padStart(6, '0')}`;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, CELL_W, CELL_H);
+    c.clip();
+    c.fillStyle = back;
+    c.fillRect(x, y, CELL_W, CELL_H);
+    if (text === '<' || text === '>') {
+      c.fillStyle = '#ffffff';
+      const d = text === '<' ? -1 : 1;
+      for (let i = 0; i < 4; i++) {
+        const px = x + 40 + i * 58;
+        c.beginPath();
+        for (const [ax, ay] of [[-20, 4], [0, 4], [20, 32], [0, 60], [-20, 60], [0, 32]] as const) c.lineTo(px + ax * d, y + ay);
+        c.fill();
+      }
+    } else {
+      c.fillStyle = 'rgba(255,255,255,0.16)';
+      c.beginPath();
+      c.moveTo(x + 176, y + 64);
+      c.lineTo(x + 214, y);
+      c.lineTo(x + 256, y);
+      c.lineTo(x + 256, y + 64);
+      c.fill();
+      c.fillStyle = style === 3 ? '#14171b' : '#ffffff';
+      c.font = 'italic 900 44px system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 3, CELL_W - 24);
+    }
+    c.restore();
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  return {
+    texture,
+    uv(text, style) {
+      const n = cells.get(`${style}${text}`) ?? 0;
+      const x = (n % ACROSS) / ACROSS, y = 1 - (Math.floor(n / ACROSS) + 1) / DOWN;
+      return [x + 0.002, y + 0.002, x + 1 / ACROSS - 0.002, y + 1 / DOWN - 0.002];
+    },
+  };
+}
+
+const styleOf = (p: Prop) => (p.kind === 'sign' ? 0 : ((p.variant ?? 0) % TEAM.length) + 1);
+const DEFAULT_BANNERS = ['MOTO', 'BRAAAP', 'FULL SEND', 'HOLESHOT', 'PINNED'];
+function textOf(p: Prop): string | null {
+  if (p.kind === 'arrow') return p.text ?? ((p.variant ?? 0) % 2 ? '>' : '<');
+  if (p.kind === 'banner') return p.text ?? DEFAULT_BANNERS[(p.variant ?? 0) % DEFAULT_BANNERS.length]!;
+  if (p.kind === 'sign' || p.kind === 'gate') return p.text ?? '';
+  return null;
+}
+
+// ---- Putting them out ----
+
+export interface Props {
+  group: Group;
+  view(eye: Vector3, detail: number): void;
+  dispose(): void;
+}
+
+export interface Scenery { trees: readonly Prop[]; height(x: number, z: number): number }
+
+export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Scenery): Props {
+  const { theme, ground } = map;
+  const group = new Group();
+  const trash: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(x: T): T => (trash.push(x), x);
+  const lit = { key: 'prop', sunlight: 'float sunlit = 1.0;' };
+  const solid = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, lit));
+  // Its own copy for the one mesh that is not instanced: sharing makes Three look up the program again every frame.
+  const single = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, lit));
+  const cloth = keep(decorate(new MeshLambertMaterial({ vertexColors: true, side: FrontSide }), shared, {
+    ...lit, key: 'cloth', vertexHead: 'uniform float uTime;',
+    vertex: [['#include <begin_vertex>', `$&
+      float loose = clamp( - position.z * 1.5, 0.0, 1.0 );
+      vec3 home = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
+      transformed.x += loose * 0.11 * sin( uTime * 5.0 + position.z * 6.0 + position.y * 1.6 + home.z );`]],
+  }));
+  const leaf = keep(decorate(new MeshLambertMaterial({
+    vertexColors: true, map: foliageTexture(), alphaTest: 0.42, side: DoubleSide,
+  }), shared, {
+    ...lit, key: 'leaf', vertexHead: 'uniform float uTime;',
+    vertex: [['#include <begin_vertex>', `$&
+      vec3 home = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
+      transformed.xz += 0.012 * position.y * sin( uTime * vec2( 1.1, 0.9 ) + home.x + position.y * 0.4 );`]],
+    fragment: [
+      // Leaves let light through: shaded from the shape of the crown, never from the card's back.
+      ['#include <normal_fragment_begin>', '$&\nnormal = normalize( vNormal );'],
+      ['#include <lights_fragment_end>', `$&
+        reflectedLight.directDiffuse += diffuseColor.rgb * 0.05 * pow( towardsSun(), 3.0 ) * vec3( 1.0, 0.95, 0.5 ) * 4.0;`],
+    ],
+    fragmentHead: 'float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }',
+  }));
+
+  const at = (p: Prop, m = new Matrix4()) => m.compose(
+    new Vector3(p.x, scenery.height(p.x, p.z), p.z),
+    new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.heading),
+    new Vector3(1, 1, 1).multiplyScalar(p.scale ?? 1));
+
+  const instance = (geometry: BufferGeometry, material: Material, list: readonly Prop[], cast: boolean, tint?: (p: Prop) => Color) => {
+    const m = new InstancedMesh(geometry, material, list.length);
+    list.forEach((p, i) => {
+      m.setMatrixAt(i, at(p));
+      if (tint) m.setColorAt(i, tint(p));
+    });
+    m.castShadow = cast;
+    m.computeBoundingSphere();
+    group.add(m);
+    keep(m);
+    return m;
+  };
+
+  /** Sorts props of a kind into heaps that share a mesh. */
+  const heaps = (kind: Prop['kind'], variants: number, patch = Infinity) => {
+    const out = new Map<string, Prop[]>();
+    for (const p of map.props) {
+      if (p.kind !== kind) continue;
+      const v = (((p.variant ?? Math.floor(hash2(p.x * 10, p.z * 10) * variants)) % variants) + variants) % variants;
+      const key = patch === Infinity ? `${v}` : `${v}|${Math.floor(p.x / patch)}|${Math.floor(p.z / patch)}`;
+      const list = out.get(key);
+      if (list) list.push(p);
+      else out.set(key, [p]);
+    }
+    return [...out].map(([key, list]) => ({ variant: Number(key.split('|')[0]), list }));
+  };
+  const simple = (kind: Prop['kind'], variants: number, shape: (v: number) => BufferGeometry, material: Material = solid) => {
+    for (const { variant, list } of heaps(kind, variants)) instance(keep(shape(variant)), material, list, true);
+  };
+
+  simple('cone', 1, cone);
+  simple('post', TEAM.length, post);
+  simple('flag', TEAM.length, flag, cloth);
+  simple('bale', 3, bale);
+  simple('tyres', 4, tyres);
+  simple('rock', 4, (n) => rock(n, theme));
+  simple('light', 1, mast);
+  simple('tent', TEAM.length, tent);
+  simple('stand', 1, stand);
+  for (const { variant, list } of heaps('fence', 2, PATCH * 1.5)) instance(keep(fence(theme, variant)), solid, list, true);
+
+  // Trees and bushes: a rich version near by, a plain one far off.
+  const swaps: { near: InstancedMesh; far: InstancedMesh; centre: Vector3; radius: number }[] = [];
+  const shapes = new Map<string, BufferGeometry>();
+  const leafTint = (p: Prop) => {
+    const h = hash2(Math.round(p.x * 13), Math.round(p.z * 13), 4);
+    const c = new Color(look.leaves[Math.floor(h * look.leaves.length)]!);
+    // The picture of the leaves is mid grey-green, so tints are turned up to match.
+    return c.multiplyScalar(1.55 * (0.82 + 0.4 * hash2(Math.round(p.x * 7), Math.round(p.z * 7), 9)));
+  };
+  for (const kind of ['tree', 'bush'] as const) {
+    const count = kind === 'tree' ? 5 : 3;
+    const make = kind === 'tree' ? treeShape : bushShape;
+    for (const { variant, list } of heaps(kind, count, PATCH)) {
+      if (kind === 'tree' && theme === 'desert' && variant % 2 === 0) {
+        const key = 'cactus';
+        if (!shapes.has(key)) shapes.set(key, keep(cactus(new Kit())));
+        instance(shapes.get(key)!, solid, list, true);
+        continue;
+      }
+      const version = (rich: boolean) => {
+        const key = `${kind}${variant}${rich}`;
+        if (!shapes.has(key)) shapes.set(key, keep(make(theme, variant, rich)));
+        return instance(shapes.get(key)!, leaf, list, rich, leafTint);
+      };
+      const near = version(true), far = version(false);
+      const sphere = near.boundingSphere!;
+      swaps.push({ near, far, centre: sphere.center.clone(), radius: sphere.radius });
+    }
+  }
+
+  // Beyond the map: always the plain version, in big heaps.
+  const beyond = new Map<string, Prop[]>();
+  for (const p of scenery.trees) {
+    const key = `${p.variant ?? 0}|${Math.floor(p.x / 200)}|${Math.floor(p.z / 200)}`;
+    beyond.set(key, [...(beyond.get(key) ?? []), p]);
+  }
+  for (const [key, list] of beyond) {
+    const variant = Number(key.split('|')[0]);
+    if (theme === 'desert') {
+      if (!shapes.has('cactus')) shapes.set('cactus', keep(cactus(new Kit())));
+      instance(shapes.get('cactus')!, solid, list, false);
+      continue;
+    }
+    const shape = `tree${variant}false`;
+    if (!shapes.has(shape)) shapes.set(shape, keep(treeShape(theme, variant, false)));
+    instance(shapes.get(shape)!, leaf, list, false, leafTint);
+  }
+
+  // Boards, gates and banners: one mesh for the frames and one for all the words.
+  const boards = map.props.filter((p) => textOf(p) !== null);
+  if (boards.length > 0) {
+    const text = words(boards.map((p) => `${styleOf(p)}${textOf(p)}`));
+    keep(text.texture);
+    const frames = new Kit(), faces = new Kit();
+    for (const p of boards) {
+      const f = new Kit(), t = new Kit();
+      const uv = text.uv(textOf(p)!, styleOf(p));
+      /** Both sides of a face across the heading. Riders come from -Z, so that is the front. */
+      const both = (w: number, h: number, y: number, z: number) => {
+        t.quad([w / 2, y, -z], [-w / 2, y, -z], [-w / 2, y + h, -z], [w / 2, y + h, -z], uv);
+        const back = p.kind !== 'arrow' ? uv : text.uv(textOf(p)!, styleOf(p));
+        t.quad([-w / 2, y, z], [w / 2, y, z], [w / 2, y + h, z], [-w / 2, y + h, z], back);
+      };
+      if (p.kind === 'sign') {
+        board(f, 2.8, 0.7, 1.75);
+        both(2.8, 0.7, 1.75, 0.03);
+      } else if (p.kind === 'arrow') {
+        board(f, 2.2, 0.55, 0.75);
+        both(2.2, 0.55, 0.75, 0.03);
+      } else if (p.kind === 'banner') {
+        // Along the heading, on short legs.
+        f.color(0x33373c);
+        for (const z of [-1.4, 0, 1.4]) f.box([0.05, 0.95, 0.05], [0, 0.42, z]);
+        t.quad([0.03, 0.12, 1.5], [0.03, 0.12, -1.5], [0.03, 0.9, -1.5], [0.03, 0.9, 1.5], uv);
+        t.quad([-0.03, 0.12, -1.5], [-0.03, 0.12, 1.5], [-0.03, 0.9, 1.5], [-0.03, 0.9, -1.5], uv);
+      } else {
+        const { s } = map.route.locate(p.x, p.z);
+        const half = map.route.halfWidth(s) + 0.9, top = 5.6, c = team(p.variant ?? 0);
+        for (const side of [-1, 1]) {
+          const x = side * half;
+          for (const [dx, dz] of [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]] as const)
+            f.color(0xb4b9bf).bar([x + dx, -0.3, dz], [x + dx, top, dz], 0.03, 0.03, 5, true);
+          for (let i = 0; i < 9; i++)
+            f.bar([x - 0.2, i * 0.62, -0.2], [x + 0.2, (i + 1) * 0.62, -0.2], 0.014, 0.014, 4, true).bar([x + 0.2, i * 0.62, 0.2], [x - 0.2, (i + 1) * 0.62, 0.2], 0.014, 0.014, 4, true);
+          f.color(c).box([0.6, 1.5, 0.6], [x, 0.75, 0]);
+        }
+        f.color(0x1b1e22).box([half * 2 + 0.6, 1.15, 0.3], [0, top - 0.55, 0]);
+        f.color(c).box([half * 2 + 0.7, 0.12, 0.34], [0, top + 0.08, 0]).box([half * 2 + 0.7, 0.08, 0.34], [0, top - 1.16, 0]);
+        both(4.4, 1.05, top - 1.08, 0.16);
+        // A chequered line on the ground, laid over whatever shape it has.
+        const n = Math.round(half * 2 / 0.45), sin = Math.sin(p.heading), cos = Math.cos(p.heading);
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < 2; j++) {
+            const x0 = -half + 0.6 + ((half * 2 - 1.2) * i) / n, x1 = x0 + (half * 2 - 1.2) / n, z0 = j * 0.32 - 0.32, z1 = z0 + 0.32;
+            const c4 = ([[x0, z1], [x1, z1], [x1, z0], [x0, z0]] as const).map(([x, z]): P3 => {
+              const wx = p.x + x * cos + z * sin, wz = p.z - x * sin + z * cos;
+              return [wx, ground.height(wx, wz) + 0.012, wz];
+            });
+            frames.color((i + j) % 2 ? 0xb9b2a4 : 0x25221f).quad(c4[0]!, c4[1]!, c4[2]!, c4[3]!);
+          }
+      }
+      const m = at(p);
+      frames.add(f.build(), m);
+      faces.add(t.build(), m);
+    }
+    const printed = keep(decorate(new MeshLambertMaterial({ map: text.texture, vertexColors: true }), shared, { ...lit, key: 'words' }));
+    for (const [kit, material] of [[frames, single], [faces, printed]] as const) {
+      const m = new Mesh(keep(kit.build()), material);
+      m.castShadow = true;
+      group.add(m);
+    }
+  }
+
+  return {
+    group,
+    view(eye, detail) {
+      for (const s of swaps) {
+        const close = s.centre.distanceTo(eye) - s.radius < DETAIL_AT * detail;
+        s.near.visible = close;
+        s.far.visible = !close;
+      }
+    },
+    dispose() {
+      for (const t of trash) t.dispose();
+    },
+  };
+}

@@ -1,0 +1,253 @@
+/** The other players: a bike, a name and a spray of dirt each, simpler the further off they are. */
+import {
+  CanvasTexture, CircleGeometry, Group, Mesh, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
+} from 'three';
+import type { BikeSpec, Ground } from '../contracts/bike.ts';
+import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
+import type { RiderPose } from '../contracts/sim.ts';
+import { geometryOf } from '../ride/pose.ts';
+import { compressionAt } from '../sim/suspension.ts';
+import { rotate } from '../sim/math.ts';
+import { TUNING } from '../sim/tuning.ts';
+import { BikeModel, type BikeParts } from './bike.ts';
+import type { Livery } from './decals.ts';
+import type { Roost, SprayBody, SpraySource } from './roost-layer.ts';
+import type { Shared } from './shade.ts';
+
+export const MOST_RIDERS = 7;
+/** Beyond this a plain shape will do, m. */
+const PLAIN = 32;
+const SPRAY = 70;
+const POSES: readonly string[] = ['seated', 'no-hander', 'no-footer', 'superman'] satisfies RiderPose[];
+
+const dim = (hex: number, k: number) =>
+  [16, 8, 0].reduce((sum, s) => sum | (Math.round(((hex >> s) & 255) * k) << s), 0);
+
+export function remoteLivery(r: Pick<RemoteRider, 'id' | 'name' | 'colour'>): Livery {
+  return { plastic: r.colour, trim: 0xf0eee8, jersey: r.colour, trousers: dim(r.colour, 0.28), number: ((Math.abs(r.id) * 37) % 97) + 2, name: r.name || 'Rider' };
+}
+
+/** From the centre of mass down to the ground under the bike, where the model has its origin; as the ride's own snapshots do. */
+export function standingPoint(s: Pick<RiderState, 'position' | 'orientation' | 'rider'>, spec: BikeSpec, out: { x: number; y: number; z: number }): void {
+  const share = spec.riderMass / (spec.mass + spec.riderMass);
+  const down = rotate(s.orientation, { x: -s.rider.x * share, y: -spec.comHeight - s.rider.y * share, z: -s.rider.z * share });
+  out.x = s.position.x + down.x;
+  out.y = s.position.y + down.y;
+  out.z = s.position.z + down.z;
+}
+
+/** How far each wheel is pushed up under the parked bike, m: movement is drawn from there. */
+export function sagOf(spec: BikeSpec): { front: number; rear: number } {
+  const weight = (spec.mass + spec.riderMass) * TUNING.gravity;
+  return {
+    front: compressionAt(spec.front.suspension, weight * spec.comForward * Math.cos(TUNING.chassis.rake)),
+    rear: compressionAt(spec.rear.suspension, weight * (1 - spec.comForward)),
+  };
+}
+
+function nameTag(name: string, colour: number): Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 56;
+  const c = canvas.getContext('2d')!;
+  c.font = '700 30px system-ui, sans-serif';
+  const text = name.slice(0, 16) || 'Rider';
+  const wide = Math.min(250, c.measureText(text).width + 46);
+  const x = 128 - wide / 2;
+  c.fillStyle = 'rgba(14,17,21,0.72)';
+  c.beginPath();
+  c.roundRect(x, 6, wide, 44, 10);
+  c.fill();
+  c.fillStyle = `#${colour.toString(16).padStart(6, '0')}`;
+  c.fillRect(x + 10, 16, 8, 24);
+  c.fillStyle = '#ffffff';
+  c.textBaseline = 'middle';
+  c.fillText(text, x + 28, 29, 210);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const s = new Sprite(new SpriteMaterial({ map, depthWrite: false, toneMapped: false, fog: false }));
+  s.renderOrder = 30;
+  return s;
+}
+
+const blob = () => new Mesh(new CircleGeometry(1, 20).rotateX(-Math.PI / 2), new ShaderMaterial({
+  transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  uniforms: { uDark: { value: 0.5 } },
+  vertexShader: 'varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+  fragmentShader: 'varying vec2 vAt; uniform float uDark; void main() { float r = 1.0 - min( 1.0, length( vAt ) ); gl_FragColor = vec4( 0.02, 0.018, 0.015, uDark * r * r * ( 3.0 - 2.0 * r ) ); }',
+}));
+
+interface Other {
+  spec: BikeSpec;
+  key: string;
+  looks: string;
+  model: BikeModel;
+  sag: { front: number; rear: number };
+  tag: Sprite;
+  shadow: ReturnType<typeof blob>;
+  spray: SpraySource;
+  respawns: number;
+  seen: number;
+}
+
+export interface RidersView {
+  group: Group;
+  update(riders: readonly RemoteRider[], map: MapDef, sunAt: (x: number, z: number) => number, eye: Vector3, dt: number, detail: number): void;
+  /** For another place. */
+  wash(): void;
+  dispose(): void;
+}
+
+const up = new Vector3(0, 1, 0), lie = new Vector3(), turn = new Quaternion(), about = new Quaternion();
+
+export function createRiders(shared: Shared, roost: Roost): RidersView {
+  const group = new Group();
+  const all = new Map<number, Other>();
+  const parts: BikeParts = { frontTravel: 0, rearTravel: 0, frontSpin: 0, rearSpin: 0, steer: 0, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0 };
+  const origin = { x: 0, y: 0, z: 0 };
+  const body: SprayBody = {
+    spec: null as unknown as BikeSpec, origin, orientation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0, y: 0, z: 0 },
+    steer: 0, omega: [0, 0], load: [1, 1], grounded: [false, false], crashed: false,
+  };
+  let frame = 0;
+
+  const retag = (o: Other, r: RemoteRider) => {
+    o.tag.removeFromParent();
+    o.tag.material.map?.dispose();
+    o.tag.material.dispose();
+    group.add((o.tag = nameTag(r.name, r.colour)));
+  };
+  const remove = (id: number, o: Other) => {
+    o.model.dispose();
+    o.tag.removeFromParent();
+    o.tag.material.map?.dispose();
+    o.tag.material.dispose();
+    o.shadow.removeFromParent();
+    o.shadow.geometry.dispose();
+    o.shadow.material.dispose();
+    o.spray.leave();
+    all.delete(id);
+  };
+  const make = (r: RemoteRider, key: string): Other => {
+    const o: Other = {
+      spec: r.spec, key, looks: '', model: new BikeModel(geometryOf(r.spec), shared), sag: sagOf(r.spec), tag: nameTag(r.name, r.colour),
+      shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame,
+    };
+    o.model.mud.use(roost.tones);
+    group.add(o.model.root, o.tag, o.shadow);
+    all.set(r.id, o);
+    return o;
+  };
+
+  return {
+    group,
+    update(riders, map, sunAt, eye, dt, detail) {
+      const ground: Ground = map.ground;
+      frame++;
+      for (let i = 0; i < riders.length && i < MOST_RIDERS; i++) {
+        const r = riders[i]!, s = r.state;
+        let o = all.get(r.id);
+        if (o && o.spec !== r.spec) {
+          // Often only a fresh copy of the same bike.
+          const key = JSON.stringify(geometryOf(r.spec));
+          if (key !== o.key) {
+            remove(r.id, o);
+            o = undefined;
+          } else {
+            o.spec = r.spec;
+            o.sag = sagOf(r.spec);
+          }
+        }
+        const fresh = !o;
+        o ??= make(r, JSON.stringify(geometryOf(r.spec)));
+        o.seen = frame;
+        const looks = `${r.name}|${r.colour}`;
+        if (looks !== o.looks) {
+          if (o.looks) retag(o, r);
+          o.looks = looks;
+          o.model.setLivery(remoteLivery(r));
+        }
+        const jumped = fresh || o.respawns !== r.respawns;
+        o.respawns = r.respawns;
+        if (jumped) o.spray.reset();
+
+        const { spec } = r;
+        standingPoint(s, spec, origin);
+        const { root } = o.model;
+        root.position.set(origin.x, origin.y, origin.z);
+        root.quaternion.set(s.orientation.x, s.orientation.y, s.orientation.z, s.orientation.w);
+        const away = root.position.distanceTo(eye);
+        o.model.setDetail(away < PLAIN * detail);
+        parts.frontTravel = s.front - o.sag.front;
+        parts.rearTravel = s.rear - o.sag.rear;
+        parts.frontSpin = s.frontAngle;
+        parts.rearSpin = s.rearAngle;
+        parts.steer = s.steer;
+        parts.rider = (POSES.includes(s.pose) ? s.pose : 'seated') as RiderPose;
+        parts.leanSide = s.rider.x;
+        parts.leanUp = s.rider.y;
+        parts.leanForward = s.rider.z;
+        o.model.animate(parts, jumped ? 1 : dt);
+        o.model.uniforms.uSunlit.value = sunAt(origin.x, origin.z);
+
+        if (dt > 0) {
+          const f = rotate(s.orientation, { x: 0, y: 0, z: 1 }), flat = Math.hypot(f.x, f.z) || 1;
+          const speed = (s.velocity.x * f.x + s.velocity.z * f.z) / flat;
+          body.spec = spec;
+          body.orientation = s.orientation;
+          body.velocity = s.velocity;
+          body.steer = s.steer;
+          body.omega[0] = speed / spec.front.wheel.radius;
+          body.omega[1] = (speed + s.rearSpin) / spec.rear.wheel.radius;
+          body.grounded[0] = s.frontGrounded;
+          body.grounded[1] = s.rearGrounded;
+          body.crashed = s.crashed;
+          o.spray.step(body, ground, dt, !roost.on || away > SPRAY * detail ? 0 : away < 25 ? 0.5 : 0.25);
+          soil(o.model, o.spray, dt);
+        }
+
+        o.tag.position.set(s.position.x, s.position.y + 1.2 + 0.022 * Math.min(away, 45), s.position.z);
+        // The same size on screen from near to middling far, then smaller.
+        const k = 0.04 * Math.min(away, 45);
+        o.tag.scale.set(k * 4.57, k, 1);
+        o.tag.visible = away > 3 && away < 160;
+        o.tag.material.opacity = Math.min(1, (away - 3) / 2, (160 - away) / 40);
+
+        const floor = ground.height(origin.x, origin.z), n = ground.normal(origin.x, origin.z);
+        const height = Math.max(0, origin.y - floor);
+        o.shadow.position.set(origin.x, floor + 0.02, origin.z);
+        turn.setFromUnitVectors(up, lie.set(n.x, n.y, n.z));
+        const heading = Math.atan2(root.quaternion.w * root.quaternion.y + root.quaternion.x * root.quaternion.z, 0.5 - root.quaternion.x ** 2 - root.quaternion.y ** 2);
+        o.shadow.quaternion.copy(turn).multiply(about.setFromAxisAngle(up, heading));
+        o.shadow.scale.set(0.5 + height * 0.12, 1, 1.15 + height * 0.1);
+        o.shadow.material.uniforms.uDark!.value = 0.62 / (1 + height * 0.6);
+      }
+      for (const [id, o] of all) if (o.seen !== frame) remove(id, o);
+    },
+    wash() {
+      for (const o of all.values()) {
+        o.model.mud.use(roost.tones);
+        o.model.mud.wash();
+        o.spray.reset();
+      }
+    },
+    dispose() {
+      for (const [id, o] of all) remove(id, o);
+    },
+  };
+}
+
+const wheels = { speed: 0, front: { grounded: false, surface: 'loam', slip: 0 }, rear: { grounded: false, surface: 'loam', slip: 0 }, landing: 0 } as Parameters<BikeModel['mud']['update']>[0];
+
+/** Passes what the tyres are doing on to the dirt on the bike. */
+export function soil(model: BikeModel, spray: Pick<SpraySource, 'shown' | 'surfaces' | 'grounded' | 'landing' | 'speed'>, dt: number): void {
+  wheels.speed = spray.speed;
+  wheels.landing = spray.landing;
+  wheels.front.grounded = spray.grounded[0];
+  wheels.front.surface = spray.surfaces[0];
+  wheels.front.slip = spray.shown[0]!;
+  wheels.rear.grounded = spray.grounded[1];
+  wheels.rear.surface = spray.surfaces[1];
+  wheels.rear.slip = spray.shown[1]!;
+  model.mud.update(wheels, dt);
+}

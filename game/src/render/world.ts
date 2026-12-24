@@ -4,6 +4,8 @@ import {
   RepeatWrapping, Scene, SRGBColorSpace, Vector3, WebGLRenderer, BoxGeometry, type BufferGeometry,
 } from 'three';
 import { BikeModel } from './bike.ts';
+import { environmentFor } from './environment.ts';
+import { LOOKS } from './theme.ts';
 import type { BikePose } from './pose.ts';
 
 /** Part of the canvas, in CSS pixels, that the bike should be centred in. */
@@ -81,6 +83,9 @@ export class World {
       c.fillRect(0, 0, 2, 256);
     });
     this.scene.fog = new Fog(HORIZON, 22, 90);
+    // For the metal and paint of the bike to reflect.
+    this.scene.environment = environmentFor(this.renderer, LOOKS.training).texture;
+    this.scene.environmentIntensity = 0.5;
 
     this.scene.add(new HemisphereLight(0xdcecff, 0x8a6a48, 1.5));
     const sun = new DirectionalLight(0xfff0d8, 2.4);

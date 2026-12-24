@@ -1,143 +1,150 @@
-import {
-  BoxGeometry, CanvasTexture, Color, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh,
-  Matrix4, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Sprite, SpriteMaterial,
-  SRGBColorSpace, Vector3, WebGLRenderer,
-} from 'three';
-import type { BikeView, Ground } from '../contracts/bike.ts';
-import type { MapDef } from '../contracts/map.ts';
-import { BikeModel } from '../render/bike.ts';
+/** Draws a ride or a replay on a map. It only reads what it is given. */
+import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import type { BikeView } from '../contracts/bike.ts';
+import type { MapDef, RemoteRider } from '../contracts/map.ts';
+import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
+import type { Livery } from '../render/decals.ts';
+import { createFeel } from '../render/feel.ts';
+import { createMapView, type MapView } from '../render/map-view.ts';
+import { AUTO, Governor, QUALITY, type Quality, type QualityName } from '../render/quality.ts';
+import { createRiders, soil } from '../render/riders.ts';
 import { createRoost } from '../render/roost-layer.ts';
-import { buildTerrain } from '../render/terrain.ts';
+import { createShared } from '../render/shade.ts';
 import { rotate } from '../sim/math.ts';
+import type { GraphicsSettings } from './graphics.ts';
 import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
-
-const SKY = 0xc9d6de;
-/** Width, height, depth and colour of the plain shape for each kind of prop. */
-const SHAPES: Record<string, readonly [number, number, number, number]> = {
-  cone: [0.36, 0.5, 0.36, 0xf2541b], post: [0.16, 1.4, 0.16, 0xffd23f], flag: [0.08, 2.4, 0.5, 0xd8322a],
-  banner: [6, 1, 0.1, 0x1d5fc4], bale: [1.2, 0.6, 0.6, 0xd9b34a], tyres: [0.9, 0.9, 0.9, 0x22252a],
-  fence: [4, 1, 0.08, 0xdedbd2], tree: [4, 8, 4, 0x2f5a35], bush: [1.4, 0.9, 1.4, 0x55793f], rock: [1.4, 0.9, 1.1, 0x8b8880],
-  stand: [10, 4, 5, 0x9aa4ad], light: [0.4, 14, 0.4, 0xd5dade], tent: [4, 2.6, 4, 0xe9e4d8], arrow: [1.6, 1, 0.1, 0xffc21a],
-};
-
-function sign(text: string): Sprite {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const c = canvas.getContext('2d')!;
-  c.fillStyle = '#16191d';
-  c.fillRect(0, 0, 256, 64);
-  c.fillStyle = '#ffffff';
-  c.font = 'bold 36px system-ui, sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.fillText(text, 128, 34);
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const s = new Sprite(new SpriteMaterial({ map }));
-  s.scale.set(2.8, 0.7, 1);
-  return s;
-}
 
 /** What can be drawn: the ride, or a replay of one. */
 export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns'> & { sim: { view: BikeView } };
 
+const FOV = 62;
+/** Each bike's own plastics and trim. */
+const PLASTICS: Record<string, readonly [plastic: number, trim: number]> = {
+  'bike-gas-125': [0xe2450f, 0xf0eee8], 'bike-gas-250': [0x1b57c0, 0xf2f0ea], 'bike-gas-450': [0xc9151e, 0xf0eee8],
+  'bike-electric-mx': [0x17a06a, 0x16181b], 'bike-electric-pro': [0xe8b414, 0x17191c],
+};
+
 export class RideScene {
   private renderer: WebGLRenderer;
-  private scene = new Scene();
-  private camera = new PerspectiveCamera(62, 1, 0.1, 500);
-  private sun = new DirectionalLight(0xfff0d8, 2.2);
+  private camera = new PerspectiveCamera(FOV, 1, 0.12, 1600);
   readonly chase = new ChaseCamera();
   bike: BikeModel | null = null;
   private bikeKey = '';
   private respawns = -1;
-  readonly roost = createRoost();
-
-  private ground: Ground;
+  private shared = createShared();
+  readonly roost = createRoost(undefined, this.shared);
+  private others = createRiders(this.shared, this.roost);
+  private remote: readonly RemoteRider[] = [];
+  private feel = createFeel();
+  private options = { widen: true, shake: true };
+  private rider: Partial<Livery> = {};
+  private view: MapView;
+  private quality: Quality = AUTO[0]!;
+  private wanted: QualityName = 'auto';
+  private governor = new Governor();
+  private size = { width: 1, height: 1, ratio: 1 };
+  private eye = new Vector3();
+  private ahead = new Vector3();
 
   constructor(canvas: HTMLCanvasElement, private map: MapDef) {
-    const { ground } = map;
-    this.ground = ground;
-    this.renderer = new WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.background = new Color(SKY);
-    this.scene.fog = new Fog(SKY, 60, 260);
-    this.scene.add(new HemisphereLight(0xe4f0ff, 0x7a6a58, 1.4));
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 });
-    this.scene.add(this.sun, this.sun.target);
-    this.scene.add(buildTerrain(ground, map.region), this.roost.group);
-    this.addProps();
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.view = this.enter();
   }
 
-  /** Plain shapes standing in for each kind of thing beside the track. */
-  private addProps(): void {
-    const { props, ground, route } = this.map;
-    const flat = (color: number) => new MeshStandardMaterial({ color, roughness: 1 });
-    for (const [kind, [w, h, d, color]] of Object.entries(SHAPES)) {
-      const all = props.filter((p) => p.kind === kind);
-      if (all.length === 0) continue;
-      const geometry = kind === 'cone' || kind === 'tree' ? new ConeGeometry(w / 2, h, 8) : new BoxGeometry(w, h, d);
-      const m = new InstancedMesh(geometry, flat(color), all.length);
-      const turn = new Quaternion();
-      const up = new Vector3(0, 1, 0);
-      all.forEach((p, i) => {
-        const size = p.scale ?? 1;
-        m.setMatrixAt(i, new Matrix4().compose(
-          new Vector3(p.x, ground.height(p.x, p.z) + (h * size) / 2, p.z), turn.setFromAxisAngle(up, p.heading),
-          new Vector3(size, size, size)));
-      });
-      this.scene.add(m);
+  private enter(): MapView {
+    const view = createMapView(this.renderer, this.map, this.quality, this.shared);
+    const { sun, scene, look } = view;
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(this.quality.shadow);
+    // Only bikes are drawn into it, so it can be small and sharp: hills and trees have theirs baked.
+    Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 70 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.012;
+    this.roost.use(look);
+    this.others.wash();
+    scene.add(this.roost.group, this.others.group);
+    if (this.bike) {
+      scene.add(this.bike.root);
+      this.bike.mud.use(this.roost.tones);
     }
-    for (const p of props) {
-      const y = ground.height(p.x, p.z);
-      if (p.kind === 'gate') {
-        const half = route.halfWidth(route.locate(p.x, p.z).s);
-        const gate = new Group();
-        const part = (w: number, h: number, d: number, x: number, up: number, color = 0x16191d) => {
-          const m = new Mesh(new BoxGeometry(w, h, d), flat(color));
-          m.position.set(x, up, 0);
-          gate.add(m);
-        };
-        part(half * 2, 0.35, 0.2, 0, 4.6);
-        part(0.25, 5, 0.25, half, 2.1);
-        part(0.25, 5, 0.25, -half, 2.1);
-        gate.position.set(p.x, y, p.z);
-        gate.rotation.y = p.heading;
-        this.scene.add(gate);
-      }
-      if (p.text) {
-        const s = sign(p.text);
-        s.position.set(p.x, y + (p.kind === 'gate' ? 5.2 : 2.2), p.z);
-        this.scene.add(s);
-      }
-    }
+    this.wash();
+    this.respawns = -1;
+    return view;
   }
 
-  /** Frees the graphics memory. The canvas cannot be used again. */
-  dispose(): void {
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
+  /** Moves to another place. Everything made for the old one is given back. */
+  setMap(map: MapDef): void {
+    if (map === this.map) return;
+    this.map = map;
+    this.view.dispose();
+    this.renderer.renderLists.dispose();
+    this.view = this.enter();
+  }
+
+  /** The other players, as they are now. Call before `render`; those left out are gone. */
+  setRemote(riders: readonly RemoteRider[]): void {
+    this.remote = riders;
+  }
+
+  /** The player's own name, number and colours, where they differ from the bike's. */
+  setLivery(rider: Partial<Livery>): void {
+    this.rider = rider;
+    this.bikeKey = '';
+  }
+
+  /** A clean bike, for a new session. */
+  wash(): void {
+    this.bike?.mud.wash();
+  }
+
+  setGraphics(g: GraphicsSettings): void {
+    this.options = g;
+    if (g.quality === this.wanted) return;
+    this.wanted = g.quality;
+    this.governor = new Governor();
+    this.use(g.quality === 'auto' ? AUTO[0]! : QUALITY[g.quality]);
+  }
+
+  private use(q: Quality): void {
+    const { sun } = this.view;
+    if (q.shadow !== sun.shadow.mapSize.x) {
+      sun.shadow.mapSize.setScalar(q.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    this.quality = q;
+    this.roost.amount = q.particles;
+    this.resize(this.size.width, this.size.height, this.size.ratio);
   }
 
   /** A different bike has its wheels in different places, so the model is rebuilt. */
   private fit(session: Drawable): BikeModel {
-    const g = geometryOf(session.spec);
-    const key = JSON.stringify(g);
+    const key = `${session.spec.id}${JSON.stringify(geometryOf(session.spec))}`;
     if (this.bike && key === this.bikeKey) return this.bike;
-    if (this.bike) this.scene.remove(this.bike.root);
-    this.bike = new BikeModel(g);
+    const old = this.bike;
+    const bike = new BikeModel(geometryOf(session.spec), this.shared);
+    const [plastic, trim] = PLASTICS[session.spec.id] ?? [DEFAULT_LIVERY.plastic, DEFAULT_LIVERY.trim];
+    bike.setLivery({ ...DEFAULT_LIVERY, plastic, trim, ...this.rider });
+    bike.mud.use(this.roost.tones);
+    if (old) {
+      bike.mud.cover.set(old.mud.cover);
+      bike.mud.wet.set(old.mud.wet);
+      old.dispose();
+    }
+    this.bike = bike;
     this.bikeKey = key;
-    this.scene.add(this.bike.root);
-    return this.bike;
+    this.view.scene.add(bike.root);
+    return bike;
   }
 
   resize(width: number, height: number, pixelRatio: number): void {
-    this.renderer.setPixelRatio(Math.min(2, pixelRatio));
+    this.size = { width, height, ratio: pixelRatio };
+    this.renderer.setPixelRatio(Math.min(this.quality.pixels, pixelRatio));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -149,27 +156,79 @@ export class RideScene {
     this.respawns = session.respawns;
     const { previous: a, current: b } = session;
     placeBike(bike, a, b, blend, snap ? 1 : dt);
-    bike.setRiderColour(session.sim.view.crashed ? 0xd62f22 : 0x1f6f8b);
 
+    const { ground } = this.map;
     const position = mixVec(a.position, b.position, blend);
     const { velocity, orientation, crashed } = session.sim.view;
     const up = rotate(orientation, { x: 0, y: 1, z: 0 });
     this.chase.update({
       position, velocity, forward: rotate(orientation, { x: 0, y: 0, z: 1 }),
       settled: !crashed && b.rearGrounded && up.y > 0.5,
-    }, this.ground, dt, snap);
+    }, ground, dt, snap);
     const { eye, target } = this.chase;
-    this.camera.position.set(eye.x, eye.y, eye.z);
+
+    if (snap) {
+      this.roost.lift();
+      this.feel.reset();
+    }
+    this.effects(session, dt);
+    const feel = this.feel.update(Math.hypot(velocity.x, velocity.z), dt > 0 ? this.roost.main.landing : 0, dt, this.options);
+    this.camera.position.set(eye.x, eye.y + feel.drop, eye.z);
     this.camera.lookAt(target.x, target.y, target.z);
-    if (snap) this.roost.clear();
-    this.roost.update(session, this.ground, dt);
-    this.sun.position.set(position.x - 5, position.y + 14, position.z - 4);
-    this.sun.target.position.set(position.x, position.y, position.z);
-    this.renderer.render(this.scene, this.camera);
+    if (feel.tilt !== 0) this.camera.rotateX(feel.tilt);
+    if (Math.abs(this.camera.fov - FOV - feel.widen) > 0.01) {
+      this.camera.fov = FOV + feel.widen;
+      this.camera.updateProjectionMatrix();
+    }
+
+    bike.uniforms.uSunlit.value = this.view.sunAt(position.x, position.z);
+    this.eye.copy(this.camera.position);
+    this.camera.getWorldDirection(this.ahead);
+    this.roost.near = Math.hypot(eye.x - position.x, eye.y - position.y, eye.z - position.z);
+    this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail);
+    this.roost.flush();
+    this.view.update(this.eye, this.ahead, dt, this.quality);
+    const { sun, scene } = this.view;
+    sun.target.position.set(position.x, position.y, position.z);
+    sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
+    this.renderer.render(scene, this.camera);
   }
 
-  get info(): { calls: number; triangles: number } {
-    const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles };
+  /** Spray, tracks and dirt for a frame's worth of riding. Draws nothing. */
+  effects(session: Drawable, dt: number): void {
+    if (!(dt > 0)) return;
+    this.roost.update(session, this.map.ground, dt);
+    soil(this.fit(session), this.roost.main, dt);
+  }
+
+  /** The time since the last frame, ms: lets Auto turn things down. */
+  paced(ms: number): void {
+    if (this.wanted === 'auto' && this.governor.frame(ms)) this.use(AUTO[this.governor.step]!);
+  }
+
+  /** A picture from anywhere, for checks. */
+  look(eye: Vector3, target: Vector3): void {
+    this.camera.position.copy(eye);
+    this.camera.lookAt(target);
+    this.camera.getWorldDirection(this.ahead);
+    this.view.update(eye, this.ahead, 0, this.quality);
+    this.renderer.render(this.view.scene, this.camera);
+  }
+
+  /** Gives everything back; the scene is of no use afterwards. */
+  dispose(): void {
+    this.view.dispose();
+    this.others.dispose();
+    this.roost.dispose();
+    this.bike?.dispose();
+    this.renderer.dispose();
+  }
+
+  get info(): { calls: number; triangles: number; geometries: number; textures: number; programs: number; step: number } {
+    const { render, memory, programs } = this.renderer.info;
+    return {
+      calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures,
+      programs: programs?.length ?? 0, step: this.governor.step,
+    };
   }
 }
