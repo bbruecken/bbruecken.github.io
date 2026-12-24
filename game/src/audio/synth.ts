@@ -3,7 +3,7 @@
  * offline context. Every level and pitch is eased towards its target, so
  * nothing steps.
  */
-import { silent, type Hit, type Layer, type SoundParams, type Voice } from './mapping.ts';
+import { PITCH_EASE, silent, type Hit, type Layer, type SoundParams, type Voice } from './mapping.ts';
 
 /** Time constants, s. */
 const EASE = 0.02;
@@ -104,7 +104,12 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
   const chop = gain(1, engineOut);
   const chopDepth = gain(0, chop.gain);
   osc('triangle', 27).connect(chopDepth);
-  const tone = filter('lowpass', 800, 0.7, chop);
+  // Less buzz on top.
+  const soft = filter('highshelf', 2500, 0.7, chop);
+  soft.gain.value = -2.5;
+  const chest = filter('peaking', 300, 0.9, soft);
+  chest.gain.value = 4;
+  const tone = filter('lowpass', 800, 0.7, chest);
   const body = filter('peaking', 800, 1.4, tone);
   body.gain.value = 9;
   const engineIn = gain(1, body);
@@ -158,23 +163,26 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       const key = `${voice.strokes}/${voice.bodyHz}`;
       if (key === wave) return;
       wave = key;
-      pulse.setPeriodicWave(pulseWave(ctx, voice.strokes === 2 ? 0.75 : 0.55));
+      pulse.setPeriodicWave(pulseWave(ctx, voice.strokes === 2 ? 0.74 : 0.6));
+      chest.frequency.setTargetAtTime(voice.chestHz, ctx.currentTime, EASE);
+      chest.gain.setTargetAtTime(voice.strokes === 2 ? 2.5 : 4, ctx.currentTime, EASE);
       body.frequency.setTargetAtTime(voice.bodyHz, ctx.currentTime, EASE);
       body.Q.setTargetAtTime(voice.strokes === 2 ? 2.5 : 1.1, ctx.currentTime, EASE);
     },
     apply(p: SoundParams, when = ctx.currentTime): void {
       const e = p.engine;
-      to(pulse.frequency, e.hz, when);
+      to(pulse.frequency, e.hz, when, PITCH_EASE.gas);
       to(engineOut.gain, e.gain, when, FAST);
       to(tone.frequency, Math.min(e.cutoff, ctx.sampleRate / 3), when);
       to(grit.gain, e.grit * 0.5, when);
       to(lumpDepth.gain, e.uneven, when);
-      to(chop.gain, 1 - 0.4 * e.limiter, when);
-      to(chopDepth.gain, 0.4 * e.limiter, when);
-      to(motor.frequency, p.motor.hz, when);
-      to(motorTwo.frequency, p.motor.hz * 2.01, when);
+      to(chop.gain, 1 - 0.08 * e.limiter, when);
+      to(chopDepth.gain, 0.08 * e.limiter, when);
+      to(motor.frequency, p.motor.hz, when, PITCH_EASE.electric);
+      // An exact octave: detuned, it beats.
+      to(motorTwo.frequency, p.motor.hz * 2, when, PITCH_EASE.electric);
       to(motorOut.gain, p.motor.gain, when);
-      to(whine.frequency, p.whine.hz, when);
+      to(whine.frequency, p.whine.hz, when, PITCH_EASE.electric);
       to(whineOut.gain, p.whine.gain, when);
       layer(chain, p.chain, 2, when);
       layer(tyre, p.tyre, 1.2, when);

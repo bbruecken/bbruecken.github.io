@@ -19,9 +19,11 @@ test('stroke comes from the bike data, and sets the firing rate', () => {
   expect(voice('bike-gas-450')).toMatchObject({ strokes: 4 });
   expect(at('bike-gas-125').engine.hz).toBeCloseTo(8000 / 60);
   expect(at('bike-gas-250').engine.hz).toBeCloseTo(8000 / 120);
-  const rings = ['bike-gas-125', 'bike-gas-250', 'bike-gas-450'].map((id) => (voice(id) as { bodyHz: number }).bodyHz);
-  expect(rings[0]).toBeGreaterThan(rings[1]!);
-  expect(rings[1]).toBeGreaterThan(rings[2]!);
+  for (const key of ['bodyHz', 'chestHz'] as const) {
+    const rings = ['bike-gas-125', 'bike-gas-250', 'bike-gas-450'].map((id) => (voice(id) as Record<typeof key, number>)[key]);
+    expect(rings[0]).toBeGreaterThan(rings[1]!);
+    expect(rings[1]).toBeGreaterThan(rings[2]!);
+  }
 });
 
 test('throttle and load shape the engine', () => {
@@ -29,7 +31,7 @@ test('throttle and load shape the engine', () => {
   const shut = at('bike-gas-250', { throttle: 0 }).engine;
   expect(on.gain).toBeGreaterThan(shut.gain * 1.5);
   expect(on.cutoff).toBeGreaterThan(shut.cutoff * 1.5);
-  expect(shut.uneven).toBeGreaterThan(on.uneven + 0.2);
+  expect(shut.uneven).toBeGreaterThan(on.uneven + 0.1);
   // In the air the revs still follow, with less bark.
   const free = at('bike-gas-250', { rearGrounded: false, frontGrounded: false }).engine;
   expect(free.hz).toBe(on.hz);
@@ -40,7 +42,11 @@ test('throttle and load shape the engine', () => {
 test('idle, limiter, shift cut, stall and crash', () => {
   const idle = at('bike-gas-450', { rpm: 1900, throttle: 0, speed: 0 }).engine;
   expect(idle.gain).toBeGreaterThan(0.1);
-  expect(idle.uneven).toBeGreaterThan(0.3);
+  expect(idle.uneven).toBeGreaterThan(0.1);
+  // Much more than this is heard as a warble.
+  expect(idle.uneven).toBeLessThan(0.25);
+  // Flat out in gear the 125 sits just under its limit, and sounds steady there.
+  expect(at('bike-gas-125', { rpm: 12362 }).engine.limiter).toBe(0);
   expect(at('bike-gas-125', { rpm: 12500 }).engine.limiter).toBe(1);
   expect(at('bike-gas-125', { rpm: 11000 }).engine.limiter).toBe(0);
   expect(at('bike-gas-125', {}, SHIFT_CUT / 2).engine.gain).toBeLessThan(at('bike-gas-125').engine.gain * 0.4);

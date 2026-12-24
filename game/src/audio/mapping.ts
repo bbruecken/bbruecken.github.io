@@ -2,7 +2,7 @@
 import type { BikeSpec, Surface } from '../contracts/bike.ts';
 
 export type Voice =
-  | { kind: 'gas'; strokes: 2 | 4; idleRpm: number; limitRpm: number; bodyHz: number; level: number }
+  | { kind: 'gas'; strokes: 2 | 4; idleRpm: number; limitRpm: number; bodyHz: number; chestHz: number; level: number }
   | { kind: 'electric'; limitRpm: number; polePairs: number; teeth: number; level: number };
 
 /**
@@ -18,7 +18,9 @@ export function voiceFor(spec: Pick<BikeSpec, 'name' | 'powertrain'>): Voice {
   return {
     kind: 'gas', strokes, idleRpm: p.idleRpm, limitRpm: p.limitRpm,
     // Where the exhaust rings: the pipe of a small two-stroke far above a big single.
-    bodyHz: strokes === 2 ? 1700 : size >= 400 ? 420 : 850,
+    bodyHz: strokes === 2 ? 1800 : size >= 400 ? 425 : 870,
+    // And the body under it, where a laptop speaker can still give it.
+    chestHz: strokes === 2 ? 330 : size >= 400 ? 180 : 250,
     level: size >= 400 ? 1.15 : size >= 200 ? 1 : 0.9,
   };
 }
@@ -73,8 +75,13 @@ const SURFACE: Record<Surface, readonly [number, number]> = {
 
 /** No drive noise for this long after a gear change, s: the sim's own ignition cut. */
 export const SHIFT_CUT = 0.06;
-/** The limiter is heard within this many rpm of the limit. */
-const LIMITER_BAND = 250;
+/**
+ * The limiter stutters only this close to the limit. Flat out in gear the sim
+ * holds a bike a little further under it, which should sound steady.
+ */
+const LIMITER_BAND = 100;
+/** How fast the oscillators follow the revs, s: eases jitter, still quick on a blip. */
+export const PITCH_EASE = { gas: 0.025, electric: 0.025 } as const;
 
 /** `sinceShift` is the time since the last gear change, s. */
 export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): SoundParams {
@@ -95,8 +102,8 @@ export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): So
       gain: clamp(voice.level * (0.22 + 0.12 * rev + 0.3 * throttle + 0.2 * load) * cut),
       cutoff: voice.bodyHz * (0.9 + 1.2 * rev + 3.5 * load),
       grit: clamp(0.15 + 0.5 * load + 0.25 * overrun),
-      // Lumpy at idle and popping on a shut throttle.
-      uneven: clamp(0.5 * (1 - clamp(rev * 6)) + 0.7 * overrun),
+      // A little lumpy at idle and popping on a shut throttle.
+      uneven: clamp(0.18 * (1 - clamp(rev * 6)) + 0.2 * overrun),
       limiter: throttle > 0.5 ? clamp((rpm - (voice.limitRpm - LIMITER_BAND)) / (LIMITER_BAND * 0.6)) : 0,
     });
   }
