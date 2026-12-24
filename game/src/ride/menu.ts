@@ -9,10 +9,12 @@ import type { Input } from '../input/input.ts';
 import { standardFromRawDs4 } from '../input/pads.ts';
 import type { Sound } from '../audio/sound.ts';
 import type { RumbleSettings } from '../input/rumble.ts';
+import type { StartSpot } from '../contracts/map.ts';
 import { el } from '../lab/dom.ts';
+import { MAPS } from '../maps/index.ts';
 import { FEEL_SLIDERS, readTuning } from '../sim/index.ts';
 import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
-import { FEATURES, type FeatureId } from './track.ts';
+import type { FeatureId } from './track.ts';
 
 type Change = (next: RideConfig) => void;
 
@@ -43,7 +45,8 @@ function slider(
 
 /** Start line, or one feature to ride over and over. */
 export function startButtons(pick: (feature: FeatureId | null) => void) {
-  const buttons = [{ id: null, name: 'Start' }, ...FEATURES].map((f) => ({
+  const node = el('div', { class: 'starts', role: 'group', 'aria-label': 'Start at' });
+  const make = (spots: readonly StartSpot[]) => [{ id: null, name: 'Start' }, ...spots].map((f) => ({
     id: f.id,
     node: el('button', {
       type: 'button', 'data-start': f.id ?? 'line', 'aria-pressed': 'false',
@@ -53,11 +56,36 @@ export function startButtons(pick: (feature: FeatureId | null) => void) {
       },
     }, f.name),
   }));
+  let buttons: ReturnType<typeof make> = [];
   return {
-    node: el('div', { class: 'starts', role: 'group', 'aria-label': 'Start at' },
-      el('span', {}, 'Start at'), ...buttons.map((b) => b.node)),
+    node,
+    /** The spots of the map being ridden. */
+    show(spots: readonly StartSpot[]) {
+      buttons = make(spots);
+      node.replaceChildren(el('span', {}, 'Start at'), ...buttons.map((b) => b.node));
+    },
     update(pinned: FeatureId | null) {
       for (const b of buttons) b.node.setAttribute('aria-pressed', String(b.id === pinned));
+    },
+  };
+}
+
+/** One button for each map, with its best lap if there is one. */
+export function mapPicker(pick: (id: string) => void) {
+  const cards = MAPS.map((m) => {
+    const best = el('small', { class: 'best' });
+    const node = el('button', {
+      type: 'button', class: 'map', 'data-map': m.id, 'aria-pressed': 'false', click: () => pick(m.id),
+    }, el('strong', {}, m.name), el('span', {}, m.blurb), best);
+    return { id: m.id, node, best };
+  });
+  return {
+    node: el('div', { class: 'maps', role: 'group', 'aria-label': 'Map' }, ...cards.map((c) => c.node)),
+    update(chosen: string, best: (map: string) => string) {
+      for (const c of cards) {
+        c.node.setAttribute('aria-pressed', String(c.id === chosen));
+        c.best.textContent = best(c.id);
+      }
     },
   };
 }

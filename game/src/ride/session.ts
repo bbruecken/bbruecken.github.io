@@ -2,7 +2,8 @@
  * The ride itself, with no DOM and no graphics: sim, gearbox, scorer, respawns
  * and the state to draw. One call to `tick` is one sim step.
  */
-import type { BikeSpec, Ground, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
@@ -10,7 +11,7 @@ import { clamp, rotate } from '../sim/math.ts';
 import { writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import type { Controller, Recorder } from './record.ts';
-import { groundHash } from './rerun.ts';
+import { mapHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
 import { applyFeel, buildSpec, changedSliders, type RideConfig } from './setup.ts';
 import { Progress, type FeatureId } from './track.ts';
@@ -19,14 +20,15 @@ export { DT, type Snapshot } from './rig.ts';
 /** Most time caught up in one frame, s. */
 export const MAX_CATCH_UP = 0.1;
 export const CRASH_PAUSE = 1.5;
-export const PAR_TIME = 55;
-export const GROUND_ID = 'test-track';
+/** How far beyond the drawn ground a bike may go before it counts as lost, m. */
+const BEYOND = 12;
 
 export type RideEvent =
   | ScoreEvent
   | { type: 'crash'; reason: CrashReason | null }
   | { type: 'reset' }
-  | { type: 'lap'; time: number; rep: number };
+  /** `full` when timed from the start line. */
+  | { type: 'lap'; time: number; rep: number; full: boolean };
 
 export class RideSession {
   config: RideConfig;
@@ -35,7 +37,7 @@ export class RideSession {
   spec!: BikeSpec;
   private base!: BikeSpec;
   scorer = new RunScorer();
-  readonly progress = new Progress();
+  progress: Progress;
   private auto!: ReturnType<typeof createAutoShift>;
   previous!: Snapshot;
   current!: Snapshot;
@@ -45,18 +47,20 @@ export class RideSession {
   crashReason: CrashReason | null = null;
   private downFor = 0;
   lapTime = 0;
+  /** Whether this lap began at the start line rather than at a practice spot. */
+  private fromLine = true;
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;
-  private groundKey = '';
 
   constructor(
-    private ground: Ground, config: RideConfig,
+    public map: MapDef, config: RideConfig,
     /** Keeps what the sim is fed, if given. */
     private recorder: Recorder | null = null,
     private controller: () => Controller | null = () => null,
   ) {
     this.config = config;
+    this.progress = new Progress(map);
     this.build();
     this.respawn();
   }
@@ -69,15 +73,14 @@ export class RideSession {
 
   /** Stands the bike at a point, at rest or already moving, on a fresh sim. */
   private place(x: number, z: number, heading: number, launch: Vec3 | null = null): void {
-    const start = { x, y: this.ground.height(x, z), z, heading };
-    this.rig = new Rig(this.spec, this.ground, this.config.assist, start, launch);
+    const start = { x, y: this.map.ground.height(x, z), z, heading };
+    this.rig = new Rig(this.spec, this.map.ground, this.config.assist, start, launch);
     this.sim = this.rig.sim;
     const controller = this.controller();
     if (this.recorder && controller) {
-      this.groundKey ||= groundHash(this.ground);
       this.recorder.begin({
         config: this.config, spec: this.spec, assist: this.config.assist, tuning: simTuning(),
-        ground: { id: GROUND_ID, hash: this.groundKey }, controller, feature: this.progress.pinned, start, launch,
+        ground: { id: this.map.id, hash: mapHash(this.map) }, controller, feature: this.progress.pinned, start, launch,
         sliders: changedSliders(),
       });
     }
@@ -95,6 +98,22 @@ export class RideSession {
     if (this.sim) this.recorder?.finalCheck(this.sim);
     const { x, z, heading } = this.progress.spot;
     this.place(x, z, heading);
+    this.progress.placed();
+    if (this.progress.index === 0 && this.progress.pinned === null) {
+      // Back on the start line: the lap has not begun.
+      this.lapTime = 0;
+      this.fromLine = true;
+    }
+  }
+
+  /** Goes to the start line of another map. */
+  setMap(map: MapDef): void {
+    this.recorder?.finalCheck(this.sim);
+    this.map = map;
+    this.progress = new Progress(map);
+    this.scorer = new RunScorer(this.scorer.carry);
+    this.lapTime = 0;
+    this.respawn();
   }
 
   /** Practise one feature (resets return to it), or `null` for a run from the start line. */
@@ -102,6 +121,7 @@ export class RideSession {
     this.scorer = new RunScorer(this.scorer.carry);
     this.progress.startAt(feature);
     this.lapTime = 0;
+    this.fromLine = feature === null;
     this.respawn();
   }
 
@@ -157,18 +177,22 @@ export class RideSession {
     const riding = !view.crashed && view.rear.grounded;
     const lapDone = riding && this.progress.update(view.position.x, view.position.z);
     const scored: SimStep = lapDone
-      ? { ...step, events: [...step.events, { type: 'finish', time: this.lapTime, parTime: PAR_TIME }] }
+      ? { ...step, events: [...step.events, { type: 'finish', time: this.lapTime, parTime: this.map.parTime }] }
       : step;
     out.push(...this.scorer.step(scored));
     if (lapDone) {
-      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked });
+      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, full: this.fromLine });
       this.scorer = new RunScorer(this.scorer.carry);
       this.lapTime = 0;
+      // On an open route the next lap begins with a reset to the line.
+      this.fromLine = this.map.route.closed;
     }
 
     this.downFor = view.crashed ? this.downFor + DT : 0;
-    const lost = view.position.y < -5 || Math.abs(view.position.x - 22) > 80 ||
-      view.position.z < -60 || view.position.z > 420;
+    const { x, y, z } = view.position;
+    const { region, ground } = this.map;
+    const lost = y < ground.height(x, z) - 5 || x < region.x0 - BEYOND || x > region.x1 + BEYOND ||
+      z < region.z0 - BEYOND || z > region.z1 + BEYOND;
     if (this.downFor >= CRASH_PAUSE || lost) {
       this.respawn();
       out.push({ type: 'reset' });

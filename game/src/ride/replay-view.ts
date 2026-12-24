@@ -1,13 +1,17 @@
 /** Watching a saved session in the page. */
-import type { Ground } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
+import { getMap } from '../maps/index.ts';
 import { prepare, type Playback } from './player.ts';
 import { readSession, SessionError, type Session } from './record.ts';
 import { simBuild } from './rerun.ts';
 
 const SPEEDS = [1, 0.5, 0.25, 0.1];
 
-export function replayView(ground: Ground, onOpen: () => void, onClose: () => void) {
+export function replayView(
+  /** Shows the place an attempt was ridden in. */
+  showMap: (map: MapDef) => void, onOpen: () => void, onClose: () => void,
+) {
   let session: Session | null = null;
   let playback: Playback | null = null;
   let time = 0;
@@ -55,11 +59,14 @@ export function replayView(ground: Ground, onOpen: () => void, onClose: () => vo
   function select(index: number): void {
     if (!session?.attempts[index]) return;
     play(false);
-    playback = prepare(session.attempts[index], ground, session.build.sim);
+    const map = getMap(session.attempts[index].ground?.id);
+    showMap(map);
+    playback = prepare(session.attempts[index], map.ground, session.build.sim);
     pick.value = String(index);
     scrub.max = String(playback.length);
     const { attempt: a, check } = playback;
     info.textContent = [
+      map.name,
       `${a.config.bike}, assist ${Math.round(a.assist * 100)}%`,
       a.crash ? `crashed: ${a.crash.reason}` : 'no crash',
       !check.sameBuild

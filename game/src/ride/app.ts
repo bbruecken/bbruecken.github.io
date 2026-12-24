@@ -2,16 +2,18 @@ import { createSound } from '../audio/sound.ts';
 import { createInput } from '../input/input.ts';
 import { createMixer, sampleBike } from '../input/rumble-mix.ts';
 import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.ts';
+import type { Ground } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
-import { createTestTrack } from '../sim/ground.ts';
+import { getMap } from '../maps/index.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
-import { connectedPad, feelPanel, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
+import { connectedPad, feelPanel, mapPicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
 import { RideScene } from './scene.ts';
-import { loadSettings, loadSound, saveSettings, saveSound } from './settings.ts';
+import { bestLap, loadSettings, loadSound, noteLap, saveSettings, saveSound } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
@@ -39,12 +41,19 @@ const CHANGES = [
 ];
 
 export function startRide(root: HTMLElement): void {
-  const ground = createTestTrack();
   const saved = loadSettings();
+  /** The map on screen: the one being ridden, or that of a replay. */
+  let shown = getMap(saved.map);
+  // Always the ground of the map on screen, for the parts that outlive a change of map.
+  const ground: Ground = {
+    height: (x, z) => shown.ground.height(x, z),
+    normal: (x, z) => shown.ground.normal(x, z),
+    surface: (x, z) => shown.ground.surface(x, z),
+  };
   const input = createInput({ preset: saved.preset, tuning: saved.tuning });
   const recorder = new Recorder();
   const controller = () => ({ preset: input.preset, tuning: structuredClone(input.tuning) });
-  const session = new RideSession(ground, { ...defaultConfig(), ...saved.config }, recorder, controller);
+  const session = new RideSession(shown, { ...defaultConfig(), ...saved.config }, recorder, controller);
   const capture = createCapture(recorder, () => recorder.finalCheck(session.sim), (text) => say(text));
   // Vibration only reads the sim: it has no part in what is ridden or recorded.
   const vibration = { ...DEFAULT_RUMBLE, ...saved.rumble };
@@ -67,14 +76,28 @@ export function startRide(root: HTMLElement): void {
       ), seconds));
   }
 
-  const canvas = el('canvas', { 'aria-label': 'Test track', role: 'img' });
-  root.append(el('h1', { class: 'hidden' }, 'Moto test track'), canvas);
+  let canvas = el('canvas', { role: 'img' });
+  root.append(el('h1', { class: 'hidden' }, 'Moto'), canvas);
   let scene: RideScene;
   try {
-    scene = new RideScene(canvas, ground);
+    scene = new RideScene(canvas, shown);
   } catch {
     root.append(el('p', { class: 'fatal' }, 'This browser cannot draw 3D graphics.'));
     return;
+  }
+  canvas.setAttribute('aria-label', shown.name);
+  /** Draws another map, on a fresh canvas so that nothing of the old one is left in graphics memory. */
+  function show(map: MapDef): void {
+    if (map === shown) return;
+    shown = map;
+    scene.dispose();
+    const next = el('canvas', { role: 'img', 'aria-label': map.name });
+    canvas.replaceWith(next);
+    canvas = next;
+    const { on } = scene.roost;
+    scene = new RideScene(canvas, map);
+    scene.roost.on = on;
+    size();
   }
 
   // ---- Heads-up display ----------------------------------------------------
@@ -83,7 +106,8 @@ export function startRide(root: HTMLElement): void {
   const engine = el('div', { class: 'bar' }, el('span'));
   const rep = el('small', { 'data-test': 'rep' });
   const build = el('small', { class: 'build', 'data-test': 'build' }, `build ${capture.build}`);
-  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, rep);
+  const laps = el('div', { class: 'laps', 'data-test': 'laps' });
+  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rep);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
   let repWanted = true;
@@ -109,12 +133,14 @@ export function startRide(root: HTMLElement): void {
   let config = session.config;
   const remember = () => {
     recorder.change({ controller: controller() });
-    saveSettings(config, { preset: input.preset, tuning: input.tuning, rumble: vibration });
+    saveSettings(config, { preset: input.preset, tuning: input.tuning, rumble: vibration, map: session.map.id });
   };
   const change = (next: RideConfig) => {
     config = next;
     session.configure(next);
     remember();
+    lastLap = null;
+    showBests();
   };
   const setup = setupPanel(() => config, change, input, remember, vibrationPanel(vibration, () => {
     rumble.strength = vibration.strength;
@@ -128,10 +154,39 @@ export function startRide(root: HTMLElement): void {
   const menuStarts = startButtons(startAt);
   const sideStarts = startButtons(startAt);
   const go = el('button', { type: 'button', class: 'go', 'data-test': 'go', click: () => resume() }, 'Ride');
-  const title = el('h2', {}, 'Test track');
+  const maps = mapPicker((id) => chooseMap(id));
+  let lastLap: number | null = null;
+  let best: number | null = null;
+  const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  function showBests(): void {
+    best = bestLap(session.map.id, config.bike);
+    maps.update(session.map.id, (id) => {
+      const time = bestLap(id, config.bike);
+      return time === null ? 'No lap yet on this bike' : `Best on this bike ${lapText(time)}`;
+    });
+  }
+  /** Moves to another map's start line. The menu stays open. */
+  function chooseMap(id: string): void {
+    const map = getMap(id);
+    if (map === session.map) return;
+    session.setMap(map);
+    show(map);
+    menuStarts.show(map.spots);
+    sideStarts.show(map.spots);
+    lastLap = null;
+    showBests();
+    remember();
+    started = false;
+    setText(title, map.name);
+    go.textContent = 'Ride';
+  }
+  menuStarts.show(shown.spots);
+  sideStarts.show(shown.spots);
+  showBests();
+  const title = el('h2', {}, shown.name);
   const why = el('p', { class: 'why' });
   let telemetryWanted = false;
-  const replay = replayView(ground, () => {
+  const replay = replayView(show, () => {
     pause('');
     rumble.stop();
     for (const node of [menu, side, pauseButton, rep, banner, capture.dialog]) node.hidden = true;
@@ -139,6 +194,7 @@ export function startRide(root: HTMLElement): void {
     readout.node.classList.add('floating');
     readout.node.hidden = false;
   }, () => {
+    show(session.map);
     side.append(readout.node);
     readout.node.classList.remove('floating');
     banner.hidden = true;
@@ -174,7 +230,7 @@ export function startRide(root: HTMLElement): void {
     } }, 'Watch a replay'),
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, why, el('div', { class: 'row' }, go, menuStarts.node),
+    el('div', { class: 'panel sheet' }, title, why, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
       el('div', { class: 'changes', 'data-test': 'changes' },
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
@@ -248,7 +304,7 @@ export function startRide(root: HTMLElement): void {
 
   // ---- Events --------------------------------------------------------------
   let bannerUntil = 0;
-  const show = (text: string, tone: string, seconds: number) => {
+  const flash = (text: string, tone: string, seconds: number) => {
     banner.textContent = text;
     banner.className = `banner ${tone}`;
     banner.hidden = false;
@@ -258,8 +314,13 @@ export function startRide(root: HTMLElement): void {
   function report(e: RideEvent): void {
     log.push(e);
     if (log.length > 500) log.shift();
-    if (e.type === 'crash') show(`CRASHED: ${CRASHES[e.reason ?? ''] ?? 'down'}`, 'bad', 1.5);
-    if (e.type === 'lap') show(`Finished in ${e.time.toFixed(1)} s`, 'good', 4);
+    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? 'down'}`, 'bad', 1.5);
+    if (e.type === 'lap' && e.full) {
+      lastLap = e.time;
+      const record = noteLap(session.map.id, config.bike, e.time);
+      if (record) showBests();
+      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? ': your best on this bike' : ''}`, 'good', 4);
+    }
   }
 
   // ---- Frame ---------------------------------------------------------------
@@ -289,6 +350,7 @@ export function startRide(root: HTMLElement): void {
     (engine.firstElementChild as HTMLElement).style.width = `${Math.round(Math.min(1, share) * 100)}%`;
     const { scorer } = session;
     setText(rep, `Rep ${number(scorer.banked)} · at stake ${number(scorer.pending)} ×${scorer.multiplier}`);
+    setText(laps, `Lap ${lapText(session.lapTime)} · last ${lastLap === null ? '–' : lapText(lastLap)} · best ${best === null ? '–' : lapText(best)}`);
     menuStarts.update(session.progress.pinned);
     sideStarts.update(session.progress.pinned);
     readout.update(from, now);
@@ -367,7 +429,8 @@ export function startRide(root: HTMLElement): void {
       attempts: replay.attempts, state: replay.state, close: replay.close,
     },
     moto: {
-      session, ground, log, times, recorder,
+      session, ground, log, times, recorder, chooseMap,
+      get map() { return shown; },
       sound,
       get paused() { return paused; },
       get info() { return scene.info; },

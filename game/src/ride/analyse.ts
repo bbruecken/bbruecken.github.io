@@ -1,15 +1,16 @@
 /** Turns a recorded session into numbers about how it was ridden. No DOM. */
 import type { Ground, Vec3 } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
+import { getMap } from '../maps/index.ts';
 import { TEST_TRACK } from '../sim/ground.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
 import {
   CHECK, CHECK_EVERY, CHECK_FIELDS, decodeFrames, type Attempt, type Frame, type Mark, type Session,
 } from './record.ts';
-import { groundHash, rerun, simBuild, type Check, type Override } from './rerun.ts';
+import { mapHash, rerun, simBuild, type Check, type Override } from './rerun.ts';
 import type { Rig } from './rig.ts';
 import { buildSpec } from './setup.ts';
-import { locate } from './track.ts';
 
 const DEG = 180 / Math.PI;
 const round = (v: number, places = 1) => Number(v.toFixed(places));
@@ -56,6 +57,8 @@ export interface Row {
 
 export interface Jump {
   t: number;
+  /** Distance along the route at takeoff, m. */
+  s: number;
   airTime: number;
   height: number;
   takeoff: { speed: number; angle: number; pitch: number };
@@ -74,6 +77,8 @@ export interface Jump {
 /** How the bike answered one turn of the stick on the ground. */
 export interface Turn {
   t: number;
+  /** Distance along the route, m. */
+  s: number;
   speed: number;
   /** Largest stick, -1 to 1. */
   steer: number;
@@ -102,16 +107,17 @@ export interface Pass {
   shock: number;
 }
 
-/** Where each feature is, as distance along the track. */
+/** Where each feature of the test track is, as distance along it. */
 const mound = (m: { start: number; up: number; top: number; down: number }) => m.start + m.up + m.top + m.down;
 const { whoops: W, tabletop, doubleTakeoff, doubleLanding, berm } = TEST_TRACK;
 const SPANS = [
   ['whoops', W.start, W.start + W.spacing * W.count], ['tabletop', tabletop.start, mound(tabletop)],
   ['double', doubleTakeoff.start, mound(doubleLanding)], ['berm', berm.startZ, berm.startZ + Math.PI * berm.radius],
 ] as const;
+const spansOf = (map: MapDef) => (map.id === 'test-track' ? SPANS : []);
 
-function passes(rows: Row[], wide: number[]): Pass[] {
-  return SPANS.flatMap(([id, from, to]) => {
+function passes(map: MapDef, rows: Row[], wide: number[]): Pass[] {
+  return spansOf(map).flatMap(([id, from, to]) => {
     const inside = (r: Row) => r.s >= from && r.s <= to;
     const first = rows.findIndex(inside);
     if (first < 0) return [];
@@ -133,7 +139,8 @@ export interface Axis { min: number; max: number; fullShare: number; jitter: num
 
 export interface Outcome {
   seconds: number;
-  crash: { at: number; reason: string } | null;
+  /** `s` is the distance along the route, m. */
+  crash: { at: number; reason: string; s: number } | null;
   distance: number;
   furthest: number;
   reached: string[];
@@ -146,6 +153,7 @@ export interface Outcome {
 export interface AttemptReport extends Outcome {
   n: number;
   at: number;
+  map: string;
   bike: string;
   assist: number;
   practising: string | null;
@@ -172,7 +180,7 @@ export interface Report {
   attempts: AttemptReport[];
 }
 
-function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick: number): Row {
+function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick: number, s: number): Row {
   const v = rig.sim.view;
   const forward = rotate(v.orientation, { x: 0, y: 0, z: 1 });
   const left = rotate(v.orientation, { x: 1, y: 0, z: 0 });
@@ -184,7 +192,7 @@ function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick
   const speed = Math.hypot(v.velocity.x, v.velocity.z);
   const tyres = rig.sim.tyres;
   return {
-    t: tick / TICK_HZ, s: locate(v.position.x, v.position.z).s, y: v.position.y, speed: speed * 3.6,
+    t: tick / TICK_HZ, s, y: v.position.y, speed: speed * 3.6,
     pitch: pitch * DEG, pitchToGround: (pitch - slope) * DEG,
     lean: Math.atan2(left.y, up.y) * DEG, yaw: 0,
     slide: speed > 2 ? wrapAngle(Math.atan2(forward.x, forward.z) - Math.atan2(v.velocity.x, v.velocity.z)) * DEG : 0,
@@ -207,9 +215,11 @@ const every = (rows: Row[], from: number, to: number, step: number) => {
 };
 
 /** Runs an attempt and measures it. `bike` replaces the recorded one. */
-function ride(attempt: Attempt, ground: Ground, recordedBuild: string, bike?: Override) {
+function ride(attempt: Attempt, map: MapDef, recordedBuild: string, bike?: Override) {
+  const { ground, route } = map;
   const rows: Row[] = [];
   const wide: number[] = [];
+  let near = route.locate(attempt.start.x, attempt.start.z).s;
   const points = new Map<number, Vec3>();
   const wanted = new Set<number>();
   for (let i = 0; i < attempt.checkpoints.length; i += CHECK) wanted.add(attempt.checkpoints[i]!);
@@ -221,12 +231,14 @@ function ride(attempt: Attempt, ground: Ground, recordedBuild: string, bike?: Ov
   let distance = 0;
   let last: { x: number; z: number } = attempt.start;
   const check = rerun(attempt, ground, ({ tick, input, step, rig, view }) => {
-    const row = rowOf(rig, ground, input, tick);
+    const on = route.locate(view.position.x, view.position.z, near);
+    near = on.s;
+    const row = rowOf(rig, ground, input, tick, on.s);
     const h = Math.atan2(view.velocity.x, view.velocity.z);
     row.yaw = heading !== null && row.speed > 4 ? wrapAngle(h - heading) * TICK_HZ * DEG : 0;
     heading = h;
     rows.push(row);
-    wide.push(locate(view.position.x, view.position.z).off);
+    wide.push(on.off);
     if (wanted.has(tick)) points.set(tick, view.position);
     distance += Math.hypot(view.position.x - last.x, view.position.z - last.z);
     last = view.position;
@@ -247,7 +259,7 @@ function ride(attempt: Attempt, ground: Ground, recordedBuild: string, bike?: Ov
     if (flying) {
       if (!air && !view.crashed)
         air = {
-          from: tick, t: sec(tick), airTime: 0, height: 0, landing: null,
+          from: tick, t: sec(tick), s: round(row.s), airTime: 0, height: 0, landing: null,
           takeoff: {
             speed: round(row.speed), angle: round(Math.atan2(view.velocity.y, row.speed / 3.6) * DEG), pitch: round(row.pitch),
           },
@@ -278,14 +290,14 @@ function ride(attempt: Attempt, ground: Ground, recordedBuild: string, bike?: Ov
   const furthest = max(rows.map((r) => r.s));
   const outcome: Outcome = {
     seconds: sec(rows.length),
-    crash: crashTick < 0 ? null : { at: sec(crashTick), reason },
+    crash: crashTick < 0 ? null : { at: sec(crashTick), reason, s: round(rows[crashTick - 1]!.s) },
     distance: round(distance),
     furthest: round(furthest),
-    reached: SPANS.filter(([, , end]) => furthest > end && (rows[0]?.s ?? 0) < end).map(([id]) => id),
+    reached: spansOf(map).filter(([, , end]) => furthest > end && (rows[0]?.s ?? 0) < end).map(([id]) => id),
     maxSpeed: round(max(speeds)),
     meanSpeed: round(speeds.reduce((a, b) => a + b, 0) / Math.max(1, speeds.length)),
     jumps,
-    features: passes(rows, wide),
+    features: passes(map, rows, wide),
   };
   return { rows, points, check, outcome, crashTick };
 }
@@ -305,7 +317,7 @@ function turns(rows: Row[]): Turn[] {
       const to = (share: number) => sec(span.findIndex((r) => r.yaw * side >= peakYaw * share));
       if (peakYaw > 3)
         out.push({
-          t: round(rows[i]!.t, 2), speed: round(rows[i]!.speed), steer: round(peak * side, 2),
+          t: round(rows[i]!.t, 2), s: round(rows[i]!.s), speed: round(rows[i]!.speed), steer: round(peak * side, 2),
           peakYaw: round(peakYaw), peakLean: round(max(span.map((r) => Math.abs(r.lean)))), to50: to(0.5), to90: to(0.9),
         });
     }
@@ -361,23 +373,25 @@ function controllerUse(frames: Frame[], pad: string | null): AttemptReport['cont
 }
 
 /** What the checkpoints alone say happened, for a recording this build cannot reproduce. */
-function recorded(a: Attempt): Pick<Outcome, 'crash' | 'distance' | 'furthest' | 'maxSpeed'> & { air: number } {
+function recorded(a: Attempt, { route }: MapDef): Pick<Outcome, 'crash' | 'distance' | 'furthest' | 'maxSpeed'> & { air: number } {
   const col = (name: (typeof CHECK_FIELDS)[number]) => CHECK_FIELDS.indexOf(name);
   let { x, z } = a.start;
   let distance = 0;
-  let furthest = locate(x, z).s;
+  let near = route.locate(x, z).s;
+  let furthest = near;
   let fastest = 0;
   let air = 0;
   for (let i = 0; i + CHECK <= a.checkpoints.length; i += CHECK) {
     const at = (name: (typeof CHECK_FIELDS)[number]) => a.checkpoints[i + col(name)]!;
     distance += Math.hypot(at('x') - x, at('z') - z);
     ({ x, z } = { x: at('x'), z: at('z') });
-    furthest = Math.max(furthest, locate(x, z).s);
+    near = route.locate(x, z, near).s;
+    furthest = Math.max(furthest, near);
     fastest = Math.max(fastest, Math.hypot(at('vx'), at('vz')) * 3.6);
     if (!at('frontGrounded') && !at('rearGrounded') && !at('crashed')) air += CHECK_EVERY;
   }
   return {
-    crash: a.crash && { at: sec(a.crash.tick), reason: a.crash.reason ?? 'unknown' },
+    crash: a.crash && { at: sec(a.crash.tick), reason: a.crash.reason ?? 'unknown', s: round(near) },
     distance: round(distance), furthest: round(furthest), maxSpeed: round(fastest), air: sec(air),
   };
 }
@@ -417,7 +431,7 @@ export interface Options {
  * The whole report. The measurements come from re-running the sim, so they are
  * what was ridden only for attempts that match their checkpoints.
  */
-export function analyse(session: Session, ground: Ground, options: Options = {}): Report {
+export function analyse(session: Session, options: Options = {}): Report {
   const warnings: string[] = [];
   const simNow = simBuild();
   const sameBuild = session.build.sim === simNow;
@@ -425,17 +439,18 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
     warnings.push(`Recorded on another build (${session.build.sim}; this is ${simNow}), so it is not checked against the ` +
       'recording. The figures show what this build does with the same controls, not what was ridden.');
 
-  const here = groundHash(ground);
-  if (session.attempts.some((a) => a.ground && a.ground.hash !== here))
+  // Recordings from before there were maps do not name one: they are of the test track.
+  if (session.attempts.some((a) => a.ground && a.ground.hash !== mapHash(getMap(a.ground.id))))
     warnings.push('Ridden on a different track from the one in this build, so places and surfaces may not match.');
 
   const attempts = session.attempts.map((a): AttemptReport => {
-    const replayed = ride(a, ground, session.build.sim);
+    const map = getMap(a.ground?.id);
+    const replayed = ride(a, map, session.build.sim);
     const { rows, check, outcome, crashTick } = replayed;
     const frames = decodeFrames(a.frames);
     const times = frames.map((f) => f.dt);
     const report: AttemptReport = {
-      n: a.n, at: round(a.at), bike: a.config.bike, assist: a.assist, practising: a.feature, end: a.end,
+      n: a.n, at: round(a.at), map: map.id, bike: a.config.bike, assist: a.assist, practising: a.feature, end: a.end,
       match: {
         sameBuild: check.sameBuild, checked: check.checked,
         exact: check.sameBuild && !check.mismatch && check.checked === a.checkpoints.length / CHECK,
@@ -462,7 +477,7 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
       now: null,
     };
     if (options.against) {
-      const next = ride(a, ground, session.build.sim, options.recordedSpec
+      const next = ride(a, map, session.build.sim, options.recordedSpec
         ? { start: a.spec, after: (change) => change.spec }
         : { start: buildSpec(a.config).spec, after: (change) => (change.config ? buildSpec(change.config).spec : undefined) });
       let divergedAt: number | null = null;
@@ -476,7 +491,7 @@ export function analyse(session: Session, ground: Ground, options: Options = {})
       }
       report.now = {
         ...next.outcome, divergedAt, maxApart: round(apart, 2),
-        differences: differences(sameBuild ? outcome : recorded(a), next.outcome),
+        differences: differences(sameBuild ? outcome : recorded(a, map), next.outcome),
       };
     }
     return report;

@@ -25,6 +25,11 @@ input { accent-color: #c2410c; }
 .starts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .starts span { font-weight: 700; margin-right: 4px; }
 summary { cursor: pointer; font-weight: 700; }
+.maps { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.map { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; text-align: left; font-weight: 400; }
+.map span { font-size: 0.85rem; }
+.map .best { margin-top: auto; font-variant-numeric: tabular-nums; }
+.laps { font-variant-numeric: tabular-nums; }
 .field { display: grid; grid-template-columns: 9.5em 1fr auto; gap: 8px; align-items: center; margin: 3px 0; }
 .field input[type='range'] { width: 100%; min-width: 0; }
 .field input[type='checkbox'] { justify-self: start; }

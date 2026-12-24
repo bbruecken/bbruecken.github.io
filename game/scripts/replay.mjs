@@ -26,7 +26,6 @@ try {
   const { readSession, SessionError } = await load('/src/ride/record.ts');
   const { analyse } = await load('/src/ride/analyse.ts');
   const { reportText } = await load('/src/ride/print.ts');
-  const { createTestTrack } = await load('/src/sim/ground.ts');
   let opened;
   try {
     const bytes = readFileSync(file);
@@ -36,7 +35,7 @@ try {
     process.exitCode = 1;
   }
   if (opened) {
-    const report = analyse(opened.session, createTestTrack(), {
+    const report = analyse(opened.session, {
       against: flag('against'), recordedSpec: flag('recorded-spec'),
     });
     report.warnings.unshift(...opened.problems);

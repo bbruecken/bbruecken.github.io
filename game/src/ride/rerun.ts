@@ -1,5 +1,6 @@
 /** Runs a recorded attempt through the sim again, tick by tick. No DOM. */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBikeSim, DEFAULT_ASSIST, writeTuning } from '../sim/index.ts';
 import { createTestTrack } from '../sim/ground.ts';
@@ -22,6 +23,30 @@ export function groundHash(ground: Ground): string {
   for (let z = -20; z <= 400; z += 1.3)
     for (const x of [-3.1, 0, 2.2, 11, 22, 33, 44, 47.3]) text += `${ground.height(x, z).toFixed(4)}${ground.surface(x, z)[0]!}`;
   return hash(text);
+}
+
+const hashes = new WeakMap<MapDef, string>();
+/** The same for a whole map: all round its route, and a coarse net over the rest. */
+export function mapHash(map: MapDef): string {
+  let found = hashes.get(map);
+  if (found) return found;
+  const { ground, route, region } = map;
+  if (map.id === 'test-track') found = groundHash(ground);
+  else {
+    let text = '';
+    const add = (x: number, z: number) => (text += `${ground.height(x, z).toFixed(4)}${ground.surface(x, z)[0]!}`);
+    for (let s = 0; s < route.length; s += 1.3) {
+      const p = route.at(s);
+      for (const side of [-0.8, -0.3, 0, 0.5, 1.3]) {
+        const off = side * route.halfWidth(s);
+        add(p.x + off * Math.cos(p.heading), p.z - off * Math.sin(p.heading));
+      }
+    }
+    for (let x = region.x0; x <= region.x1; x += 7.3) for (let z = region.z0; z <= region.z1; z += 7.3) add(x, z);
+    found = hash(text);
+  }
+  hashes.set(map, found);
+  return found;
 }
 
 let build = '';

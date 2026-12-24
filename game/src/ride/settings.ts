@@ -9,6 +9,7 @@ import {
   type PadPresetName, type StickTuning, type Tuning,
 } from '../input/bindings.ts';
 import { DEFAULT_RUMBLE, type RumbleSettings } from '../input/rumble.ts';
+import { MAPS } from '../maps/index.ts';
 import type { KeyValueStore } from '../progression/save.ts';
 import type { RideConfig } from './setup.ts';
 
@@ -22,6 +23,8 @@ export interface Saved {
   preset?: PadPresetName;
   tuning?: Tuning;
   rumble?: RumbleSettings;
+  /** The id of the map last ridden. */
+  map?: string;
 }
 
 const browser = (): KeyValueStore => window.localStorage;
@@ -33,11 +36,12 @@ export function loadSettings(open: () => KeyValueStore = browser): Saved {
     const store = open();
     const now = store.getItem(SETTINGS_KEY);
     const data = JSON.parse(now ?? store.getItem(OLD_SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
-    const { bike, preset, tuning, rumble } = data;
+    const { bike, preset, tuning, rumble, map } = data;
     const assist = now === null ? undefined : data.assist;
     if (typeof bike === 'string' && BIKES.has(bike)) out.config.bike = bike;
     if (typeof assist === 'number' && assist >= 0 && assist <= 1) out.config.assist = assist;
     if (typeof preset === 'string' && Object.hasOwn(PAD_PRESETS, preset)) out.preset = preset as PadPresetName;
+    if (MAPS.some((m) => m.id === map)) out.map = map as string;
     if (typeof tuning === 'object' && tuning !== null) {
       const next = structuredClone(DEFAULT_TUNING);
       for (const part of ANALOG_PARTS) {
@@ -64,13 +68,13 @@ export function loadSettings(open: () => KeyValueStore = browser): Saved {
 
 export function saveSettings(
   config: RideConfig,
-  controller: { preset: PadPresetName; tuning: Readonly<Tuning>; rumble?: Readonly<RumbleSettings> },
+  controller: { preset: PadPresetName; tuning: Readonly<Tuning>; rumble?: Readonly<RumbleSettings>; map?: string },
   open: () => KeyValueStore = browser,
 ): void {
   const tuning = Object.fromEntries(ANALOG_PARTS.map((part) => [part, controller.tuning[part]]));
   try {
     open().setItem(SETTINGS_KEY, JSON.stringify(
-      { bike: config.bike, assist: config.assist, preset: controller.preset, tuning, rumble: controller.rumble }));
+      { bike: config.bike, assist: config.assist, preset: controller.preset, tuning, rumble: controller.rumble, map: controller.map }));
   } catch {
     // Nothing to do: the settings last until the page is closed.
   }
@@ -98,4 +102,34 @@ export function saveSound({ volume, muted }: SoundSettings, open: () => KeyValue
   } catch {
     // Lasts until the page is closed.
   }
+}
+
+// ---- Best laps, for each map and bike ----
+
+export const BEST_KEY = 'moto.ride.best';
+
+function bests(open: () => KeyValueStore): Record<string, number> {
+  try {
+    const data = JSON.parse(open().getItem(BEST_KEY) ?? '{}') as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'number' && v > 0)) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/** Seconds, or null if there is no lap yet. */
+export const bestLap = (map: string, bike: string, open: () => KeyValueStore = browser): number | null =>
+  bests(open)[`${map}/${bike}`] ?? null;
+
+/** Keeps a lap if it is the best so far, and says whether it was. */
+export function noteLap(map: string, bike: string, time: number, open: () => KeyValueStore = browser): boolean {
+  const all = bests(open);
+  const key = `${map}/${bike}`;
+  if (time >= (all[key] ?? Infinity)) return false;
+  try {
+    open().setItem(BEST_KEY, JSON.stringify({ ...all, [key]: time }));
+  } catch {
+    // Still a best, just not one that lasts.
+  }
+  return true;
 }

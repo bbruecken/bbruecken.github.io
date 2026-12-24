@@ -21,7 +21,7 @@ function table(rows: Row[]): string[] {
 function attempt(a: AttemptReport): string[] {
   const out = [
     '',
-    `== Attempt ${a.n} at ${a.at} s: ${a.bike}, assist ${Math.round(a.assist * 100)}%${a.practising ? `, practising ${a.practising}` : ''}`,
+    `== Attempt ${a.n} at ${a.at} s: ${a.map === 'test-track' ? '' : `${a.map}, `}${a.bike}, assist ${Math.round(a.assist * 100)}%${a.practising ? `, practising ${a.practising}` : ''}`,
     !a.match.sameBuild
       ? 'from another build: not checked'
       : a.match.exact
@@ -31,10 +31,10 @@ function attempt(a: AttemptReport): string[] {
         : `only ${a.match.checked} checkpoints reached`}; worst position error ${a.match.worstPosition.toExponential(2)} m. The figures below are from the replay.`,
     `${a.seconds} s, ${a.distance} m, got to ${a.furthest} m${a.reached.length ? ` (past ${a.reached.join(', ')})` : ''}; top ${a.maxSpeed} km/h, mean ${a.meanSpeed}; ended: ${a.end}`,
   ];
-  if (a.crash) out.push(`CRASH at ${a.crash.at} s: ${a.crash.reason}`);
+  if (a.crash) out.push(`CRASH at ${a.crash.at} s, ${a.crash.s} m along: ${a.crash.reason}`);
   for (const j of a.jumps) {
     const i = j.inputs;
-    out.push(`jump at ${j.t} s: ${j.airTime} s air, ${j.height} m; takeoff ${j.takeoff.speed} km/h at ${j.takeoff.angle}°, nose ${j.takeoff.pitch}°; ` +
+    out.push(`jump at ${j.t} s, ${j.s} m along: ${j.airTime} s air, ${j.height} m; takeoff ${j.takeoff.speed} km/h at ${j.takeoff.angle}°, nose ${j.takeoff.pitch}°; ` +
       (j.landing
         ? `landing ${j.landing.speed} km/h, ${j.landing.pitchError}° off the slope, ${j.landing.slip}° crossed, bottom-out ${j.landing.bottomOut}: ${j.landing.quality}`
         : 'not landed') +
@@ -46,7 +46,7 @@ function attempt(a: AttemptReport): string[] {
   if (a.turns.length) {
     out.push(`turns (${a.turns.length}): km/h / stick -> peak yaw°/s, lean°, seconds to 50% and 90%`);
     for (const t of a.turns.slice(0, 12))
-      out.push(`  ${pad(t.t, 6)} s ${pad(t.speed, 5)} / ${pad(t.steer, 5)} -> ${pad(t.peakYaw, 5)} ${pad(t.peakLean, 5)}  ${t.to50} ${t.to90}`);
+      out.push(`  ${pad(t.t, 6)} s ${pad(t.s, 6)} m ${pad(t.speed, 5)} / ${pad(t.steer, 5)} -> ${pad(t.peakYaw, 5)} ${pad(t.peakLean, 5)}  ${t.to50} ${t.to90}`);
   }
   const w = a.wheel;
   out.push(`rear wheel: spinning ${w.spinSeconds} s (worst ${Math.round(w.maxSpin * 100)}% over ground speed), locked ${w.lockSeconds} s, largest slide ${w.maxSlide}°`);

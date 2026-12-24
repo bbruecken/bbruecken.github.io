@@ -1,6 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { expect, test } from 'vitest';
 import type { Surface } from '../src/contracts/bike.ts';
+import { getMap } from '../src/maps/index.ts';
 import { createEmitter, slipIntensity, type Tones, type WheelInput } from '../src/render/roost.ts';
 import { createRoost } from '../src/render/roost-layer.ts';
 import { DT } from '../src/ride/rig.ts';
@@ -101,7 +102,7 @@ test('each surface throws its own stuff', () => {
 test('drawing it changes nothing that is ridden', () => {
   const ground = createTestTrack();
   const ride = (roost: ReturnType<typeof createRoost> | null) => {
-    const s = new RideSession(ground, defaultConfig());
+    const s = new RideSession(getMap(), defaultConfig());
     let thrown = 0;
     for (let i = 0; i < 6 / DT; i++) {
       s.tick({ throttle: 1, frontBrake: 0, rearBrake: i > 4 / DT ? 1 : 0, clutch: 0, steer: 0.5, leanForward: 0.8, leanSide: 0, shiftUp: false, shiftDown: false, pose: 'seated' });
@@ -125,7 +126,7 @@ test('drawing it changes nothing that is ridden', () => {
   expect({ ...drawn, thrown: 0 }).toEqual(bare);
   expect(drawn.thrown).toBeGreaterThan(20);
   const before = roost.state.alive;
-  roost.update(new RideSession(ground, defaultConfig()), ground, 0);
+  roost.update(new RideSession(getMap(), defaultConfig()), ground, 0);
   expect(roost.state.alive).toBe(before);
   roost.clear();
   expect(roost.state).toEqual({ alive: 0, front: 0, rear: 0 });
@@ -134,7 +135,7 @@ test('drawing it changes nothing that is ridden', () => {
 test('a full burnout costs little', () => {
   const ground = createTestTrack();
   const roost = createRoost(tones);
-  const s = new RideSession(ground, defaultConfig());
+  const s = new RideSession(getMap(), defaultConfig());
   const src = {
     spec: s.spec, sim: { view: s.sim.view }, previous: s.previous, current: s.current,
     wheelSpeeds: [0, 60] as [number, number],

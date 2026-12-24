@@ -1,21 +1,26 @@
 import {
-  BoxGeometry, CanvasTexture, Color, ConeGeometry, DirectionalLight, Fog, HemisphereLight, InstancedMesh,
-  Matrix4, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Scene, Sprite, SpriteMaterial,
-  SRGBColorSpace, WebGLRenderer,
+  BoxGeometry, CanvasTexture, Color, ConeGeometry, DirectionalLight, Fog, Group, HemisphereLight, InstancedMesh,
+  Matrix4, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, Quaternion, Scene, Sprite, SpriteMaterial,
+  SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import type { BikeView, Ground } from '../contracts/bike.ts';
+import type { MapDef } from '../contracts/map.ts';
 import { BikeModel } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import { createRoost } from '../render/roost-layer.ts';
 import { buildTerrain } from '../render/terrain.ts';
-import { TEST_TRACK } from '../sim/ground.ts';
 import { rotate } from '../sim/math.ts';
 import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
-import { BACK_X, LENGTH, pointAt } from './track.ts';
 
 const SKY = 0xc9d6de;
-const REGION = { x0: -40, x1: 88, z0: -48, z1: 400 };
+/** Width, height, depth and colour of the plain shape for each kind of prop. */
+const SHAPES: Record<string, readonly [number, number, number, number]> = {
+  cone: [0.36, 0.5, 0.36, 0xf2541b], post: [0.16, 1.4, 0.16, 0xffd23f], flag: [0.08, 2.4, 0.5, 0xd8322a],
+  banner: [6, 1, 0.1, 0x1d5fc4], bale: [1.2, 0.6, 0.6, 0xd9b34a], tyres: [0.9, 0.9, 0.9, 0x22252a],
+  fence: [4, 1, 0.08, 0xdedbd2], tree: [4, 8, 4, 0x2f5a35], bush: [1.4, 0.9, 1.4, 0x55793f], rock: [1.4, 0.9, 1.1, 0x8b8880],
+  stand: [10, 4, 5, 0x9aa4ad], light: [0.4, 14, 0.4, 0xd5dade], tent: [4, 2.6, 4, 0xe9e4d8], arrow: [1.6, 1, 0.1, 0xffc21a],
+};
 
 function sign(text: string): Sprite {
   const canvas = document.createElement('canvas');
@@ -50,7 +55,11 @@ export class RideScene {
   private respawns = -1;
   readonly roost = createRoost();
 
-  constructor(canvas: HTMLCanvasElement, private ground: Ground) {
+  private ground: Ground;
+
+  constructor(canvas: HTMLCanvasElement, private map: MapDef) {
+    const { ground } = map;
+    this.ground = ground;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -61,70 +70,58 @@ export class RideScene {
     this.sun.shadow.mapSize.set(1024, 1024);
     Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 40 });
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(buildTerrain(ground, REGION), this.roost.group);
-    this.addMarkers();
+    this.scene.add(buildTerrain(ground, map.region), this.roost.group);
+    this.addProps();
   }
 
-  private addMarkers(): void {
-    const T = TEST_TRACK;
+  /** Plain shapes standing in for each kind of thing beside the track. */
+  private addProps(): void {
+    const { props, ground, route } = this.map;
     const flat = (color: number) => new MeshStandardMaterial({ color, roughness: 1 });
-    const instances = (geometry: BoxGeometry | ConeGeometry, color: number, at: [number, number][], lift: number) => {
-      const m = new InstancedMesh(geometry, flat(color), at.length);
-      at.forEach(([x, z], i) => m.setMatrixAt(i, new Matrix4().setPosition(x, this.ground.height(x, z) + lift, z)));
+    for (const [kind, [w, h, d, color]] of Object.entries(SHAPES)) {
+      const all = props.filter((p) => p.kind === kind);
+      if (all.length === 0) continue;
+      const geometry = kind === 'cone' || kind === 'tree' ? new ConeGeometry(w / 2, h, 8) : new BoxGeometry(w, h, d);
+      const m = new InstancedMesh(geometry, flat(color), all.length);
+      const turn = new Quaternion();
+      const up = new Vector3(0, 1, 0);
+      all.forEach((p, i) => {
+        const size = p.scale ?? 1;
+        m.setMatrixAt(i, new Matrix4().compose(
+          new Vector3(p.x, ground.height(p.x, p.z) + (h * size) / 2, p.z), turn.setFromAxisAngle(up, p.heading),
+          new Vector3(size, size, size)));
+      });
       this.scene.add(m);
-    };
-
-    // Cones down both edges, following the berm round.
-    const cones: [number, number][] = [];
-    for (let s = -20; s <= LENGTH; s += 10) {
-      const p = pointAt(Math.max(0, s));
-      const z = s < 0 ? s : p.z;
-      for (const side of [-1, 1])
-        cones.push([p.x + side * T.halfWidth * Math.cos(p.heading), z - side * T.halfWidth * Math.sin(p.heading)]);
     }
-    instances(new ConeGeometry(0.18, 0.5, 8), 0xf2541b, cones, 0.25);
-
-    // A pair of posts where each feature starts and at each lip.
-    const posts: [number, number][] = [];
-    const at = (z: number) => posts.push([-T.halfWidth + 0.6, z], [T.halfWidth - 0.6, z]);
-    at(T.whoops.start);
-    at(T.whoops.start + T.whoops.spacing * T.whoops.count);
-    for (const m of [T.tabletop, T.doubleTakeoff, T.doubleLanding]) {
-      at(m.start);
-      at(m.start + m.up);
-      at(m.start + m.up + m.top);
-    }
-    instances(new BoxGeometry(0.16, 1.4, 0.16), 0xffd23f, posts, 0.7);
-
-    // Start and finish lines with a gate over each.
-    for (const [x, name] of [[0, 'START'], [BACK_X, 'FINISH']] as const) {
-      const line = new Mesh(new BoxGeometry(T.halfWidth * 2, 0.02, 0.5), flat(0xffffff));
-      line.position.set(x, 0.01, 0);
-      const bar = new Mesh(new BoxGeometry(T.halfWidth * 2, 0.35, 0.2), flat(0x16191d));
-      bar.position.set(x, 4.6, 0);
-      const label = sign(name);
-      label.position.set(x, 5.2, 0);
-      this.scene.add(line, bar, label);
-      for (const side of [-1, 1]) {
-        const leg = new Mesh(new BoxGeometry(0.25, 4.6, 0.25), flat(0x16191d));
-        leg.position.set(x + side * T.halfWidth, 2.3, 0);
-        this.scene.add(leg);
+    for (const p of props) {
+      const y = ground.height(p.x, p.z);
+      if (p.kind === 'gate') {
+        const half = route.halfWidth(route.locate(p.x, p.z).s);
+        const gate = new Group();
+        const part = (w: number, h: number, d: number, x: number, up: number, color = 0x16191d) => {
+          const m = new Mesh(new BoxGeometry(w, h, d), flat(color));
+          m.position.set(x, up, 0);
+          gate.add(m);
+        };
+        part(half * 2, 0.35, 0.2, 0, 4.6);
+        part(0.25, 5, 0.25, half, 2.1);
+        part(0.25, 5, 0.25, -half, 2.1);
+        gate.position.set(p.x, y, p.z);
+        gate.rotation.y = p.heading;
+        this.scene.add(gate);
+      }
+      if (p.text) {
+        const s = sign(p.text);
+        s.position.set(p.x, y + (p.kind === 'gate' ? 5.2 : 2.2), p.z);
+        this.scene.add(s);
       }
     }
-    for (const [name, z] of [
-      ['WHOOPS', T.whoops.start], ['TABLETOP', T.tabletop.start], ['DOUBLE', T.doubleTakeoff.start],
-      ['BERM', T.berm.startZ - 20],
-    ] as const) {
-      const s = sign(name);
-      s.position.set(T.halfWidth + 1.5, 2.2, z);
-      this.scene.add(s);
-    }
-    // On the way back the rider's left is towards -x.
-    T.surfaces.order.forEach((name, i) => {
-      const s = sign(name.toUpperCase());
-      s.position.set(BACK_X - T.halfWidth - 1.5, 2.2, T.surfaces.startZ - i * T.surfaces.length);
-      this.scene.add(s);
-    });
+  }
+
+  /** Frees the graphics memory. The canvas cannot be used again. */
+  dispose(): void {
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 
   /** A different bike has its wheels in different places, so the model is rebuilt. */

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import type { RiderInput } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { DEFAULT_TUNING } from '../src/input/bindings.ts';
+import { getMap } from '../src/maps/index.ts';
 import { BikeModel } from '../src/render/bike.ts';
 import { ChaseCamera } from '../src/render/chase.ts';
 import { tileData } from '../src/render/terrain.ts';
@@ -21,7 +22,7 @@ const idle: RiderInput = {
   leanSide: 0, shiftUp: false, shiftDown: false, pose: 'seated',
 };
 const controller = { preset: 'body-stick' as const, tuning: DEFAULT_TUNING };
-const session = (bike = 'bike-gas-125') => new RideSession(ground, { ...defaultConfig(), bike });
+const session = (bike = 'bike-gas-125') => new RideSession(getMap(), { ...defaultConfig(), bike });
 /** Holds a speed with the throttle. */
 const cruise = (s: RideSession, kmh: number): RiderInput => ({
   ...idle, throttle: Math.max(0, Math.min(1, 0.45 + (kmh / 3.6 - (s.telemetry?.speed ?? 0)) * 0.35)),
@@ -80,7 +81,7 @@ test('track distance and position agree all the way round', () => {
 });
 
 test('respawn spots count in order, and a whole lap ends one', () => {
-  const p = new Progress();
+  const p = new Progress(getMap());
   const jump = pointAt(CHECKPOINTS.at(-1)!);
   p.update(jump.x, jump.z);
   expect(p.index).toBe(0);

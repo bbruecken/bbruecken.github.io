@@ -43,6 +43,9 @@ function table(rows: Row[], step: number): string[] {
   ];
 }
 
+/** Said only of maps other than the usual one. */
+const where = (map: string | undefined) => (map && map !== 'test-track' ? ` ${map}` : '');
+
 const result = (a: AttemptReport) => (a.crash ? `crash ${a.crash.reason} at ${a.crash.at}s` : `${a.seconds}s, no crash`);
 
 interface Block { head: string; rows: Row[] | null }
@@ -63,17 +66,17 @@ export function compactReport(report: Report, budget = BUDGET): string {
     rows: m.rows,
   })));
   const crashes: Block[] = report.attempts.flatMap((a) =>
-    (a.crash ? [{ head: `CRASH a${a.n}: ${a.crash.reason} at ${a.crash.at}s, ${a.furthest}m along`, rows: a.beforeCrash }] : []));
+    (a.crash ? [{ head: `CRASH a${a.n}: ${a.crash.reason} at ${a.crash.at}s, ${a.crash.s}m along${where(a.map)}`, rows: a.beforeCrash }] : []));
   const rest = report.attempts.flatMap((a) => [
-    `a${a.n} ${short(a.bike)} assist ${percent(a.assist)}%${a.practising ? ` ${a.practising}` : ''}: ${result(a)}; ` +
+    `a${a.n} ${short(a.bike)} assist ${percent(a.assist)}%${where(a.map)}${a.practising ? ` ${a.practising}` : ''}: ${result(a)}; ` +
       `${a.distance}m, top ${a.maxSpeed} km/h; spin ${a.wheel.spinSeconds}s, slide ${a.wheel.maxSlide}deg`,
     ...a.features.map((p) => `  ${p.id}: in ${p.entry} min ${p.slowest} out ${p.exit} kmh, nose ${p.nose.join('..')}, ` +
       `lean ${p.lean}, off ${p.wide}m, fork ${percent(p.fork)} shock ${percent(p.shock)}`),
-    ...a.jumps.map((j) => `  jump ${j.airTime}s ${j.height}m, off at ${j.takeoff.speed}kmh ${j.takeoff.angle}deg; ` +
+    ...a.jumps.map((j) => `  jump at ${j.s}m: ${j.airTime}s ${j.height}m, off at ${j.takeoff.speed}kmh ${j.takeoff.angle}deg; ` +
       (j.landing ? `landed ${j.landing.quality}, ${j.landing.pitchError}deg off slope, ${j.landing.slip}deg crossed` : 'never landed') +
       `; air stick fwd ${j.inputs.leanForward.join('..')} str ${j.inputs.steer} side ${j.inputs.leanSide}`),
     ...(a.turns.length
-      ? [`  turns ${a.turns.length}: e.g. ${a.turns.slice(0, 2).map((t) => `${t.speed}kmh stick ${t.steer} -> ${t.peakYaw}deg/s lean ${t.peakLean}, 90% in ${t.to90}s`).join('; ')}`]
+      ? [`  turns ${a.turns.length}: e.g. ${a.turns.slice(0, 2).map((t) => `at ${t.s}m ${t.speed}kmh stick ${t.steer} -> ${t.peakYaw}deg/s lean ${t.peakLean}, 90% in ${t.to90}s`).join('; ')}`]
       : []),
     ...(a.frames.worstMs > 40 ? [`  slow frames: worst ${a.frames.worstMs}ms`] : []),
   ]);
@@ -129,7 +132,7 @@ export function indexText(
     });
     const seconds = (a.ticks / TICK_HZ).toFixed(1);
     return [
-      `a${a.n}`, short(a.config.bike), `assist ${percent(a.assist)}%`, a.feature ?? 'run',
+      `a${a.n}`, short(a.config.bike), `assist ${percent(a.assist)}%`, `${a.feature ?? 'run'}${where(a.ground?.id)}`,
       flags.length ? `marks: ${flags.join(', ')}` : 'no marks',
       a.crash ? `crash ${a.crash.reason} at ${(a.crash.tick / TICK_HZ).toFixed(1)}s` : `${a.end === 'open' ? 'riding' : 'ok'} ${seconds}s`,
       files.get(a.n) ?? '(not yet written)',

@@ -13,6 +13,7 @@ import { prepare } from '../src/ride/player.ts';
 import {
   CHECK, decodeFrames, decodeInputs, gzip, parseSession, readSession, Recorder, SessionError,
 } from '../src/ride/record.ts';
+import { getMap } from '../src/maps/index.ts';
 import { groundHash, rerun, simBuild } from '../src/ride/rerun.ts';
 import { DT, quantise } from '../src/ride/rig.ts';
 import { RideSession } from '../src/ride/session.ts';
@@ -40,7 +41,7 @@ function wiggle(s: RideSession, i: number, kmh: number): RiderInput {
 /** A session with a crash and its reset, slider changes, and a bike change. */
 function ridden() {
   const recorder = new Recorder();
-  const s = new RideSession(ground, defaultConfig(), recorder, controller);
+  const s = new RideSession(getMap(), defaultConfig(), recorder, controller);
   let i = 0;
   const run = (seconds: number, kmh: number) => {
     for (const end = i + seconds / DT; i < end; i++) {
@@ -116,7 +117,7 @@ test('a changed control shows where the replay parts company', () => {
 });
 
 test('the report covers the crash, the mark and a comparison with the current sim', () => {
-  const report = analyse(parseSession(text).session, ground, { against: true, recordedSpec: true });
+  const report = analyse(parseSession(text).session, { against: true, recordedSpec: true });
   expect(report.warnings).toEqual([]);
   expect(report.attempts.every((a) => a.match.exact)).toBe(true);
   expect(report.attempts.every((a) => a.now!.differences.length === 0 && a.now!.divergedAt === null)).toBe(true);
@@ -128,7 +129,7 @@ test('the report covers the crash, the mark and a comparison with the current si
   // A different bike today: the comparison says so.
   const other = parseSession(text).session;
   other.attempts[0]!.config.feel.power = 0.3;
-  expect(analyse(other, ground, { against: true }).attempts[0]!.now!.differences.length).toBeGreaterThan(0);
+  expect(analyse(other, { against: true }).attempts[0]!.now!.differences.length).toBeGreaterThan(0);
   const player = prepare(parseSession(text).session.attempts[0]!, ground, simBuild());
   expect(player.check.mismatch).toBeNull();
   expect(player.at(player.length).current.position.z).toBeGreaterThan(20);
@@ -186,7 +187,7 @@ test('a recording from another build says so, and reports no mismatch', () => {
   const { session } = parseSession(JSON.stringify(data));
   const check = rerun(session.attempts[0]!, ground, () => {}, session.build.sim);
   expect(check).toMatchObject({ sameBuild: false, checked: 0, mismatch: null });
-  const report = analyse(session, ground);
+  const report = analyse(session);
   expect(report.warnings).toEqual([expect.stringContaining('another build (00000000'), expect.stringContaining('different track')]);
   expect(report.attempts.every((a) => !a.match.sameBuild && a.match.firstMismatch === null)).toBe(true);
   expect(reportText(report)).toContain('from another build: not checked');
@@ -195,7 +196,7 @@ test('a recording from another build says so, and reports no mismatch', () => {
 
 test('only the latest minutes are kept, dropping whole attempts and their marks', () => {
   const r = new Recorder(9 / DT);
-  const s = new RideSession(ground, defaultConfig(), r, controller);
+  const s = new RideSession(getMap(), defaultConfig(), r, controller);
   for (let n = 0; n < 5; n++) {
     for (let i = 0; i < 3 / DT; i++) s.tick(wiggle(s, i, 20));
     r.mark('good');
@@ -207,7 +208,7 @@ test('only the latest minutes are kept, dropping whole attempts and their marks'
 
 test('a mark just after a reset belongs to the attempt before it', () => {
   const r = new Recorder();
-  const s = new RideSession(ground, defaultConfig(), r, controller);
+  const s = new RideSession(getMap(), defaultConfig(), r, controller);
   for (let i = 0; i < 3 / DT; i++) s.tick(wiggle(s, i, 20));
   s.respawn();
   for (let i = 0; i < 0.5 / DT; i++) s.tick(wiggle(s, i, 20));
@@ -232,7 +233,7 @@ test('the command line replays a saved file', async () => {
 test('recording costs little, and the file is small', async () => {
   const time = (record: boolean) => {
     const r = record ? new Recorder() : null;
-    const s = new RideSession(ground, defaultConfig(), r, controller);
+    const s = new RideSession(getMap(), defaultConfig(), r, controller);
     const from = performance.now();
     for (let i = 0; i < 20 / DT; i++) {
       s.tick(wiggle(s, i, 30));
@@ -273,7 +274,7 @@ test('the short report leads with marks and crashes and stays small', async () =
   const { BUDGET, compactReport, indexText } = await import('../src/ride/compact.ts');
   const { session } = parseSession(text);
   session.marks[0]!.note = 'front kicked';
-  const report = analyse(session, ground);
+  const report = analyse(session);
   const short = compactReport(report);
   expect(new TextEncoder().encode(short).length).toBeLessThanOrEqual(BUDGET);
   expect(short).toMatch(/Replay matches[\s\S]*MARK WRONG a1 at [\d.]+s: front kicked[\s\S]*CRASHES \([1-9]\)[\s\S]*CRASH a\d[\s\S]*MEASUREMENTS/);
@@ -283,7 +284,7 @@ test('the short report leads with marks and crashes and stays small', async () =
   expect(report.attempts.flatMap((a) => a.features).map((f) => f.id)).toContain('tabletop');
   // Many marks: all are still listed, and the size holds.
   session.marks = Array.from({ length: 30 }, (_, i) => ({ attempt: 1, tick: 400 + i, kind: 'bad' as const, note: 'x'.repeat(40) }));
-  const busy = compactReport(analyse(session, ground));
+  const busy = compactReport(analyse(session));
   expect(new TextEncoder().encode(busy).length).toBeLessThanOrEqual(BUDGET);
   expect(busy.match(/^MARK WRONG/gm)).toHaveLength(30);
   expect(busy).toMatch(/left out for size/);
