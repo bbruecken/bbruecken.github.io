@@ -70,17 +70,17 @@ def make_server(folder, port, source):
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            # One answer for each connection, and the browser is told so.
+            self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(body)
 
         def refused(self):
             # Another website must not reach this through the browser.
-            self.close_connection = True
             here = self.server.server_address[1]
             if self.headers.get("Host") not in ("127.0.0.1:%d" % here, "localhost:%d" % here):
                 self.answer(403)
                 return True
-            self.close_connection = False
             self.server.seen = time.monotonic()
             return False
 
@@ -100,7 +100,6 @@ def make_server(folder, port, source):
         def do_POST(self):
             if self.refused():
                 return
-            self.close_connection = True
             if self.headers.get("X-Moto") != "1":
                 return self.answer(403)
             if self.path == "/quit":
