@@ -121,6 +121,8 @@ const START = {
     quickness: 28,
     /** Smoothing of the player's input, 1/s. Lower = calmer, lazier. (FEEL) */
     inputRate: 14,
+    /** Share of the turning given up while the front brakes hard. (FEEL) */
+    brakeWide: 0.5,
     /** Tightest radius the bars alone turn, m: raw, and from the default assist up. (FEEL) */
     tightest: [3.5, 1.5],
     /** Between these speeds, m/s, turning goes over from bars to lean; slower, full
@@ -181,6 +183,8 @@ const START = {
     landing: 4000,
     /** The same against being swung round, as a share of that. */
     landingYaw: 0.2,
+    /** From the default assist up, extra against swapping ends under the front brake, N·m. (FEEL) */
+    brakingYaw: 1000,
     landingTime: [0.35, 0.8],
     landingLean: [28 * DEG, 45 * DEG],
     yawTorque: [0, 160],
@@ -218,7 +222,15 @@ const START = {
     /** Fades in over this time on one wheel, s, and this nose angle. */
     after: [0.08, 0.3],
     from: [5 * DEG, 14 * DEG],
+    /** Throttle shut, the front comes down no faster than about this, rad/s, up to this torque, N·m. (FEEL) */
+    setDown: 1.6,
+    catch: 900,
+    /** Off the ground it goes on holding the front down through hops this short, s. */
+    hop: [0.65, 1.05],
   },
+
+  /** Against bumps throwing the rear over the front: from this far nose-down, up to this torque, N·m. (FEEL) */
+  kick: { from: 10 * DEG, stiffness: 40, damping: 9, torque: 500 },
 
   /** Holding stoppies. Angles are relative to the ground. */
   pitchHold: {
@@ -235,6 +247,50 @@ const START = {
   frontBrakeBuild: 8,
   /** Assist keeps front braking below this share of the grip; Sim lets the wheel lock. */
   frontBrakeGrip: 0.93,
+  /** Held on this far over, the feel for the front brake is lost within `warning` s, and the front washes out. */
+  brakeHelp: { lean: [32 * DEG, 40 * DEG], warning: 0.6 },
+
+  /**
+   * Hard braking and stoppies, in full from the default assist up and none at 0. The
+   * brake is squeezed to what the front tyre holds and what keeps the rear at an angle
+   * set by body and brake: body back, neutral, forward. (FEEL)
+   */
+  stoppie: {
+    angle: [11 * DEG, 13 * DEG, 40 * DEG],
+    /** The same while leaned over, between these leans. */
+    leaned: 7 * DEG,
+    /** And there the brake force stays below this share of what would lift the rear. */
+    leanedForce: 0.6,
+    /** Brake let off, up to this share, as the bike gets this far out of line. */
+    crossedCut: 0.8,
+    crossed: [6 * DEG, 20 * DEG],
+    /** The help starts as the rear goes this light, share of its weight at rest. */
+    light: [0.05, 0.25],
+    upright: [3 * DEG, 12 * DEG],
+    /** Brake over which the angle grows from nothing to all of it. */
+    brake: [0.2, 0.85],
+    /** Let down as the bike slows between these, m/s. */
+    stop: [0.4, 1.8],
+    /** The rear moves to its angle at this rate per rad of error, at most this fast up and down, rad/s. */
+    stiffness: 5,
+    rise: 0.9,
+    fall: 1.6,
+    damping: 10,
+    /** What the rider's body adds, N·m, also past the balance point. */
+    torque: 450,
+    /** Body in the middle, it also presses the rear down this much, for a shorter stop, N·m. */
+    press: 200,
+    /** Full brake and fully forward for longer than this, s, and it creeps up this fast, rad/s, and over. */
+    patience: 1.6,
+    creep: 0.5,
+    /** Keeping it upright and in line, and how far stick and bars turn it, rad. */
+    rollTorque: 700,
+    yawTorque: 700,
+    lineStiffness: 40,
+    lineDamping: 12,
+    steer: 0.12,
+    bars: 0.12,
+  },
   /** Assist eases throttle and rear brake while the rear slides out between these angles. (FEEL) */
   slideEase: [22 * DEG, 45 * DEG],
 
@@ -246,6 +302,21 @@ const START = {
    * wheel cannot stop the bike from swapping ends.
    */
   leanHelp: { lean: [8 * DEG, 22 * DEG], wheelspin: [0.12, 0.4], throttleCut: 0.85, brakeCut: 0.65, rearLoad: 0.35 },
+
+  /** Below these speeds, m/s, this much throttle spins up the rear and swings it out. (FEEL) */
+  burnout: { speed: [6, 8.5], throttle: [0.45, 0.85],
+    /** Front brake while turning like this: least, and most when the rider holds it. */
+    drag: 0.12, hold: 0.16,
+    /** Throttle let off, up to this share, as the rear comes this far round. (FEEL) */
+    ease: 1, slide: [26 * DEG, 46 * DEG],
+    /** The rider sees a slide coming this long ahead, s. */
+    foresee: 0.45,
+    /** That care lasts about this long after, s. */
+    settle: 2,
+    /** The rider keeps the tyre from spinning faster than about this, m/s. (FEEL) */
+    spin: [14, 20],
+    /** Weight the rider puts on the front meanwhile, N·m, none with the body back. */
+    press: 260 },
 
   /** Most drive force, as a share of the weight, riding straight and (from the default
    * assist up) with full stick, so that full gas does not lift the front out of a turn. (FEEL) */
@@ -279,6 +350,23 @@ const START = {
     /** Lean while whipping, and from leaning sideways, rad. */
     leanFromSteer: 0.35,
     leanFromSide: 0.9,
+    /**
+     * Whips from the default assist up. Yaw and lean, rad, from the stick and
+     * from the body (both together add up). (FEEL)
+     */
+    whip: {
+      yaw: [25 * DEG, 31 * DEG],
+      lean: [18 * DEG, 32 * DEG],
+      /** 1/s² and 1/s towards that angle, and the torque limit, N·m. */
+      stiffness: 60,
+      damping: 14,
+      torque: 500,
+      /** Seconds before touchdown over which it straightens by itself. */
+      back: [0.3, 0.6],
+      /** Sideways body input that counts, and its share of the stick's main direction. */
+      deadZone: [0.1, 0.3],
+      diagonal: [0.35, 0.7],
+    },
     /** Self-levelling when there is no input. (FEEL) */
     levelTorque: [15, 450],
     levelStiffness: 22,

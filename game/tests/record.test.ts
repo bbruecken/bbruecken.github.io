@@ -59,11 +59,11 @@ function ridden() {
   s.startAt('tabletop');
   run(4, 75);
   s.startAt('tabletop');
-  // Thrown sideways in the air and never brought back: crashes on landing, and resets by itself.
+  // Thrown into a flip that is never stopped: crashes on landing, and resets by itself.
   for (const end = i + 9 / DT; i < end; i++) {
     const { frontGrounded, rearGrounded } = s.current;
-    const whip = !frontGrounded && !rearGrounded && s.current.position.z > 125;
-    s.tick({ ...wiggle(s, i, 70), ...(whip ? { steer: 1 } : {}) });
+    const flip = !frontGrounded && !rearGrounded && s.current.position.z > 125;
+    s.tick({ ...wiggle(s, i, 70), ...(flip ? { leanForward: -1, throttle: 1 } : {}) });
   }
   s.configure({ ...s.config, bike: 'bike-electric-mx' });
   run(2, 40);
@@ -127,7 +127,7 @@ test('the report covers the crash, the mark and a comparison with the current si
   expect(reportText(report)).toMatch(/MARK "felt wrong"[\s\S]*CRASH at/);
   // A different bike today: the comparison says so.
   const other = parseSession(text).session;
-  other.attempts[0]!.config.feel.power = 0.6;
+  other.attempts[0]!.config.feel.power = 0.3;
   expect(analyse(other, ground, { against: true }).attempts[0]!.now!.differences.length).toBeGreaterThan(0);
   const player = prepare(parseSession(text).session.attempts[0]!, ground, simBuild());
   expect(player.check.mismatch).toBeNull();

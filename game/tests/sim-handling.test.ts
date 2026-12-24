@@ -150,17 +150,21 @@ describe('grip', () => {
   }, 60_000);
 
   test('the front washes out when grabbed in a corner, not when squeezed', () => {
-    const brakeIn = (assist: number, frontBrake: number) => {
+    const brakeIn = (assist: number, frontBrake: number, steer = 0.6) => {
       const b = bike(assist);
       b.start(0, 12);
       for (let t = 0; t < 3 && !b.sim.view.crashed && b.speed > 1; t += DT)
-        b.step({ steer: 0.6, throttle: t < 1.2 ? cruise(b, 12) : 0, frontBrake: t < 1.2 ? 0 : frontBrake });
+        b.step({ steer, throttle: t < 1.2 ? cruise(b, 12) : 0, frontBrake: t < 1.2 ? 0 : frontBrake });
       return b.sim.crashReason;
     };
     const most = LEVELS.map((a) => [0.2, 0.35, 0.5, 0.7, 1].filter((f) => brakeIn(a, f) === null).at(-1) ?? 0);
     note('front brake in a turn', `most survived at assist ${LEVELS.join(' / ')}: ${most.join(' / ')}`);
     expect(most[0]).toBeGreaterThan(0.1);
-    expect(most[1]).toBeLessThan(1);
+    expect(most[0]).toBeLessThan(1);
+    // With the assist it takes a deep lean and a held brake.
+    expect(most[1]).toBe(1);
+    expect(brakeIn(0.5, 1, 1)).not.toBeNull();
+    expect(brakeIn(0.5, 0.35, 1)).toBeNull();
     expect(most[2]).toBe(1);
   });
 
@@ -181,7 +185,8 @@ describe('grip', () => {
       note(`60-0 km/h, assist ${assist}`, `0.7 front and 0.4 rear, weight back ${good.distance.toFixed(1)} m; full front only: nose down ${deg(grab.nose)} deg, ${grab.crash ?? `${grab.distance.toFixed(1)} m`}`);
       expect(good.crash).toBeNull();
       expect(good.distance).toBeLessThan(22);
-      if (assist < 1) expect(grab.crash).not.toBeNull();
+      // From the default assist up the rear stops at a low stoppie.
+      if (assist < 0.5) expect(grab.crash).not.toBeNull();
       else expect(grab.crash).toBeNull();
     }
   });
@@ -254,7 +259,7 @@ describe('the test track', () => {
   }, 60_000);
 
   test('whoops reward weight a little back and punish weight forward', () => {
-    const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80];
+    const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 85, 90, 95, 100];
     const ride = (leanForward: number) => {
       const through: number[] = [];
       let out = 0;

@@ -334,7 +334,7 @@ describe('tricks, through the real scorer', () => {
     let air = 0;
     const { ids } = score(sim, 7, (_t, s, last) => {
       if (last && airborne(last) && s.view.position.z > LIP) air += 1 / TICK_HZ;
-      return { ...cruise(s, 18), steer: air > 0 && air < 0.4 ? 1 : 0 };
+      return { ...cruise(s, 18), ...(air > 0 && air < 0.8 ? { steer: 1, leanSide: 1 } : {}) };
     });
     expect(sim.view.crashed).toBe(false);
     expect(ids).toContain('whip');
@@ -343,7 +343,7 @@ describe('tricks, through the real scorer', () => {
   test('the front brake raises the rear', () => {
     const sim = make(1);
     sim.launch({ x: 0, y: 0, z: 12 });
-    const { ids } = score(sim, 4, () => ({ frontBrake: sim.view.velocity.z > 2 ? 1 : 0, leanForward: 1 }));
+    const { ids } = score(sim, 4, () => ({ frontBrake: sim.view.velocity.z > 2 ? 1 : 0, leanForward: 0.6 }));
     expect(ids).toContain('stoppie');
     expect(sim.view.crashed).toBe(false);
   });
