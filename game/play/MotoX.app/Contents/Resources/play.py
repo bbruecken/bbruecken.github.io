@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Serves MotoX to this computer only, gets the newest build, and saves rides.
 
-    play.py FOLDER [--port 8137] [--no-open] [--source URL]
+    play.py FOLDER [--port 8137] [--kept FILE] [--serve] [--source URL]
 
-Listens on 127.0.0.1, so no other computer can reach it. It writes only to
-FOLDER/builds/MotoX.html and to ride files in FOLDER/recordings. The one thing
-it asks the internet for is the newest build. Python 3.9, standard library.
+Starts itself again with --serve in the background, opens the page and ends:
+macOS calls an app that stays without a window "not responding".
+
+Listens on 127.0.0.1, so no other computer can reach it. It writes only its own
+copy of the build and ride files in FOLDER/recordings. macOS lets it replace
+files there that it made itself, but not those of other programs, so its list
+of rides has a name of its own. The one thing it asks the internet for is the
+newest build. Python 3.9, standard library.
 """
 import argparse
 import http.client
@@ -17,10 +22,12 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1"
+VERSION = "2"
 SOURCE = ("https://raw.githubusercontent.com/bbruecken/bbruecken.github.io/"
           "claude/adoring-albattani-l0vhyu/game/builds/MotoX.html")
 RIDE = re.compile(r"/recordings/(latest\.txt|moto-[A-Za-z0-9_-]{1,80}\.(?:txt|json\.gz))")
+LIST = "newest-rides.txt"     # what the page calls latest.txt
+KEPT = os.path.expanduser("~/Library/Application Support/MotoX/MotoX.html")
 MARK = b'<meta name="moto-play" content="1">'
 MAX_FILE = 64 * 1024 * 1024
 IDLE = 2 * 3600               # leaves by itself when no page has called for this long, s
@@ -44,7 +51,10 @@ def newest(kept, source):
     try:
         got = subprocess.run(["curl", "-fsSL", "--max-time", "8", source], capture_output=True, timeout=12).stdout
         if looks_right(got):
-            put(kept, got)
+            try:
+                put(kept, got)
+            except OSError:
+                pass
             return got
     except (OSError, subprocess.SubprocessError):
         pass
@@ -55,8 +65,7 @@ def newest(kept, source):
         return None
 
 
-def make_server(folder, port, source):
-    kept = os.path.join(folder, "builds", "MotoX.html")
+def make_server(folder, port, source, kept):
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -117,7 +126,7 @@ def make_server(folder, port, source):
             if len(data) != size:
                 return
             try:
-                put(os.path.join(folder, "recordings", ride[1]), data)
+                put(os.path.join(folder, "recordings", LIST if ride[1] == "latest.txt" else ride[1]), data)
             except OSError as e:
                 return self.answer(500, str(e.strerror).encode())
             self.answer(200)
@@ -143,24 +152,11 @@ def show(port):
         subprocess.run(["open", url])
 
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("folder")
-    p.add_argument("--port", type=int, default=8137)
-    p.add_argument("--no-open", action="store_true")
-    p.add_argument("--source", default=SOURCE)
-    a = p.parse_args()
-    running = ask(a.port, "GET", "/play")
-    if running == VERSION:
-        if not a.no_open:
-            show(a.port)
-        return
-    if running is not None:
-        ask(a.port, "POST", "/quit")
+def serve(a):
     server = None
     for _ in range(20):
         try:
-            server = make_server(os.path.abspath(a.folder), a.port, a.source)
+            server = make_server(os.path.abspath(a.folder), a.port, a.source, a.kept)
             break
         except OSError:
             time.sleep(0.25)
@@ -172,9 +168,32 @@ def main():
             time.sleep(60)
         server.shutdown()
     threading.Thread(target=leave, daemon=True).start()
-    if not a.no_open:
-        threading.Thread(target=show, args=(a.port,), daemon=True).start()
     server.serve_forever()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("folder")
+    p.add_argument("--port", type=int, default=8137)
+    p.add_argument("--kept", default=KEPT)
+    p.add_argument("--serve", action="store_true")
+    p.add_argument("--source", default=SOURCE)
+    a = p.parse_args()
+    if a.serve:
+        return serve(a)
+    running = ask(a.port, "GET", "/play")
+    if running != VERSION:
+        if running is not None:
+            ask(a.port, "POST", "/quit")
+        # A session of its own, or it would be ended together with the app.
+        subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), *sys.argv[1:], "--serve"], start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            if ask(a.port, "GET", "/play") == VERSION:
+                break
+            time.sleep(0.1)
+    show(a.port)
 
 
 if __name__ == "__main__":
