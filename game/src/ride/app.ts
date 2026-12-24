@@ -50,6 +50,7 @@ const CHANGES = [
   'Throwing the stick from side to side no longer drops the bike.',
   'Wheelies stay upright when the stick is not pulled quite straight, and warn you longer before they loop.',
   'Backflips come right round: body fully back and full gas off a big jump. Let go as the wheels come under; body forward gets you out.',
+  'Full gas from a stop always gets you moving now, even up a muddy slope. A little over half throttle spins less and is quicker in sand and mud.',
 ];
 
 export function startRide(root: HTMLElement): void {

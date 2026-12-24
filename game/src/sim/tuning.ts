@@ -193,6 +193,8 @@ const START = {
     footTorque: 350,
     /** From the default assist up, fastest the bike is leaned over, rad/s. (FEEL) */
     tipRate: 1.4,
+    /** Less by this share just after a landing. */
+    landingTip: 0.6,
     /** From the default assist up, most torque to lift a bike that leans more than asked, N·m. (FEEL) */
     pickUp: 1400,
     /** It lets go once the bike comes up this fast, rad/s, or it would be thrown over the other way. */
@@ -384,6 +386,9 @@ const START = {
     damping: 11,
     bars: 0.03,
     lead: 0.35,
+    /** Leaning less than the turn needs by more than this, rad, the bars give way by this share of it. */
+    thrown: 5 * DEG,
+    save: 0.6,
     yawTorque: 600,
     /** Lean into the slide beyond what the turn needs, rad, and the strength to hold it, N·m. */
     lean: 5 * DEG,
@@ -401,6 +406,25 @@ const START = {
   /** Most drive force, as a share of the weight, riding straight and (from the default
    * assist up) with full stick, so that full gas does not lift the front out of a turn. (FEEL) */
   turnDrive: [2, 0.32],
+
+  /**
+   * Starting off from the default assist up. Part throttle lets the rear spin only
+   * a little; with the throttle open beyond `open` it spins freely, and once the bike has
+   * been slower than `speed`, m/s, for `after` seconds the rider pushes it along with up to
+   * `force` of its weight, `gain` per m/s short. Not while braking, so burnouts stay. (FEEL)
+   */
+  getaway: {
+    open: [0.6, 0.9],
+    /** Spin allowed on part throttle, m/s, up to these speeds, m/s, and this much steering. */
+    spin: [0.3, 1.4],
+    until: [6, 10],
+    steer: [0.3, 0.7],
+    brake: [0.05, 0.2],
+    speed: 3,
+    after: [0.6, 1.2],
+    gain: 0.5,
+    force: 0.6,
+  },
 
   /** Assist fades out engine braking as the rear turns this much slower than the ground. */
   slipperClutch: [0.03, 0.12],
@@ -429,7 +453,7 @@ const START = {
     flip: {
       body: [0.8, 0.95],
       pedal: [0.7, 0.9],
-      air: [1, 1.25],
+      air: [1.18, 1.22],
       torque: 1300,
       /** From this far round it comes on round, rad. */
       over: 130 * DEG,

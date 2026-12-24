@@ -253,6 +253,15 @@ describe('backflips off the tabletop', () => {
     measured.push(`backflip: round in ${Math.min(...times).toFixed(2)} to ${Math.max(...times).toFixed(2)} s`);
   });
 
+  test('too slow for one, body back and floored lands nose up instead', () => {
+    for (const id of ids)
+      for (const until of [330, 999]) {
+        const r = flip(id, 50, (turned) => (turned < until ? COMMIT : {}));
+        expect(r.crash, id).toBeNull();
+        expect(Math.abs(r.turned), id).toBeLessThan(30);
+      }
+  });
+
   test('not by accident, and body forward gets out of one', () => {
     for (const id of ids)
       for (const kmh of [60, 80]) {
