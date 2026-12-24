@@ -42,6 +42,9 @@ const START = {
   },
 
   tyre: {
+    /** All grip, everywhere, times this; and the loss when loose, times this. (FEEL) */
+    overall: 1,
+    looseLoss: 1,
     /** Grip gained per unit of slip at first; it then flattens towards the limit. (FEEL) */
     longStiffness: 12,
     latStiffness: 13,
@@ -57,8 +60,8 @@ const START = {
     crossSection: 0.05,
     /**
      * Character of each surface. `sharp` scales how fast grip builds with slip:
-     * low is vague but gives warning. `slideLoss` is the share of grip lost when
-     * fully sliding: high is hard to catch. `rolling` is drag as a share of
+     * low is vague but gives warning. `slideLoss` is the share of grip lost once
+     * broken loose, see `loosen`. `rolling` is drag as a share of
      * load, growing by `sink` for each extra resting load pressed on it. `plough`
      * is the dirt a sideways tyre pushes ahead of it, as a share of load when fully
      * sideways: it is what lets a slide settle at an angle. `dig` is the further
@@ -72,12 +75,29 @@ const START = {
      * Knobs bite deeper, so ours are higher; loam, sand and mud are estimates. (FEEL)
      */
     surfaces: {
-      hardpack: { sharp: 1.3, slideLoss: 0.32, rolling: 0.018, sink: 0.4, plough: 0.06, dig: 0 },
-      loam: { sharp: 0.85, slideLoss: 0.08, rolling: 0.04, sink: 0.7, plough: 0.3, dig: 0.3 },
-      sand: { sharp: 0.5, slideLoss: 0.03, rolling: 0.12, sink: 0.9, plough: 0.45, dig: 0.15 },
-      mud: { sharp: 0.6, slideLoss: 0.18, rolling: 0.08, sink: 0.7, plough: 0.25, dig: 0.2 },
-      grass: { sharp: 1, slideLoss: 0.35, rolling: 0.035, sink: 0.5, plough: 0.1, dig: 0.05 },
+      hardpack: { sharp: 1.3, slideLoss: 0.3, rolling: 0.018, sink: 0.4, plough: 0.06, dig: 0 },
+      loam: { sharp: 0.85, slideLoss: 0.22, rolling: 0.04, sink: 0.7, plough: 0.3, dig: 0.25 },
+      sand: { sharp: 0.5, slideLoss: 0.15, rolling: 0.12, sink: 0.9, plough: 0.45, dig: 0.13 },
+      mud: { sharp: 0.6, slideLoss: 0.22, rolling: 0.08, sink: 0.7, plough: 0.25, dig: 0.1 },
+      grass: { sharp: 1, slideLoss: 0.3, rolling: 0.035, sink: 0.5, plough: 0.1, dig: 0.05 },
     } satisfies Record<Surface, SurfaceFeel>,
+    /**
+     * How a tyre lets go and catches again. Slip is in units of the slip of most grip:
+     * it goes between the first pair and, once loose, stays so down to the second. Gas or
+     * brake has to keep it there with `torque`, as a share of what the grip can hold;
+     * without, only the share `coasting` of the loss is left. Rates are 1/s: letting go, biting, and fading
+     * in the air. (FEEL)
+     */
+    loosen: {
+      go: [1, 1.8],
+      stay: [0.5, 1.1],
+      torque: [0.05, 0.2],
+      coasting: 0.25,
+      crawl: 3,
+      lets: 25,
+      bites: 18,
+      air: 6,
+    },
     /** Wheel spin over ground speed at which digging starts and is complete. */
     digging: [0.5, 2],
     /** Crossing to another surface, the tyre takes about this far to change over, m. */
@@ -253,7 +273,7 @@ const START = {
     /** The last of it slows to this share of that. */
     gentle: 0.5,
     /** Front brake held in the meantime is let off to this. */
-    brake: 0.03,
+    brake: 0.027,
     /** From the default assist up, balance from side to side once the front has been up this long, s:
      * most lean asked for, and the strength to hold it, N·m. (FEEL) */
     upright: [0.05, 0.25],
@@ -341,16 +361,22 @@ const START = {
 
   /** Below these speeds, m/s, this much throttle spins up the rear and swings it out. (FEEL) */
   burnout: { speed: [6, 8.5], throttle: [0.45, 0.85],
+    /** The same once the rear has broken loose, here and in a power slide. (FEEL) */
+    keep: [0.25, 0.5],
+    /** Gas off, the clutch stays in this long after the wheel has slowed, then comes out over this, s. */
+    clutch: [0.3, 0.25],
     /** Front brake while turning like this: least, and most when the rider holds it. */
     drag: 0.06, hold: 0.08,
     /** Throttle let off, up to this share, as the rear comes this far round. (FEEL) */
     ease: 1, slide: [26 * DEG, 46 * DEG],
+    /** Much sooner when fast, m/s, where a slide that catches late throws the bike: by this, rad. */
+    fast: [15, 19], sooner: 12 * DEG,
     /** The rider sees a slide coming this long ahead, s. */
     foresee: 0.55,
     /** That care lasts about this long after, s. */
     settle: 2,
     /** Below these grips the throttle is eased in a slide at any speed. */
-    slippery: [0.72, 0.85],
+    slippery: [0.79, 0.93],
     /** The rider keeps the tyre from spinning faster than about this, m/s. (FEEL) */
     spin: [14, 20],
     /** Weight the rider puts on the front meanwhile, N·m, none with the body back. */
@@ -375,10 +401,15 @@ const START = {
     /** 1/s: how quickly the rider settles into the slide, and out of it again. */
     start: 12,
     end: 2.5,
+    /** And out of it once the rear has caught. */
+    caught: 14,
+    /** A rear snapping back in line faster than this, rad/s, is steadied this hard, 1/s. */
+    whip: 0.9,
+    whipGain: 14,
     /** A slide counts as over between these angles. */
     over: [5 * DEG, 14 * DEG],
     /** Time to let the rear brake out while still sliding, s. */
-    letGo: 0.6,
+    letGo: 0.06,
     /** Smoothing of the turn felt, 1/s. */
     feel: 10,
     /** Holding the angle: 1/s² and 1/s, bars per unit of that, most bars off the line, and yaw torque, N·m. */
@@ -417,6 +448,8 @@ const START = {
     open: [0.6, 0.9],
     /** Spin allowed on part throttle, m/s, up to these speeds, m/s, and this much steering. */
     spin: [0.3, 1.4],
+    /** The same once the rear has let go, so that it catches again. */
+    loose: [-0.4, 0.4],
     until: [6, 10],
     steer: [0.3, 0.7],
     brake: [0.05, 0.2],
@@ -547,6 +580,8 @@ export const TUNING = START as unknown as Loose<typeof START>;
 export interface FeelSlider { path: string; name: string; min: number; max: number }
 /** The numbers that change the feel most, best first, over ranges that stay rideable. */
 export const FEEL_SLIDERS: readonly FeelSlider[] = [
+  { path: 'tyre.overall', name: 'Overall grip', min: 0.7, max: 1.3 },
+  { path: 'tyre.looseLoss', name: 'Grip lost when loose', min: 0, max: 1.8 },
   { path: 'tyre.sideGrip', name: 'Cornering grip', min: 0.9, max: 1.4 },
   { path: 'steering.assumedGrip', name: 'Full-stick lean', min: 0.7, max: 1.2 },
   { path: 'balance.stiffness', name: 'Turn-in speed', min: 30, max: 90 },

@@ -20,11 +20,11 @@
     "radius": 0.35,
     "inertia": 0.55,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 550
    }
@@ -41,11 +41,11 @@
     "radius": 0.33,
     "inertia": 0.68,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 320
    }
@@ -100,11 +100,11 @@
     "radius": 0.35,
     "inertia": 0.6,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 550
    }
@@ -121,11 +121,11 @@
     "radius": 0.33,
     "inertia": 0.75,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 320
    }
@@ -164,11 +164,11 @@
     "radius": 0.35,
     "inertia": 0.6,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 550
    }
@@ -185,11 +185,11 @@
     "radius": 0.33,
     "inertia": 0.73,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 320
    }
@@ -243,11 +243,11 @@
     "radius": 0.35,
     "inertia": 0.62,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 550
    }
@@ -264,11 +264,11 @@
     "radius": 0.33,
     "inertia": 0.78,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 320
    }
@@ -307,11 +307,11 @@
     "radius": 0.35,
     "inertia": 0.62,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 550
    }
@@ -328,11 +328,11 @@
     "radius": 0.33,
     "inertia": 0.78,
     "grip": {
-     "hardpack": 0.9,
-     "loam": 1,
-     "sand": 0.6,
-     "mud": 0.5,
-     "grass": 0.7
+     "hardpack": 0.99,
+     "loam": 1.1,
+     "sand": 0.66,
+     "mud": 0.55,
+     "grass": 0.77
     },
     "brakeTorque": 320
    }

@@ -44,16 +44,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Three new maps: Pine Ridge, Stadium Cross and Dust Bowl. Pick one at the top of this screen.',
-  'New look: real dirt, skies, a detailed bike and rider, and mud that builds up as you ride. If it runs slowly, lower the Graphics setting.',
-  'Multiplayer on your own network: one computer runs "Host MotoX", the others open the address it shows. Race or free ride, up to 8.',
-  'Full stick and full gas slides the rear out and holds it, from standstill to about 50 km/h. Ease the gas and it grips again.',
-  'Lock the rear brake and steer to swing the rear out either way. Letting go hooks it up gently.',
-  'Full front brake with full stick turns in much more. Braking out of a wheelie sets the front down with the wheel still rolling.',
-  'Throwing the stick from side to side no longer drops the bike.',
-  'Wheelies stay upright when the stick is not pulled quite straight, and warn you longer before they loop.',
-  'Backflips come right round: body fully back and full gas off a big jump. Let go as the wheels come under; body forward gets you out.',
-  'Full gas from a stop always gets you moving now, even up a muddy slope. A little over half throttle spins less and is quicker in sand and mud.',
+  'More grip everywhere, but a tyre that breaks loose now stays loose until you let off the gas or brake. Then it bites and snaps back in line.',
+  'Two new sliders under Feel: overall grip, and how much of it is lost once a tyre breaks loose.',
 ];
 
 export function startRide(root: HTMLElement): void {

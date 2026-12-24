@@ -25,7 +25,9 @@ test('stopping, launching and coasting differ in the way each surface promises',
     expect(a.sim.crashReason, s).toBeNull();
     stop[s] = a.sim.view.position.z;
     const b = on('bike-gas-125', s, 0);
-    for (launch[s] = 0; b.speed < 60 / 3.6 && launch[s] < 20; launch[s] += DT) b.step({ throttle: 1 });
+    for (launch[s] = 0; b.speed < 60 / 3.6 && launch[s] < 20; launch[s] += DT)
+      // Body forward on the two that grip well: there the front, not the tyre, sets the limit.
+      b.step({ throttle: 1, leanForward: s === 'loam' || s === 'hardpack' ? 1 : 0 });
     expect(b.sim.crashReason, s).toBeNull();
     const c = on('bike-gas-125', s, 60);
     for (let i = 0; i < 3 * TICK_HZ; i++) c.step({ clutch: 1 });

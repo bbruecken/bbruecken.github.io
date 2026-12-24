@@ -213,6 +213,8 @@ export function setupPanel(
 
 /** What each of the sim's sliders does, in a rider's words. "No assist" marks the raw end of the assist scale. */
 const SIM_NAMES: Record<string, string> = {
+  'tyre.overall': 'Overall grip',
+  'tyre.looseLoss': 'Grip lost once a tyre breaks loose',
   'tyre.sideGrip': 'Cornering grip',
   'steering.assumedGrip': 'Lean at full stick',
   'balance.stiffness': 'How fast it tips into turns',
