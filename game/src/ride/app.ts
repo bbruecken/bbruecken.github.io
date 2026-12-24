@@ -1,16 +1,18 @@
 import { createSound } from '../audio/sound.ts';
 import { createInput } from '../input/input.ts';
+import { createMixer, sampleBike } from '../input/rumble-mix.ts';
+import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { createTestTrack } from '../sim/ground.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
-import { connectedPad, feelPanel, padNavigator, setupPanel, soundPanel, startButtons } from './menu.ts';
+import { connectedPad, feelPanel, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
 import { RideScene } from './scene.ts';
 import { loadSettings, loadSound, saveSettings, saveSound } from './settings.ts';
-import { RideSession, type RideEvent } from './session.ts';
+import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
 import type { FeatureId } from './track.ts';
@@ -42,6 +44,26 @@ export function startRide(root: HTMLElement): void {
   const controller = () => ({ preset: input.preset, tuning: structuredClone(input.tuning) });
   const session = new RideSession(ground, { ...defaultConfig(), ...saved.config }, recorder, controller);
   const capture = createCapture(recorder, () => recorder.finalCheck(session.sim), (text) => say(text));
+  // Vibration only reads the sim: it has no part in what is ridden or recorded.
+  const vibration = { ...DEFAULT_RUMBLE, ...saved.rumble };
+  const mixer = createMixer({ engine: () => vibration.engine });
+  const rumble = createRumble(() =>
+    input.padIndex === null ? null : (navigator.getGamepads?.()[input.padIndex] ?? null) as ActuatorPad | null);
+  rumble.strength = vibration.strength;
+  let rumbleRespawns = -1;
+  /** After the frame's ticks: `seconds` is the time they simulated. */
+  function vibrate(seconds: number): void {
+    if (session.respawns !== rumbleRespawns) {
+      rumbleRespawns = session.respawns;
+      mixer.reset();
+      rumble.stop();
+    }
+    if (input.device !== 'gamepad') return rumble.stop();
+    if (seconds > 0)
+      rumble.play(mixer.update(sampleBike(
+        session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0,
+      ), seconds));
+  }
 
   const canvas = el('canvas', { 'aria-label': 'Test track', role: 'img' });
   root.append(el('h1', { class: 'hidden' }, 'Moto test track'), canvas);
@@ -85,14 +107,17 @@ export function startRide(root: HTMLElement): void {
   let config = session.config;
   const remember = () => {
     recorder.change({ controller: controller() });
-    saveSettings(config, input);
+    saveSettings(config, { preset: input.preset, tuning: input.tuning, rumble: vibration });
   };
   const change = (next: RideConfig) => {
     config = next;
     session.configure(next);
     remember();
   };
-  const setup = setupPanel(() => config, change, input, remember);
+  const setup = setupPanel(() => config, change, input, remember, vibrationPanel(vibration, () => {
+    rumble.strength = vibration.strength;
+    remember();
+  }, () => rumble.test()));
   const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
   const startAt = (feature: FeatureId | null) => {
     session.startAt(feature);
@@ -106,6 +131,7 @@ export function startRide(root: HTMLElement): void {
   let telemetryWanted = false;
   const replay = replayView(ground, () => {
     pause('');
+    rumble.stop();
     for (const node of [menu, side, pauseButton, rep, banner, capture.dialog]) node.hidden = true;
     side.after(readout.node);
     readout.node.classList.add('floating');
@@ -173,6 +199,7 @@ export function startRide(root: HTMLElement): void {
     setText(why, reason);
     if (paused) return;
     paused = true;
+    rumble.stop();
     menu.hidden = false;
     pauseButton.hidden = true;
     setText(title, 'Paused');
@@ -187,6 +214,8 @@ export function startRide(root: HTMLElement): void {
     while (input.takeRestart());
     for (let i = 0; i < 3; i++) input.read(0);
     while (input.takeMark());
+    rumble.stop();
+    mixer.reset();
     paused = false;
     started = true;
     menu.hidden = true;
@@ -302,8 +331,13 @@ export function startRide(root: HTMLElement): void {
       recorder.frame(dt * 1000, connectedPad());
       note(times.record, performance.now() - before);
       const from = performance.now();
-      blend = session.advance(dt, (step) => input.read(step), report);
+      let ticks = 0;
+      blend = session.advance(dt, (step) => {
+        ticks++;
+        return input.read(step);
+      }, report);
       note(times.sim, performance.now() - from);
+      vibrate(ticks * DT);
     } else {
       setup.update(pad?.id ?? null, input.buttonLabels);
       feel.update();

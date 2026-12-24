@@ -1,0 +1,220 @@
+/**
+ * What the two vibration motors should be doing, from what the bike is doing.
+ * Pure: reads samples of the sim, never writes to it.
+ */
+import type { BikeSpec, BikeView, Ground } from '../contracts/bike.ts';
+import type { MotoSim } from '../sim/index.ts';
+
+export interface WheelSample {
+  grounded: boolean;
+  /** Suspension compression and its full travel, m. */
+  compression: number;
+  travel: number;
+  /** As in the sim's `TyreReading`. */
+  gripUsed: number;
+  slip: number;
+  slipAngle: number;
+}
+
+export interface BikeSample {
+  crashed: boolean;
+  /** Over the ground, m/s. */
+  speed: number;
+  /** Speed towards the ground under the bike, m/s. */
+  closing: number;
+  front: WheelSample;
+  rear: WheelSample;
+  engine: { kind: 'gas' | 'electric'; rpm: number; limitRpm: number };
+  /** 0 to 1. */
+  throttle: number;
+}
+
+/** Heavy (low frequency) and light (high frequency) motor, each 0 to 1. */
+export interface RumbleLevel { strong: number; weak: number }
+
+export function sampleBike(
+  view: BikeView, tyres: MotoSim['tyres'], spec: BikeSpec, ground: Ground, throttle: number,
+): BikeSample {
+  const { position: p, velocity: v } = view;
+  const n = ground.normal(p.x, p.z);
+  const wheel = (end: 'front' | 'rear'): WheelSample => ({
+    grounded: view[end].grounded,
+    compression: view[end].compression,
+    travel: spec[end].suspension.travel,
+    gripUsed: tyres[end].gripUsed,
+    slip: tyres[end].slip,
+    slipAngle: tyres[end].slipAngle,
+  });
+  return {
+    crashed: view.crashed,
+    speed: Math.hypot(v.x, v.z),
+    closing: -(v.x * n.x + v.y * n.y + v.z * n.z),
+    front: wheel('front'),
+    rear: wheel('rear'),
+    engine: {
+      kind: view.powertrain.kind,
+      rpm: view.powertrain.rpm,
+      limitRpm: spec.powertrain.limitRpm,
+    },
+    throttle,
+  };
+}
+
+/** Times in s, speeds in m/s. */
+export const MIX = {
+  /** Time off the ground before a touchdown counts as a landing. */
+  minAir: 0.2,
+  /** Time off the ground before everything but the engine goes quiet. */
+  quietAfter: 0.05,
+  thump: { hold: 0.09, fade: 0.11, least: 0.65, soft: 1, hard: 6, watchBottom: 0.15, bottomed: 0.95 },
+  crash: { time: 0.35, strong: 1, weak: 0.8 },
+  bump: { from: 0.45, full: 2.2, strong: 0.38, decay: 0.07 },
+  slide: { attack: 0.03, release: 0.09, cap: 0.7 },
+  /** A locked front wheel judders at this rate, on both motors. */
+  lockPulseHz: 6,
+  /** How long the front must stay locked first: a wheel touching down is briefly still. */
+  lockAfter: 0.06,
+} as const;
+
+const clamp01 = (v: number) => (v > 0 ? Math.min(v, 1) : 0);
+/** 0 below `from`, 1 above `to`, smooth between. Non-finite counts as 0. */
+const rise = (from: number, to: number, v: number) => {
+  const t = clamp01((v - from) / (to - from));
+  return t * t * (3 - 2 * t);
+};
+
+export interface MixerOptions {
+  /** Read on every update, so a setting can change while riding. */
+  engine?: () => boolean;
+}
+
+export interface Mixer {
+  /** `dt` is the simulated time since the last sample, s. */
+  update(sample: BikeSample, dt: number): RumbleLevel;
+  /** Forget everything: after a respawn or a pause, the next sample is not a change. */
+  reset(): void;
+}
+
+export function createMixer(options: MixerOptions = {}): Mixer {
+  let previous: BikeSample | null = null;
+  let airTime = 0;
+  let thumpAge = Infinity;
+  let thumpStrength = 0;
+  let bottomed = false;
+  let crashAge = Infinity;
+  let bump = 0;
+  let slide = 0;
+  let lockClock = 0;
+
+  const reset = () => {
+    previous = null;
+    airTime = bump = slide = lockClock = thumpStrength = 0;
+    thumpAge = crashAge = Infinity;
+    bottomed = false;
+  };
+
+  const engineLevel = (s: BikeSample): number => {
+    if (!options.engine?.()) return 0;
+    if (s.engine.kind === 'electric') return 0.02 * clamp01(s.throttle);
+    const rev = clamp01(s.engine.rpm / s.engine.limitRpm);
+    return (0.03 + 0.09 * rev) * (0.6 + 0.4 * clamp01(s.throttle));
+  };
+
+  /** Grip warnings and slides: light motor steady, plus a judder for a locked front. */
+  const tyres = (s: BikeSample): { steady: number; judder: number } => {
+    let steady = 0;
+    let judder = 0;
+    for (const end of ['front', 'rear'] as const) {
+      const w = s[end];
+      if (!w.grounded) continue;
+      // Rim speed, so that spinning on the spot counts as moving.
+      const rim = s.speed + w.slip * Math.max(1, s.speed);
+      if (!(Math.max(s.speed, Math.abs(rim)) > 1.5)) continue;
+      // Rises before the grip is gone.
+      const warn = 0.3 * rise(0.65, 0.97, w.gripUsed);
+      const sideways = rise(0.1, 0.4, Math.abs(w.slipAngle));
+      const spin = rise(0.15, 0.8, w.slip);
+      const lock = rise(0.5, 0.9, -w.slip);
+      steady = Math.max(steady, warn, sideways && 0.2 + 0.35 * sideways, spin && 0.2 + 0.4 * spin);
+      if (end === 'front') judder = Math.max(judder, lock);
+      else steady = Math.max(steady, 0.4 * lock);
+    }
+    return { steady, judder };
+  };
+
+  function update(s: BikeSample, dt: number): RumbleLevel {
+    const last = previous;
+    previous = s;
+    const step = dt > 0 ? Math.min(dt, 0.1) : 0;
+
+    if (s.crashed) {
+      // One strong hit, then nothing. A first sample already down is not a hit.
+      if (last && !last.crashed) crashAge = 0;
+      else crashAge += step;
+      thumpAge = Infinity;
+      bump = slide = airTime = 0;
+      const hit = crashAge < MIX.crash.time;
+      return hit ? { strong: MIX.crash.strong, weak: MIX.crash.weak } : { strong: 0, weak: 0 };
+    }
+
+    const engine = engineLevel(s);
+    const airborne = !s.front.grounded && !s.rear.grounded;
+    if (airborne) {
+      airTime += step;
+      if (airTime > MIX.quietAfter) {
+        bump = slide = 0;
+        thumpAge = Infinity;
+        return { strong: 0, weak: engine };
+      }
+    } else {
+      const T = MIX.thump;
+      if (last && airTime >= MIX.minAir) {
+        thumpAge = 0;
+        bottomed = false;
+        thumpStrength = T.least + (1 - T.least) * clamp01((last.closing - T.soft) / (T.hard - T.soft));
+      }
+      airTime = 0;
+    }
+
+    const T = MIX.thump;
+    if (thumpAge < T.hold + T.fade) {
+      const deepest = Math.max(s.front.compression / s.front.travel, s.rear.compression / s.rear.travel);
+      if (!bottomed && thumpAge < T.watchBottom && deepest >= T.bottomed) {
+        bottomed = true;
+        thumpStrength = 1;
+        thumpAge = 0;
+      }
+      const shape = clamp01((T.hold + T.fade - thumpAge) / T.fade);
+      thumpAge += step;
+      bump = slide = 0;
+      return {
+        strong: thumpStrength * shape,
+        weak: Math.max(engine, (bottomed ? 0.7 : 0.35 * thumpStrength) * shape),
+      };
+    }
+
+    // Suspension being driven in: a thud per bump, so whoops come through as a rhythm.
+    let rate = 0;
+    if (last && step > 0 && s.speed > 1.5)
+      rate = Math.max(s.front.compression - last.front.compression, s.rear.compression - last.rear.compression) / step;
+    const thud = MIX.bump.strong * clamp01((rate - MIX.bump.from) / (MIX.bump.full - MIX.bump.from));
+    bump = Math.max(thud, bump * Math.exp(-step / MIX.bump.decay));
+
+    const { steady, judder } = tyres(s);
+    const tau = steady > slide ? MIX.slide.attack : MIX.slide.release;
+    slide += (steady - slide) * (1 - Math.exp(-step / tau));
+
+    lockClock = judder > 0 ? lockClock + step : 0;
+    const locked = lockClock > MIX.lockAfter;
+    const beat = locked && ((lockClock - MIX.lockAfter) * MIX.lockPulseHz) % 1 < 0.5 ? judder : 0;
+
+    let weak = Math.min(MIX.slide.cap, Math.max(slide, 0.7 * beat));
+    // While juddering, the gaps must be gaps.
+    const gap = locked && judder > 0.5 && beat === 0;
+    if (gap) weak = 0;
+    const strong = Math.max(bump < 0.02 ? 0 : bump, 0.3 * beat);
+    return { strong: clamp01(strong), weak: clamp01(Math.max(weak < 0.02 ? 0 : weak, locked ? 0 : engine)) };
+  }
+
+  return { update, reset };
+}

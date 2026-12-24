@@ -8,6 +8,7 @@ import {
   ANALOG_PARTS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
   type PadPresetName, type StickTuning, type Tuning,
 } from '../input/bindings.ts';
+import { DEFAULT_RUMBLE, type RumbleSettings } from '../input/rumble.ts';
 import type { KeyValueStore } from '../progression/save.ts';
 import type { RideConfig } from './setup.ts';
 
@@ -20,6 +21,7 @@ export interface Saved {
   config: Partial<Pick<RideConfig, 'bike' | 'assist'>>;
   preset?: PadPresetName;
   tuning?: Tuning;
+  rumble?: RumbleSettings;
 }
 
 const browser = (): KeyValueStore => window.localStorage;
@@ -31,7 +33,7 @@ export function loadSettings(open: () => KeyValueStore = browser): Saved {
     const store = open();
     const now = store.getItem(SETTINGS_KEY);
     const data = JSON.parse(now ?? store.getItem(OLD_SETTINGS_KEY) ?? '{}') as Record<string, unknown>;
-    const { bike, preset, tuning } = data;
+    const { bike, preset, tuning, rumble } = data;
     const assist = now === null ? undefined : data.assist;
     if (typeof bike === 'string' && BIKES.has(bike)) out.config.bike = bike;
     if (typeof assist === 'number' && assist >= 0 && assist <= 1) out.config.assist = assist;
@@ -48,6 +50,12 @@ export function loadSettings(open: () => KeyValueStore = browser): Saved {
       }
       out.tuning = next;
     }
+    if (typeof rumble === 'object' && rumble !== null) {
+      const { strength, engine } = rumble as Partial<Record<keyof RumbleSettings, unknown>>;
+      out.rumble = { ...DEFAULT_RUMBLE };
+      if (typeof strength === 'number' && strength >= 0 && strength <= 1) out.rumble.strength = strength;
+      if (typeof engine === 'boolean') out.rumble.engine = engine;
+    }
   } catch {
     // Storage blocked or text unreadable: start from the defaults.
   }
@@ -55,13 +63,14 @@ export function loadSettings(open: () => KeyValueStore = browser): Saved {
 }
 
 export function saveSettings(
-  config: RideConfig, controller: { preset: PadPresetName; tuning: Readonly<Tuning> },
+  config: RideConfig,
+  controller: { preset: PadPresetName; tuning: Readonly<Tuning>; rumble?: Readonly<RumbleSettings> },
   open: () => KeyValueStore = browser,
 ): void {
   const tuning = Object.fromEntries(ANALOG_PARTS.map((part) => [part, controller.tuning[part]]));
   try {
     open().setItem(SETTINGS_KEY, JSON.stringify(
-      { bike: config.bike, assist: config.assist, preset: controller.preset, tuning }));
+      { bike: config.bike, assist: config.assist, preset: controller.preset, tuning, rumble: controller.rumble }));
   } catch {
     // Nothing to do: the settings last until the page is closed.
   }

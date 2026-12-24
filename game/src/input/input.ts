@@ -28,6 +28,8 @@ export interface Input {
   /** One waiting "that felt wrong" or "that felt good" press, or null. */
   takeMark(): 'bad' | 'good' | null;
   readonly device: Device;
+  /** `navigator.getGamepads()` index of the pad in use (or last used), or null. */
+  readonly padIndex: number | null;
   /**
    * Pad button names by standard position: `buttonLabels[STANDARD_PAD.throttle]`
    * is "R2" on a DualShock 4 and "RT" otherwise. Follows the pad in use.
@@ -334,6 +336,9 @@ export function createInput(options: InputOptions = {}): Input {
     },
     get device() {
       return device;
+    },
+    get padIndex() {
+      return activePad;
     },
     get buttonLabels() {
       return buttonLabels(labelId);

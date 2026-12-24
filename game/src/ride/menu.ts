@@ -8,6 +8,7 @@ import {
 import type { Input } from '../input/input.ts';
 import { standardFromRawDs4 } from '../input/pads.ts';
 import type { Sound } from '../audio/sound.ts';
+import type { RumbleSettings } from '../input/rumble.ts';
 import { el } from '../lab/dom.ts';
 import { FEEL_SLIDERS, readTuning } from '../sim/index.ts';
 import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
@@ -97,9 +98,32 @@ function controlList(labels: readonly string[], preset: PadPresetName): HTMLElem
     ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c)))));
 }
 
+/** Strength, engine buzz and a test. `onChange` is told after `settings` has been written. */
+export function vibrationPanel(settings: RumbleSettings, onChange: () => void, test: () => Promise<string>) {
+  const strength = slider('Vibration', 0, 1, settings.strength, (v) => {
+    settings.strength = v;
+    onChange();
+  });
+  strength.input.dataset.test = 'vibration';
+  const engine = el('input', { type: 'checkbox', 'data-test': 'engine-rumble' });
+  engine.checked = settings.engine;
+  engine.addEventListener('change', () => {
+    settings.engine = engine.checked;
+    onChange();
+  });
+  const result = el('p', { role: 'status', 'data-test': 'vibration-result' });
+  const button = el('button', {
+    type: 'button', 'data-test': 'test-vibration',
+    click: () => void test().then((text) => (result.textContent = text)),
+  }, 'Test vibration');
+  return el('div', {}, strength.row,
+    el('label', { class: 'field' }, el('span', {}, 'Engine rumble'), engine),
+    el('div', { class: 'row' }, button), result);
+}
+
 /** Bike, parts, assist and gearbox, plus the control list. */
 export function setupPanel(
-  get: () => RideConfig, change: Change, input: Input, onPreset: () => void,
+  get: () => RideConfig, change: Change, input: Input, onPreset: () => void, vibration: HTMLElement,
 ) {
   const bike = el('select', { 'data-test': 'bike' },
     ...[...BIKES.values()].map((b) => el('option', { value: b.id }, b.name)));
@@ -147,7 +171,7 @@ export function setupPanel(
         assist.row,
         el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox),
         el('details', {}, el('summary', {}, 'Parts'), parts)),
-      el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset), controls)),
+      el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset), vibration, controls)),
     update(detected: string | null, labels: readonly string[]) {
       assist.set(get().assist);
       const key = `${detected}|${labels.join()}|${input.preset}`;
