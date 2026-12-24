@@ -287,13 +287,14 @@ export function startRide(root: HTMLElement): void {
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
     el('div', { class: 'panel sheet' }, title, why, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
-      net.panel,
+      // High up: without the folder a ride is not saved, and that is easy to miss.
+      capture.folderControls ?? '', net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
       setup.node,
       menuSound.node, graphicsBlock,
-      capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
+      el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
       capture.status, replay.message));
