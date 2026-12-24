@@ -8,14 +8,14 @@ export const MX250: BikeSpec = {
     suspension: { travel: 0.3, springRate: 6800, compression: 900, rebound: 1100, bottomOutRate: 5 },
     wheel: {
       radius: 0.345, inertia: 0.55, brakeTorque: 620,
-      grip: { hardpack: 1.05, loam: 1.1, sand: 0.8, mud: 0.6, grass: 0.8 },
+      grip: { hardpack: 1.05, loam: 1.1, sand: 0.8, mud: 0.6, grass: 0.8, concrete: 1.1 },
     },
   },
   rear: {
     suspension: { travel: 0.3, springRate: 9200, compression: 1050, rebound: 1300, bottomOutRate: 5 },
     wheel: {
       radius: 0.335, inertia: 0.75, brakeTorque: 420,
-      grip: { hardpack: 1.05, loam: 1.15, sand: 0.85, mud: 0.65, grass: 0.8 },
+      grip: { hardpack: 1.05, loam: 1.15, sand: 0.85, mud: 0.65, grass: 0.8, concrete: 1.1 },
     },
   },
   powertrain: {

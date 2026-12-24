@@ -70,7 +70,7 @@ export const silent = (): SoundParams => ({
 
 /** How each surface sounds under a tyre: centre of its noise, and loudness. */
 const SURFACE: Record<Surface, readonly [number, number]> = {
-  hardpack: [900, 0.8], loam: [500, 1], sand: [2200, 1.1], mud: [300, 1.2], grass: [1600, 0.6],
+  hardpack: [900, 0.8], loam: [500, 1], sand: [2200, 1.1], mud: [300, 1.2], grass: [1600, 0.6], concrete: [1250, 0.7],
 };
 
 /** No drive noise for this long after a gear change, s: the sim's own ignition cut. */

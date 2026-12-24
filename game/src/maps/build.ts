@@ -8,6 +8,7 @@ import type { MapDef, Prop, Route, TrackPoint } from '../contracts/map.ts';
 import { groundFromHeight } from '../sim/ground.ts';
 import { clamp, smoothstep } from '../sim/math.ts';
 import { hit, nearest, type Line, type Piece } from './line.ts';
+import { GATE_LEG } from './solids.ts';
 
 export type Region = MapDef['region'];
 type Height = (x: number, z: number) => number;
@@ -27,6 +28,35 @@ export function mound(height: number, up: number, top: number, down: number): Sh
       const left = Math.max(0, up + top + down - u) / down;
       return height * left * left;
     },
+  };
+}
+
+/**
+ * A jump that catches many speeds: a climb steepening to the lip, a deck to come up
+ * short on, then a landing of one steady `slope` that eases out over `out` metres. It
+ * may end `dip` below the ground, which comes back up gently over `back` metres.
+ */
+export function leap(
+  { height, up, deck, slope, out, dip = 0, back = 0 }:
+  { height: number; up: number; deck: number; slope: number; out: number; dip?: number; back?: number },
+): Shape {
+  const bend = 3;
+  const steady = Math.max(0, (height + dip) / slope - bend / 2 - out / 2);
+  // What is left if the drop is too small for all of `out`.
+  const ease = Math.min(out, 2 * ((height + dip) / slope - bend / 2));
+  const fall = (t: number) => {
+    const a = Math.min(t, bend);
+    const c = clamp(t - bend, 0, steady);
+    const e = clamp(t - bend - steady, 0, ease);
+    return slope * ((a * a) / (2 * bend) + c + e - (e * e) / (2 * ease));
+  };
+  const end = up + deck + bend + steady + ease;
+  return {
+    length: end + back,
+    height: (u) => (u < up ? height * (u / up) * (u / up)
+      : u < up + deck ? height
+        : u < end ? height - fall(u - up - deck)
+          : -dip * (1 - smoothstep(0, back, u - end))),
   };
 }
 
@@ -421,6 +451,9 @@ const wrapHeading = (h: number) => h - 2 * Math.PI * Math.round(h / (2 * Math.PI
 
 // ---- Things beside the track --------------------------------------------------
 
+/** Half the width of what stands across the track, m. */
+const BOARDS: Partial<Record<Prop['kind'], number>> = { sign: 1.4, arrow: 1.1 };
+
 type Extra = Partial<Pick<Prop, 'text' | 'scale' | 'variant'>> & { turn?: number };
 
 /** Places props by their distance along the track. */
@@ -429,8 +462,9 @@ export class Dresser {
 
   constructor(private track: BuiltTrack) {}
 
-  /** `past` metres outside the worked ground on the left (`side` 1) or right. */
-  beside(kind: Prop['kind'], s: number, side: -1 | 1, past: number, { turn = 0, ...extra }: Extra = {}): void {
+  /** `past` metres outside the worked ground on the left (`side` 1) or right: for boards, their nearer end. */
+  beside(kind: Prop['kind'], s: number, side: -1 | 1, clear: number, { turn = 0, ...extra }: Extra = {}): void {
+    const past = clear + (BOARDS[kind] ?? 0);
     let off = 0;
     let p = this.track.beside(s, 0);
     // Outwards until clear, since berms and shoulders vary in width.
@@ -440,6 +474,13 @@ export class Dresser {
     } while (off < 30 && this.track.clearOf(p.x, p.z) < past);
     if (off >= 30) return;
     this.props.push({ kind, x: p.x, z: p.z, heading: p.heading + turn, ...extra });
+  }
+
+  /** A gate over the track, with straw in front of each leg. */
+  gate(s: number, text: string): void {
+    this.over('gate', s, 0, { text });
+    const off = this.track.route.halfWidth(s) + GATE_LEG;
+    for (const side of [1, -1]) this.over('bale', s - 0.9, side * off, { turn: Math.PI / 2, variant: 2 });
   }
 
   /** `off` metres to the left of the centre line, whatever is there. */

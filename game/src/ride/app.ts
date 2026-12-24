@@ -19,6 +19,7 @@ import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
+import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
 import { bestLap, loadSettings, loadSound, noteLap, saveSettings, saveSound } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
@@ -46,10 +47,10 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Multiplayer on your own network: one computer runs "MotoX Host", the others open the address it shows. Race or free ride, up to 8. The host keeps everyone\'s rides.',
-  'In the air: gas brings the nose up, brakes drop it, body does either. Left alone it no longer dives, in Pro too.',
-  'Landing on a jump face or between jumps no longer flips the bike over the front.',
-  'Pro corners harder than Weekend. Below 50 km/h or so a push over the limit builds up first: feel it, and ease the stick.',
+  'New map: Concrete City. Roofs, ledges, stairs, a skate plaza and a dry canal to roam, and a race loop. The start buttons go to each area. Its look is not finished.',
+  'Trees, fences, bales and the rest are solid now. Slow hits stop you: hold the body back to walk the bike away. Straw gives way. Training takes the hardest knocks, Pro the least.',
+  'Pine Ridge, Stadium and Dust Bowl: longer decks and landings, so ordinary speeds no longer overshoot the jumps.',
+  'New look for the ground, sky and signs. Ruts wear in where you ride.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -181,10 +182,11 @@ export function startRide(root: HTMLElement): void {
   }, { key: playerKey, build: capture.build });
   const uploader = createUploader({ say: (text) => say(text) });
   const sendRides = (files: RideFiles) => uploader.add(files);
-  const net = onlineUi(online);
+  const net = onlineUi(online, (who) => scene.setLivery(playerLivery(who)));
   let others = 0;
   /** Sends this ride and draws the others. Does nothing in single player. */
   function onlineFrame(dt: number, menuOpen: boolean): void {
+    session.progress.racing = online.racing;
     const to = online.upload;
     if (to) {
       uploader.to(to);
@@ -294,12 +296,12 @@ export function startRide(root: HTMLElement): void {
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
     el('div', { class: 'panel sheet' }, title, net.top, net.first ? net.panel : '', why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
       // High up: without the folder a ride is not saved, and that is easy to miss.
-      capture.folderControls ?? '', net.first ? '' : net.panel,
+      capture.folderControls ?? '', net.you, net.first ? '' : net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
       setup.node,
-      menuSound.node, graphicsBlock,
+      menuSound.node, graphicsBlock.node,
       el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
@@ -380,7 +382,7 @@ export function startRide(root: HTMLElement): void {
   function report(e: RideEvent): void {
     log.push(e);
     if (log.length > 500) log.shift();
-    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? 'down'}`, 'bad', 1.5);
+    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 1.5);
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
       const record = noteLap(session.map.id, config.bike, e.time);
@@ -446,7 +448,7 @@ export function startRide(root: HTMLElement): void {
       updateHud(playback, playback.time * 1000);
       banner.hidden = !playback.sim.view.crashed;
       if (playback.sim.view.crashed) {
-        banner.textContent = `CRASHED: ${CRASHES[playback.reason ?? ''] ?? 'down'}`;
+        banner.textContent = `CRASHED: ${CRASHES[playback.reason ?? ''] ?? playback.reason ?? 'down'}`;
         banner.className = 'banner bad';
       }
       onlineFrame(dt, true);
@@ -503,6 +505,7 @@ export function startRide(root: HTMLElement): void {
     soundFrame(paused ? null : session, session.respawns, dt);
     note(times.sound, performance.now() - heard);
     const { calls, triangles, step } = scene.info;
+    if (paused) graphicsBlock.show({ width: canvas.width, height: canvas.height, step });
     const drawn = { width: canvas.width, height: canvas.height, graphics: `${graphics.quality}${graphics.quality === 'auto' ? ` step ${step}` : ''}`, calls, triangles };
     const drew = gpu.results();
     const cpu = performance.now() - began;

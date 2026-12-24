@@ -1,4 +1,5 @@
-import type { Ground, Vec3 } from '../contracts/bike.ts';
+import type { Ground, SolidKind, Vec3 } from '../contracts/bike.ts';
+import { distanceTo } from '../sim/obstacles.ts';
 
 export interface ChaseSubject {
   position: Vec3;
@@ -9,6 +10,8 @@ export interface ChaseSubject {
   settled: boolean;
 }
 
+/** What it does not look through. */
+const BLOCKS = new Set<SolidKind>(['building', 'wall', 'container', 'stand', 'car', 'skip']);
 /** Closest the camera and its line of sight come to the ground, m. */
 const CLEARANCE = 0.6;
 
@@ -47,6 +50,18 @@ export class ChaseCamera {
         this.target.x + (eye.x - this.target.x) * t, this.target.z + (eye.z - this.target.z) * t) + CLEARANCE;
       eye.y = Math.max(eye.y, this.target.y + (floor - this.target.y) / t);
     }
+    // Closer in when a wall, a roof or the like is in between.
+    const near = ground.solids;
+    if (near)
+      for (let t = 0.1; t <= 1; t += 0.06) {
+        const at = (from: number, to: number) => from + (to - from) * t;
+        const [ex, ey, ez] = [at(this.target.x, eye.x), at(this.target.y + 0.4, eye.y), at(this.target.z, eye.z)];
+        if (!near.near(ex, ez).some((s) => BLOCKS.has(s.kind) && distanceTo(s, ex, ey, ez) < 0.25)) continue;
+        const k = Math.max(0.25, t - 0.06);
+        for (const a of ['x', 'y', 'z'] as const) eye[a] = this.target[a] + (eye[a] - this.target[a]) * k;
+        eye.y += (1 - k) * 0.9;
+        break;
+      }
     this.eye = eye;
   }
 }

@@ -12,12 +12,15 @@ import { createSky } from './sky.ts';
 import { disposePlace, placeUniforms, terrainMaterial } from './terrain-material.ts';
 import { Terrain } from './terrain.ts';
 import { LOOKS, type Look } from './theme.ts';
+import { createShafts } from './shafts.ts';
+import { Wear } from './wear.ts';
 import { environmentFor } from './environment.ts';
 
 export interface MapView {
   look: Look;
   scene: Scene;
   sun: DirectionalLight;
+  wear: Wear;
   /** Height of whatever is drawn, on the map or past it. */
   height(x: number, z: number): number;
   /** How much of the sun reaches a spot, 0 to 1. */
@@ -39,12 +42,15 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
 
   const maps = readGround(map);
   const place = placeUniforms(maps, renderer.extensions.has('OES_texture_float_linear'));
-  const { material } = terrainMaterial(look, shared, place, map.route.length);
+  const wear = new Wear(maps, map.route.length);
+  const { material, uniforms } = terrainMaterial(look, shared, place, map.route.length, wear.uniforms);
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(map, look, shared, backdrop);
   const flora = createFlora(look, shared, place);
   const sky = createSky(look, shared, backdrop.seaward);
+  const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
+  if (shafts) scene.add(shafts.mesh);
   scene.add(terrain.group, backdrop.group, props.group, flora.group, sky.mesh);
 
   const middle = new Vector3((maps.region.x0 + maps.region.x1) / 2, 0, (maps.region.z0 + maps.region.z1) / 2);
@@ -53,25 +59,29 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const shade = bakeShade(renderer, shared, maps, terrain.group, props.group, quality.shade);
   const environment = environmentFor(renderer, look);
   scene.environment = environment.texture;
-  scene.environmentIntensity = look.indoors ? 0.8 : 0.9;
+  scene.environmentIntensity = look.indoors ? 0.95 : 1.05;
   renderer.toneMappingExposure = look.exposure;
   return {
-    look, scene, sun,
+    look, scene, sun, wear,
     height: backdrop.height,
     sunAt: (x, z) => 1 - shade.at(x, z),
     update(eye, ahead, dt, q) {
       shared.uTime.value += dt;
+      uniforms.uClose!.value = q.extras ? 1 : 0;
       terrain.view(eye, q.detail);
       props.view(eye, q.detail);
       flora.update(eye, ahead, q.flora);
+      if (shafts) shafts.mesh.visible = q.extras;
     },
     dispose() {
       terrain.dispose();
       material.dispose();
+      wear.dispose();
       disposePlace(place);
       backdrop.dispose();
       props.dispose();
       flora.dispose();
+      shafts?.dispose();
       sky.dispose();
       shade.dispose();
       environment.dispose();

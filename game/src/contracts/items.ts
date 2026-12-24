@@ -28,6 +28,7 @@ export const STATS = {
   gripLoam: 'higher',
   gripSand: 'higher',
   gripMud: 'higher',
+  gripConcrete: 'higher',
   brakePower: 'higher',
   wheelInertia: 'lower',
   stability: 'higher',

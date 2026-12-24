@@ -14,58 +14,75 @@ export interface Quality {
   detail: number;
   /** Share of dust and dirt. */
   particles: number;
+  /** The dearer touches: grain right by the camera, shafts of light, more loose stones. */
+  extras: boolean;
 }
 
 export const QUALITY: Record<Exclude<QualityName, 'auto'>, Quality> = {
-  low: { pixels: 1, shadow: 1024, shade: 1024, flora: 0.2, detail: 0.6, particles: 0.6 },
-  medium: { pixels: 1.35, shadow: 1024, shade: 2048, flora: 0.6, detail: 0.85, particles: 0.85 },
-  high: { pixels: 1.8, shadow: 2048, shade: 2048, flora: 1, detail: 1, particles: 1 },
+  low: { pixels: 1, shadow: 1024, shade: 1024, flora: 0.2, detail: 0.6, particles: 0.6, extras: false },
+  medium: { pixels: 1.35, shadow: 1024, shade: 2048, flora: 0.6, detail: 0.85, particles: 0.85, extras: false },
+  high: { pixels: 1.8, shadow: 2048, shade: 2048, flora: 1, detail: 1, particles: 1, extras: true },
 };
 
-/** Auto starts near the top and steps down this list. */
+/**
+ * What Auto chooses from. First only the number of pixels, in steps too small
+ * to notice; things are left out only when that is not enough.
+ */
 export const AUTO: readonly Quality[] = [
-  { ...QUALITY.high, pixels: 1.6 },
-  { ...QUALITY.high, pixels: 1.3, flora: 0.75 },
-  { ...QUALITY.high, pixels: 1.1, flora: 0.5, detail: 0.8 },
-  { ...QUALITY.high, pixels: 0.95, flora: 0.25, detail: 0.7, particles: 0.7 },
-  { ...QUALITY.high, pixels: 0.8, flora: 0, detail: 0.5, particles: 0.6 },
+  ...[1.8, 1.7, 1.6, 1.5, 1.4, 1.3, 1.2, 1.1].map((pixels) => ({ ...QUALITY.high, pixels })),
+  { ...QUALITY.high, pixels: 1.1, flora: 0.5, detail: 0.8, extras: false },
+  { ...QUALITY.high, pixels: 0.95, flora: 0.25, detail: 0.7, particles: 0.7, extras: false },
+  { ...QUALITY.high, pixels: 0.8, flora: 0, detail: 0.5, particles: 0.6, extras: false },
 ];
+/** Where Auto begins, with room to go either way. */
+export const START = 2;
+/** From here on Auto leaves things out. */
+export const PLAINER = 8;
 
-/** A frame later than this counts as slow at 60 a second, ms. */
-const LATE = 19.5;
+/** A frame this much longer than the screen's own is late. */
+const LATE = 1.35;
+/** The screen's own time for a frame lies between these, ms; 60 a second is as fast as anything needs to be. */
+const FASTEST = 16.6, SLOWEST = 20.5;
 const WINDOW = 40;
 /** Seconds of good frames before trying a step up again; doubles each time that fails. */
 const PATIENCE = 12;
 
 export class Governor {
-  step = 0;
-  private sum = 0;
+  private times = new Float32Array(WINDOW);
   private count = 0;
   private good = 0;
   private patience = PATIENCE;
   private rose = false;
+  private screen = SLOWEST;
 
-  constructor(private steps = AUTO.length) {}
+  constructor(public step = START, private steps = AUTO.length) {}
 
   /** Takes the time between two frames, ms. True when `step` has changed. */
   frame(ms: number): boolean {
     // Loading, or a hidden tab: says nothing about drawing speed.
     if (!(ms > 0) || ms > 250) return false;
-    this.sum += ms;
-    if (++this.count < WINDOW) return false;
-    const mean = this.sum / this.count;
-    const seconds = this.sum / 1000;
-    this.sum = this.count = 0;
-    if (mean > LATE) {
+    this.times[this.count++] = ms;
+    if (this.count < WINDOW) return false;
+    this.count = 0;
+    this.times.sort();
+    this.screen = Math.max(FASTEST, Math.min(this.screen, this.times[4]!));
+    let sum = 0, late = 0;
+    for (let i = 0; i < WINDOW; i++) {
+      sum += this.times[i]!;
+      if (this.times[i]! > this.screen * LATE) late++;
+    }
+    // One long frame is something else getting in the way.
+    if (late > WINDOW * 0.08) {
       if (this.rose) this.patience = Math.min(300, this.patience * 2);
       this.rose = false;
       this.good = 0;
       if (this.step >= this.steps - 1) return false;
       // Far too slow: do not creep there.
-      this.step = Math.min(this.steps - 1, this.step + (mean > 32 ? 2 : 1));
+      const share = late / WINDOW;
+      this.step = Math.min(this.steps - 1, this.step + (sum / WINDOW > 40 ? 4 : share > 0.6 ? 2 : 1));
       return true;
     }
-    this.good += seconds;
+    this.good += sum / 1000;
     if (this.step === 0 || this.good < this.patience) return false;
     this.good = 0;
     this.rose = true;

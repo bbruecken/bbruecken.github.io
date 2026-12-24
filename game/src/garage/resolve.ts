@@ -113,6 +113,7 @@ const APPLY: Record<Stat, Apply> = {
   gripLoam: grip('loam'),
   gripSand: grip('sand'),
   gripMud: grip('mud'),
+  gripConcrete: grip('concrete'),
   brakePower: (d, v) => {
     for (const end of [d.spec.front, d.spec.rear]) end.wheel.brakeTorque *= v;
   },

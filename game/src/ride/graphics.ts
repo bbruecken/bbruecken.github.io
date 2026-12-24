@@ -1,7 +1,7 @@
 /** The graphics settings: what is kept, and the block for the menu. */
-import { el } from '../lab/dom.ts';
+import { el, setText } from '../lab/dom.ts';
 import type { KeyValueStore } from '../progression/save.ts';
-import type { QualityName } from '../render/quality.ts';
+import { AUTO, PLAINER, type QualityName } from '../render/quality.ts';
 
 export interface GraphicsSettings {
   quality: QualityName;
@@ -38,7 +38,7 @@ export function saveGraphics(g: GraphicsSettings, open: () => KeyValueStore = ()
 }
 
 /** Writes into `settings` and tells `onChange`. */
-export function graphicsPanel(settings: GraphicsSettings, onChange: () => void): HTMLElement {
+export function graphicsPanel(settings: GraphicsSettings, onChange: () => void): { node: HTMLElement; show(drawn: { width: number; height: number; step: number }): void } {
   const quality = el('select', { 'data-test': 'quality' },
     ...(['auto', 'low', 'medium', 'high'] as const).map((q) => el('option', { value: q }, NAMES[q])));
   quality.value = settings.quality;
@@ -55,7 +55,21 @@ export function graphicsPanel(settings: GraphicsSettings, onChange: () => void):
     });
     return el('label', { class: 'field' }, el('span', {}, label), input);
   };
-  return el('div', { class: 'graphics' },
-    el('label', { class: 'field' }, el('span', {}, 'Graphics'), quality),
+  const inUse = el('p', { class: 'marking', 'data-test': 'graphics-in-use' });
+  const node = el('div', { class: 'graphics' },
+    el('label', { class: 'field' }, el('span', {}, 'Graphics'), quality), inUse,
     box('Wider view at speed', 'widen'), box('Landing shake', 'shake'));
+  return {
+    node,
+    /** What is on screen right now: Auto may have turned things down. */
+    show({ width, height, step }) {
+      setText(inUse, inUseText(settings.quality, width, height, step));
+    },
+  };
+}
+
+export function inUseText(quality: QualityName, width: number, height: number, step: number): string {
+  const level = quality !== 'auto' ? NAMES[quality]
+    : step < PLAINER ? 'Auto, full detail' : `Auto, detail turned down ${step - PLAINER + 1} of ${AUTO.length - PLAINER} steps to keep up`;
+  return `In use: ${level}, ${width} × ${height} pixels`;
 }

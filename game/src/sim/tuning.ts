@@ -82,6 +82,7 @@ const START = {
       sand: { sharp: 0.5, slideLoss: 0.2, rolling: 0.12, sink: 0.9, plough: 0.45, dig: 0.13 },
       mud: { sharp: 0.6, slideLoss: 0.28, rolling: 0.08, sink: 0.7, plough: 0.25, dig: 0.1 },
       grass: { sharp: 1, slideLoss: 0.38, rolling: 0.035, sink: 0.5, plough: 0.1, dig: 0.05 },
+      concrete: { sharp: 0.95, slideLoss: 0.42, rolling: 0.014, sink: 0.15, plough: 0.02, dig: 0 },
     } satisfies Record<Surface, SurfaceFeel>,
     /**
      * Sideways grip gained with the bike leaned `full` further than the line from the

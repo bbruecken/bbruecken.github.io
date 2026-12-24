@@ -1,10 +1,11 @@
 /** Everything beside the track, drawn in as few calls as possible: one instanced mesh per shape and part of the map. */
 import {
   BufferAttribute, CanvasTexture, Color, DoubleSide, FrontSide, Group, IcosahedronGeometry, InstancedMesh,
-  Matrix4, Mesh, MeshLambertMaterial, Quaternion, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material,
+  Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material,
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { foliageTexture } from './foliage-texture.ts';
+import { builtShape } from './built.ts';
 import { Kit, type P3 } from './kit.ts';
 import { hash2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -211,6 +212,18 @@ function words(wanted: Iterable<string>): Words {
         c.fill();
       }
     } else {
+      // A darker foot, slashes in two tones, and a keyline: printed boards rather than labels.
+      const dark = style === 3 ? 'rgba(20,23,27,0.16)' : 'rgba(0,0,0,0.26)';
+      c.fillStyle = dark;
+      c.fillRect(x, y + 50, CELL_W, 14);
+      for (let i = 0; i < 3; i++) {
+        c.beginPath();
+        c.moveTo(x + 4 + i * 11, y + 64);
+        c.lineTo(x + 26 + i * 11, y);
+        c.lineTo(x + 32 + i * 11, y);
+        c.lineTo(x + 10 + i * 11, y + 64);
+        c.fill();
+      }
       c.fillStyle = 'rgba(255,255,255,0.16)';
       c.beginPath();
       c.moveTo(x + 176, y + 64);
@@ -218,11 +231,18 @@ function words(wanted: Iterable<string>): Words {
       c.lineTo(x + 256, y);
       c.lineTo(x + 256, y + 64);
       c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.75)';
+      c.lineWidth = 2;
+      c.strokeRect(x + 4, y + 4, CELL_W - 8, CELL_H - 8);
       c.fillStyle = style === 3 ? '#14171b' : '#ffffff';
       c.font = 'italic 900 44px system-ui, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 3, CELL_W - 24);
+      c.lineJoin = 'round';
+      c.lineWidth = 7;
+      c.strokeStyle = style === 3 ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.45)';
+      c.strokeText(text, x + CELL_W / 2, y + CELL_H / 2 + 3, CELL_W - 44);
+      c.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 3, CELL_W - 44);
     }
     c.restore();
   }
@@ -256,13 +276,14 @@ export interface Props {
   dispose(): void;
 }
 
-export interface Scenery { trees: readonly Prop[]; height(x: number, z: number): number }
+export interface Scenery { trees: readonly Prop[]; dressing: readonly Prop[]; height(x: number, z: number): number }
 
 export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Scenery): Props {
   const { theme, ground } = map;
   const group = new Group();
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T): T => (trash.push(x), x);
+  const placed = [...map.props, ...scenery.dressing];
   const lit = { key: 'prop', sunlight: 'float sunlit = 1.0;' };
   const solid = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, lit));
   // Its own copy for the one mesh that is not instanced: sharing makes Three look up the program again every frame.
@@ -272,7 +293,8 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
     vertex: [['#include <begin_vertex>', `$&
       float loose = clamp( - position.z * 1.5, 0.0, 1.0 );
       vec3 home = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
-      transformed.x += loose * 0.11 * sin( uTime * 5.0 + position.z * 6.0 + position.y * 1.6 + home.z );`]],
+      float gust = 0.6 + 0.4 * sin( uTime * 0.7 + home.x * 0.05 + home.z * 0.03 );
+      transformed.x += loose * gust * ( 0.17 * sin( uTime * 6.0 + position.z * 6.0 + position.y * 1.6 + home.z ) + 0.05 * sin( uTime * 13.0 + position.y * 5.0 + home.x ) );`]],
   }));
   const leaf = keep(decorate(new MeshLambertMaterial({
     vertexColors: true, map: foliageTexture(), alphaTest: 0.42, side: DoubleSide,
@@ -280,7 +302,10 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
     ...lit, key: 'leaf', vertexHead: 'uniform float uTime;',
     vertex: [['#include <begin_vertex>', `$&
       vec3 home = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
-      transformed.xz += 0.012 * position.y * sin( uTime * vec2( 1.1, 0.9 ) + home.x + position.y * 0.4 );`]],
+      // The whole tree leans with gusts that cross the map; single sprays flutter.
+      float gust = 0.55 + 0.45 * sin( uTime * 0.6 + home.x * 0.04 + home.z * 0.025 );
+      transformed.xz += gust * 0.016 * position.y * ( sin( uTime * vec2( 1.3, 1.0 ) + home.x + position.y * 0.3 ) + vec2( 0.8, 0.3 ) );
+      transformed += gust * 0.035 * length( position.xz ) * sin( uTime * vec3( 4.1, 5.3, 4.7 ) + position.zxy * 3.1 + home.z );`]],
     fragment: [
       // Leaves let light through: shaded from the shape of the crown, never from the card's back.
       ['#include <normal_fragment_begin>', '$&\nnormal = normalize( vNormal );'],
@@ -302,6 +327,8 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
       if (tint) m.setColorAt(i, tint(p));
     });
     m.castShadow = cast;
+    // Leaves are full of holes, which cards hide badly: after whatever is solid.
+    if (material === leaf) m.renderOrder = 5;
     m.computeBoundingSphere();
     group.add(m);
     keep(m);
@@ -311,7 +338,7 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
   /** Sorts props of a kind into heaps that share a mesh. */
   const heaps = (kind: Prop['kind'], variants: number, patch = Infinity) => {
     const out = new Map<string, Prop[]>();
-    for (const p of map.props) {
+    for (const p of placed) {
       if (p.kind !== kind) continue;
       const v = (((p.variant ?? Math.floor(hash2(p.x * 10, p.z * 10) * variants)) % variants) + variants) % variants;
       const key = patch === Infinity ? `${v}` : `${v}|${Math.floor(p.x / patch)}|${Math.floor(p.z / patch)}`;
@@ -384,6 +411,22 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
     instance(shapes.get(shape)!, leaf, list, false, leafTint);
   }
 
+  // Buildings, ledges and the like, merged by neighbourhood.
+  const blocks = new Map<string, Kit>();
+  for (const p of map.props) {
+    const shape = builtShape(p, theme);
+    if (!shape) continue;
+    const key = `${Math.floor(p.x / 60)}|${Math.floor(p.z / 60)}`;
+    let kit = blocks.get(key);
+    if (!kit) blocks.set(key, kit = new Kit());
+    kit.add(shape.build(), at(p));
+  }
+  for (const kit of blocks.values()) {
+    const m = new Mesh(keep(kit.build()), single);
+    m.castShadow = m.receiveShadow = true;
+    group.add(m);
+  }
+
   // Boards, gates and banners: one mesh for the frames and one for all the words.
   const boards = map.props.filter((p) => textOf(p) !== null);
   if (boards.length > 0) {
@@ -425,6 +468,13 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
         f.color(0x1b1e22).box([half * 2 + 0.6, 1.15, 0.3], [0, top - 0.55, 0]);
         f.color(c).box([half * 2 + 0.7, 0.12, 0.34], [0, top + 0.08, 0]).box([half * 2 + 0.7, 0.08, 0.34], [0, top - 1.16, 0]);
         both(4.4, 1.05, top - 1.08, 0.16);
+        // Bunting along the underside.
+        const flags = Math.round(half * 2 / 0.5);
+        for (let i = 0; i < flags; i++) {
+          const x = -half + 0.25 + i * 0.5, sag = 0.16 * Math.sin(((i % 6) / 5) * Math.PI), y = top - 1.2 - sag;
+          f.color(i % 2 ? WHITE : team(i >> 1));
+          f.quad([x + 0.2, y, 0], [x - 0.2, y, 0], [x, y - 0.42, 0.03], [x, y - 0.42, 0.03]).quad([x - 0.2, y, 0], [x + 0.2, y, 0], [x, y - 0.42, 0.03], [x, y - 0.42, 0.03]);
+        }
         // A chequered line on the ground, laid over whatever shape it has.
         const n = Math.round(half * 2 / 0.45), sin = Math.sin(p.heading), cos = Math.cos(p.heading);
         for (let i = 0; i < n; i++)
@@ -447,6 +497,32 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
       m.castShadow = true;
       group.add(m);
     }
+  }
+
+  // Soft dark where things meet the ground: the sun's own shade is baked, this is the light of the sky they keep out.
+  const ROUND: Partial<Record<Prop['kind'], readonly [wide: number, long: number]>> = {
+    tree: [1.5, 1.5], bush: [0.95, 0.95], rock: [1.05, 0.9], bale: [0.62, 0.95], tyres: [0.62, 0.62], cone: [0.3, 0.3], fence: [0.35, 1.45],
+    tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], post: [0.2, 0.2], banner: [0.25, 1.6],
+  };
+  const resting = placed.filter((p) => ROUND[p.kind]);
+  if (resting.length > 0) {
+    const flat = keep(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
+    const dark = keep(new ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      vertexShader: 'varying vec3 vAt; void main() { vec4 p = modelViewMatrix * instanceMatrix * vec4( position, 1.0 ); vAt = vec3( position.xz, - p.z ); gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'varying vec3 vAt; void main() { float r = 1.0 - min( 1.0, length( vAt.xy ) ); gl_FragColor = vec4( 0.03, 0.025, 0.02, 0.62 * r * r * ( 3.0 - 2.0 * r ) * ( 1.0 - smoothstep( 40.0, 90.0, vAt.z ) ) ); }',
+    }));
+    const m = new InstancedMesh(flat, dark, resting.length);
+    const up = new Vector3(0, 1, 0), lie = new Quaternion(), turn = new Quaternion(), size = new Vector3(), spot = new Vector3(), matrix = new Matrix4();
+    resting.forEach((p, i) => {
+      const n = ground.normal(p.x, p.z), [w, l] = ROUND[p.kind]!, k = p.scale ?? 1;
+      lie.setFromUnitVectors(up, spot.set(n.x, n.y, n.z)).multiply(turn.setFromAxisAngle(up, p.heading));
+      m.setMatrixAt(i, matrix.compose(spot.set(p.x, ground.height(p.x, p.z) + 0.025, p.z), lie, size.set(w * k, 1, l * k)));
+    });
+    m.renderOrder = 1;
+    m.computeBoundingSphere();
+    group.add(m);
+    keep(m);
   }
 
   return {

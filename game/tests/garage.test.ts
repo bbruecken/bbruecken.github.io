@@ -91,6 +91,7 @@ describe('resolveSpec', () => {
     gripLoam: (s) => s.rear.wheel.grip.loam,
     gripSand: (s) => s.rear.wheel.grip.sand,
     gripMud: (s) => s.front.wheel.grip.mud,
+    gripConcrete: (s) => s.rear.wheel.grip.concrete,
     brakePower: (s) => s.front.wheel.brakeTorque,
     wheelInertia: (s) => s.rear.wheel.inertia,
     stability: (s) => s.stability,

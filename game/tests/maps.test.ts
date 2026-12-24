@@ -20,8 +20,9 @@ const memory = () => {
   return () => ({ getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
 };
 
-test('the test track is the one old recordings were ridden on', () => {
-  expect(mapHash(getMap('test-track'))).toBe('6a2f4c3e');
+test('the terrain of the test track is the one old recordings were ridden on', () => {
+  // Its gates and signs became solid later, which counts as another track.
+  expect(mapHash(getMap('test-track'))).not.toBe('6a2f4c3e');
   expect(groundHash(createTestTrack())).toBe('6a2f4c3e');
   expect(getMap('no-such-map')).toBe(getMap());
   expect(getMap().id).toBe('test-track');

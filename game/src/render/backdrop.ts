@@ -4,7 +4,7 @@ import {
   PlaneGeometry, ShaderMaterial, Sprite, SpriteMaterial, Vector3, type Material,
 } from 'three';
 import type { MapDef, Prop } from '../contracts/map.ts';
-import type { GroundMaps } from './ground-maps.ts';
+import { pastEdge, type GroundMaps } from './ground-maps.ts';
 import { Kit } from './kit.ts';
 import { TEAM } from './props.ts';
 import { fbm2, seeded } from './rand.ts';
@@ -21,6 +21,8 @@ export interface Backdrop {
   /** Drawn ground everywhere: the map's own inside it, scenery beyond. */
   height(x: number, z: number): number;
   trees: Prop[];
+  /** Low plants and flags that dress the map itself; all of them things a bike goes through. */
+  dressing: Prop[];
   seaward: Vector3;
   dispose(): void;
 }
@@ -107,16 +109,34 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   // ---- Trees out there ----
   const trees: Prop[] = [];
-  const count = { forest: 900, training: 420, coast: 200, desert: 70, stadium: 0 }[map.theme];
+  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60 }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
     const p = out[Math.floor(next() * row)]!;
-    const t = 6 + next() ** 1.6 * 190;
+    const t = (map.theme === 'training' ? 2.5 : 6) + next() ** (map.theme === 'training' ? 2.3 : 1.6) * 190;
     const x = p.x + p.nx * t + (next() - 0.5) * 6, z = p.z + p.nz * t + (next() - 0.5) * 6;
     if (x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3) continue;
     if (fbm2(x / 40, z / 40, 2, 5) < (map.theme === 'forest' ? 0.3 : 0.47)) continue;
     if (look.sea && height(x, z) < seaLevel + 2) continue;
     trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * 2) + (map.theme === 'training' ? 1 : 0) });
+  }
+
+  // ---- On the map: bushes well off the track, and flags at each gate ----
+  const dressing: Prop[] = [];
+  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0 }[map.theme];
+  for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
+    const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);
+    if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;
+    dressing.push({ kind: 'bush', x, z, heading: next() * 6.28, scale: 0.5 + next() * 0.6, variant: Math.floor(next() * 5) });
+  }
+  for (const gate of map.props) {
+    if (gate.kind !== 'gate') continue;
+    const half = map.route.halfWidth(map.route.locate(gate.x, gate.z).s) + 2.1, sin = Math.sin(gate.heading), cos = Math.cos(gate.heading);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 3; i++) {
+        const across = side * (half + 0.25 * i), along = -5 + i * 2.6;
+        dressing.push({ kind: 'flag', x: gate.x + across * cos + along * sin, z: gate.z - across * sin + along * cos, heading: gate.heading + 0.5 * side, scale: 1.15, variant: i + (side > 0 ? 1 : 0) });
+      }
   }
 
   // ---- Sea ----
@@ -160,7 +180,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   if (look.indoors) addStadium(group, keep, shared, out, base);
 
-  return { group, height, trees, seaward, dispose: () => trash.forEach((t) => t.dispose()) };
+  return { group, height, trees, dressing, seaward, dispose: () => trash.forEach((t) => t.dispose()) };
 }
 
 /** Two tiers of stands round the whole floor, a dark roof, and banks of lamps along its edge. */
@@ -214,16 +234,24 @@ function addStadium(
           vec2 seat = vSeat / vec2( 0.62, 0.95 );
           vec2 id = floor( seat ); vec2 in_ = fract( seat ) - vec2( 0.5, 0.0 );
           float r1 = hash( id ), r2 = hash( id + 71.3 );
-          float here = step( 0.14, r1 );
-          float hop = 0.06 * sin( uTime * ( 3.0 + 4.0 * r2 ) + r1 * 40.0 ) * step( 0.55, r2 );
-          float body = step( abs( in_.x + ( r2 - 0.5 ) * 0.16 ), 0.33 ) * step( in_.y, 0.58 + hop );
-          float head = 1.0 - smoothstep( 0.13, 0.17, length( ( in_ - vec2( ( 0.5 - r2 ) * 0.16, 0.74 + hop ) ) * vec2( 0.8, 1.0 ) ) );
-          vec3 shirt = mix( uTeam[ int( floor( r2 * 4.99 ) ) ], vec3( 0.55 + 0.4 * r1 ), step( 0.55, fract( r1 * 17.0 ) ) );
-          vec3 person = mix( diffuseColor.rgb, shirt * 0.8, body * here );
-          person = mix( person, mix( vec3( 0.55, 0.32, 0.2 ), vec3( 0.8, 0.55, 0.42 ), r2 ), head * here );
           // Too small to make out: the average, so it does not shimmer.
-          float tiny = smoothstep( 0.4, 1.3, max( fwidth( seat.x ), fwidth( seat.y ) ) );
-          diffuseColor.rgb = mix( person, mix( vec3( 0.2, 0.16, 0.15 ), uTeam[ int( floor( hash( floor( seat / 4.0 ) ) * 4.99 ) ) ], 0.16 ) * ( 0.6 + 0.8 * hash( floor( seat / 3.0 ) + 9.0 ) ), tiny );
+          float tiny = smoothstep( 0.16, 0.42, max( fwidth( seat.x ), fwidth( seat.y ) ) );
+          vec3 person = vec3( 0.0 );
+          if ( tiny < 1.0 ) {
+            float here = step( 0.14, r1 );
+            float hop = 0.06 * sin( uTime * ( 3.0 + 4.0 * r2 ) + r1 * 40.0 ) * step( 0.55, r2 );
+            float body = step( abs( in_.x + ( r2 - 0.5 ) * 0.16 ), 0.33 ) * step( in_.y, 0.58 + hop );
+            float head = 1.0 - smoothstep( 0.13, 0.17, length( ( in_ - vec2( ( 0.5 - r2 ) * 0.16, 0.74 + hop ) ) * vec2( 0.8, 1.0 ) ) );
+            vec3 shirt = mix( uTeam[ int( floor( r2 * 4.99 ) ) ], vec3( 0.55 + 0.4 * r1 ), step( 0.55, fract( r1 * 17.0 ) ) );
+            person = mix( diffuseColor.rgb, shirt * 0.8, body * here );
+            person = mix( person, mix( vec3( 0.55, 0.32, 0.2 ), vec3( 0.8, 0.55, 0.42 ), r2 ), head * here );
+          }
+          // Smooth, and from a picture with small versions of itself, so it stays calm at any slant.
+          vec4 blur = texture2D( uDetail, seat / vec2( 34.0, 26.0 ) );
+          vec3 mass = mix( vec3( 0.17, 0.14, 0.14 ), mix( vec3( 0.34, 0.3, 0.29 ), mix( uTeam[0], uTeam[1], smoothstep( 0.35, 0.65, blur.b ) ), 0.3 ), 0.3 ) * ( 0.75 + 0.6 * blur.r );
+          mass *= 0.86 + 0.28 * smoothstep( 0.2, 0.8, fract( seat.y ) ) * ( 1.0 - smoothstep( 0.4, 0.9, fwidth( seat.y ) ) );
+          person *= 0.72;
+          diffuseColor.rgb = mix( person, mass, tiny );
           glowing = vec3( 2.5 ) * step( 0.9993, hash( id + floor( uTime * 7.0 + r1 * 9.0 ) ) );
           diffuseColor.rgb *= 0.55 + 0.75 * exp( - vSeat.y * 0.09 );
         } else if ( vKind > 1.5 ) {

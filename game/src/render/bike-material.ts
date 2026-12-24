@@ -28,16 +28,17 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
     vertexHead: `
       attribute vec3 color; attribute vec4 surf; attribute vec2 grime; attribute vec2 decal;
       uniform vec3 uTints[5]; uniform vec4 uCover[${N}]; uniform float uWet[${N}];
-      varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie;`,
+      varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth;`,
     vertex: [['#include <begin_vertex>', `$&
       vPaint = color * uTints[ int( surf.z + 0.5 ) ];
       vSurf = surf.xy; vDecal = decal; vSpot = position; vLie = abs( normal );
+      vCloth = step( 2.5, surf.z ) * step( 0.7, surf.x );
       int zone = int( grime.x + 0.5 );
       vMud = uCover[ zone ]; vGrime = vec2( grime.y, uWet[ zone ] );`]] as const,
     fragmentHead: `
       uniform sampler2D uDecals; uniform float uSunlit;
-      varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie;
-      float gRough; float gMetal; float gHeap;`,
+      varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth;
+      float gRough; float gMetal; float gHeap; float gFold = 0.0;`,
     fragment: [
       ['#include <color_fragment>', `
         vec3 paint = vPaint;
@@ -61,6 +62,13 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
         float covered = max( caked, film );
         gRough = mix( gRough, mix( 0.95, 0.32, vGrime.y * vGrime.y ), covered );
         gMetal *= 1.0 - covered;
+        // Loose cloth: long soft creases pulled across the body and tight ones at the joints, darker in the folds.
+        if ( vCloth > 0.5 ) {
+          vec4 crease = texture2D( uDetail, vec2( vSpot.x * 0.5 + vSpot.z * 0.7, vSpot.y * 1.7 + vSpot.x * 0.6 ) );
+          float folds = abs( crease.b - 0.5 ) * 2.0;
+          gFold = smoothstep( 0.0, 0.55, folds ) * 1.9;
+          paint *= 0.76 + 0.3 * smoothstep( 0.0, 0.4, folds );
+        }
         gHeap = caked * ( 0.4 + 0.6 * patchy );
         diffuseColor.rgb = paint;`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;'],
@@ -71,7 +79,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
           vec3 px = dFdx( - vViewPosition ), py = dFdy( - vViewPosition );
           vec3 r1 = cross( py, normal ), r2 = cross( normal, px );
           float det = dot( px, r1 );
-          vec2 dh = vec2( dFdx( gHeap ), dFdy( gHeap ) ) * 0.006;
+          vec2 dh = vec2( dFdx( gHeap + gFold ), dFdy( gHeap + gFold ) ) * 0.006;
           normal = normalize( abs( det ) * normal - sign( det ) * ( dh.x * r1 + dh.y * r2 ) );
         }`],
     ] as const,

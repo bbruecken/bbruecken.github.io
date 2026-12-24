@@ -9,7 +9,7 @@ import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
 
-const tones: Tones = { hardpack: 0xb3a695, loam: 0x7a5c45, sand: 0xd8c690, mud: 0x54433a, grass: 0x6f8a58 };
+const tones: Tones = { hardpack: 0xb3a695, loam: 0x7a5c45, sand: 0xd8c690, mud: 0x54433a, grass: 0x6f8a58, concrete: 0x908d86 };
 const R = 0.33;
 /** A rear wheel at `speed` m/s whose tread moves at `tread` m/s. */
 const wheel = (speed: number, tread: number, over: Partial<WheelInput> = {}): WheelInput =>

@@ -1,5 +1,5 @@
 /** Sky, clouds and the far hills, all in one shader on a box round the camera. */
-import { BackSide, BoxGeometry, Color, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Mesh, ShaderMaterial, Vector3 } from 'three';
 import type { Shared } from './shade.ts';
 import type { Look } from './theme.ts';
 
@@ -50,7 +50,8 @@ const FRAGMENT = `
     float turn = atan( d.x, d.z ) / 6.2831853 + 0.5;
     float open = uSea * smoothstep( 0.05, 0.45, dot( normalize( d.xz ), uSeaDir.xz ) );
     float soft = max( fwidth( d.y ), 0.0004 ) * 1.2;
-    for ( int i = 2; i >= 0; i -- ) {
+    // No hill reaches higher than this.
+    if ( d.y < uHillHeight * 1.8 + 0.03 ) for ( int i = 2; i >= 0; i -- ) {
       if ( float( i ) >= uHillCount ) continue;
       float layer = float( i );
       float top = ridge( turn, layer ) * uHillHeight * ( 0.55 + 0.35 * layer ) * ( 1.0 - open );
@@ -74,11 +75,11 @@ const FRAGMENT = `
     gl_FragColor = vec4( sky, 1.0 );
   }`;
 
-export interface Sky { mesh: Mesh<BoxGeometry, ShaderMaterial>; dispose(): void }
+export interface Sky { mesh: Mesh<BufferGeometry, ShaderMaterial>; dispose(): void }
 
 export function createSky(look: Look, shared: Shared, seaward: Vector3): Sky {
   const material = new ShaderMaterial({
-    side: BackSide, depthWrite: false, fog: false, toneMapped: false,
+    depthWrite: false, fog: false, toneMapped: false,
     uniforms: {
       uSun: shared.uSun, uTime: shared.uTime, uDetail: shared.uDetail, uGlow: shared.uGlow,
       uZenith: { value: screen(look.zenith) }, uHorizon: { value: screen(look.horizon) },
@@ -90,15 +91,14 @@ export function createSky(look: Look, shared: Shared, seaward: Vector3): Sky {
     vertexShader: `
       varying vec3 vDir;
       void main() {
-        vDir = position;
-        // Stays round the camera and behind everything.
-        vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 );
-        // A hair in front of the far plane, or rounding clips it away here and there.
-        gl_Position = vec4( p.xy, p.w * 0.99999, p.w );
+        // One triangle over the whole screen; which way each corner looks follows from the camera.
+        vDir = vec3( position.x / projectionMatrix[0][0], position.y / projectionMatrix[1][1], - 1.0 ) * mat3( viewMatrix );
+        gl_Position = vec4( position.xy, 0.99999, 1.0 );
       }`,
     fragmentShader: FRAGMENT,
   });
-  const mesh = new Mesh(new BoxGeometry(2, 2, 2), material);
+  const corners = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const mesh = new Mesh(corners, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 10; // after everything solid, so only open sky is shaded
   return {

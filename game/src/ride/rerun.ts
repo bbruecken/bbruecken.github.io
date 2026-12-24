@@ -4,6 +4,7 @@ import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBikeSim, DEFAULT_ASSIST, writeTuning } from '../sim/index.ts';
 import { createTestTrack } from '../sim/ground.ts';
+import { OBSTACLES } from '../sim/obstacles.ts';
 import { createPowertrain } from '../sim/powertrain/index.ts';
 import { resolveSpec } from '../garage/resolve.ts';
 import { CHECK, CHECK_FIELDS, decodeInputs, stateOf, type Attempt, type Change } from './record.ts';
@@ -31,6 +32,7 @@ export function mapHash(map: MapDef): string {
   let found = hashes.get(map);
   if (found) return found;
   const { ground, route, region } = map;
+  const solids = ground.solids?.all ?? [];
   if (map.id === 'test-track') found = groundHash(ground);
   else {
     let text = '';
@@ -45,6 +47,10 @@ export function mapHash(map: MapDef): string {
     for (let x = region.x0; x <= region.x1; x += 7.3) for (let z = region.z0; z <= region.z1; z += 7.3) add(x, z);
     found = hash(text);
   }
+  // Sizes and places to the centimetre; a map without any keeps the hash it had.
+  if (solids.length > 0)
+    found = hash(found + solids.map((s) => [s.kind, s.shape, ...[s.x, s.z, s.heading, s.radius, s.half, s.bottom, s.top, s.rise ?? 0]
+      .map((v) => v.toFixed(2))].join()).join(';'));
   hashes.set(map, found);
   return found;
 }
@@ -72,7 +78,7 @@ export function simBuild(ground: Ground = createTestTrack()): string {
       if (i % 120 === 119) states.push(stateOf(sim, i).map((v) => v.toPrecision(10)).join());
     }
   }
-  build = hash([JSON.stringify(simTuning()), groundHash(ground), ...states].join(';'));
+  build = hash([JSON.stringify(simTuning()), JSON.stringify(OBSTACLES), groundHash(ground), ...states].join(';'));
   return build;
 }
 

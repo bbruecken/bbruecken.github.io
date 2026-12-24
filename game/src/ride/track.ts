@@ -11,11 +11,26 @@ export type FeatureId = string;
 const REACH = 40;
 const VERGE = 7;
 
+/** Of the spots with a place of their own. */
+function nearest(spots: MapDef['spots'], x: number, z: number): TrackPoint | null {
+  let best: TrackPoint | null = null;
+  let least = Infinity;
+  for (const { at } of spots) {
+    const d = at ? Math.hypot(at.x - x, at.z - z) : Infinity;
+    if (d < least) [best, least] = [at!, d];
+  }
+  return best;
+}
+
 /** Remembers the last spot passed. They only count in order, so cutting across skips nothing. */
 export class Progress {
   index = 0;
   /** Set while practising: every reset goes back here. */
   pinned: FeatureId | null = null;
+  /** In a race every reset goes back to the route, also from far away. */
+  racing = false;
+  /** Away from the route on a map to roam: the nearest of its start spots. */
+  private roaming: TrackPoint | null = null;
   /** Distance along the route when last on it. */
   private s = 0;
 
@@ -26,7 +41,8 @@ export class Progress {
   }
 
   get spot(): TrackPoint {
-    return this.map.route.at(this.at);
+    const spot = this.map.spots.find((f) => f.id === this.pinned);
+    return spot?.at ?? (spot || this.racing ? null : this.roaming) ?? this.map.route.at(this.at);
   }
 
   /** Call when the bike has been put at `spot`. */
@@ -36,7 +52,7 @@ export class Progress {
 
   /** Carries on from a distance already ridden, as after rejoining a race. */
   resume(s: number): void {
-    this.pinned = null;
+    this.pinned = this.roaming = null;
     this.index = this.map.route.checkpoints.reduce((best, c, i) => (c <= s ? i : best), 0);
     this.s = s;
   }
@@ -44,6 +60,7 @@ export class Progress {
   /** `null` goes back to following progress, from the start line. */
   startAt(feature: FeatureId | null): void {
     this.pinned = feature;
+    this.roaming = null;
     const s = this.map.spots.find((f) => f.id === feature)?.s ?? 0;
     this.index = this.map.route.checkpoints.reduce((best, c, i) => (c <= s ? i : best), 0);
     this.s = s;
@@ -53,7 +70,11 @@ export class Progress {
   update(x: number, z: number): boolean {
     const { route } = this.map;
     const { s, off } = route.locate(x, z, this.s);
-    if (off > route.halfWidth(s) + VERGE) return false;
+    if (off > route.halfWidth(s) + VERGE) {
+      this.roaming = nearest(this.map.spots, x, z);
+      return false;
+    }
+    this.roaming = null;
     this.s = s;
     const next = route.checkpoints[this.index + 1];
     if (next !== undefined) {

@@ -11,14 +11,15 @@ import { createFeel } from '../src/render/feel.ts';
 import { pastEdge, readGround, routeField, tiled } from '../src/render/ground-maps.ts';
 import { bendJoint } from '../src/render/ik.ts';
 import { Mud, type MudInput } from '../src/render/mud.ts';
-import { AUTO, Governor } from '../src/render/quality.ts';
+import { AUTO, Governor, PLAINER, QUALITY, START } from '../src/render/quality.ts';
 import { fbm2, noise2 } from '../src/render/rand.ts';
 import { ARM, LEG, R } from '../src/render/rider-mesh.ts';
 import { sagOf, standingPoint } from '../src/render/riders.ts';
+import { trackPlace } from '../src/render/wear.ts';
 import { createRoost } from '../src/render/roost-layer.ts';
 import { tileData } from '../src/render/terrain.ts';
 import { LOOKS, tonesOf } from '../src/render/theme.ts';
-import { DEFAULT_GRAPHICS, GRAPHICS_KEY, loadGraphics, saveGraphics } from '../src/ride/graphics.ts';
+import { DEFAULT_GRAPHICS, GRAPHICS_KEY, inUseText, loadGraphics, saveGraphics } from '../src/ride/graphics.ts';
 import { geometryOf } from '../src/ride/pose.ts';
 import { DT, RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
@@ -130,6 +131,20 @@ test('surfaces, hollows and the edge of the track are read off a map', () => {
   expect(pastEdge(m, -30, 200)).toBeGreaterThan(100);
 });
 
+test.each(MAPS.map((m) => m.id))('%s: a wheel on the line is found on the rolled-out track', (id) => {
+  const map = getMap(id), m = readGround(map), out = { across: 0, along: 0 };
+  let known = 0, tries = 0;
+  for (let s = 8; s < map.route.length - 8; s += 7.3) {
+    const p = map.route.at(s), side = 1.5;
+    tries++;
+    if (!trackPlace(m, p.x + Math.cos(p.heading) * side, p.z - Math.sin(p.heading) * side, out)) continue;
+    known++;
+    expect(Math.abs(out.across - side)).toBeLessThan(0.8);
+  }
+  expect(known / tries).toBeGreaterThan(0.9);
+  expect(trackPlace(m, map.region.x0 - 50, 0, out)).toBe(false);
+});
+
 // ---- Rider ----
 
 test('a two-bone limb reaches its target, bends towards the hint and stretches only when it must', () => {
@@ -176,6 +191,31 @@ test.each([...BIKES.values()].map((b) => [b.id, b] as const))('%s: hands stay on
   expect(off('no-footer')).toEqual([false, true]);
   expect(off('superman')).toEqual([false, true]);
   expect(off('seated')).toEqual([false, false]);
+});
+
+test('the rider stands in the air and over bumps, and hangs the inside leg out in a corner', () => {
+  const model = new BikeModel();
+  const foot = (side: number) => new Vector3().setFromMatrixPosition(model.mesh.skeleton.bones[R.foot + side]!.matrixWorld);
+  const hips = () => new Vector3().setFromMatrixPosition(model.mesh.skeleton.bones[R.hips]!.matrixWorld).y;
+  const ride = (lean: number, grounded: boolean, speed: number) => {
+    // Leaning left is a turn about +Z the negative way.
+    const o = { x: 0, y: 0, z: Math.sin(-lean / 2), w: Math.cos(lean / 2) };
+    for (let i = 0; i < 120; i++) {
+      model.carry(o, { x: 0, z: speed }, grounded, 0, 0, 1 / 60);
+      model.animate(parts(), 1 / 60);
+    }
+    model.root.updateMatrixWorld(true);
+  };
+  ride(0, true, 0);
+  const seat = hips(), pegs = [foot(0), foot(1)] as const;
+  ride(0, false, 12);
+  expect(hips()).toBeGreaterThan(seat + 0.08);
+  ride(0.6, true, 9);
+  expect(foot(0).distanceTo(pegs[0])).toBeGreaterThan(0.3);
+  expect(foot(1).distanceTo(pegs[1])).toBeLessThan(0.02);
+  ride(-0.6, true, 9);
+  expect(foot(1).distanceTo(pegs[1])).toBeGreaterThan(0.3);
+  expect(foot(0).distanceTo(pegs[0])).toBeLessThan(0.02);
 });
 
 test('one bike is one mesh of a sane size, and a plain one is far smaller', () => {
@@ -242,21 +282,36 @@ test('auto steps down when frames run late, comes back when they do not, and ign
   const run = (ms: number, seconds: number) => {
     for (let i = 0; i < (seconds * 1000) / ms; i++) g.frame(ms);
   };
-  run(16.7, 60);
+  run(16.7, 13);
+  expect(g.step).toBe(START - 1);
+  run(16.7, 30);
   expect(g.step).toBe(0);
   for (let i = 0; i < 100; i++) g.frame(400);
   expect(g.step).toBe(0);
-  run(24, 1.5);
-  expect(g.step).toBe(1);
-  run(45, 10);
+  run(50, 60);
   expect(g.step).toBe(AUTO.length - 1);
-  run(16.7, 14);
+  run(16.7, 26);
   expect(g.step).toBe(AUTO.length - 2);
   // A step up that proves too much is not tried again at once.
-  run(24, 1);
+  run(33.4, 1.5);
   expect(g.step).toBe(AUTO.length - 1);
-  run(16.7, 14);
+  run(16.7, 26);
   expect(g.step).toBe(AUTO.length - 1);
+});
+
+test('auto notices every third frame being late, takes it in small steps, and copes with a slower screen', () => {
+  const g = new Governor(0);
+  for (let i = 0; i < 40; i++) g.frame(i % 3 ? 16.7 : 33.3);
+  expect(g.step).toBe(1);
+  // A single stumble is not a trend.
+  for (let i = 0; i < 40; i++) g.frame(i === 7 ? 60 : 16.7);
+  expect(g.step).toBe(1);
+  const fifty = new Governor(0);
+  for (let i = 0; i < 400; i++) fifty.frame(20);
+  expect(fifty.step).toBe(0);
+  // Only pixels go at first: everything is still drawn.
+  for (const q of AUTO.slice(0, PLAINER)) expect({ ...q, pixels: 0 }).toEqual({ ...QUALITY.high, pixels: 0 });
+  AUTO.slice(1).forEach((q, i) => expect(q.pixels).toBeLessThanOrEqual(AUTO[i]!.pixels));
 });
 
 test('the view widens a little with speed and dips on landing, unless turned off', () => {
@@ -283,4 +338,10 @@ test('graphics settings survive a reload, and bad or blocked storage is harmless
   const blocked = () => { throw new Error('blocked'); };
   saveGraphics(DEFAULT_GRAPHICS, blocked);
   expect(loadGraphics(blocked)).toEqual(DEFAULT_GRAPHICS);
+});
+
+test('the panel says what is really being drawn', () => {
+  expect(inUseText('high', 3061, 1553, 0)).toBe('In use: High, 3061 × 1553 pixels');
+  expect(inUseText('auto', 1360, 690, PLAINER)).toBe('In use: Auto, detail turned down 1 of 3 steps to keep up, 1360 × 690 pixels');
+  expect(inUseText('auto', 2720, 1380, 0)).toContain('full detail');
 });

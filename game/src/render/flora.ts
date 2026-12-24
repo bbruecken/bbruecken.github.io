@@ -7,6 +7,7 @@ import {
   Color, DoubleSide, FrontSide, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute,
   Mesh, MeshLambertMaterial, Vector2, type IUniform, type Vector3,
 } from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { PlaceUniforms } from './terrain-material.ts';
@@ -15,9 +16,11 @@ import type { Look } from './theme.ts';
 const GRASS = 52;
 const STONES = 30;
 
-function seeds(count: number, seed: number): InstancedBufferAttribute {
+/** Four random numbers for each plant. Those whose last is over `most` could never grow, whatever the ground, and are left out. */
+function seeds(count: number, seed: number, most: number): InstancedBufferAttribute {
   const next = seeded(seed);
-  return new InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, next), 4);
+  const all = Float32Array.from({ length: count * 4 }, next);
+  return new InstancedBufferAttribute(all.filter((_, i) => all[i | 3]! <= most), 4);
 }
 
 /** A tuft: blades fanning out from one point, a triangle each and two for the tall ones. */
@@ -47,8 +50,8 @@ const COMMON = `
   attribute vec4 seed;
   uniform sampler2D uHeights; uniform sampler2D uSurfaces; uniform sampler2D uRoute; uniform sampler2D uDetail;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform vec2 uCentre; uniform float uPatch; uniform float uTime;
-  uniform vec3 uA; uniform vec3 uB; uniform float uAmount;
-  varying vec3 vTint;
+  uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers;
+  varying vec3 vTint; varying float vSunlit; uniform sampler2D uShade; uniform vec4 uShadeRect;
 `;
 const PLACE = `
   vec2 spot = uCentre + mod( seed.xy * uPatch - uCentre + uPatch * 0.5, uPatch ) - uPatch * 0.5;
@@ -60,6 +63,8 @@ const PLACE = `
   float half_ = length( route.zw ) * 16.0;
   float edge = half_ > 1.0 ? abs( route.x ) / half_ : 9.0;
   float reach = 1.0 - smoothstep( 0.36, 0.5, length( spot - uCentre ) / uPatch );
+  // One spot of shade for a whole tuft.
+  vSunlit = 1.0 - textureLod( uShade, ( spot - uShadeRect.xy ) * uShadeRect.zw, 0.0 ).r;
   float a = seed.z * 6.2831853;
   mat2 turn = mat2( cos( a ), sin( a ), - sin( a ), cos( a ) );
 `;
@@ -76,12 +81,13 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
   const parts: { mesh: Mesh<InstancedBufferGeometry, MeshLambertMaterial>; centre: Vector2; patch: number; full: number }[] = [];
   const add = (
     geometry: InstancedBufferGeometry, count: number, patch: number, key: string, uniforms: Record<string, IUniform>,
-    body: string, normal: string,
+    body: string, normal: string, most = 1,
   ) => {
-    geometry.setAttribute('seed', seeds(count, key.length * 7));
-    geometry.instanceCount = count;
+    const seed = seeds(count, key.length * 7, most);
+    geometry.setAttribute('seed', seed);
+    geometry.instanceCount = seed.count;
     const centre = new Vector2();
-    const material = decorate(new MeshLambertMaterial({ side: key === 'grass' ? DoubleSide : FrontSide }), shared, {
+    const material = decorate(new MeshLambertMaterial({ side: key === 'grass' ? DoubleSide : FrontSide, flatShading: key !== 'grass' }), shared, {
       key,
       uniforms: { ...place, uCentre: { value: centre }, uPatch: { value: patch }, ...uniforms },
       vertexHead: COMMON,
@@ -89,7 +95,8 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
         ['#include <beginnormal_vertex>', `${PLACE}\n${normal}`],
         ['#include <begin_vertex>', body],
       ],
-      fragmentHead: 'varying vec3 vTint;',
+      fragmentHead: 'varying vec3 vTint; varying float vSunlit;',
+      sunlight: 'float sunlit = vSunlit;',
       fragment: [
         ['#include <color_fragment>', 'diffuseColor.rgb = vTint;'],
         // Lit like the ground it grows from, whichever way the blade faces.
@@ -100,12 +107,12 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     group.add(mesh);
-    parts.push({ mesh, centre, patch, full: count });
+    parts.push({ mesh, centre, patch, full: seed.count });
   };
 
   if (look.grassAmount > 0)
     add(tuft(6), 12500, GRASS, 'grass', {
-      uA: { value: new Color(look.grass[0]) }, uB: { value: new Color(look.grass[1]) }, uAmount: { value: look.grassAmount },
+      uA: { value: new Color(look.grass[0]) }, uB: { value: new Color(look.grass[1]) }, uAmount: { value: look.grassAmount }, uFlowers: { value: look.grassAmount > 0.5 ? 1 : 0 },
     }, `
       float cover = max( 0.0, 1.0 - four.r - four.g - four.b - four.a );
       float patchy = textureLod( uDetail, spot / 23.0, 0.0 ).b;
@@ -113,24 +120,30 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
       float tall = ( 0.13 + 0.2 * fract( seed.w * 37.0 ) + 0.26 * step( 0.93, fract( seed.w * 91.0 ) ) ) * ( 0.55 + 0.8 * patchy );
       vec3 transformed = vec3( turn * ( position.xz * 1.25 ), 0.0 ).xzy;
       transformed.y = position.y * tall;
-      float sway = position.y * position.y * ( 0.05 + 0.05 * sin( uTime * 1.7 + spot.x * 0.35 + spot.y * 0.22 ) + 0.025 * sin( uTime * 4.3 + a ) );
+      float sway = position.y * position.y * ( 0.05 + 0.05 * sin( uTime * 1.9 + spot.x * 0.35 + spot.y * 0.22 ) * ( 0.7 + 0.9 * sin( uTime * 0.6 + spot.x * 0.04 + spot.y * 0.025 ) ) + 0.025 * sin( uTime * 4.3 + a ) );
       transformed.x += sway * tall * 3.0;
       transformed = transformed * grows + vec3( spot.x, floor_ - 0.015, spot.y );
       vTint = mix( uA, uB, position.y * ( 0.45 + 0.55 * fract( seed.w * 53.0 ) ) ) * ( 0.75 + 0.5 * patchy );
-    `, 'vec3 objectNormal = normalize( vec3( ( turn * position.xz ) * 1.6, 1.0 ).xzy );');
+      // A few in flower, in drifts.
+      float flower = step( 0.93, fract( seed.w * 61.0 ) ) * smoothstep( 0.45, 0.6, textureLod( uDetail, spot / 41.0 + 0.3, 0.0 ).b ) * step( 0.9, position.y ) * uFlowers;
+      vTint = mix( vTint, mix( vec3( 0.95, 0.75, 0.12 ), vec3( 0.95 ), step( 0.5, fract( seed.z * 7.0 ) ) ), flower );
+      transformed.xz += ( position.xz ) * flower * 0.12;
+    `, 'vec3 objectNormal = normalize( vec3( ( turn * position.xz ) * 1.6, 1.0 ).xzy );', look.grassAmount * 1.45);
 
-  const stone = new IcosahedronGeometry(1, 0);
+  // Twelve corners instead of sixty: the faces are lit flat from their own slope.
+  const stone = mergeVertices(new IcosahedronGeometry(1, 0).deleteAttribute('uv').deleteAttribute('normal'));
   const g = new InstancedBufferGeometry();
   g.setAttribute('position', stone.getAttribute('position'));
-  g.setAttribute('normal', stone.getAttribute('normal'));
-  add(g, 2400, STONES, 'stones', {
+  g.setAttribute('normal', stone.getAttribute('position'));
+  g.setIndex(stone.getIndex());
+  add(g, 3600, STONES, 'stones', {
     uA: { value: new Color(look.soil.loam[0]) }, uB: { value: new Color(look.soil.hardpack[1]) }, uAmount: { value: 1 },
   }, `
       float dirt = clamp( four.r * 0.6 + four.g + four.b * 0.25 + four.a * 0.5, 0.0, 1.0 );
       // Swept off the line and piled up along the edges.
       float swept = 0.12 + 0.88 * smoothstep( 0.3, 0.95, edge );
       float lies = inside * reach * step( fract( seed.w * 19.0 ), dirt * swept );
-      float wide = 0.008 + 0.034 * pow( fract( seed.w * 71.0 ), 4.0 );
+      float wide = 0.009 + ( 0.03 + 0.03 * smoothstep( 0.4, 0.8, edge ) ) * pow( fract( seed.w * 71.0 ), 4.0 );
       vec3 transformed = position * vec3( 1.0, 0.62, 0.8 ) * wide;
       transformed.xz = turn * transformed.xz;
       transformed = transformed * lies + vec3( spot.x, floor_ + wide * 0.25, spot.y );

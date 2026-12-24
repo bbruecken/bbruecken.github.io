@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { BuiltMap } from '../src/maps/build.ts';
+import { city } from '../src/maps/city.ts';
 import { desert, PLAYGROUND } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
 import { national } from '../src/maps/national.ts';
@@ -12,6 +13,7 @@ import { mapHash } from '../src/ride/rerun.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
+import { arrivals, flyOver, GAS } from './jump-range.ts';
 import { BRISK, EASY, rideMap, straightOver } from './maps-rider.ts';
 import { IDLE } from './sim-fixture.ts';
 
@@ -19,6 +21,7 @@ const BUILDERS: readonly (readonly [string, () => BuiltMap, { length: [number, n
   ['pine-ridge', national, { length: [1200, 1600], rise: [10, 25], steep: 1.3 }],
   ['stadium-cross', supercross, { length: [450, 620], rise: [0, 3.5], steep: 1.9 }],
   ['dust-bowl', desert, { length: [1000, 1300], rise: [10, 25], steep: 1.3 }],
+  ['city', city, { length: [900, 1000], rise: [3, 5], steep: 1.9 }],
 ];
 
 test('every map on the list is tested here', () => {
@@ -191,6 +194,27 @@ test('the desert jumps away from the loop can be rolled and jumped', () => {
     for (const pace of [5, 10, 15]) {
       const ride = straightOver(map, 'bike-gas-250', from, 48 + l.shape.length + 35, pace);
       expect(ride, `jump ${i} at ${pace} m/s`).toMatchObject({ crash: null, along: Math.round(48 + l.shape.length + 35) });
+    }
+  }
+}, 60_000);
+
+/** The map, and the fastest a rider meets its jumps at who saves speed only for bends, km/h. */
+const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city]];
+
+test.each(JUMPED.flatMap(([id, build]) => [[id, 'Weekend', 0.5, build], [id, 'Pro', 0.25, build]] as const))('%s: jumps catch every speed riders arrive with, %s', (_id, _mode, assist, build) => {
+  const built = build();
+  const brisk = arrivals(built, 'bike-gas-250', BRISK);
+  const gas = arrivals(built, 'bike-gas-250', GAS);
+  for (const f of built.features) {
+    if (f.kind === 'whoops') continue;
+    const [usual, most] = [brisk.get(f) ?? 45, gas.get(f) ?? 60];
+    for (const speed of [35, 45, usual, (usual + most) / 2, most]) {
+      const l = flyOver(built.map, 'bike-gas-250', f.lip, speed, assist);
+      const what = `lip ${f.lip.toFixed(0)} at ${l.speed.toFixed(0)} km/h, ${l.far.toFixed(0)} m, down at ${l.hard.toFixed(1)} m/s`;
+      // As hard as dropping 2.2 m onto flat ground, or 3.7 m when going all out.
+      expect(l.hard, what).toBeLessThan(speed > usual + 1 ? 8.5 : 6.6);
+      // A crash further on is a bend taken too fast, not the jump.
+      if (speed <= usual && l.crashAt < f.land - f.lip + 20) expect(l.crash, `${what}, ${l.crashAt.toFixed(0)} m on`).toBeNull();
     }
   }
 }, 60_000);

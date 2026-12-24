@@ -24,8 +24,8 @@ export const LEG = [0.435, 0.425] as const;
 const C = {
   jersey: { color: 0xffffff, rough: 0.88, tint: 'jersey' }, trousers: { color: 0xffffff, rough: 0.8, tint: 'trousers' },
   trim: { color: 0xffffff, rough: 0.5, tint: 'trim' }, black: { color: 0x131416, rough: 0.7 },
-  shell: { color: 0xffffff, rough: 0.2, tint: 'jersey' }, white: { color: 0xeeece6, rough: 0.42 },
-  sole: { color: 0x1c1c1d, rough: 0.9 }, lens: { color: 0xd86a1c, rough: 0.12, metal: 0.9 }, buckle: { color: 0xb4b8bd, rough: 0.35, metal: 0.8 },
+  shell: { color: 0xffffff, rough: 0.16, tint: 'jersey' }, white: { color: 0xeeece6, rough: 0.42 },
+  sole: { color: 0x1c1c1d, rough: 0.9 }, lens: { color: 0xd86a1c, rough: 0.06, metal: 1 }, buckle: { color: 0xb4b8bd, rough: 0.35, metal: 0.8 },
 } as const satisfies Record<string, Finish>;
 
 /** Folds in loose cloth. */

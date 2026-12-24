@@ -69,7 +69,7 @@ export function paces({ map, features }: BuiltMap, how: Manner): Float64Array {
     const out = -Math.sign(bend) * 2.5;
     const at = (off: number) => ground.height(p.x + off * Math.cos(p.heading), p.z - off * Math.sin(p.heading));
     const lean = (at(out * 1.4) - at(out * 0.6)) / 2;
-    const grip = { hardpack: 1, loam: 1.05, sand: 0.75, mud: 0.6, grass: 0.8 }[ground.surface(p.x, p.z)];
+    const grip = { hardpack: 1, loam: 1.05, sand: 0.75, mud: 0.6, grass: 0.8, concrete: 1 }[ground.surface(p.x, p.z)];
     v[s] = Math.min(v[s]!, Math.sqrt(Math.max(1.5, how.sideways * grip + 0.45 * G * lean) / Math.abs(bend)));
   }
   for (const f of features) {

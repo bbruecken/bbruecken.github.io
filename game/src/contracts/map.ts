@@ -19,18 +19,27 @@ export interface Route {
   readonly checkpoints: readonly number[];
 }
 
-/** Where to start practising one thing. */
-export interface StartSpot { id: string; name: string; s: number }
+/** Where to start practising one thing: at `s` along the route, or `at` a place away from it that is nearest `s`. */
+export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
-export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast';
+export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city';
 
 /**
- * Something to look at. Never solid: the physics only knows the ground, so keep
- * anything that looks solid clear of where bikes go.
+ * Built things of any size, for cities. A block with a flat or evenly sloping top unless
+ * noted: `block` plain concrete such as a ledge or a wall, `ramp` a wedge or launch, `plank` a
+ * board, `streetlight` a round pole, `rail` a handrail on thin posts.
+ */
+export type BuiltKind = 'building' | 'block' | 'ramp' | 'plank' | 'car' | 'container' | 'barrier' | 'bench'
+  | 'planter' | 'skip' | 'streetlight' | 'rail';
+
+/**
+ * Something beside the track. Most kinds are solid, as listed with their sizes in
+ * `maps/solids.ts`: the physics finds them in `Ground.solids`. Bushes, cones, flags,
+ * marker posts and banners are only to look at.
  */
 export interface Prop {
   kind: 'sign' | 'gate' | 'cone' | 'post' | 'flag' | 'banner' | 'bale' | 'tyres' | 'fence' | 'tree' | 'bush' | 'rock'
-    | 'stand' | 'light' | 'tent' | 'arrow';
+    | 'stand' | 'light' | 'tent' | 'arrow' | BuiltKind;
   x: number;
   z: number;
   heading: number;
@@ -39,6 +48,12 @@ export interface Prop {
   text?: string;
   /** Tells variants of the same kind apart. */
   variant?: number;
+  /** Of a `BuiltKind`, m: across the heading, upwards, and along the heading. Drawn to the centimetre, as bikes ride on it. */
+  size?: { wide: number; high: number; long: number };
+  /** How much higher its top is at the far end than at the near one, m; `high` is the near end. */
+  rise?: number;
+  /** Height above the ground at its middle where it starts, m; what is under it is open. */
+  lift?: number;
 }
 
 /** A place to ride. All of it is a pure function of `id`: every computer builds the same one. */

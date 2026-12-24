@@ -5,6 +5,7 @@
 import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
+import { createDecks } from '../sim/obstacles.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
@@ -72,8 +73,11 @@ export class RideSession {
   }
 
   /** Stands the bike at a point, at rest or already moving, on a fresh sim. */
-  private place(x: number, z: number, heading: number, launch: Vec3 | null = null): void {
-    const start = { x, y: this.map.ground.height(x, z), z, heading };
+  private place(x: number, z: number, heading: number, launch: Vec3 | null = null, above = 0): void {
+    const { ground } = this.map;
+    // On a roof or a ledge, if it is over one.
+    const y = (above && ground.solids ? createDecks(ground, ground.solids)(above) : ground).height(x, z);
+    const start = { x, y, z, heading };
     this.rig = new Rig(this.spec, this.map.ground, this.config.assist, start, launch);
     this.sim = this.rig.sim;
     const controller = this.controller();
@@ -164,7 +168,7 @@ export class RideSession {
     this.build();
     if (!riding) return this.respawn();
     const forward = rotate(orientation, { x: 0, y: 0, z: 1 });
-    this.place(position.x, position.z, Math.atan2(forward.x, forward.z), { x: velocity.x, y: 0, z: velocity.z });
+    this.place(position.x, position.z, Math.atan2(forward.x, forward.z), { x: velocity.x, y: 0, z: velocity.z }, position.y);
   }
 
   tick(raw: RiderInput): RideEvent[] {

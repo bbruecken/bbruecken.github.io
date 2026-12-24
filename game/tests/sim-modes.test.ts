@@ -229,6 +229,8 @@ describe('the nose in the air on Pro', () => {
 
 test('coming down on supercross faces and between them does not throw a Weekend rider over the front', () => {
   const { map } = supercross();
+  // Only the ground: with nobody steering, a bale beside a bend would be hit.
+  const { solids: _, ...bare } = map.ground;
   for (let s = 0; s < 590; s += 8)
     for (const throttle of [0, 1]) {
       const p = map.route.at(s);
@@ -237,7 +239,7 @@ test('coming down on supercross faces and between them does not throw a Weekend 
       const top = map.ground.height(p.x, p.z) + 1.4;
       let held = true;
       const ground: Ground = {
-        ...map.ground,
+        ...bare,
         height: (x: number, z: number) => (held ? top + ((x - p.x) * sin + (z - p.z) * cos) * slope : map.ground.height(x, z)),
         normal: (x: number, z: number) => {
           const l = Math.hypot(1, slope);

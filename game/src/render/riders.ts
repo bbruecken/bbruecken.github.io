@@ -27,6 +27,10 @@ export function remoteLivery(r: Pick<RemoteRider, 'id' | 'name' | 'colour'>): Li
   return { plastic: r.colour, trim: 0xf0eee8, jersey: r.colour, trousers: dim(r.colour, 0.28), number: ((Math.abs(r.id) * 37) % 97) + 2, name: r.name || 'Rider' };
 }
 
+/** The player's own colours, the same as the others see. */
+export const playerLivery = (who: { name: string; colour: number }): Partial<Livery> =>
+  ({ plastic: who.colour, trim: 0xf0eee8, jersey: who.colour, trousers: dim(who.colour, 0.28), name: who.name });
+
 /** From the centre of mass down to the ground under the bike, where the model has its origin; as the ride's own snapshots do. */
 export function standingPoint(s: Pick<RiderState, 'position' | 'orientation' | 'rider'>, spec: BikeSpec, out: { x: number; y: number; z: number }): void {
   const share = spec.riderMass / (spec.mass + spec.riderMass);
@@ -187,6 +191,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
         parts.leanSide = s.rider.x;
         parts.leanUp = s.rider.y;
         parts.leanForward = s.rider.z;
+        o.model.carry(s.orientation, s.velocity, s.frontGrounded || s.rearGrounded, parts.frontTravel, parts.rearTravel, jumped ? 1 : dt);
         o.model.animate(parts, jumped ? 1 : dt);
         o.model.uniforms.uSunlit.value = sunAt(origin.x, origin.z);
 

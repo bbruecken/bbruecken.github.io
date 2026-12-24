@@ -1,6 +1,7 @@
 /** Every place to ride. Built when first asked for, then kept. */
 import '../ride/same-math.ts';
 import type { MapDef } from '../contracts/map.ts';
+import { CITY_INFO, city } from './city.ts';
 import { DESERT_INFO, desert } from './desert.ts';
 import { NATIONAL_INFO, national } from './national.ts';
 import { SUPERCROSS_INFO, supercross } from './supercross.ts';
@@ -13,6 +14,7 @@ const ALL: readonly { info: MapInfo; build: () => MapDef }[] = [
   { info: NATIONAL_INFO, build: () => national().map },
   { info: SUPERCROSS_INFO, build: () => supercross().map },
   { info: DESERT_INFO, build: () => desert().map },
+  { info: CITY_INFO, build: () => city().map },
 ];
 export const MAPS: readonly MapInfo[] = ALL.map((m) => m.info);
 

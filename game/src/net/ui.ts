@@ -59,7 +59,8 @@ export const clockText = (s: number): string => {
 };
 const signed = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} s`;
 
-export function onlineUi(net: Online) {
+/** `onColour` is told the player's colour and name at once and whenever they change. */
+export function onlineUi(net: Online, onColour: (who: { name: string; colour: number }) => void = () => {}) {
   const saved = recall();
   // The MotoX app serves the page as well, but has no room to join.
   const served = location.protocol.startsWith('http') && !document.querySelector('meta[name="moto-play"]');
@@ -84,7 +85,11 @@ export function onlineUi(net: Online) {
     node.addEventListener('change', () => {
       remember();
       net.setProfile(who());
+      onColour(who());
     });
+  // A first colour is drawn at random: keep it, or it would change with every visit.
+  remember();
+  onColour(who());
 
   const button = (label: string, test: string, click: () => void) =>
     el('button', { type: 'button', 'data-test': test, click }, label);
@@ -170,7 +175,7 @@ export function onlineUi(net: Online) {
     'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'),
   field('Host address', address), el('div', { class: 'row' }, join));
   const panel = el('details', { class: 'net', 'data-test': 'net' }, el('summary', {}, 'Multiplayer on this network'),
-    field('Name', name), field('Colour', colour), offline, lobby, status,
+    offline, lobby, status,
     el('p', { class: 'marking' }, 'Bikes pass through each other: there are no collisions between riders yet.'));
 
   // ---- Over the ride ----
@@ -269,6 +274,8 @@ export function onlineUi(net: Online) {
     /** Where joining is the likely next thing, the panel goes to the top of the menu. */
     first: panel.open,
     top,
+    /** Name and colour count without a network too, so they stand on their own. */
+    you: el('div', { class: 'net-you' }, field('Your name', name), field('Your colour', colour)),
     hud,
     /** With a controller, one press of Cross readies up when the menu opens between races. */
     focusReady(): void {

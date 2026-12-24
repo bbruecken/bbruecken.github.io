@@ -116,7 +116,9 @@ export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route'>): Gr
     for (let i = 0; i < grid.width; i++, k++) {
       const x = region.x0 + i * CELL, z = region.z0 + j * CELL;
       heights[k] = ground.height(x, z);
-      const s = ORDER.indexOf(ground.surface(x, z));
+      // Concrete shares the place of hardpack, which a city gives concrete colours.
+      const on = ground.surface(x, z);
+      const s = ORDER.indexOf(on === 'concrete' ? 'hardpack' : on);
       if (s >= 0) surfaces[k * 4 + s] = 255;
     }
   const near = blurred(heights, grid, 2), wide = blurred(heights, grid, 7);

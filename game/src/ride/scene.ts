@@ -1,13 +1,13 @@
 /** Draws a ride or a replay on a map. It only reads what it is given. */
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
-import type { BikeView } from '../contracts/bike.ts';
+import type { BikeSpec, BikeView } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createFeel } from '../render/feel.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
-import { AUTO, Governor, QUALITY, type Quality, type QualityName } from '../render/quality.ts';
+import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createRiders, soil } from '../render/riders.ts';
 import { createRoost } from '../render/roost-layer.ts';
 import { createShared } from '../render/shade.ts';
@@ -32,6 +32,7 @@ export class RideScene {
   readonly chase = new ChaseCamera();
   bike: BikeModel | null = null;
   private bikeKey = '';
+  private fitted: BikeSpec | null = null;
   private respawns = -1;
   private shared = createShared();
   readonly roost = createRoost(undefined, this.shared);
@@ -41,7 +42,7 @@ export class RideScene {
   private options = { widen: true, shake: true };
   private rider: Partial<Livery> = {};
   private view: MapView;
-  private quality: Quality = AUTO[0]!;
+  private quality: Quality = AUTO[START]!;
   private wanted: QualityName = 'auto';
   private governor = new Governor();
   private size = { width: 1, height: 1, ratio: 1 };
@@ -62,10 +63,10 @@ export class RideScene {
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(this.quality.shadow);
     // Only bikes are drawn into it, so it can be small and sharp: hills and trees have theirs baked.
-    Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 70 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
     this.roost.use(look);
+    this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
     scene.add(this.roost.group, this.others.group);
     if (this.bike) {
@@ -107,16 +108,10 @@ export class RideScene {
     if (g.quality === this.wanted) return;
     this.wanted = g.quality;
     this.governor = new Governor();
-    this.use(g.quality === 'auto' ? AUTO[0]! : QUALITY[g.quality]);
+    this.use(g.quality === 'auto' ? AUTO[START]! : QUALITY[g.quality]);
   }
 
   private use(q: Quality): void {
-    const { sun } = this.view;
-    if (q.shadow !== sun.shadow.mapSize.x) {
-      sun.shadow.mapSize.setScalar(q.shadow);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-    }
     this.quality = q;
     this.roost.amount = q.particles;
     this.resize(this.size.width, this.size.height, this.size.ratio);
@@ -124,6 +119,8 @@ export class RideScene {
 
   /** A different bike has its wheels in different places, so the model is rebuilt. */
   private fit(session: Drawable): BikeModel {
+    if (this.bike && session.spec === this.fitted && this.bikeKey) return this.bike;
+    this.fitted = session.spec;
     const key = `${session.spec.id}${JSON.stringify(geometryOf(session.spec))}`;
     if (this.bike && key === this.bikeKey) return this.bike;
     const old = this.bike;
@@ -155,6 +152,8 @@ export class RideScene {
     const snap = session.respawns !== this.respawns;
     this.respawns = session.respawns;
     const { previous: a, current: b } = session;
+    const { view } = session.sim;
+    bike.carry(view.orientation, view.velocity, b.frontGrounded || b.rearGrounded, b.frontTravel, b.rearTravel, snap ? 1 : dt);
     placeBike(bike, a, b, blend, snap ? 1 : dt);
 
     const { ground } = this.map;
@@ -189,8 +188,28 @@ export class RideScene {
     this.roost.flush();
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun, scene } = this.view;
+    // No wider than a bike can fill, or than reaches others close by: ground outside it skips the shadow's lookups.
+    const lens = sun.shadow.camera;
+    // Those who hover at the edge must not switch it to and fro.
+    const near = lens.right > 3 ? 10 : 7;
+    let reach = 2.2;
+    for (let i = 0; i < this.remote.length; i++) {
+      const p = this.remote[i]!.state.position;
+      if (Math.hypot(p.x - position.x, p.z - position.z) < near) reach = 4;
+    }
+    const map = reach > 3 ? this.quality.shadow : this.quality.shadow / 2;
+    if (lens.right !== reach) {
+      Object.assign(lens, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 70 });
+      lens.updateProjectionMatrix();
+    }
+    if (map !== sun.shadow.mapSize.x) {
+      sun.shadow.mapSize.setScalar(map);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
     sun.target.position.set(position.x, position.y, position.z);
     sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
+    this.view.wear.flush(this.renderer);
     this.renderer.render(scene, this.camera);
   }
 

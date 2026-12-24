@@ -24,6 +24,7 @@ const STAT_NAMES: Record<Stat, string> = {
   gripLoam: 'grip on soft soil',
   gripSand: 'grip on sand',
   gripMud: 'grip in mud',
+  gripConcrete: 'grip on concrete',
   brakePower: 'braking power',
   wheelInertia: 'wheel weight',
   stability: 'stability',

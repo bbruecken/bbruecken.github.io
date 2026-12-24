@@ -63,6 +63,8 @@ const SURFACES: Record<Surface, Kind> = {
   sand: { clods: { rate: 160, size: 0.055, spread: 0.55 }, dust: { rate: 130, size: 0.55, alpha: 0.36, life: 1.3 } },
   mud: { clods: { rate: 170, size: 0.17, gravity: 16, spread: 0.3 }, dust: { rate: 0, size: 0.2 } },
   grass: { clods: { rate: 180, size: 0.09 }, dust: { rate: 15, size: 0.3, alpha: 0.22 } },
+  // Nothing to throw: pale dust and tyre smoke.
+  concrete: { clods: { rate: 0, size: 0.03 }, dust: { rate: 70, size: 0.5, alpha: 0.26, life: 1.3 } },
 };
 
 export type Tones = Record<Surface, number>;

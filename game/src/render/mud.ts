@@ -34,6 +34,7 @@ const DIRT: Record<Surface, Dirt> = {
   sand: { sticks: 0.3, most: 0.45, wet: 0 },
   mud: { sticks: 2, most: 1, wet: 1 },
   grass: { sticks: 0.1, most: 0.36, wet: 0.3 },
+  concrete: { sticks: 0.01, most: 0.12, wet: 0 },
 };
 
 /** Where each wheel throws it. */

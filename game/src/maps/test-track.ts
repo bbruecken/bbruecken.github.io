@@ -1,5 +1,6 @@
 /** The training ground: one thing at a time, on the flat. Its ground is `createTestTrack`. */
 import type { MapDef, Prop, Route, TrackPoint } from '../contracts/map.ts';
+import { GATE_LEG, withSolids } from './solids.ts';
 import { createTestTrack, TEST_TRACK } from '../sim/ground.ts';
 
 const { berm: { startZ: BERM_Z, radius: R }, surfaces: SURFACES, halfWidth: HALF } = TEST_TRACK;
@@ -74,14 +75,18 @@ function props(): Prop[] {
     posts(m.start + m.up);
     posts(m.start + m.up + m.top);
   }
-  out.push({ kind: 'gate', x: 0, z: 0, heading: 0, text: 'START' });
-  out.push({ kind: 'gate', x: BACK_X, z: 0, heading: Math.PI, text: 'FINISH' });
+  // Gates, with straw in front of their legs.
+  for (const [x, way, text] of [[0, 1, 'START'], [BACK_X, -1, 'FINISH']] as const) {
+    out.push({ kind: 'gate', x, z: 0, heading: way > 0 ? 0 : Math.PI, text });
+    for (const side of [-1, 1])
+      out.push({ kind: 'bale', x: x + side * (HALF + GATE_LEG), z: -0.9 * way, heading: Math.PI / 2, variant: 2 });
+  }
   for (const [text, z] of [
     ['WHOOPS', T.whoops.start], ['TABLETOP', T.tabletop.start], ['DOUBLE', T.doubleTakeoff.start], ['BERM', T.berm.startZ - 20],
-  ] as const) out.push({ kind: 'sign', x: HALF + 1.5, z, heading: 0, text });
+  ] as const) out.push({ kind: 'sign', x: HALF + 3, z, heading: 0, text });
   // On the way back the rider's left is towards -x.
   T.surfaces.order.forEach((name, i) => out.push({
-    kind: 'sign', x: BACK_X - HALF - 1.5, z: T.surfaces.startZ - i * T.surfaces.length, heading: Math.PI, text: name.toUpperCase(),
+    kind: 'sign', x: BACK_X - HALF - 3, z: T.surfaces.startZ - i * T.surfaces.length, heading: Math.PI, text: name.toUpperCase(),
   }));
   return out;
 }
@@ -93,7 +98,7 @@ export const TEST_TRACK_INFO = {
   theme: 'training',
 } as const;
 
-export const testTrack = (): MapDef => ({
+export const testTrack = (): MapDef => withSolids({
   ...TEST_TRACK_INFO,
   region: { x0: -40, x1: 88, z0: -48, z1: 400 },
   ground: createTestTrack(),

@@ -7,6 +7,7 @@ import {
   add, addScaled, clamp, cross, dot, length, lerp, multiply, normalizeQuat, quatFromVector, rotate,
   scale, smoothstep, sub, unit, unrotate, vec, wrapAngle,
 } from './math.ts';
+import { createDecks, createObstacles, obstacleSetup, type HitReason, type Moving } from './obstacles.ts';
 import { compressionAt, damperForce, predictBottomOut, springEnergy, springForce } from './suspension.ts';
 import { RiderBody } from './rider.ts';
 import { BODY, TUNING, type BodyPart } from './tuning.ts';
@@ -55,7 +56,7 @@ export interface TyreReading {
 }
 
 export type CrashReason =
-  | 'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out';
+  'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out' | HitReason;
 
 /** Demanding but rideable on a pad: mistakes are felt first, then punished. */
 export const DEFAULT_ASSIST = 0.5;
@@ -191,6 +192,15 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     vec(0, Math.cos(rake), -Math.sin(rake)), spec.comForward);
   const rear = makeWheel(spec.rear, rearZ, UP, 1 - spec.comForward);
   const wheels = [front, rear] as const;
+
+  // OBSTACLES: trees, fences and the like, if this ground has any.
+  const place = (w: Wheel) => ({ mount: w.mount, axis: w.axis, sag: w.sag, radius: w.spec.radius });
+  const obstacles = ground.solids?.all.length ? createObstacles(ground.solids, obstacleSetup({
+    assist, mass: spec.mass, riderMass: spec.riderMass, inertia, comHeight: spec.comHeight, bikeCentre, riderHome,
+    front: place(front), rear: place(rear),
+  })) : null;
+  /** The ground for something at height `y`, with the ledges and roofs below it. */
+  const groundUnder = ground.solids ? createDecks(ground, ground.solids) : () => ground;
 
   /** Of the bike's own centre of mass. */
   let bikePosition: Vec3 = ZERO;
@@ -330,9 +340,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const x = position.x + velocity.x * t;
       const z = position.z + velocity.z * t;
       const y = position.y + velocity.y * t - 0.5 * G * t * t - spec.comHeight;
-      if (y > ground.height(x, z)) continue;
+      const below = groundUnder(y + 0.5 + Math.max(0, -0.05 * velocity.y)); // OBSTACLES
+      if (y > below.height(x, z)) continue;
       landingIn = t;
-      landingPitch = slopeAlong(ground.normal(x, z), ahead);
+      landingPitch = slopeAlong(below.normal(x, z), ahead);
       return;
     }
   }
@@ -486,7 +497,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const real = Math.min(front.grip, rear.grip) * TUNING.tyre.sideGrip * edge;
     const spent = clamp(Math.max(front.lengthUse, rear.lengthUse), 0, 0.85);
     // Slippery ground ahead: a rider sits the bike up before it gets there.
-    const ahead = ground.surface(contact.point.x + velocity.x * S.seeSurface, contact.point.z + velocity.z * S.seeSurface);
+    const around = groundUnder(contact.point.y + 0.4); // OBSTACLES
+    const ahead = around.surface(contact.point.x + velocity.x * S.seeSurface, contact.point.z + velocity.z * S.seeSurface);
     const next = front.spec.grip[ahead] * TUNING.tyre.overall * TUNING.tyre.sideGrip * edge;
     const coming = lerp(real, next * S.crossingCare, steady * smoothstep(0.02, 0.15, real - next));
     // Slow turns stay within the grip. Faster, full stick asks for more than there is:
@@ -514,7 +526,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     asked = lerp(asked, Math.min(asked, left), loose * (1 - insists) * mode('sitUp'));
     const grip = Math.atan(real);
     // A rider sees a berm run out and picks the bike up in time.
-    const after = ground.normal(contact.point.x + velocity.x * S.lookAhead, contact.point.z + velocity.z * S.lookAhead);
+    const after = around.normal(contact.point.x + velocity.x * S.lookAhead, contact.point.z + velocity.z * S.lookAhead);
     const support = Math.min(bank * Math.sign(steer), Math.atan2(dot(after, a.side), after.y) * Math.sign(steer));
     const steepest = clamp(Math.atan(asked) + support, 0.05, S.maxLean);
     // The bike itself, leaned further under a rider hanging out, must stay off its bars and pegs.
@@ -739,10 +751,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
   /** Moves the grip and feel of a wheel towards the surface at `at`, having rolled `far` m. */
   function feelGround(w: Wheel, at: Vec3, far: number): void {
-    const under = ground.surface(at.x, at.z);
+    const on = groundUnder(at.y + 0.4).surface(at.x, at.z); // OBSTACLES
     const share = 1 - Math.exp(-far / (TUNING.tyre.crossing / 3));
-    const there: SurfaceFeel = TUNING.tyre.surfaces[under];
-    w.grip = lerp(w.grip, w.spec.grip[under] * TUNING.tyre.overall, share);
+    const there: SurfaceFeel = TUNING.tyre.surfaces[on];
+    w.grip = lerp(w.grip, w.spec.grip[on] * TUNING.tyre.overall, share);
     for (const k of Object.keys(there) as (keyof SurfaceFeel)[]) w.feel[k] = lerp(w.feel[k], there[k], share);
   }
 
@@ -870,7 +882,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const crash = (why: CrashReason) => {
       if (crashed) return;
       crashed = true;
-      crashReason = why;
+      crashReason = obstacles?.blame() ?? why; // OBSTACLES
       rider.goLimp();
       events.push({ type: 'crash' });
     };
@@ -1075,7 +1087,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         axis, dot(axis, a.left) * (1 - Math.cos(angle)));
       const mount = add(bikePosition, armTo(w.mount));
       const old = w.compression;
-      const contact = findWheelContact(ground, mount, axis, axle, w.spec.radius, old);
+      const below = groundUnder(mount.y + axis.y * old); // OBSTACLES
+      const contact = findWheelContact(below, mount, axis, axle, w.spec.radius, old);
       w.contact = contact;
       const give = contact.axis;
       // A tilted line stays put as the bike turns, so the force acts at the mount.
@@ -1275,6 +1288,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     bikeVelocity = addScaled(bikeVelocity, force, DT / spec.mass);
     rotateBody(unrotate(orientation, torque));
     collideBody(crash);
+    if (obstacles) { // OBSTACLES
+      const body: Moving = { position: bikePosition, velocity: bikeVelocity, spin, front: front.compression, rear: rear.compression };
+      if (obstacles.step(body, rider, orientation, steerAngle, input, crashed, crash))
+        ({ position: bikePosition, velocity: bikeVelocity, spin } = body);
+    }
     bikePosition = addScaled(bikePosition, bikeVelocity, DT);
     // In free flight add the half-step term, which makes the arc exact.
     if (airborne) bikePosition = addScaled(bikePosition, UP, 0.5 * G * DT * DT);
@@ -1352,14 +1370,15 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   }
 
   function reset(at: Vec3, heading: number): void {
-    const n = ground.normal(at.x, at.z);
+    const below = groundUnder(at.y + 0.4); // OBSTACLES
+    const n = below.normal(at.x, at.z);
     const ahead = vec(Math.sin(heading), 0, Math.cos(heading));
     const slope = slopeAlong(n, ahead);
     orientation = multiply(quatFromVector(vec(0, heading, 0)), quatFromVector(vec(-slope, 0, 0)));
     // Wheels rest on the straight line between the two contact points.
     const reach = (z: number) => {
       const p = addScaled(at, ahead, z * Math.cos(slope));
-      return ground.height(p.x, p.z) - z * Math.sin(slope);
+      return below.height(p.x, p.z) - z * Math.sin(slope);
     };
     const base = Math.max(reach(front.mount.z), reach(rear.mount.z));
     const rest = vec(at.x, base, at.z);
@@ -1403,6 +1422,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       w.bite = 1;
       feelGround(w, add(bikePosition, armTo(w.mount)), Infinity);
     }
+    obstacles?.reset(); // OBSTACLES
     powertrain.reset();
     syncView();
   }

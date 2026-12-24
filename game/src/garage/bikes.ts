@@ -2,7 +2,7 @@ import rawBikes from '../../data/bikes.json';
 import type { BikeSpec, Surface } from '../contracts/bike.ts';
 import { ITEMS } from '../progression/catalog.ts';
 
-const SURFACES: readonly Surface[] = ['hardpack', 'loam', 'sand', 'mud', 'grass'];
+const SURFACES: readonly Surface[] = ['hardpack', 'loam', 'sand', 'mud', 'grass', 'concrete'];
 
 /** Checks bike data once at start-up, so a bad entry fails loudly. */
 export function parseBikes(raw: unknown): BikeSpec[] {

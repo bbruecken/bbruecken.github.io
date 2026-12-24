@@ -8,7 +8,7 @@ import type { RiderPose, SimStep } from './sim.ts';
 export interface Vec3 { x: number; y: number; z: number }
 export interface Quat { x: number; y: number; z: number; w: number }
 
-export type Surface = 'hardpack' | 'loam' | 'sand' | 'mud' | 'grass';
+export type Surface = 'hardpack' | 'loam' | 'sand' | 'mud' | 'grass' | 'concrete';
 
 /** The one source of terrain shape, read by both physics and graphics. */
 export interface Ground {
@@ -16,6 +16,40 @@ export interface Ground {
   /** Unit normal. */
   normal(x: number, z: number): Vec3;
   surface(x: number, z: number): Surface;
+  /** Trees, fences and the like. None if left out. */
+  readonly solids?: Solids;
+}
+
+/** What a solid thing is, which decides how hard it is and what a crash into it is called. */
+export type SolidKind = 'tree' | 'rock' | 'pole' | 'gate' | 'stand' | 'tent' | 'fence' | 'sign' | 'bale' | 'tyres'
+  | 'building' | 'wall' | 'car' | 'container' | 'barrier' | 'bench' | 'planter' | 'skip' | 'plank' | 'rail';
+
+/** Something that never moves, standing upright: a cylinder, a box, or a ball half in the ground. */
+export interface Solid {
+  kind: SolidKind;
+  shape: 'round' | 'box' | 'ball';
+  /** Middle of it, seen from above. */
+  x: number;
+  z: number;
+  /** Way its length runs, for a box. */
+  heading: number;
+  /** Of a cylinder or a ball; half a box's width, across the heading. */
+  radius: number;
+  /** Half a box's length, along the heading. */
+  half: number;
+  /** World height of its foot and its top, at its middle. A foot in the air can be ridden under. */
+  bottom: number;
+  top: number;
+  /** Of a box: how much higher the top is at the far end than at the near one, m. */
+  rise?: number;
+  /** Wheels can ride on top of it. */
+  deck?: boolean;
+}
+
+export interface Solids {
+  readonly all: readonly Solid[];
+  /** Everything a bike at this point could touch within a tick. Usually nothing. */
+  near(x: number, z: number): readonly Solid[];
 }
 
 export interface SuspensionSpec {

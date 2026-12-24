@@ -2,8 +2,9 @@
 import type { Surface } from '../contracts/bike.ts';
 import type { Prop } from '../contracts/map.ts';
 import {
-  buildTrack, Dresser, lumpsInARow, mound, profile, together, type BuiltMap, type BuiltTrack, type Feature, type Region,
+  buildTrack, Dresser, leap, lumpsInARow, mound, profile, together, type BuiltMap, type BuiltTrack, type Feature, type Region,
 } from './build.ts';
+import { withSolids } from './solids.ts';
 import { closedLine, type Corner } from './line.ts';
 import { lumps, random } from './noise.ts';
 
@@ -74,18 +75,27 @@ export function national(): BuiltMap {
   const on = (surface: Surface, a: number, to: number) => ({ from: a, to, surface });
   const round = (i: number, amount: number) => ({ from: bend(i).from, to: bend(i).to, amount });
   // Lips are where a shape stops climbing.
-  const tabletop = { at: from(1, 30), shape: mound(2.4, 12, 9, 18) };
+  const tabletop = { at: from(1, 18), shape: leap({ height: 2.6, up: 21, deck: 15, slope: 0.27, out: 12, dip: 1.5, back: 26 }) };
   const whoops = { at: from(3, 18), shape: lumpsInARow(11, 4, 0.45) };
-  const stepUp = { at: from(4, 20), shape: profile([[0, 0], [5, 0.7], [10, 2.5], [10.6, 2.5], [14, 1.7], [18, 3.4], [22, 3.4], [62, 0]], 1) };
+  const stepUp = {
+    at: from(4, 14),
+    shape: profile([[0, 0], [6, 0.8], [13, 2.7], [13.6, 2.7], [17, 2.3], [22, 3.4], [26, 3.5], [42, -0.3], [46, -0.7], [51, -0.6], [64, 0]], 1),
+  };
   const stepDown = { at: from(6, 6), shape: profile([[0, 0], [16, 1.4], [21, 2.5], [22, 2.5], [28, 0.9], [44, 0]], 1) };
   const triple = {
-    at: from(8, 24),
-    shape: together([0, mound(2.6, 12, 0.5, 7)], [15.5, lumpsInARow(1, 9, 1.1)], [24, mound(2.6, 7, 1, 18)]),
+    at: from(8, 14),
+    // Shallow between the tops: coming up short costs speed, not the ride.
+    shape: together([0, mound(2.5, 16, 0.6, 14)], [16, profile([[0, 0], [1, 1.4], [6, 1.4], [10, 2], [13, 2], [22, 1.8], [23, 0]], 0.8)],
+      [35, leap({ height: 1.8, up: 1, deck: 5, slope: 0.29, out: 10, dip: 0.8, back: 9 })]),
   };
-  const double = { at: from(9, 17), shape: together([0, mound(2.1, 10.5, 0.5, 6)], [15, mound(2, 6, 1, 15)]) };
-  const rollers = { at: from(10, 6), shape: lumpsInARow(4, 8.5, 0.9) };
-  const bigTable = { at: from(11, 26), shape: mound(3, 14, 12, 21) };
-  const finish = { at: from(12, 22), shape: mound(2.2, 12, 8, 17) };
+  const double = {
+    at: from(9, 8),
+    shape: together([0, mound(2, 14, 0.5, 10)], [14, profile([[0, 0], [1, 1.2], [5, 1.2], [10, 2], [14, 2], [15, 0]], 0.8)],
+      [26, leap({ height: 2, up: 1, deck: 5, slope: 0.27, out: 10, dip: 1.1, back: 8 })]),
+  };
+  const rollers = { at: from(10, 8), shape: lumpsInARow(3, 11, 0.6) };
+  const bigTable = { at: from(11, 8), shape: leap({ height: 3, up: 24, deck: 15, slope: 0.27, out: 12, dip: 1.6, back: 20 }) };
+  const finish = { at: from(12, 8), shape: leap({ height: 2.2, up: 18, deck: 14, slope: 0.25, out: 11, dip: 1.4, back: 24 }) };
 
   const checkpoints = [
     0, bend(0).to + 2, bend(1).to + 2, bend(2).to, bend(3).to + 2, bend(4).to, bend(5).to, bend(6).to - 4, bend(7).to,
@@ -116,17 +126,18 @@ export function national(): BuiltMap {
   // ---- Beside the track ----
   const d = new Dresser(track);
   const { length } = line;
-  d.over('gate', 0, 0, { text: 'START · FINISH' });
-  d.over('gate', finish.at + 16, 0, { text: 'PINE RIDGE' });
+  d.gate(0, 'START · FINISH');
+  d.gate(finish.at + 22, 'PINE RIDGE');
   d.row('fence', length - 60, length + 30, 2.5, 1, 1.5);
-  d.row('fence', length - 60, length + 30, 2.5, -1, 1.5);
+  // On past the stands.
+  d.row('fence', length - 60, length + 62, 2.5, -1, 1.5);
   for (const s of [22, 38, 54]) d.beside('stand', s, -1, 7, { turn: Math.PI / 2 });
   for (const s of [-50, -44, -38, -32, -20, -14]) d.beside('tent', length + s, -1, 6, { turn: Math.PI / 2, variant: -s % 3 });
   for (const s of [40, 46, 52, 58]) d.beside('banner', s, 1, 1, { text: 'MOTO' });
   for (let i = 0; i < CORNERS.length; i++) {
     const { from: a, to, turn } = bend(i);
     if (i !== 4) for (const back of [14, 8]) d.beside('arrow', a - back, -turn as 1 | -1, 1.5, { variant: turn > 0 ? 0 : 1 });
-    d.row('bale', a + 4, to - 4, 2, -turn as 1 | -1, 1.6);
+    d.row('bale', a + 4, to - 4, 2, -turn as 1 | -1, 1.6, { variant: 0 });
     d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 0.6);
   }
   for (const [text, shape] of [
@@ -136,7 +147,7 @@ export function national(): BuiltMap {
     d.beside('sign', shape.at - 3, 1, 1.2, { text });
     for (const side of [1, -1] as const) d.beside('flag', shape.at + 1, side, 0.6, { variant: 1 });
   }
-  for (const [shape, lip] of [[tabletop, 12], [stepUp, 10], [stepDown, 21], [triple, 12], [double, 10.5], [bigTable, 14], [finish, 12]] as const)
+  for (const [shape, lip] of [[tabletop, 21], [stepUp, 13], [stepDown, 21], [triple, 16], [double, 14], [bigTable, 24], [finish, 18]] as const)
     for (const side of [1, -1] as const) d.beside('post', shape.at + lip, side, 0.3);
   d.beside('sign', bend(2).from, -1, 1.2, { text: 'MUD' });
   for (let s = 0; s < length; s += 12)
@@ -147,12 +158,12 @@ export function national(): BuiltMap {
     ({ kind, from: shape.at, lip: shape.at + lip, land: shape.at + land });
   return {
     features: [
-      jump(tabletop, 12, 22, 'table'), { kind: 'whoops', from: whoops.at, lip: whoops.at, land: whoops.at + whoops.shape.length },
-      jump(stepUp, 10.3, 19.5), jump(stepDown, 21.6, 30, 'table'), jump(triple, 12.4, 33), jump(double, 10.9, 23),
+      jump(tabletop, 21, 37, 'table'), { kind: 'whoops', from: whoops.at, lip: whoops.at, land: whoops.at + whoops.shape.length },
+      jump(stepUp, 13.3, 22), jump(stepDown, 21.6, 30, 'table'), jump(triple, 16.4, 39), jump(double, 14.4, 30),
       { kind: 'whoops', from: rollers.at, lip: rollers.at, land: rollers.at + rollers.shape.length },
-      jump(bigTable, 14, 27, 'table'), jump(finish, 12, 21, 'table'),
+      jump(bigTable, 24, 40, 'table'), jump(finish, 18, 33, 'table'),
     ],
-    map: {
+    map: withSolids({
       ...NATIONAL_INFO,
       region: REGION, ground: track.ground, offTrack: 'grass', route: track.route,
       spots: [
@@ -166,8 +177,8 @@ export function national(): BuiltMap {
         { id: 'double', name: 'Double', s: bend(9).to - 6 },
         { id: 'big-table', name: 'Big table', s: bend(11).to },
       ],
-      props: d.props, laps: 3, parTime: 108,
+      props: d.props, laps: 3, parTime: 102,
       grid: [3, 8].flatMap((back) => [6, 3.6, 1.2, -1.2, -3.6, -6].map((off) => track.beside(-back, off))),
-    },
+    }),
   };
 }

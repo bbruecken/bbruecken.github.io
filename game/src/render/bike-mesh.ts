@@ -24,8 +24,8 @@ export interface Layout {
 }
 
 const F = {
-  plastic: { color: 0xffffff, rough: 0.48, tint: 'plastic' },
-  trim: { color: 0xffffff, rough: 0.5, tint: 'trim' },
+  plastic: { color: 0xffffff, rough: 0.36, tint: 'plastic' },
+  trim: { color: 0xffffff, rough: 0.4, tint: 'trim' },
   black: { color: 0x101113, rough: 0.45 },
   matt: { color: 0x18191b, rough: 0.85 },
   rubber: { color: 0x141414, rough: 0.92 },

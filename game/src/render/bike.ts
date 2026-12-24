@@ -103,9 +103,19 @@ const STANCES: Record<RiderPose, Stance> = {
     elbow: [0.4, 1.3, 0.14], hand: HAND, knee: [0.14, 1.37, -1.08], foot: [0.15, 1.4, -1.52],
   },
 };
+/** Up on the pegs with bent arms and legs, ready for whatever comes. */
+const ATTACK: Stance = {
+  hip: [0.11, 1.2, -0.4], shoulder: [0.19, 1.5, 0.03], head: [0, 1.62, 0.12],
+  elbow: [0.6, 1.42, 0.12], hand: HAND, knee: [0.27, 0.9, 0.16], foot: PEG,
+};
+/** The inside leg in a corner: out and forward, skimming the ground. */
+const OUT_FOOT: V = [0.42, 0.47, 0.5], OUT_KNEE: V = [0.4, 0.95, 0.4];
 const JOINTS = Object.keys(SEATED) as (keyof Stance)[];
 const TARGETS = Object.fromEntries(Object.entries(STANCES).map(([pose, s]) =>
   [pose, Object.fromEntries(JOINTS.map((j) => [j, v(s[j])]))])) as Record<RiderPose, Record<keyof Stance, Vector3>>;
+
+const ATTACK_AT = Object.fromEntries(JOINTS.map((j) => [j, v(ATTACK[j])])) as Record<keyof Stance, Vector3>;
+const outFoot = v(OUT_FOOT), outKnee = v(OUT_KNEE);
 
 /** How much of the rider's movement each joint follows. */
 const FOLLOW: Record<keyof Stance, number> = {
@@ -122,6 +132,7 @@ const hipMid = new Vector3(), chestMid = new Vector3(), lean = new Vector3(), a 
 const spine = new Vector3(), pull = new Vector3(), hint = new Vector3(), joint = new Vector3(), end = new Vector3();
 const q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
 const ankles = [new Vector3(), new Vector3()] as const;
+const legs = [0, 0];
 const fade = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -142,6 +153,12 @@ export class BikeModel {
   private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
   private livery: Livery = DEFAULT_LIVERY;
   private fine = true;
+  /** How far the rider has stood up, 0 to 1, and hangs a leg out: + left, - right. */
+  private stand = 0;
+  private corner = 0;
+  private bumpy = 0;
+  private lastFront = 0;
+  private lastRear = 0;
 
   constructor(readonly geometry: BikeGeometry = PLACEHOLDER, shared: Shared = createShared()) {
     const l = (this.layout = layoutOf(geometry));
@@ -175,6 +192,7 @@ export class BikeModel {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     // Always near the middle of the bike, and never worth measuring.
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -3000; // in front of nearly everything
     this.inner.add(this.mesh);
     this.body.add(this.inner);
     this.body.rotation.order = 'YXZ';
@@ -209,6 +227,28 @@ export class BikeModel {
     this.mesh.skeleton.dispose();
   }
 
+  /**
+   * How a rider would carry themselves here: standing over rough ground, at speed
+   * and in the air; sitting with the inside leg out in a corner. Looks only: the
+   * sim's own rider moves on top of it. Call before `animate`.
+   */
+  carry(o: { x: number; y: number; z: number; w: number }, velocity: { x: number; z: number }, grounded: boolean, front: number, rear: number, dt: number): void {
+    if (!(dt > 0)) return;
+    if (dt >= 1) this.stand = this.corner = this.bumpy = 0;
+    const rate = (Math.abs(front - this.lastFront) + Math.abs(rear - this.lastRear)) / dt;
+    this.lastFront = front;
+    this.lastRear = rear;
+    this.bumpy += (fade(0.35, 1.1, rate) - this.bumpy) * (1 - Math.exp(-dt * (rate > 0.7 ? 7 : 1.6)));
+    const speed = Math.hypot(velocity.x, velocity.z);
+    // The bike's left side dips as it leans left.
+    const lean = -2 * (o.x * o.y + o.w * o.z), upright = 1 - 2 * (o.x * o.x + o.z * o.z);
+    const deep = fade(0.24, 0.5, Math.abs(lean));
+    const corner = grounded && upright > 0.35 ? Math.sign(lean) * deep * fade(2, 5, speed) * (1 - fade(16, 22, speed)) * (1 - 0.7 * this.bumpy) : 0;
+    const stand = upright < 0.35 ? 0 : !grounded ? 1 : Math.max(this.bumpy, fade(8, 13, speed) * 0.85) * (1 - deep) * fade(1.5, 4, speed);
+    this.corner += (corner - this.corner) * (1 - Math.exp(-dt * 7));
+    this.stand += (stand - this.stand) * (1 - Math.exp(-dt * 6));
+  }
+
   /** Moves wheels, suspension, bars and rider. Placing the whole bike is the caller's job. */
   animate(p: BikeParts, dt: number): void {
     const g = this.geometry, l = this.layout, B = this.bones;
@@ -232,7 +272,11 @@ export class BikeModel {
 
     const k = 1 - Math.exp(-dt * 16);
     const target = TARGETS[p.rider];
-    for (const j of JOINTS) this.joints[j].lerp(target[j], k);
+    for (const j of JOINTS) {
+      a.copy(target[j]);
+      if (p.rider === 'seated') a.lerp(ATTACK_AT[j], this.stand);
+      this.joints[j].lerp(a, k);
+    }
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     this.placeRider(p.steer, lean);
   }
@@ -241,6 +285,11 @@ export class BikeModel {
     const J = this.joints, B = this.bones, l = this.layout;
     const onBar = 1 - fade(0.04, 0.22, J.hand.distanceTo(GRIP));
     const onPeg = 1 - fade(0.04, 0.22, J.foot.distanceTo(REST_PEG));
+
+    // The leg on the inside of a corner is off its peg, higher the further the bike leans over it.
+    const out = this.corner * onPeg * onBar;
+    legs[0] = Math.max(0, out);
+    legs[1] = Math.max(0, -out);
 
     // Where the hands and ankles have to be.
     q.setFromAxisAngle(l.axis, steer * onBar);
@@ -252,6 +301,7 @@ export class BikeModel {
       const ankle = ankles[side].copy(J.foot);
       ankle.x *= s;
       ankle.addScaledVector(ANKLE, onPeg);
+      if (legs[side]! > 0) ankle.lerp(a.set(outFoot.x * s, outFoot.y + 0.14 * legs[side]!, outFoot.z), legs[side]!);
     }
 
     hipMid.set(0, J.hip.y, J.hip.z).addScaledVector(moved, FOLLOW.hip);
@@ -304,7 +354,7 @@ export class BikeModel {
     c.copy(UP).applyQuaternion(q);
     const roll = c.y > 0.2 ? Math.max(-0.55, Math.min(0.55, Math.atan2(c.x, c.y) * 0.65)) : 0;
     const nod = Math.max(-0.1, Math.min(0.32, (J.shoulder.y - J.hip.y < 0.25 ? -0.1 : 0.08)));
-    head.quaternion.setFromAxisAngle(UP, steer * 0.7).multiply(q2.setFromAxisAngle(FRONT, -roll)).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), nod));
+    head.quaternion.setFromAxisAngle(UP, steer * 0.7 + this.corner * 0.38).multiply(q2.setFromAxisAngle(FRONT, -roll)).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), nod));
 
     for (const side of [0, 1] as const) {
       const s = side ? -1 : 1;
@@ -329,6 +379,8 @@ export class BikeModel {
       hint.copy(J.knee);
       hint.x *= s;
       hint.addScaledVector(moved, FOLLOW.knee);
+      if (legs[side]! > 0) hint.lerp(a.set(outKnee.x * s, outKnee.y, outKnee.z), legs[side]!);
+      a.set(s * REST.hip[0], REST.hip[1] - REST.hips[1], 0).applyQuaternion(B[R.hips]!.quaternion).add(hipMid);
       stretch = bendJoint(a, ankles[side], LEG[0], LEG[1], hint, joint);
       c.copy(joint).sub(a).add(b.copy(joint).sub(ankles[side])).normalize(); // out over the knee
       this.limb(R.thigh + side, a, joint, c, stretch);
@@ -336,7 +388,7 @@ export class BikeModel {
       foot.position.copy(ankles[side]);
       b.set(s * 0.2, 0.06, 1);
       face(b, UP, q);
-      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.7)).slerp(q, onPeg);
+      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.7 - 0.9 * legs[side]!)).slerp(q, onPeg * (1 - legs[side]!));
     }
   }
 

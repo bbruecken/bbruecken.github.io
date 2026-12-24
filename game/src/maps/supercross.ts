@@ -1,8 +1,9 @@
 /** An indoor supercross track: flat floor, tight lanes, bowls at both ends. */
 import type { MapDef } from '../contracts/map.ts';
 import {
-  buildTrack, Dresser, lumpsInARow, mound, together, type BuiltMap, type Feature, type Region, type Shape,
+  buildTrack, Dresser, lumpsInARow, mound, together, type BuiltMap, type Feature, type Region, type Shape, leap, profile,
 } from './build.ts';
+import { withSolids } from './solids.ts';
 import { closedLine, type Corner } from './line.ts';
 
 export const SUPERCROSS_INFO: Pick<MapDef, 'id' | 'name' | 'blurb' | 'theme'> = {
@@ -30,20 +31,22 @@ export function supercross(): BuiltMap {
   const from = (i: number, m: number) => straight(i).from + m;
   /** Doubles in a row: lips and landings one after the other, each `gap` apart. */
   const rhythm: Shape = together(
-    [0, mound(1.4, 7.5, 0.6, 5)], [11.5, mound(1.4, 5, 0.6, 7)],
-    [25, mound(1.5, 7.5, 0.6, 5)], [37, mound(1.5, 5, 0.6, 7)],
-    [50.5, mound(1.6, 8, 6, 10)],
+    [0, mound(1.2, 9, 0.6, 6)], [10, leap({ height: 1.2, up: 8, deck: 2.5, slope: 0.25, out: 3 })],
+    [28.5, mound(1.2, 9, 0.6, 6)], [38.5, leap({ height: 1.2, up: 8, deck: 2.5, slope: 0.25, out: 3 })],
+    [57, leap({ height: 1, up: 10, deck: 5, slope: 0.2, out: 4 })],
   );
   const table = { at: from(1, 17), shape: rhythm };
   const whoops = { at: from(3, 16), shape: lumpsInARow(10, 3.8, 0.45) };
-  const single = { at: from(3, 66), shape: mound(1.3, 8, 4, 10) };
+  const single = { at: from(3, 60), shape: leap({ height: 1.2, up: 9.5, deck: 7, slope: 0.22, out: 6, dip: 0.4, back: 6 }) };
   const triple = {
     at: from(5, 19),
-    shape: together([0, mound(2.4, 10.5, 0.5, 6)], [14, lumpsInARow(1, 7, 1.2)], [21, mound(2.3, 6, 1, 16)]),
+    // Shallow between the tops: coming up short costs speed, not the ride.
+    shape: together([0, mound(2.2, 13, 0.5, 11)], [13.5, profile([[0, 0], [1, 1.2], [4.5, 1.2], [8, 1.8], [9.5, 1.8], [15, 1.7], [16, 0]], 0.7)],
+      [27, leap({ height: 1.7, up: 1, deck: 3, slope: 0.26, out: 6 })]),
   };
-  const after = { at: from(5, 71), shape: together([0, mound(1.4, 7.5, 0.6, 5)], [11, mound(1.4, 5, 0.6, 8)]) };
+  const after = { at: from(5, 66), shape: together([0, mound(1.2, 9, 0.6, 6)], [10, leap({ height: 1.2, up: 8, deck: 3, slope: 0.22, out: 6, dip: 0.4, back: 6 })]) };
   const rollers = { at: from(6, 9), shape: lumpsInARow(3, 7, 0.7) };
-  const finish = { at: from(7, 11), shape: mound(1.7, 9, 5, 13) };
+  const finish = { at: from(7, 13), shape: leap({ height: 1.6, up: 12, deck: 8, slope: 0.22, out: 8, dip: 0.3, back: 5 }) };
 
   const bowl = (a: number, b: number) => ({
     from: bend(a).from, to: bend(b).to, side: -bend(a).turn as 1 | -1, height: 3.4, ease: 7,
@@ -64,14 +67,14 @@ export function supercross(): BuiltMap {
   });
 
   const d = new Dresser(track);
-  d.over('gate', 0, 0, { text: 'START · FINISH' });
-  d.over('gate', finish.at + 11, 0, { text: 'STADIUM CROSS' });
+  d.gate(0, 'START · FINISH');
+  d.gate(finish.at + 19, 'STADIUM CROSS');
   for (const s of [10, 17, 24, 31, 38]) d.beside('banner', s, -1, 1, { text: 'STADIUM CROSS' });
   for (const [a, b] of bowls) {
     const { from: start, turn } = bend(a);
     const { to } = bend(b);
     for (const back of [9, 5]) d.beside('arrow', start - back, -turn as 1 | -1, 0.8, { variant: turn > 0 ? 0 : 1 });
-    d.row('bale', start + 1, to - 1, 1.8, -turn as 1 | -1, 1.2);
+    d.row('bale', start + 1, to - 1, 1.8, -turn as 1 | -1, 1.2, { variant: 0 });
     d.row('tyres', (start + to) / 2 - 2, (start + to) / 2 + 2, 2, turn as 1 | -1, 0.2);
   }
   for (const [text, s] of [
@@ -83,10 +86,13 @@ export function supercross(): BuiltMap {
   // Soft blocks along the lanes, as indoors.
   for (const i of [1, 3, 5, 6, 7]) {
     const { from: a, to } = straight(i);
-    for (const side of [1, -1] as const) d.row('bale', a + 9, to - 9, 4.5, side, 0.4, { variant: 1 });
+    for (const side of [1, -1] as const) d.row('bale', a + 9, to - 9, 3, side, 0.4, { variant: 1 });
   }
-  for (const [x, z] of [[-18, -78], [-18, 90], [80, -78], [80, 90]] as const)
+  for (const [x, z] of [[-18, -78], [-18, 90], [80, -78], [80, 90]] as const) {
     d.props.push({ kind: 'light', x, z, heading: Math.atan2(30 - x, 4 - z) });
+    for (const [dx, dz] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]] as const)
+      d.props.push({ kind: 'bale', x: x + dx, z: z + dz, heading: dx === 0 ? Math.PI / 2 : 0, variant: 2 });
+  }
 
   const jump = (shape: { at: number }, lip: number, land: number, kind: Feature['kind'] = 'gap'): Feature =>
     ({ kind, from: shape.at, lip: shape.at + lip, land: shape.at + land });
@@ -94,11 +100,11 @@ export function supercross(): BuiltMap {
     ({ kind: 'whoops', from: shape.at, lip: shape.at, land: shape.at + shape.shape.length });
   return {
     features: [
-      jump(table, 7.8, 17), { ...jump(table, 32.8, 42.5), from: table.at + 25 }, { ...jump(table, 58.5, 64.5, 'table'), from: table.at + 50.5 },
-      waves(whoops), jump(single, 8, 12, 'table'), jump(triple, 10.9, 28), jump(after, 7.8, 16.5), waves(rollers),
-      jump(finish, 9, 14, 'table'),
+      jump(table, 9.3, 20), { ...jump(table, 37.8, 48.5), from: table.at + 28.5 }, { ...jump(table, 67, 72, 'table'), from: table.at + 57 },
+      waves(whoops), jump(single, 9.5, 17, 'table'), jump(triple, 13.3, 31), jump(after, 9.3, 20), waves(rollers),
+      jump(finish, 12, 18, 'table'),
     ],
-    map: {
+    map: withSolids({
       ...SUPERCROSS_INFO,
       region: REGION, ground: track.ground, offTrack: 'hardpack', route: track.route,
       spots: [
@@ -109,6 +115,6 @@ export function supercross(): BuiltMap {
       ],
       props: d.props, laps: 5, parTime: 55,
       grid: [2.5, 6.5].flatMap((back) => [4, 2, 0, -2, -4].map((off) => track.beside(-back, off))),
-    },
+    }),
   };
 }

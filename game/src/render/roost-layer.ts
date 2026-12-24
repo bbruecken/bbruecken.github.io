@@ -20,7 +20,7 @@ const MARKS = 700;
 /** Seconds a tyre mark lasts. */
 const MARK_LIFE = 40;
 /** How dark a rolling tyre's own print is where the ground is soft, before any slip. */
-const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0 };
+const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0, concrete: 0.5 };
 
 interface Tyre { load: number; loadShare: number; slipAngle: number }
 
@@ -112,6 +112,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         vec3 n = normalize(vec3(q.x, -q.y, sqrt(max(0.05, 1.0 - r * r))));
         vec3 sun = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
         float lit = mix(max(0.0, dot(n, sun)), 0.5 + 0.3 * dot(n, sun), vSoft);
+        // Dust glows when the sun is behind it.
+        lit += vSoft * 0.9 * pow(max(0.0, -sun.z), 4.0);
         vec3 c = vTint * (uSunLight * lit + mix(uGroundLight, uSkyLight, 0.5 + 0.5 * dot(n, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))) * 0.3183;
         gl_FragColor = vec4(c, a);
         #include <tonemapping_fragment>
@@ -257,6 +259,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     const owed = [[0, 0], [0, 0]];
     /** Last point of each track, its two edges, and how far along it is. */
     const trail = [0, 1].map(() => ({ on: false, x: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0, far: 0 }));
+    /** Where each wheel last pressed into the ground. */
+    const rolled = [0, 1].map(() => ({ on: false, x: 0, z: 0 }));
     const shown = [0, 0];
     let aloft = 0, falling = 0;
     const puff: Stream = { rate: 0, back: 0, right: 0, up: 0, spread: 0.6, size: 0.4, grow: 1, life: 1, gravity: 0.3, drag: 2.4, alpha: 0.4, soft: 1, colour: 0, speck: 0 };
@@ -306,6 +310,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       reset(): void {
         emitters.forEach((e) => e.reset());
         trail.forEach((t) => (t.on = false));
+        rolled.forEach((t) => (t.on = false));
         owed.forEach((o) => o.fill(0));
         shown[0] = shown[1] = aloft = falling = source.landing = 0;
       },
@@ -338,6 +343,14 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           source.grounded[end] = input.grounded;
           const e = emitters[end].update(input, dt);
           shown[end] = e.intensity;
+          const last = rolled[end]!, moved = Math.hypot(x - last.x, cz - last.z);
+          if (!input.grounded || !last.on || moved > 0.35) {
+            // Spinning wheels dig; rolling ones only press.
+            if (input.grounded && last.on && moved < 4) api.onRoll?.(last.x, last.z, x, cz, (front ? 0.07 : 0.11) + 0.2 * Math.min(1, e.intensity));
+            last.on = input.grounded;
+            last.x = x;
+            last.z = cz;
+          }
           if (much <= 0) continue;
           const y = ground.height(x, cz);
           for (let k = 0; k < 2; k++) {
@@ -392,6 +405,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
   const api = {
     group,
     main,
+    /** Told of every stretch of ground a wheel has rolled over. */
+    onRoll: null as ((x0: number, z0: number, x1: number, z1: number, amount: number) => void) | null,
     /** Turned off, nothing is drawn. */
     set on(value: boolean) {
       group.visible = value;

@@ -188,7 +188,10 @@ export class Terrain {
   /** Picks the version of each chunk to draw from here. */
   view(eye: Vector3, detail = 1): void {
     for (const c of this.chunks) {
-      const close = c.centre.distanceTo(eye) - c.radius < SWAP * detail;
+      const away = c.centre.distanceTo(eye) - c.radius;
+      const close = away < SWAP * detail;
+      // Nearest first, so that what a hill hides is never worked out. Before everything but the bikes.
+      c.near.renderOrder = c.far.renderOrder = -2000 + Math.min(1000, Math.max(0, Math.round(away)));
       c.near.visible = close;
       c.far.visible = !close;
     }

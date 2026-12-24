@@ -36,47 +36,51 @@ export interface Look {
   /** Share of full grass that grows. */
   grassAmount: number;
   leaves: readonly number[];
+  /** Strength of the beams between the trees; 0 for none. */
+  shafts: number;
   indoors: boolean;
   sea: boolean;
 }
 
+const CONCRETE: Tone = [0x77756f, 0xa9a69e];
 const SOIL: Record<Surface, Tone> = {
   hardpack: [0x7d5f42, 0xb8946c],
   loam: [0x5d3e28, 0x966645],
   sand: [0xb2925e, 0xdcc390],
   mud: [0x4a3423, 0x7a5a3e],
   grass: [0x4c5c28, 0x7d8a45],
+  concrete: CONCRETE,
 };
 
 const BASE: Look = {
-  sunHeading: 208, sunHeight: 38, sun: 0xffe9c8, sunPower: 3.6, skyLight: 0xbcd8ff, bounce: 0x8a7050, skyPower: 1.25,
+  sunHeading: 208, sunHeight: 34, sun: 0xffdfb0, sunPower: 4.1, skyLight: 0xb0cffc, bounce: 0x8a7050, skyPower: 1.02,
   exposure: 0.95, zenith: 0x3b78bd, horizon: 0xcfdfe6, glow: 0xfff0d0, clouds: 0.5, cloud: 0xffffff, haze: 0.0026,
   hills: [0x5f7a52, 0x7d9a86, 0xa3bbbb], hillHeight: 0.075, hillKind: 0,
   soil: SOIL, grass: [0x47571f, 0xa3ad58], grassAmount: 1, leaves: [0x4c6230, 0x5c7038, 0x707d42],
-  indoors: false, sea: false,
+  shafts: 0, indoors: false, sea: false,
 };
 
 export const LOOKS: Record<Theme, Look> = {
   training: BASE,
   forest: {
     ...BASE,
-    sunHeading: 222, sunHeight: 34, sun: 0xffe2b4, sunPower: 3.9, skyLight: 0xb4d0f0, bounce: 0x6e6844, skyPower: 1.5,
-    zenith: 0x4a86c0, horizon: 0xd3ddd6, glow: 0xffe8b8, clouds: 0.55, haze: 0.0036,
+    sunHeading: 222, sunHeight: 34, sun: 0xffd89c, sunPower: 4.7, skyLight: 0xa8c8ee, bounce: 0x6e6844, skyPower: 1.2, shafts: 0.42,
+    zenith: 0x4a86c0, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0042,
     hills: [0x33482f, 0x546d56, 0x8aa199], hillHeight: 0.1, hillKind: 1,
     soil: {
-      hardpack: [0x6d4e35, 0xa27a55], loam: [0x4d3220, 0x845635], sand: [0xa88a5c, 0xd0b685],
-      mud: [0x2a1c13, 0x4c3626], grass: [0x3a4a1f, 0x667638],
+      hardpack: [0x6d4e35, 0xa27a55], loam: [0x533a29, 0x7c573c], sand: [0xa88a5c, 0xd0b685],
+      mud: [0x2a1c13, 0x4c3626], grass: [0x3a4a1f, 0x667638], concrete: CONCRETE,
     },
     grass: [0x36481a, 0x8a9c48], leaves: [0x33502a, 0x3d5c30, 0x4d6a38],
   },
   desert: {
     ...BASE,
-    sunHeading: 236, sunHeight: 30, sun: 0xffd9a0, sunPower: 4.2, skyLight: 0xb8cdea, bounce: 0xb07c50, skyPower: 1.1,
+    sunHeading: 236, sunHeight: 30, sun: 0xffd092, sunPower: 4.6, skyLight: 0xb0c8ea, bounce: 0xb07c50, skyPower: 0.92,
     zenith: 0x2f6fb8, horizon: 0xf0d9b8, glow: 0xffe0a8, clouds: 0.22, haze: 0.0022,
     hills: [0xa8623e, 0xc08a66, 0xd8b498], hillHeight: 0.09, hillKind: 2,
     soil: {
       hardpack: [0xa06a42, 0xd29a68], loam: [0x84502f, 0xb67a4c], sand: [0xc89a60, 0xecc792],
-      mud: [0x5a3824, 0x84583a], grass: [0xa88650, 0xc8a870],
+      mud: [0x5a3824, 0x84583a], grass: [0xa88650, 0xc8a870], concrete: CONCRETE,
     },
     grass: [0x8a7434, 0xd8bc74], grassAmount: 0.22, leaves: [0x66783c, 0x7d8a48, 0x8f8a50],
   },
@@ -87,21 +91,30 @@ export const LOOKS: Record<Theme, Look> = {
     hills: [0x5c8054, 0x86a894, 0xaccac8], hillHeight: 0.07, hillKind: 0, sea: true,
     soil: {
       hardpack: [0x8a6c4c, 0xc2a27a], loam: [0x5e4229, 0x8e6642], sand: [0xc8ac76, 0xf0daa8],
-      mud: [0x3c2c20, 0x66503a], grass: [0x546a2c, 0x8c9a4c],
+      mud: [0x3c2c20, 0x66503a], grass: [0x546a2c, 0x8c9a4c], concrete: CONCRETE,
     },
     grass: [0x526a26, 0xb4bc64], leaves: [0x3c6630, 0x4d7838, 0x688a44],
   },
   stadium: {
     ...BASE,
     // Not a sun but the bank of floodlights that throws the clearest shadow.
-    sunHeading: 215, sunHeight: 56, sun: 0xfff6ea, sunPower: 3.9, skyLight: 0xdfe6ff, bounce: 0x6e5a48, skyPower: 1.3,
+    sunHeading: 215, sunHeight: 56, sun: 0xfff6ea, sunPower: 4.3, skyLight: 0xd4deff, bounce: 0x6e5a48, skyPower: 1.05,
     exposure: 0.95, zenith: 0x0b0e15, horizon: 0x1c202b, glow: 0x2a3046, clouds: 0, cloud: 0x000000, haze: 0.0016,
     hills: [], hillHeight: 0, indoors: true,
     soil: {
       hardpack: [0x7a5234, 0xb07c50], loam: [0x70452a, 0xac7047], sand: [0xb08c58, 0xdabc88],
-      mud: [0x38261a, 0x5e4430], grass: [0x3c3e42, 0x55585c],
+      mud: [0x38261a, 0x5e4430], grass: [0x3c3e42, 0x55585c], concrete: CONCRETE,
     },
     grassAmount: 0,
+  },
+  city: {
+    ...BASE,
+    sunHeading: 226, sunHeight: 36, sun: 0xffe6c4, sunPower: 3.7, skyLight: 0xb8d0f0, bounce: 0x8a8680, skyPower: 1.3,
+    zenith: 0x4680be, horizon: 0xd6dcde, clouds: 0.45, haze: 0.0032,
+    hills: [0x767c86, 0x949ca6, 0xb4bcc4], hillHeight: 0.06, hillKind: 0,
+    // Its hard ground is paved.
+    soil: { ...SOIL, hardpack: [0x6e6d69, 0x9e9b94] },
+    grass: [0x466024, 0x9cac56], grassAmount: 0.6,
   },
 };
 
@@ -114,5 +127,5 @@ const c1 = new Color(), c2 = new Color();
 /** One typical colour for each surface, for dust, clods and mud. */
 export function tonesOf(look: Look): Record<Surface, number> {
   const mix = (s: Surface) => c1.setHex(look.soil[s][0]).lerp(c2.setHex(look.soil[s][1]), 0.45).getHex();
-  return { hardpack: mix('hardpack'), loam: mix('loam'), sand: mix('sand'), mud: mix('mud'), grass: mix('grass') };
+  return { hardpack: mix('hardpack'), loam: mix('loam'), sand: mix('sand'), mud: mix('mud'), grass: mix('grass'), concrete: mix('concrete') };
 }

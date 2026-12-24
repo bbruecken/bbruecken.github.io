@@ -3,8 +3,9 @@ import type { Surface } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { smoothstep } from '../sim/math.ts';
 import {
-  buildTrack, Dresser, lumpsInARow, mound, profile, together, type BuiltMap, type Feature, type Loose, type Region,
+  buildTrack, Dresser, lumpsInARow, mound, profile, together, type BuiltMap, type Feature, type Loose, type Region, leap,
 } from './build.ts';
+import { withSolids } from './solids.ts';
 import { closedLine, type Corner } from './line.ts';
 import { lumps, random } from './noise.ts';
 
@@ -69,15 +70,17 @@ export function desert(): BuiltMap {
   };
 
   const from = (i: number, m: number) => straight(i).from + m;
-  const table = { at: from(0, 14), shape: mound(2.5, 13, 9, 18) };
-  const kicker = { at: straight(3).from + 4, shape: mound(2.3, 11, 0.5, 10) };
+  const table = { at: from(0, 2), shape: leap({ height: 2.4, up: 19, deck: 9, slope: 0.27, out: 12, dip: 0.8, back: 14 }) };
+  const kicker = { at: straight(3).from + 4, shape: leap({ height: 0.8, up: 11, deck: 0.5, slope: 0.12, out: 5 }) };
   const bigDouble = {
-    at: from(4, 14),
-    shape: together([0, mound(2.6, 13, 0.5, 8)], [19, mound(2.5, 7, 2, 20)]),
+    at: from(4, 6),
+    // Shallow between the tops: coming up short costs speed, not the ride.
+    shape: together([0, mound(2.4, 17, 0.6, 14)], [17, profile([[0, 0], [1, 1.4], [5, 1.4], [10, 2.3], [12, 2.3], [19, 2.2], [20, 0]], 0.8)],
+      [33, leap({ height: 2.2, up: 1, deck: 5, slope: 0.27, out: 12, dip: 0.9, back: 16 })]),
   };
   const rollers = { at: from(5, 14), shape: lumpsInARow(3, 14, 0.9) };
   const whoops = { at: from(6, 10), shape: lumpsInARow(8, 5, 0.5) };
-  const finish = { at: from(8, 24), shape: mound(2.3, 12, 9, 18) };
+  const finish = { at: from(8, 18), shape: leap({ height: 2.4, up: 21, deck: 14, slope: 0.27, out: 13, dip: 1, back: 20 }) };
 
   const outside = (i: number, height: number) =>
     ({ from: bend(i).from, to: bend(i).to, side: -bend(i).turn as 1 | -1, height, ease: 14 });
@@ -101,8 +104,8 @@ export function desert(): BuiltMap {
   });
 
   const d = new Dresser(track);
-  d.over('gate', 0, 0, { text: 'START · FINISH' });
-  d.over('gate', finish.at + 16, 0, { text: 'DUST BOWL' });
+  d.gate(0, 'START · FINISH');
+  d.gate(finish.at + 23, 'DUST BOWL');
   for (const s of [-24, -18, -12]) d.beside('tent', line.length + s, 1, 5, { turn: -Math.PI / 2, variant: -s % 3 });
   for (let i = 0; i < CORNERS.length; i++) {
     const { from: a, to, turn } = bend(i);
@@ -113,7 +116,7 @@ export function desert(): BuiltMap {
   for (const [text, s] of [
     ['TABLETOP', table.at], ['LEAP', kicker.at], ['BIG DOUBLE', bigDouble.at], ['ROLLERS', rollers.at], ['WHOOPS', whoops.at],
   ] as const) d.beside('sign', s - 3, 1, 1.5, { text });
-  for (const [shape, lip] of [[table, 13], [kicker, 11], [bigDouble, 13], [finish, 12]] as const)
+  for (const [shape, lip] of [[table, 19], [kicker, 11], [bigDouble, 17], [finish, 21]] as const)
     for (const side of [1, -1] as const) d.beside('flag', shape.at + lip, side, 0.4, { variant: 1 });
   for (let s = 0; s < line.length; s += 15) for (const side of [1, -1] as const) d.beside('post', s, side, 0.6, { variant: 1 });
   // Flags at the lips of the jumps away from the loop.
@@ -147,10 +150,10 @@ export function desert(): BuiltMap {
   const waves = (s: typeof rollers): Feature => ({ kind: 'whoops', from: s.at, lip: s.at, land: s.at + s.shape.length });
   return {
     features: [
-      jump(table, 13, 23, 'table'), jump(kicker, 11.3, 26), jump(bigDouble, 13.4, 28), waves(rollers), waves(whoops),
-      jump(finish, 12, 22, 'table'),
+      jump(table, 19, 30, 'table'), jump(kicker, 11.3, 26), jump(bigDouble, 17.4, 37), waves(rollers), waves(whoops),
+      jump(finish, 21, 36, 'table'),
     ],
-    map: {
+    map: withSolids({
       ...DESERT_INFO,
       region: REGION, ground: track.ground, offTrack: 'sand', route: track.route,
       spots: [
@@ -162,6 +165,6 @@ export function desert(): BuiltMap {
       ],
       props: d.props, laps: 2, parTime: 78,
       grid: [3, 8].flatMap((back) => [6, 3, 0, -3, -6].map((off) => track.beside(-back, off))),
-    },
+    }),
   };
 }
