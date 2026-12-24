@@ -134,7 +134,7 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
     const brake = clamp((speed - pace - 0.6) * 0.3, 0, 1);
     const whoops = built.features.some((f) => f.kind === 'whoops' && s > f.from - 2 && s < f.land);
     last = b.step(airborne ? {} : {
-      steer: stick, throttle: clamp((0.15 + (pace - speed) * 0.35) * rolled, 0, 1),
+      steer: stick, throttle: clamp((0.15 + (pace - speed) * 0.35) * rolled, 0, speed < 3 ? 0.5 : 1),
       frontBrake: 0.6 * brake, rearBrake: 0.5 * brake, leanForward: whoops ? -0.5 : speed < 3 ? 0.6 : 0,
     });
     watch?.([t, s, share, speed, pace, last.telemetry.roll / DEG, stick, b.pitch / DEG, brake].map((x) => x.toFixed(2)).join(' ') + (flying(last) ? ' air' : ''));
@@ -147,4 +147,28 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
     }
   }
   return { ...out, time: Math.round(t * 100) / 100, s: Math.round(s), crash: b.sim.crashReason ?? (ridden < route.length * laps ? 'too slow' : null) };
+}
+
+/** Rides straight from a point at a steady speed, holding the line. */
+export function straightOver(map: MapDef, id: string, from: { x: number; z: number; heading: number }, distance: number, pace: number) {
+  const { ground } = map;
+  const b = bike(0.5, ground, id);
+  b.sim.reset({ x: from.x, y: ground.height(from.x, from.z), z: from.z }, from.heading);
+  const [dx, dz] = [Math.sin(from.heading), Math.cos(from.heading)];
+  let along = 0;
+  let last: SimStep | null = null;
+  let air = 0;
+  for (let t = 0; t < 40 && along < distance && !b.sim.view.crashed; t += DT) {
+    const { position: p, velocity } = b.sim.view;
+    along = (p.x - from.x) * dx + (p.z - from.z) * dz;
+    const off = (p.x - from.x) * dz - (p.z - from.z) * dx;
+    const error = wrap(from.heading - Math.atan2(velocity.x, velocity.z)) - clamp(off * 0.06, -0.2, 0.2);
+    const airborne = flying(last);
+    if (airborne) air += DT;
+    last = b.step(airborne ? {} : {
+      steer: b.speed < 2 ? 0 : clamp(error * 1.5, -1, 1), throttle: clamp(0.15 + (pace - b.speed) * 0.35, 0, b.speed < 3 ? 0.5 : 1),
+      leanForward: b.speed < 3 ? 0.6 : 0,
+    });
+  }
+  return { along: Math.round(along), crash: b.sim.crashReason, air: Math.round(air * 100) / 100, speed: Math.round(b.speed * 10) / 10 };
 }

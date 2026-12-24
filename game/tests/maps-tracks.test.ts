@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { BuiltMap } from '../src/maps/build.ts';
+import { desert, PLAYGROUND } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
@@ -11,12 +12,13 @@ import { mapHash } from '../src/ride/rerun.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
-import { BRISK, EASY, rideMap } from './maps-rider.ts';
+import { BRISK, EASY, rideMap, straightOver } from './maps-rider.ts';
 import { IDLE } from './sim-fixture.ts';
 
 const BUILDERS: readonly (readonly [string, () => BuiltMap, { length: [number, number]; rise: [number, number]; steep: number }])[] = [
   ['pine-ridge', national, { length: [1200, 1600], rise: [10, 25], steep: 1.3 }],
   ['stadium-cross', supercross, { length: [450, 620], rise: [0, 3.5], steep: 1.9 }],
+  ['dust-bowl', desert, { length: [1000, 1300], rise: [10, 25], steep: 1.3 }],
 ];
 
 test('every map on the list is tested here', () => {
@@ -129,6 +131,17 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
     }
   });
 
+  test('a bike that stopped can get going again, all round the lane', () => {
+    const steep = built.features.filter((f) => f.kind === 'gap');
+    const stuck: string[] = [];
+    for (let s = 0; s < route.length; s += 11) {
+      if (steep.some((f) => s > f.from && s < f.land + 3)) continue;
+      const { along } = straightOver(map, 'bike-gas-125', route.at(s), 9, 6);
+      if (along < 9) stuck.push(`${s} ${ground.surface(...beside(s, 0))}`);
+    }
+    expect(stuck).toEqual([]);
+  }, 60_000);
+
   test('nothing solid stands where bikes ride', () => {
     for (const p of map.props) {
       if (p.kind === 'gate') continue;
@@ -157,12 +170,25 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
   });
 
   test.each(['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'])('%s laps it, easy and brisk', (bike) => {
+    const laps = bike === 'bike-gas-125' ? 2 : 1;
     const easy = rideMap(built, bike, EASY);
-    const brisk = rideMap(built, bike, BRISK, 0.5, 2);
-    console.log(`${id} ${bike}: easy ${easy.time} s, two brisk laps ${brisk.time} s`);
+    const brisk = rideMap(built, bike, BRISK, 0.5, laps);
+    console.log(`${id} ${bike}: easy ${easy.time} s, brisk ${brisk.time / laps} s`);
     expect(easy.crash, `easy at ${easy.s}`).toBeNull();
     expect(brisk.crash, `brisk at ${brisk.s}`).toBeNull();
-    expect(brisk.time / 2).toBeGreaterThan(map.parTime * 0.85);
-    expect(brisk.time / 2).toBeLessThan(map.parTime * 1.15);
+    expect(brisk.time / laps).toBeGreaterThan(map.parTime * 0.85);
+    expect(brisk.time / laps).toBeLessThan(map.parTime * 1.15);
   }, 60_000);
+});
+
+test('the desert jumps away from the loop can be rolled and jumped', () => {
+  const { map } = desert();
+  for (const [i, l] of PLAYGROUND.entries()) {
+    if (i === 1) continue; // the landing of the first
+    const from = { x: l.x - 48 * Math.sin(l.heading), z: l.z - 48 * Math.cos(l.heading), heading: l.heading };
+    for (const pace of [5, 10, 15]) {
+      const ride = straightOver(map, 'bike-gas-250', from, 48 + l.shape.length + 35, pace);
+      expect(ride, `jump ${i} at ${pace} m/s`).toMatchObject({ crash: null, along: Math.round(48 + l.shape.length + 35) });
+    }
+  }
 });

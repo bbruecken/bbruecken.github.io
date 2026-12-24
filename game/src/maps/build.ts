@@ -83,6 +83,9 @@ export interface Berm {
 /** A value over part of the track, growing and fading over `ease` metres outside it. */
 export interface Stretch { from: number; to: number; amount: number; ease?: number }
 
+/** A shape standing by itself, away from the track: it starts at a point and runs along `heading`. */
+export interface Loose extends TrackPoint { shape: Shape; halfWidth: number; /** Width of its sloping sides, m. */ sides: number }
+
 export interface TrackPlan {
   line: Line;
   region: Region;
@@ -103,6 +106,10 @@ export interface TrackPlan {
   surface: Surface;
   surfaces: readonly { from: number; to: number; surface: Surface }[];
   offTrack: Surface;
+  /** What the ground off the track is, where that varies. */
+  wild?: (x: number, z: number) => Surface;
+  /** The highest one counts where they overlap. */
+  loose?: readonly Loose[];
   checkpoints: readonly number[];
 }
 
@@ -127,6 +134,8 @@ const CELL = 4;
 const STEP = 0.125;
 /** Terrain is stored this far apart, m. */
 const NET = 4;
+/** Loose shapes are looked up by squares this wide, m. */
+const SQUARE = 16;
 /** Grooves, from one to the next, m. */
 const GROOVE = 1.15;
 
@@ -171,10 +180,46 @@ function spread(height: Height, region: Region): Height {
   };
 }
 
+function withLoose(bare: Height, loose: readonly Loose[], region: Region): Height {
+  const all = loose.map((l) => {
+    const dx = Math.sin(l.heading);
+    const dz = Math.cos(l.heading);
+    // The heights along it are looked up, like those of the track.
+    const n = Math.ceil(l.shape.length / STEP) + 2;
+    const heights = Float64Array.from({ length: n }, (_, i) => l.shape.height(i * STEP));
+    return { ...l, dx, dz, heights, reach: Math.hypot(l.shape.length, l.halfWidth + l.sides) };
+  });
+  const cols = Math.ceil((region.x1 - region.x0) / SQUARE);
+  const rows = Math.ceil((region.z1 - region.z0) / SQUARE);
+  const near = Array.from({ length: cols * rows }, (_, k) => {
+    const x = region.x0 + ((k % cols) + 0.5) * SQUARE;
+    const z = region.z0 + (Math.floor(k / cols) + 0.5) * SQUARE;
+    return all.filter((l) => Math.hypot(x - l.x, z - l.z) < l.reach + SQUARE);
+  });
+  return (x, z) => {
+    const h = bare(x, z);
+    const i = Math.floor((x - region.x0) / SQUARE);
+    const j = Math.floor((z - region.z0) / SQUARE);
+    if (i < 0 || j < 0 || i >= cols || j >= rows) return h;
+    let most = 0;
+    for (const l of near[j * cols + i]!) {
+      const u = ((x - l.x) * l.dx + (z - l.z) * l.dz) / STEP;
+      if (u <= 0 || u >= l.heights.length - 1) continue;
+      const v = Math.abs((x - l.x) * l.dz - (z - l.z) * l.dx);
+      if (v >= l.halfWidth + l.sides) continue;
+      const k = Math.floor(u);
+      const along = l.heights[k]! + (l.heights[k + 1]! - l.heights[k]!) * (u - k);
+      most = Math.max(most, along * (1 - smoothstep(l.halfWidth, l.halfWidth + l.sides, v)));
+    }
+    return h + most;
+  };
+}
+
 export function buildTrack(plan: TrackPlan): BuiltTrack {
   const { line, region } = plan;
   const { pieces, length } = line;
-  const natural = spread(plan.natural, region);
+  const bare = spread(plan.natural, region);
+  const natural = plan.loose ? withLoose(bare, plan.loose, region) : bare;
   const n = Math.round(length / STEP);
   const step = length / n;
   const round = (i: number) => ((i % n) + n) % n;
@@ -321,10 +366,11 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
     if (away <= edge) return bed;
     return bed + (natural(x, z) - bed) * smoothstep(edge, end, away);
   };
+  const wild = plan.wild ?? (() => plan.offTrack);
   const surface = (x: number, z: number): Surface => {
-    if (!find(x, z)) return plan.offTrack;
+    if (!find(x, z)) return wild(x, z);
     const i = Math.min(n - 1, Math.floor(s / step));
-    return Math.abs(off) < (off >= 0 ? left : right).edge[i]! ? kinds[i]! : plan.offTrack;
+    return Math.abs(off) < (off >= 0 ? left : right).edge[i]! ? kinds[i]! : wild(x, z);
   };
 
   // ---- The route ----------------------------------------------------------------
