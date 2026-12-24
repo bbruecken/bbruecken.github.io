@@ -1,72 +1,28 @@
-# Hosting MotoX on your own network
+# MotoX on your own network
 
-One computer hosts; everyone else on the same Wi-Fi or cable joins it. Nothing
-goes to the internet, and there is nothing to install on a Mac that has the
-Xcode Command Line Tools (for `python3`).
+Nothing goes to the internet; the only thing fetched from it is the newest build.
 
-## The folder
+## Host (copy `play/MotoX Host.app` beside a `recordings` folder, on the Desktop say)
 
-`npm run host-kit` (in `game/`, on a computer with Node) makes `game/dist/host/`:
+1. Double-click **MotoX Host**. Chrome opens, already in the room. No window to keep open.
+2. The top of the menu shows the address: press **Copy** and give it to the others.
+3. If macOS asks whether Python may accept incoming connections: **Allow**. A downloaded app: System Settings, Privacy & Security, **Open Anyway**.
+4. You pick mode, map and laps. Everyone's rides and a `summary.txt` appear in `recordings/net-<date_time>/`.
+5. **Stop hosting** ends it (so do 30 minutes with nobody connected). Opening the app again only shows the page.
 
-- `motox.html` (the game, one file)
-- `host.py`
-- `Host MotoX.command`
-- `README.md` (this)
+## Join (same Wi-Fi, not a guest network)
 
-Copy that folder to the hosting computer; it needs no Node. To use a newer game,
-replace `motox.html`. Another file name works if you change `PAGE=` near the top
-of the command file.
+1. Open the address in Chrome, type a name, press **Join**. Press a button on your controller.
+2. No controller or rumble there? Open your own **MotoX** app, Multiplayer, type the address (remembered after), **Join**.
+3. A Mac may ask to let Chrome find devices on your local network: **Allow**.
+4. In a race press **Ready** (controller: Options, then Cross).
+5. The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.
 
-## Host
+## Details
 
-1. Double-click **Host MotoX.command**. A Terminal window opens and the game opens
-   in the browser, already in the room. Leave the window open while you play.
-2. The window, and the Multiplayer panel, show the address for the others, such as
-   `http://192.168.1.20:8000`.
-
-### The two warnings to expect on a Mac
-
-- **"cannot be opened because it is from an unidentified developer" / "Apple
-  could not verify..."** (only if the files were downloaded or AirDropped): try to
-  open it once, then System Settings, Privacy & Security, scroll to Security,
-  **Open Anyway**. Or skip the double-click: in Terminal, `cd` to the folder and run
-  `python3 host.py --open`.
-- **"Do you want the application Python to accept incoming network
-  connections?"**: **Allow**. If you pressed Deny: System Settings, Network,
-  Firewall, Options.
-
-If double-clicking says you lack permission to run it:
-`chmod +x "Host MotoX.command"` in that folder.
-
-## Join
-
-Easiest: type the address into Chrome (`http://192.168.1.20:8000`, or the
-`.local` one), press a button on your controller, open **Multiplayer on this
-network**, pick a name and colour, **Join**.
-
-Or open your own copy of `motox.html` and type the address into **Host address**.
-This keeps "Choose the recordings folder", which pages served over plain http
-do not get (there, **Save session** downloads the files instead). Use the same
-version as the host's: the game only notices a change in the network format.
-
-A joining Mac may ask to let Chrome **find devices on your local network**: Allow.
-(Later: System Settings, Privacy & Security, Local Network.)
-
-## Race
-
-The host picks the mode, map and laps. In a race everyone presses **Ready** in the
-menu (with a controller: Options, then Cross); the host can press **Start now**.
-Anyone who joins mid-race rides freely until the next one. Opening the menu does
-not pause anyone's world, including yours. Bikes pass through each other: there
-are no collisions between riders yet.
-
-## If it does not work
-
-- "No answer": is the Terminal window still open? Same network, not a guest
-  network (many keep computers apart)? Firewall allowed? A VPN turned off?
-- The address changed: routers hand out new ones now and then. Use the one shown.
-- Port 8000 busy: the host takes the next free one and shows it.
-
-`host.py` lets in only private network addresses (10.x, 172.16-31.x, 192.168.x,
-169.254.x), serves only the game file, holds 8 players and writes nothing to disk.
-Options: `python3 host.py --help`.
+- Rides are sent every 30 s and on pause, crash and reset. Closing a tab can lose the last 30 s; a lost
+  connection or a restarted host loses nothing while the tab stays open.
+- Limits: 8 MB a file, 500 MB a player in a session, 2 GB for all sessions together.
+- Only private network addresses are let in. `session.jsonl` holds the events; no IP addresses are written.
+- Bikes pass through each other: there are no collisions between riders yet.
+- The older Terminal way still works: `npm run host-kit` makes a folder with `Host MotoX.command`.

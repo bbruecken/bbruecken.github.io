@@ -27,11 +27,17 @@ function recall(): Remembered {
   return out;
 }
 
-/** Who this tab is: the same after a reload or a dropped line. */
+/**
+ * Who this tab is: the same after a reload or a dropped line. The page the host
+ * app opens (`#join`) is the same player in any tab, so opening the app again
+ * does not add a second one.
+ */
 export function playerKey(): string {
   let key = '';
+  const store = () => (location.hash === '#join' ? localStorage : sessionStorage);
+  const at = location.hash === '#join' ? `${STORE}.key` : STORE;
   try {
-    key = sessionStorage.getItem(STORE) ?? '';
+    key = store().getItem(at) ?? '';
   } catch {
     // Blocked: a new one each time.
   }
@@ -39,7 +45,7 @@ export function playerKey(): string {
     // Not `randomUUID`, which pages served over plain http do not have.
     key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     try {
-      sessionStorage.setItem(STORE, key);
+      store().setItem(at, key);
     } catch {
       // As above.
     }
@@ -63,7 +69,9 @@ export function onlineUi(net: Online) {
     ...COLOURS.map(([label, value]) => el('option', { value: String(value) }, label)));
   colour.value = String(saved.colour);
   const address = el('input', { type: 'text', 'data-test': 'net-address', placeholder: '192.168.1.20:8000', autocomplete: 'off', spellcheck: 'false' });
-  address.value = served && location.host ? location.host : saved.address;
+  // "#join=192.168.1.20:8000" fills the address in; joining still takes a click.
+  const linked = /^#join=([A-Za-z0-9.:-]{1,80})$/.exec(location.hash)?.[1] ?? '';
+  address.value = served && location.host ? location.host : linked || saved.address;
   const who = () => ({ name: name.value.trim() || 'Rider', colour: Number(colour.value) });
   const remember = () => {
     try {
@@ -91,6 +99,38 @@ export function onlineUi(net: Online) {
   });
   const status = el('p', { class: 'net-status', role: 'status', 'data-test': 'net-status' });
   const share = el('p', { class: 'net-share', 'data-test': 'net-share' });
+
+  // ---- At the top of the menu ----
+  // For the host: the address to give the others, too big to miss.
+  const big = el('strong', { class: 'net-address-big', 'data-test': 'net-address-big' });
+  const copied = button('Copy', 'net-copy', () => {
+    const text = big.textContent ?? '';
+    const done = () => (copied.textContent = 'Copied');
+    if (navigator.clipboard) void navigator.clipboard.writeText(text).then(done, () => {});
+  });
+  const also = el('small', { 'data-test': 'net-also' });
+  let sure = false;
+  const stop = button('Stop hosting', 'net-stop', () => {
+    if (sure) net.shutdown();
+    sure = !sure;
+    stop.textContent = sure ? 'Press again to stop for everyone' : 'Stop hosting';
+  });
+  const hostCard = el('div', { class: 'net-card', hidden: '', 'data-test': 'net-card' },
+    el('span', {}, 'You are hosting. Others on your Wi-Fi: open this in Chrome'),
+    el('div', { class: 'row' }, big, copied), also, el('div', { class: 'row' }, stop));
+  const version = el('p', { class: 'net-card warn', hidden: '', role: 'status', 'data-test': 'net-version' });
+  // Over plain http from another computer, a browser may hold back the controller.
+  const open = el('a', { 'data-test': 'net-open-app' }, 'Open it in my MotoX app');
+  const padHint = el('p', { class: 'net-card warn', hidden: '', 'data-test': 'net-pad-hint' },
+    'Press a button on your controller. If nothing happens, this browser is holding the controller (and its ' +
+    'vibration) back from this address: quit this tab, open your own MotoX app, and join ',
+    el('strong', {}, location.host), ' there. ', open, ' (start the app first).');
+  let padSeen = false;
+  if (served && !window.isSecureContext) {
+    open.href = `http://localhost:8137/#join=${location.host}`;
+    padHint.hidden = false;
+  }
+  const top = el('div', {}, hostCard, version, padHint);
   const players = el('ul', { class: 'net-players', 'data-test': 'net-players' });
 
   // ---- The host's choices ----
@@ -125,7 +165,9 @@ export function onlineUi(net: Online) {
   const lobby = el('div', {}, share, players, hostBox, chosen, el('div', { class: 'row' }, ready, start, abort, leave));
   const offline = el('div', {}, el('p', { class: 'marking' }, served
     ? 'This page came from the host. Pick a name and join.'
-    : 'One computer runs "Host MotoX". Type the address it shows (on that computer itself: localhost).'),
+    : 'One computer runs "MotoX Host". Type the address it shows.'),
+  el('p', { 'data-test': 'net-notice' },
+    'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'),
   field('Host address', address), el('div', { class: 'row' }, join));
   const panel = el('details', { class: 'net', 'data-test': 'net' }, el('summary', {}, 'Multiplayer on this network'),
     field('Name', name), field('Colour', colour), offline, lobby, status,
@@ -165,6 +207,11 @@ export function onlineUi(net: Online) {
     offline.hidden = joined || net.status === 'connecting' || net.status === 'retrying';
     lobby.hidden = net.status === 'off' || net.status === 'stopped';
     setText(status, net.why || (net.status === 'open' ? `Connected to ${net.host}.` : ''));
+    hostCard.hidden = !(joined && net.local);
+    version.hidden = !net.otherVersion;
+    if (!version.hidden)
+      setText(version, `Your game is a different version from the host's. For the same one, open http://${net.host} ` +
+        'in Chrome, or close this and open your MotoX app again (and the host its MotoX Host app).');
     status.classList.toggle('bad', net.status !== 'open' && net.why !== '');
     if (net.status === 'off') amReady = false;
     for (const node of [hostBox, chosen, players, share, ready, start, abort]) node.hidden = !joined;
@@ -176,7 +223,10 @@ export function onlineUi(net: Online) {
     if (key === drawn && !force) return;
     drawn = key;
     const urls = net.addresses;
-    setText(share, urls.length ? `Others open: ${urls.join('  or  ')}` : '');
+    setText(share, urls.length && !net.local ? `Others open: ${urls.join('  or  ')}` : '');
+    setText(big, urls[0] ?? 'No network found: is Wi-Fi on?');
+    setText(also, urls.length > 1 ? `If that does not work: ${urls.slice(1).join('  or  ')}` : '');
+    copied.textContent = 'Copy';
     changed(players, key, () => room.players.map((p) => el('li', {}, swatch(p.colour),
       el('span', {}, `${p.name}${p.id === net.me ? ' (you)' : ''}${p.id === room.host ? ' · host' : ''}`),
       el('small', {}, p.bike.replace(/^bike-/, '').replace(/-/g, ' ')),
@@ -203,9 +253,10 @@ export function onlineUi(net: Online) {
   }
   net.onChange = () => update();
   update();
-  // From the host: show the panel. "Host MotoX" opens its own link with #join.
-  panel.open = served;
+  // From the host: show the panel. "MotoX Host" opens its own link with #join.
+  panel.open = served || address.value !== '';
   if (served && location.hash === '#join') queueMicrotask(() => join.click());
+  else if (linked) queueMicrotask(() => join.focus());
 
   const gapText = (row: Row | undefined, arrow: string) => {
     if (!row) return '';
@@ -215,6 +266,9 @@ export function onlineUi(net: Online) {
 
   return {
     panel,
+    /** Where joining is the likely next thing, the panel goes to the top of the menu. */
+    first: panel.open,
+    top,
     hud,
     /** With a controller, one press of Cross readies up when the menu opens between races. */
     focusReady(): void {
@@ -222,6 +276,10 @@ export function onlineUi(net: Online) {
     },
     /** Once a frame, over the ride. `menuOpen` keeps the overlays out of its way. */
     frame(menuOpen: boolean): void {
+      if (!padSeen && !padHint.hidden && navigator.getGamepads?.().some((p) => p)) {
+        padSeen = true;
+        padHint.hidden = true;
+      }
       const room = net.room;
       const on = !!room && net.active;
       bar.hidden = list.hidden = !on;

@@ -23,6 +23,8 @@ export interface NetGame {
   place(point: TrackPoint, passed?: number): void;
   /** A countdown has begun: get the menu out of the way. */
   raceStarting(): void;
+  /** The host is about to stop. */
+  stopping?(): void;
 }
 
 /** This computer's own ride at this moment. */
@@ -80,6 +82,12 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
   let myTime: number | null = null;
   let finishSent = false;
   let due = 0;
+  let hostBuild = '';
+  let local = false;
+  let upload = '';
+  let stopping = false;
+  let frames = 0;
+  let framed = 0;
   let listener = () => {};
 
   const mapNow = (): MapDef | null => (room && MAPS.some((m) => m.id === room!.map) ? getMap(room.map) : null);
@@ -144,7 +152,15 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       addresses = m.addresses;
       others.clear();
       finishSent = false;
+      hostBuild = m.build ?? '';
+      local = m.local === true;
+      upload = typeof m.upload === 'string' ? m.upload : '';
+      stopping = false;
     } else if (m.t === 'room') onRoom(m);
+    else if (m.t === 'stopping') {
+      stopping = true;
+      game.stopping?.();
+    }
     listener();
   }
 
@@ -196,7 +212,17 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     set onChange(f: () => void) { listener = f; },
     get status() { return status; },
     get active() { return status !== 'off' && status !== 'stopped'; },
-    get why() { return why; },
+    get why() { return stopping ? 'Hosting is being stopped.' : why; },
+    /** This player is on the hosting computer, so may stop it. */
+    get local() { return local; },
+    /** Where this player's rides go, once the host has said. */
+    get upload() { return upload && host ? { url: `http://${host}/ride`, token: upload } : null; },
+    /** True if the host serves another version of the game than this page. */
+    get otherVersion() {
+      const mine = options.build?.split('.')[0];
+      return status === 'open' && !!hostBuild && !!mine && hostBuild !== mine;
+    },
+    shutdown: () => client?.send({ t: 'shutdown' }),
     get room() { return room; },
     get me() { return me; },
     /** The addresses the host says others can use. */
@@ -246,6 +272,8 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       why = '';
       me = 0;
       raced = -1;
+      hostBuild = upload = '';
+      local = stopping = false;
       listener();
     },
     setProfile(who: Profile): void {
@@ -288,6 +316,13 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       along.update(ride.state.position.x, ride.state.position.z, respawned);
       lastDistance = along.distance;
       if (status !== 'open') return [];
+      // The host's log wants to know how this computer keeps up.
+      frames++;
+      framed += dt;
+      if (framed >= 10_000) {
+        client.send({ t: 'stats', fps: (1000 * frames) / framed });
+        frames = framed = 0;
+      }
       const t = raceTime();
       if (racing() && room.phase !== 'results' && t > 0) {
         mine.add(along.distance, t / 1000);

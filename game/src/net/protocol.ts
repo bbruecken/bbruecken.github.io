@@ -1,7 +1,7 @@
 /**
  * What goes over the wire. Control messages are JSON text; positions are a
  * fixed 40-byte binary record, so eight players fit in under 10 kB/s each way.
- * `game/host/host.py` knows the record's size and where `distance` sits.
+ * `host.py` in the MotoX Host app knows the record's size and where `distance` sits.
  */
 import type { RiderState } from '../contracts/map.ts';
 import type { RiderPose } from '../contracts/sim.ts';
@@ -184,7 +184,17 @@ export interface Room {
 
 export type HostMessage =
   | ({ t: 'room' } & Room)
-  | { t: 'welcome'; v: number; id: number; now: number; addresses: string[] }
+  | {
+    t: 'welcome'; v: number; id: number; now: number; addresses: string[];
+    /** The version of the game the host serves. */
+    build?: string | null;
+    /** This player is on the hosting computer. */
+    local?: boolean;
+    /** Proves who is sending when rides are uploaded. */
+    upload?: string | null;
+  }
+  /** The host is about to stop: last rides, please. */
+  | { t: 'stopping' }
   | { t: 'sync'; c: number; s: number };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -202,6 +212,7 @@ export function parseMessage(text: string): HostMessage | null {
   }
   if (!isObject(m)) return null;
   if (m.t === 'sync') return num(m.c) && num(m.s) ? (m as unknown as HostMessage) : null;
+  if (m.t === 'stopping') return { t: 'stopping' };
   if (m.t === 'welcome') {
     const ok = num(m.id) && num(m.now) && Array.isArray(m.addresses) && m.addresses.every((a) => typeof a === 'string');
     return ok ? (m as unknown as HostMessage) : null;

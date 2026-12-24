@@ -35,7 +35,7 @@ export function explain(url: string, code: number, wasOpen: boolean, everOpen: b
   if (code === 4002) return 'The room is full (8 players).';
   if (code === 4003) return 'This player joined again from another tab or window, so this one has left.';
   if (wasOpen || everOpen) return `Lost the host at ${host}. Trying again...`;
-  return `No answer from ${host}. Check that "Host MotoX" is still running there, both computers are on the same ` +
+  return `No answer from ${host}. Check that "MotoX Host" is still running there, both computers are on the same ` +
     'Wi-Fi (not a guest network), the address is right, and the Mac\'s firewall allowed Python. ' +
     'On a Mac that is joining: System Settings, Privacy & Security, Local Network, allow your browser. Trying again...';
 }

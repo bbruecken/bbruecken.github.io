@@ -6,6 +6,7 @@ import { connectedPad } from './menu.ts';
 import type { Attempt, Recorder } from './record.ts';
 import ReportWorker from './report-worker.ts?worker&inline';
 import type { Done, Job } from './report-worker.ts';
+import type { RideFiles } from '../net/rides.ts';
 import { hash, simBuild } from './rerun.ts';
 
 const CONTENTS = 'The files hold your controls and stick movements, the bike\'s motion and settings, ' +
@@ -117,6 +118,10 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
   let folder: Folder | null = null;
   let kept: Folder | null = null;
   let pending: number[] = [];
+  /** Takes each file for the host, while in a room. */
+  let shared: ((files: RideFiles) => void) | null = null;
+  /** The first attempt the host gets: what was ridden before joining stays here. */
+  let sharedFrom = 0;
   const batches: Batch[] = [];
   /** Refused by the MotoX app for now; tried again until it works. */
   const unsaved = new Set<Batch>();
@@ -139,6 +144,7 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     // What was ridden before the folder was given goes there too.
     const held = new Set([...batches.flatMap((b) => b.attempts), ...pending]);
     pending.push(...recorder.attempts.filter((a) => a.end !== 'open' && !held.has(a.n)).map((a) => a.n));
+    for (const batch of batches) write(batch);
     flush();
   }
 
@@ -170,14 +176,9 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     choose.hidden = true;
     // Tells the app that it is still wanted.
     setInterval(() => void fetch('/play').catch(() => {}), 60_000);
-    // A ride is safe without pausing first, and a closed tab loses little.
-    let had = 0;
     setInterval(() => {
-      const ticks = recorder.attempts.find((r) => r.end === 'open')?.ticks ?? 0;
-      if (ticks > 0 && ticks !== had) flush();
-      had = ticks;
       // Later batches of the same name hold all that the earlier ones did.
-      for (const batch of [...unsaved]) {
+      for (const batch of Array.from(unsaved)) {
         unsaved.delete(batch);
         if (batches.includes(batch)) write(batch);
       }
@@ -191,12 +192,32 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
       reconnect.hidden = false;
     }).catch(() => {});
 
+  // ---- Multiplayer: rides go to the host as well ----------------------------
+  function share(to: typeof shared): void {
+    if (to && !shared) {
+      const open = recorder.attempts.find((a) => a.end === 'open');
+      sharedFrom = open?.n ?? (recorder.attempts.at(-1)?.n ?? 0) + 1;
+      pending = pending.filter((n) => n >= sharedFrom);
+    }
+    shared = to;
+    // The host saves them, so there is no folder to pick.
+    if (folderControls && !played()) folderControls.hidden = to !== null;
+  }
+
   /** Writes a batch's recording and report, then the index. One at a time. */
   function write(batch: Batch): void {
     const to = folder;
-    if (!to) return;
-    const body = text(batch.attempts);
+    const theirs = recorder.attempts.map((a) => a.n).filter((n) => n >= sharedFrom && batch.attempts.includes(n));
+    const out = shared && theirs.length ? shared : null;
+    if (!to && !out) return;
+    const body = to ? text(batch.attempts) : '';
+    const sent = out ? text(theirs) : '';
     queue = queue.then(async () => {
+      if (out) {
+        const { blob, report } = await pack(sent);
+        out({ sitting: started, first: batch.attempts[0]!, recording: blob, report });
+      }
+      if (!to) return;
       const { blob, report } = await pack(body);
       await writeFile(to, `${batch.name}.json.gz`, blob);
       await writeFile(to, `${batch.name}.txt`, report);
@@ -219,9 +240,18 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     return writeFile(to, 'latest.txt', indexText(recorder.attempts, recorder.marks, `${build.page}.${build.sim}`, started, files));
   }
 
+  // A ride is safe without pausing first, and a closed tab loses little.
+  let had = 0;
+  setInterval(() => {
+    if (!played() && !shared) return;
+    const ticks = recorder.attempts.find((r) => r.end === 'open')?.ticks ?? 0;
+    if (ticks > 0 && ticks !== had) flush();
+    had = ticks;
+  }, 30_000);
+
   /** Puts everything waiting, and the attempt being ridden, into a batch and writes it. */
   function flush(): void {
-    if (!folder) return;
+    if (!folder && !shared) return;
     const open = recorder.attempts.find((a) => a.end === 'open');
     const attempts = [...pending, ...(open ? [open.n] : [])];
     if (attempts.length === 0) return;
@@ -281,5 +311,5 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     noteBox.focus();
   }
 
-  return { save, openDialog, dialog, status, folderControls, flush, build: `${build.page}.${build.sim}` };
+  return { save, openDialog, dialog, status, folderControls, flush, share, build: `${build.page}.${build.sim}` };
 }

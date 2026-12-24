@@ -1,0 +1,5 @@
+#!/bin/sh
+# Hosts MotoX for the computers on this network. Rides are saved in "recordings" beside this app.
+here="$(cd "$(dirname "$0")/../Resources" && pwd)"
+folder="$(cd "$here/../../.." && pwd)"
+exec /usr/bin/python3 "$here/hostapp.py" "$folder"

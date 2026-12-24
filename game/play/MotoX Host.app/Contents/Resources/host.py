@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """MotoX local-network host: serves the game page and runs the race room.
 
-One port does both: GET / gives the game, /ws is the WebSocket room. Standard
-library only, Python 3.9 or newer. Only computers on the local network are let
-in, nothing is ever sent to the internet, and nothing a client sends is written
-to disk or run.
+One port does it all: GET / gives the game, /ws is the WebSocket room, and
+POST /ride takes a player's recorded rides (kept by rides.py). Standard library
+only, Python 3.9 or newer. Only computers on the local network are let in,
+nothing is ever sent to the internet, and nothing a client sends is run or used
+as a path.
 
-    python3 host.py [--port 8000] [--page motox.html] [--open]
+    python3 host.py [--port 8000] [--page motox.html] [--rides DIR] [--open]
 
 The room is the authority on who is in it and on the race (countdown, finish
 order, results), so it goes on even if any player's tab is hidden or closed.
@@ -20,12 +21,18 @@ import ipaddress
 import json
 import os
 import re
+import secrets
+import signal
 import socket
+import statistics
 import struct
 import subprocess
 import sys
 import time
 import webbrowser
+from urllib.parse import parse_qsl
+
+import rides
 
 PROTOCOL = 1
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -44,6 +51,13 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
+VERSION = "1"                 # of this program; the app restarts an older one
+STATS_EVERY = 10.0            # how often the log notes each player's line quality
+SEND_HZ = 30
+IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
+STOP_AFTER = 6.0              # for players to send their last rides, s
+UPLOADS_AT_ONCE = 4
+LEFT_MAY_SEND = 60.0          # a player who just left may still send rides, s
 
 PRIVATE = [ipaddress.ip_network(n) for n in
            ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
@@ -223,6 +237,22 @@ def ident(value):
     return value if isinstance(value, str) and re.match(r"^[a-z0-9][a-z0-9-]{0,31}\Z", value) else None
 
 
+def page_build(page):
+    """The page's name for its own version (`pageBuild` in capture.ts): FNV-1a of its script."""
+    found = re.search(rb'<script type="module"([^>]*)>(.*?)</script>', page, re.S)
+    if not found or b"src=" in found.group(1):
+        return None
+    h = 0x811C9DC5
+    text = found.group(2).decode("utf-8", "replace").replace("\r\n", "\n")
+    for unit in memoryview(text.encode("utf-16-le")).cast("H"):
+        h = ((h ^ unit) * 0x01000193) & 0xFFFFFFFF
+    return "%08x" % h
+
+
+def build_id(value):
+    return value if isinstance(value, str) and re.match(r"^[0-9a-f]{8}(\.[0-9a-f]{8})?\Z", value) else None
+
+
 class Player:
     def __init__(self, number_, key, address):
         self.id, self.key, self.address = number_, key, address
@@ -237,6 +267,11 @@ class Player:
         self.distance = 0.0        # along the route, from the newest state
         self.states = Bucket(45, 90)
         self.texts = Bucket(10, 40)
+        self.token = secrets.token_urlsafe(18)    # proves an upload comes from this player
+        self.build = None
+        self.fps = None
+        self.transits = []         # ms from sending to arriving, since the last log line
+        self.counted_from = 0.0
 
     @property
     def online(self):
@@ -246,8 +281,10 @@ class Player:
 class Room:
     """Players, the host's choices and the race. Knows nothing about sockets."""
 
-    def __init__(self, countdown=5.0, grace=90.0, clock=time.monotonic):
+    def __init__(self, countdown=5.0, grace=90.0, clock=time.monotonic, note=None):
         self.clock = clock
+        self.note = note or (lambda what, **fields: None)
+        self.departed = {}         # token -> (name, key, id, when)
         self.began = clock()
         self.countdown, self.grace = countdown, grace
         self.players = {}
@@ -294,10 +331,16 @@ class Room:
             while self.next_id in self.players:
                 self.next_id = self.next_id % 250 + 1
             self.players[player.id] = player
+            event = "join"
+        else:
+            event = "return"
         old, player.socket = player.socket, None
         player.address, player.local = address, is_host_machine
         self.profile(player, message)
-        player.state = None
+        player.build = build_id(message.get("build"))
+        player.state, player.transits, player.counted_from = None, [], self.clock()
+        self.note(event, player=player.name, bike=player.bike, build=(player.build or "?").split(".")[0],
+                  this_computer=is_host_machine)
         # An empty room takes the map its first player has on screen.
         track = ident(message.get("map"))
         if track and self.phase == "lobby" and not any(p.online for p in self.players.values()):
@@ -326,7 +369,9 @@ class Room:
         self.changed = True
 
     def forget(self, player):
-        self.players.pop(player.id, None)
+        if self.players.pop(player.id, None) is not None:
+            self.note("leave", player=player.name)
+            self.departed[player.token] = (player.name, player.key, player.id, self.clock())
         self.finished.pop(player.id, None)
         self.racers = [r for r in self.racers if r["id"] != player.id]
         self.results = [r for r in self.results if r["id"] != player.id]
@@ -335,6 +380,8 @@ class Room:
     def dropped(self, player):
         player.socket, player.ready, player.state = None, False, None
         player.gone_at = self.clock()
+        if self.players.get(player.id) is player:
+            self.note("drop", player=player.name)
         if self.host == player.id:
             self.pass_host()
         self.changed = True
@@ -344,6 +391,16 @@ class Room:
         others = [p for p in self.players.values() if p.online]
         if others:
             self.host = min(others, key=lambda p: (not p.local, p.id)).id
+
+    def uploader(self, token):
+        """(name, key, id) of the player in the room, or just gone, who holds this token."""
+        for p in self.players.values():
+            if secrets.compare_digest(p.token.encode(), token.encode("latin-1", "replace")):
+                return p.name, p.key, p.id
+        left = self.departed.get(token)
+        if left and self.clock() - left[3] < LEFT_MAY_SEND:
+            return left[:3]
+        return None
 
     # ---- What players ask for --------------------------------------------
 
@@ -377,6 +434,7 @@ class Room:
             return
         if (mode, track, laps) != (self.mode, self.map, self.laps):
             self.mode, self.map, self.laps = mode, track, laps
+            self.note("map", mode=mode, map=track, laps=laps)
             self.to_lobby()
 
     def to_lobby(self):
@@ -402,6 +460,8 @@ class Room:
             p.ready, p.distance = False, 0.0
         self.phase = "countdown"
         self.start_at = self.now() + self.countdown * 1000
+        self.note("start", race=self.race, mode=self.mode, map=self.map, laps=self.laps,
+                  riders=[p.name for p in online])
         self.changed = True
 
     def finish(self, player, message):
@@ -414,6 +474,7 @@ class Room:
         if not number(at, 1000, self.now() - self.start_at + 500):
             return
         self.finished[player.id] = int(at)
+        self.note("finish", player=player.name, race=self.race, place=len(self.finished), time=round(at / 1000, 2))
         if not self.ends_at:
             self.ends_at = self.now() + self.grace * 1000
         self.changed = True
@@ -448,6 +509,8 @@ class Room:
             p = self.players[row["id"]]
             row["name"], row["colour"] = p.name, p.colour
         self.results, self.phase, self.changed = rows, "results", True
+        self.note("results", race=self.race, map=self.map, laps=self.laps, order=[
+            {"player": r["name"], "time": None if r["time"] is None else r["time"] / 1000} for r in rows])
 
     def snapshot(self):
         race = None
@@ -464,8 +527,14 @@ class Room:
 
 
 class Server:
-    def __init__(self, room, page):
+    def __init__(self, room, page, store=None, log=None):
+        # Read once: everyone gets the same game for as long as this runs.
         self.room, self.page = room, page
+        self.build = page_build(page)
+        self.store, self.log = store, log
+        self.uploads = 0
+        self.stop_at = None
+        self.used_at = time.monotonic()
         self.addresses = []
         self.own = {"127.0.0.1"}
         self.open = 0
@@ -495,37 +564,87 @@ class Server:
         parts = lines[0].split(" ")
         if len(parts) != 3:
             return
-        method, path = parts[0], parts[1].split("?")[0]
+        method = parts[0]
+        path, _, query = parts[1].partition("?")
         headers = {}
         for line in lines[1:]:
             name, colon, value = line.partition(":")
             if colon:
                 headers[name.strip().lower()] = value.strip()
 
-        async def reply(status, body=b"", kind="text/plain; charset=utf-8"):
+        async def reply(status, body=b"", kind="text/plain; charset=utf-8", extra=""):
             head = ("HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nCache-Control: no-store\r\n"
-                    "X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n" % (status, kind, len(body)))
+                    "X-Content-Type-Options: nosniff\r\nConnection: close\r\n%s\r\n"
+                    % (status, kind, len(body), extra))
             writer.write(head.encode() + (b"" if method == "HEAD" else body))
             await asyncio.wait_for(writer.drain(), 30)
 
         # A web page elsewhere that points a name of its own here is turned away.
         if not local_name(strip_port(headers.get("host", ""))):
             return await reply("403 Forbidden", b"Use this computer's local address.\n")
+        if path == "/ride":
+            return await self.ride(reader, method, query, headers, reply)
         if method not in ("GET", "HEAD"):
             return await reply("405 Method Not Allowed")
         if path == "/ws":
             return await self.websocket(reader, writer, peer, headers, reply)
         if path in ("/", "/index.html"):
-            try:
-                with open(self.page, "rb") as f:
-                    body = f.read()
-            except (OSError, TypeError):
-                return await reply("404 Not Found", b"The game file is missing: put motox.html next to host.py.\n")
-            return await reply("200 OK", body, "text/html; charset=utf-8")
+            return await reply("200 OK", self.page, "text/html; charset=utf-8")
+        if path == "/host" and peer.startswith("127."):
+            # How the app finds a host that is already running.
+            return await reply("200 OK", json.dumps({"app": "motox-host", "version": VERSION}).encode())
         if path == "/favicon.ico":
             return await reply("204 No Content")
         await reply("404 Not Found", b"Not here.\n")
 
+    async def ride(self, reader, method, query, headers, reply):
+        """One file of one player's rides. A player may be on their own app's page, hence CORS."""
+        origin = headers.get("origin")
+        if not origin_allowed(origin) or (origin and re.search(r"[^\x21-\x7e]", origin)):
+            return await reply("403 Forbidden", b"Only pages on this network may send rides.\n")
+        cors = "Access-Control-Allow-Origin: %s\r\nVary: Origin\r\n" % origin if origin else ""
+        if method == "OPTIONS":
+            return await reply("204 No Content", extra=cors + "Access-Control-Allow-Methods: POST\r\n"
+                               "Access-Control-Allow-Headers: x-moto-token, content-type\r\n"
+                               "Access-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n")
+        if method != "POST":
+            return await reply("405 Method Not Allowed", extra=cors)
+        try:
+            size = int(headers.get("content-length", ""))
+        except ValueError:
+            size = -1
+        if size < 0:
+            return await reply("411 Length Required", extra=cors)
+        if size > rides.MAX_GZ:
+            return await reply("413 Too Large", extra=cors)
+        who = self.room.uploader(headers.get("x-moto-token", ""))
+        if self.uploads >= UPLOADS_AT_ONCE:
+            return await reply("503 Busy", extra=cors)
+        self.uploads += 1
+        try:
+            data = await asyncio.wait_for(reader.readexactly(size), 60)
+            if who is None or self.store is None:
+                return await reply("403 Forbidden", b"Join the room first.\n", extra=cors)
+            ask = dict(parse_qsl(query))
+            first = ask.get("first", "")
+            status = "200 OK"
+            try:
+                # Unpacking a big recording takes a moment: not on the thread that relays positions.
+                name = await asyncio.get_running_loop().run_in_executor(
+                    None, self.store.save, who[0], who[1], who[2], ask.get("sitting", ""),
+                    int(first) if first.isdigit() and len(first) < 8 else 0, ask.get("kind", ""), data,
+                    "race" if self.room.phase in ("countdown", "racing") else "free ride")
+                self.log.dirty = True
+                if name.endswith(".gz"):
+                    self.log.event("ride", player=who[0], file=name)
+            except rides.Refused as refused:
+                status = refused.status
+                if status[:3] in ("500", "507"):
+                    self.log.lost += 1
+                    self.log.event("not_saved", player=who[0], why=status)
+            await reply(status, extra=cors)
+        finally:
+            self.uploads -= 1
     async def websocket(self, reader, writer, peer, headers, reply):
         key = headers.get("sec-websocket-key", "")
         if (headers.get("upgrade", "").lower() != "websocket" or headers.get("sec-websocket-version") != "13"
@@ -582,6 +701,8 @@ class Server:
             raise Closed(1008, "too fast")
         player.state = data[1:]
         player.seen_state = self.room.clock()
+        if len(player.transits) < 1000:
+            player.transits.append(self.room.now() - int.from_bytes(data[1:5], "little"))
         # Bytes 37..39 of the state: distance along the route, in 1/16 m, offset.
         player.distance = int.from_bytes(data[38:41], "little") / 16 - 1000
 
@@ -608,7 +729,8 @@ class Server:
                 old.close(4003, "replaced")
             player.socket = sock
             sock.json({"t": "welcome", "v": PROTOCOL, "id": player.id, "now": self.room.now(),
-                       "addresses": self.addresses})
+                       "addresses": self.addresses, "build": self.build, "local": player.local,
+                       "upload": player.token if self.store else None})
             sock.json(self.room.snapshot())
             self.room.check_start()
         elif kind == "bye":
@@ -618,6 +740,13 @@ class Server:
             player.socket = None
             sock.close(1000, "bye")
             self.room.check_start()
+        elif kind == "stats":
+            if number(message.get("fps"), 0, 1000):
+                player.fps = round(message["fps"])
+        elif kind == "shutdown":
+            if player.local:
+                self.log_event("stop", player=player.name)
+                self.stop()
         else:
             self.room.handle(player, message)
         return player
@@ -634,13 +763,55 @@ class Server:
         for p in fresh:
             p.state = None
 
-    async def run(self):
+    def log_event(self, what, **fields):
+        if self.log:
+            self.log.event(what, **fields)
+
+    def stop(self):
+        """Says so to everyone, and ends once they have had time to send their rides."""
+        if self.stop_at is None:
+            self.stop_at = time.monotonic() + STOP_AFTER
+            for p in self.room.players.values():
+                if p.socket is not None:
+                    p.socket.json({"t": "stopping"})
+
+    def note_lines(self):
+        """Each player's connection over the last while, for the log."""
+        for p in self.room.players.values():
+            if not p.online:
+                continue
+            seconds = self.room.clock() - p.counted_from
+            transits, p.transits = p.transits, []
+            p.counted_from = self.room.clock()
+            row = {"player": p.name, "ping": p.ping, "jitter": None, "late": None, "missing": None, "fps": p.fps}
+            if transits and seconds > 1:
+                middle = statistics.median(transits)
+                row["jitter"] = round(sum(abs(t - middle) for t in transits) / len(transits))
+                row["late"] = round(100 * sum(t > middle + 100 for t in transits) / len(transits))
+                row["missing"] = round(100 * max(0.0, 1 - len(transits) / (SEND_HZ * seconds)))
+            else:
+                row["away"] = True      # no positions: a hidden tab
+            p.fps = None
+            self.log_event("net", **row)
+
+    async def run(self, idle=IDLE):
         told = 0.0
-        while True:
+        noted = time.monotonic()
+        while self.stop_at is None or time.monotonic() < self.stop_at:
             await asyncio.sleep(TICK)
             self.room.tick()
             self.relay()
             now = time.monotonic()
+            if any(p.online for p in self.room.players.values()):
+                self.used_at = now
+            elif now - self.used_at > idle:
+                self.log_event("stop", why="nobody connected")
+                break
+            if now - noted >= STATS_EVERY:
+                noted = now
+                self.note_lines()
+                if self.log:
+                    self.log.save(force=True)
             if self.room.changed or now - told >= ROSTER_EVERY:
                 self.room.changed, told = False, now
                 message = self.room.snapshot()
@@ -723,11 +894,18 @@ async def listen(server, bind, port):
     raise SystemExit("No free port from %d to %d." % (port, port + PORTS_TRIED - 1))
 
 
-async def amain(args):
-    page = args.page or find_page(os.path.dirname(os.path.abspath(__file__)))
-    if page is None or not os.path.isfile(page):
+async def amain(args, ready=None):
+    path = args.page or find_page(os.path.dirname(os.path.abspath(__file__)))
+    if path is None or not os.path.isfile(path):
         raise SystemExit("Cannot find the game file. Put motox.html in the same folder as host.py.")
-    server = Server(Room(args.countdown, args.grace), page)
+    with open(path, "rb") as f:
+        page = f.read()
+    beside = os.path.abspath(args.rides or os.path.dirname(os.path.abspath(__file__)))
+    home = os.path.abspath(args.home) if args.home else beside
+    store = rides.Store(home, None if home == beside else beside)
+    log = rides.Log(store)
+    server = Server(Room(args.countdown, args.grace, note=log.event), page, store, log)
+    log.event("build", build=server.build)
     listener = await listen(server, args.bind, args.port)
     port = listener.sockets[0].getsockname()[1]
     addresses = lan_addresses() if args.bind == "0.0.0.0" else [args.bind]
@@ -738,29 +916,49 @@ async def amain(args):
         urls.append("http://%s:%d" % (name.lower(), port))
     server.addresses = urls
     mine = "http://%s:%d/#join" % ("127.0.0.1" if args.bind == "0.0.0.0" else args.bind, port)
-    print("MotoX host is running.  Game file: %s" % os.path.basename(page))
+    print("MotoX host is running.  Game file: %s" % os.path.basename(path))
     print("\n  On this computer:   %s" % mine)
     if urls:
         print("  Give the others:    %s" % "\n                      ".join(urls))
     else:
         print("  No local network address found. Is Wi-Fi on?")
+    print("  Rides and log:      %s" % store.folder)
     print("\nOnly this local network can reach it. Press Ctrl+C or close this window to stop.", flush=True)
+    try:
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, server.stop)
+    except (NotImplementedError, RuntimeError):
+        pass
+    if ready:
+        ready(port)
     if args.open:
         webbrowser.open(mine)
-    await server.run()
+    try:
+        await server.run(args.idle)
+    finally:
+        log.save()
+        store.flush()
+        listener.close()
 
 
-def main(argv=None):
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description="Host MotoX on the local network.")
     parser.add_argument("--port", type=int, default=8000, help="first port to try (0: any)")
     parser.add_argument("--page", help="the game file to serve")
+    parser.add_argument("--rides", help="rides go to DIR/recordings (default: beside this program)")
+    parser.add_argument("--home", help="write them here first, then copy to --rides")
     parser.add_argument("--bind", default="0.0.0.0", help="local address to listen on")
     parser.add_argument("--open", action="store_true", help="open the game in the browser")
     parser.add_argument("--countdown", type=float, default=5.0, help=argparse.SUPPRESS)
     parser.add_argument("--grace", type=float, default=90.0, help="seconds after the winner before a race ends")
+    parser.add_argument("--idle", type=float, default=IDLE, help="stop after this long with nobody connected, s")
     args = parser.parse_args(argv)
     if args.bind != "0.0.0.0" and not is_private(args.bind):
         parser.error("--bind must be a local network address")
+    return args
+
+
+def main(argv=None):
+    args = arguments(argv)
     try:
         asyncio.run(amain(args))
     except KeyboardInterrupt:
