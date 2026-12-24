@@ -28,7 +28,11 @@ export interface TyreInput {
   load: number;
   /** Load when standing still, N. */
   restLoad: number;
+  /** Extra rolling resistance, share of the load: dug in by a landing on one wheel. */
+  dug: number;
   grip: number;
+  /** Sideways grip against that: more on the side knobs, see `tyre.edge`. */
+  edge: number;
   surface: SurfaceFeel;
   radius: number;
   inertia: number;
@@ -60,13 +64,17 @@ export interface TyreOutput {
  */
 export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   const T = TUNING.tyre;
+  const side = T.sideGrip * i.edge;
   const { dt, radius: r, inertia } = i;
   const speed = Math.max(Math.abs(i.velLong), Math.abs(w.omega * r));
   const S = i.surface;
   const relax = 1 / (1 + (dt * speed) / T.relaxation);
 
   const digging = smoothstep(T.digging[0], T.digging[1], (w.omega * r - i.velLong) / Math.max(1, Math.abs(i.velLong)));
-  const limit = i.load * i.grip * holding(w.loose, S) * (1 - S.dig * digging);
+  const heavy = i.load / i.restLoad;
+  /** Share of the load that still adds grip: in a slam the dirt shears first. */
+  const shear = heavy > T.slam.from ? (T.slam.from + T.slam.share * (heavy - T.slam.from)) / heavy : 1;
+  const limit = shear * i.load * i.grip * holding(w.loose, S) * (1 - S.dig * digging);
 
   const kLong = (T.longStiffness * S.sharp * i.load) / T.relaxation;
   const kLat = (T.latStiffness * S.sharp * i.load) / T.relaxation;
@@ -81,7 +89,7 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
    * feels before a slide. `kept` is how much of the stretch the patch can hold.
    */
   const limited = (rawLong: number) => {
-    const raw = Math.hypot(rawLong, rawLat / T.sideGrip);
+    const raw = Math.hypot(rawLong, rawLat / side);
     if (raw < 1e-9 || limit < 1e-9) return { long: 0, lat: 0, kept: limit < 1e-9 ? 0 : 1 };
     const kept = Math.min(1, (2 * limit) / raw);
     const x = (raw * kept) / limit;
@@ -89,8 +97,8 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
     return { long: rawLong * s, lat: rawLat * s, kept };
   };
 
-  const sinking = 1 + S.sink * Math.max(0, i.load / i.restLoad - 1);
-  const brake = i.brakeTorque + S.rolling * sinking * i.load * r;
+  const sinking = 1 + S.sink * clamp(heavy - 1, 0, T.slam.sink);
+  const brake = i.brakeTorque + (S.rolling * sinking + i.dug) * i.load * r;
   const patch = kLong * w.stretchLong * relax;
 
   // First suppose the brake holds the wheel; if that needs too much torque, it slips.
@@ -111,8 +119,8 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   // Only the travel of the patch is remembered; the damping part of the force is not.
   w.stretchLong = force.kept * (w.stretchLong * relax + dt * slipLong);
   w.stretchLat = force.kept * (w.stretchLat * relax - dt * (i.velLat + (rawLat * dt) / SIDE_MASS));
-  const used = limit > 1 ? Math.min(1, Math.hypot(force.long, force.lat / T.sideGrip) / limit) : 0;
-  const ploughed = (S.plough * i.load * i.velLat) / Math.max(3, Math.hypot(i.velLong, i.velLat));
+  const used = limit > 1 ? Math.min(1, Math.hypot(force.long, force.lat / side) / limit) : 0;
+  const ploughed = (S.plough * shear * i.load * i.velLat) / Math.max(3, Math.hypot(i.velLong, i.velLat));
 
   // Breaking loose and catching again. Slip is counted in units of the slip that gives
   // the most grip; a loose tyre has to come well below that, or lose the torque that
@@ -122,7 +130,7 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   const best = 2 * i.grip;
   const spin = w.omega * r - i.velLong;
   const over = Math.hypot((spin * T.longStiffness) / (best * speedOver),
-    (i.velLat * T.latStiffness) / (best * T.sideGrip * speedOver)) * S.sharp;
+    (i.velLat * T.latStiffness) / (best * side * speedOver)) * S.sharp;
   const slipping = smoothstep(lerp(L.go[0], L.stay[0], w.loose), lerp(L.go[1], L.stay[1], w.loose), over);
   const wrench = spin > 0 ? i.driveTorque : i.brakeTorque;
   const kept = smoothstep(L.torque[0], L.torque[1], wrench / Math.max(1, limit * r));

@@ -15,7 +15,7 @@ import type { RiderInput } from '../contracts/bike.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
-import { connectedPad, feelPanel, mapPicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
+import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
 import { RideScene } from './scene.ts';
@@ -45,9 +45,13 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Recordings now measure how hard your computer works: frame rate, processor and graphics time, and how much is to spare.',
-  'Turn on FPS in the side panel to see it while you ride.',
-  'The riding itself has not changed in this version.',
+  'Three ways to ride: Training wheels, Weekend rider and Pro. Pro eases nothing and catches nothing.',
+  'Weight makes grip: lean back or climb and the rear drives harder, brake or lean forward and the front bites.',
+  'Turning too sharp at speed now slides the bike, and keeping at it drops you. Ease the stick to save it.',
+  'Letting go all at once in a big slide makes the rear bite and throw the bike the other way. Ease out of it.',
+  'In flat corners push the right stick to the outside; in berms leave it centred.',
+  'Body back before a jump, then let go just before the lip, for more height.',
+  'Hard landings no longer stop the bike dead. A badly wrong angle still throws you.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -200,6 +204,7 @@ export function startRide(root: HTMLElement): void {
   const sideStarts = startButtons(startAt);
   const go = el('button', { type: 'button', class: 'go', 'data-test': 'go', click: () => resume() }, 'Ride');
   const maps = mapPicker((id) => chooseMap(id));
+  const modes = modePicker(() => config, change);
   let lastLap: number | null = null;
   let best: number | null = null;
   const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
@@ -281,7 +286,7 @@ export function startRide(root: HTMLElement): void {
     } }, 'Watch a replay'),
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, why, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
+    el('div', { class: 'panel sheet' }, title, why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
       // High up: without the folder a ride is not saved, and that is easy to miss.
       capture.folderControls ?? '', net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
@@ -468,6 +473,7 @@ export function startRide(root: HTMLElement): void {
     } else {
       setup.update(pad?.id ?? null, input.buttonLabels);
       feel.update();
+      modes.update();
       if (capture.dialog.hidden) navigate(pad);
       while (input.takeMark());
       if (online.active) {

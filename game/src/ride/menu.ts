@@ -12,7 +12,7 @@ import type { RumbleSettings } from '../input/rumble.ts';
 import type { StartSpot } from '../contracts/map.ts';
 import { el } from '../lab/dom.ts';
 import { MAPS } from '../maps/index.ts';
-import { FEEL_SLIDERS, readTuning } from '../sim/index.ts';
+import { FEEL_SLIDERS, readTuning, RIDE_MODES } from '../sim/index.ts';
 import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
 import type { FeatureId } from './track.ts';
 
@@ -86,6 +86,22 @@ export function mapPicker(pick: (id: string) => void) {
         c.node.setAttribute('aria-pressed', String(c.id === chosen));
         c.best.textContent = best(c.id);
       }
+    },
+  };
+}
+
+/** How much the game helps: one button for each mode. The Assist slider can also be set in between. */
+export function modePicker(get: () => RideConfig, change: Change) {
+  const cards = RIDE_MODES.map((m) => ({
+    assist: m.assist,
+    node: el('button', {
+      type: 'button', class: 'map', 'data-mode': m.id, 'aria-pressed': 'false', click: () => change({ ...get(), assist: m.assist }),
+    }, el('strong', {}, m.name), el('span', {}, m.description)),
+  }));
+  return {
+    node: el('div', { class: 'maps modes', role: 'group', 'aria-label': 'Mode' }, ...cards.map((c) => c.node)),
+    update(): void {
+      for (const c of cards) c.node.setAttribute('aria-pressed', String(Math.abs(c.assist - get().assist) < 0.005));
     },
   };
 }

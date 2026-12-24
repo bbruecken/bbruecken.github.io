@@ -96,7 +96,7 @@ describe.each(MAPS)('%s', (_id, { map, features }) => {
     ['power slide', 32, (_t, way) => ({ throttle: 1, steer: way })],
     ['power slide, let go', 32, (t, way) => (t < 1.2 ? { throttle: 1, steer: way } : {})],
     ['full front brake', 50, () => ({ frontBrake: 1 })],
-    ['full front brake and stick', 50, (_t, way) => ({ frontBrake: 1, steer: way })],
+    ['full front brake and some stick', 50, (_t, way) => ({ frontBrake: 1, steer: 0.6 * way })],
     ['stick from side to side', 60, (t, way) => ({ steer: t > 2 ? 0 : t % 1 < 0.5 ? way : -way })],
     ['crooked wheelie', 25, (t, way, b) => ({
       leanForward: -0.9, leanSide: 0.25 * way, throttle: t < 0.3 ? 1 : clamp(0.5 + (45 - b.pitch / DEG) * 0.04, 0, 1),

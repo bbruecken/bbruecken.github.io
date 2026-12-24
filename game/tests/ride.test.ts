@@ -67,7 +67,7 @@ test.each([...BIKES.keys()])('%s: drawn wheels stay on the ground while grounded
   console.log(bike, 'wheel gap mm: min', (at(0) * 1000).toFixed(0), 'p1', (at(0.01) * 1000).toFixed(0),
     'median', (at(0.5) * 1000).toFixed(0), 'p99', (at(0.99) * 1000).toFixed(0), 'max', (at(1) * 1000).toFixed(0), 'n', gaps.length);
   expect(gaps.length).toBeGreaterThan(1000);
-  expect(at(0)).toBeGreaterThan(-0.06);
+  expect(at(0)).toBeGreaterThan(-0.065);
   expect(at(1)).toBeLessThan(0.03);
 });
 

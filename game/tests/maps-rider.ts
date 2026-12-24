@@ -18,6 +18,14 @@ export interface Manner {
   /** Speed at a lip over that needed. */
   over?: number;
   whoops: number;
+  /** Slowing planned, m/s², default 3.2; and how hard both brakes are worked for it, default 1. */
+  slowing?: number;
+  /** Stick for 1 g of turning, and the most used. By default what suits the default assist. */
+  stick?: { perG: number; most: number };
+  /** Moves the body as well: outside in flat bends, forward going in, back coming out. */
+  body?: boolean;
+  /** Lean at which the gas would be all the way shut, degrees, default 55. */
+  gasLean?: number;
 }
 export const EASY: Manner = { top: 11, sideways: 3.5, jumps: false, whoops: 7 };
 export const BRISK: Manner = { top: 19, sideways: 5.5, jumps: true, whoops: 11 };
@@ -73,7 +81,7 @@ export function paces({ map, features }: BuiltMap, how: Manner): Float64Array {
     }
   }
   // Braking has to start in time, twice round so that the start line is no different.
-  for (let i = 2 * n - 1; i >= 0; i--) v[i % n] = Math.min(v[i % n]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * 3.2));
+  for (let i = 2 * n - 1; i >= 0; i--) v[i % n] = Math.min(v[i % n]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * (how.slowing ?? 3.2)));
   return v;
 }
 
@@ -99,6 +107,7 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
   b.sim.reset({ x: start.x, y: ground.height(start.x, start.z), z: start.z }, start.heading);
   let last: SimStep | null = null;
   let stick = 0;
+  let spare = 1;
   let s = from;
   let ridden = from;
   let t = 0;
@@ -131,17 +140,26 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
     const az = aim.z - line * Math.sin(aim.heading) - pz;
     const error = wrap(Math.atan2(ax, az) - heading - turning * soon);
     const want = speed < 2 || airborne ? 0
-      : Math.atan((2 * speed * speed * Math.sin(error)) / Math.hypot(ax, az) / G) / 0.7;
-    stick += (clamp(want, -1, 1) - stick) * Math.min(1, 10 * DT);
+      : ((g: number) => (how.stick ? g * how.stick.perG : Math.atan(g) / 0.7))((2 * speed * speed * Math.sin(error)) / Math.hypot(ax, az) / G);
+    // A skilled rider feels a tyre start to go, and gives it some stick, gas and brake back.
+    const slipping = !airborne && speed > 6 && (Math.max(b.sim.tyres.front.loose, b.sim.tyres.rear.loose) > 0.25 || Math.min(b.sim.tyres.front.gripUsed, 1) > 0.96);
+    spare = clamp(spare + (slipping ? -5 : 1.2) * DT, 0.3, 1);
+    const most = (how.stick?.most ?? 0.78) * (how.body ? spare : 1);
+    // Full stick asks for more than the tyres hold, so this rider stays short of it.
+    stick += (clamp(want, -most, most) - stick) * Math.min(1, 10 * DT);
     const pace = v[Math.min(v.length - 1, Math.floor(s))]!;
-    const rolled = Math.max(0.25, 1 - Math.abs(last?.telemetry.roll ?? 0) / (55 * DEG));
-    const brake = clamp((speed - pace - 0.6) * 0.3, 0, 1);
+    const rolled = Math.max(0.25, 1 - Math.abs(last?.telemetry.roll ?? 0) / ((how.gasLean ?? 55) * DEG));
+    const brake = clamp((speed - pace - 0.6) * 0.3 * ((how.slowing ?? 3.2) / 3.2), 0, 1);
+    /** How far the nose is up from the ground, rad, and where it is going. */
+    const up = Math.max(0, b.pitch - Math.asin(clamp(-ground.normal(p.x, p.z).x * Math.sin(heading) - ground.normal(p.x, p.z).z * Math.cos(heading), -1, 1)) + (last && !airborne ? last.telemetry.pitchRate * 0.25 : 0) - 0.06);
+    const flat = Math.abs(ground.normal(p.x, p.z).x * Math.cos(heading) - ground.normal(p.x, p.z).z * Math.sin(heading)) < 0.15;
     const whoops = built.features.some((f) => f.kind === 'whoops' && s > f.from - 2 && s < f.land);
     last = b.step(airborne ? {} : {
-      steer: stick, throttle: clamp((0.15 + (pace - speed) * 0.35) * rolled, 0, speed < 3 ? 0.5 : 1),
-      frontBrake: 0.6 * brake, rearBrake: 0.5 * brake, leanForward: whoops ? -0.5 : speed < 3 ? 0.6 : 0,
+      steer: stick, throttle: clamp((0.15 + (pace - speed) * 0.35) * rolled, 0, speed < 3 ? 0.65 : 1) * (how.body ? clamp(1.4 - up * 3, 0.1, 1) * (0.4 + 0.6 * spare) : 1),
+      frontBrake: 0.6 * brake * (how.body ? spare * clamp(b.sim.tyres.rear.loadShare * 3, 0, 1) * (1 - Math.min(0.7, Math.abs(stick))) : 1), rearBrake: brake * (how.body ? 0.2 * spare : 0.5), leanForward: whoops ? -0.5 : speed < 3 ? 0.6 : how.body ? clamp(up * 5, 0, 1) : 0,
+      ...(how.body && flat && speed > 7 ? { leanSide: clamp(-stick * 1.8, -1, 1) } : {}),
     });
-    watch?.([t, s, share, speed, pace, last.telemetry.roll / DEG, stick, b.pitch / DEG, brake].map((x) => x.toFixed(2)).join(' ') + (flying(last) ? ' air' : ''));
+    watch?.([t, s, share, speed, pace, last.telemetry.roll / DEG, stick, b.pitch / DEG, brake, last.telemetry.yawOffset / DEG, b.sim.tyres.front.gripUsed, b.sim.tyres.rear.gripUsed, b.sim.tyres.front.loadShare, b.sim.tyres.rear.loadShare].map((x) => x.toFixed(2)).join(' ') + (flying(last) ? ' air' : ''));
     if (b.sim.view.rear.grounded && !b.sim.view.crashed && progress.update(b.sim.view.position.x, b.sim.view.position.z)) out.laps++;
     if (flying(last)) {
       air ??= { s: Math.round(s), to: 0, air: 0, speed: Math.round(speed * 10) / 10 };

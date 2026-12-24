@@ -20,7 +20,8 @@ const make = (id: string, parts: string[] = [], assist = 1) => {
 
 /** Full throttle with the rider forward, shifting near the limiter. */
 function drag(id: string, parts: string[] = [], seconds = 25) {
-  const { spec, sim } = make(id, parts);
+  // Pro: the only mode that eases no gas.
+  const { spec, sim } = make(id, parts, 0.25);
   const limit = spec.powertrain.limitRpm;
   let toSixty = 0, speed = 0, crashed = false, sinceShift = 1;
   for (let i = 0; i < seconds * TICK_HZ; i++) {

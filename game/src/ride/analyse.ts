@@ -20,6 +20,9 @@ const max = (list: number[]) => list.reduce((a, b) => Math.max(a, b), 0);
 const median = (list: number[]) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? 0;
 
 /** One tick, in rider's terms: km/h and degrees. */
+/** Bottoming out from which a straight landing counts as rough: about a 4 m drop onto the flat. */
+const HARD = 0.9;
+
 export interface Row {
   t: number;
   /** Distance along the track and height, m. */
@@ -250,7 +253,7 @@ function ride(attempt: Attempt, map: MapDef, recordedBuild: string, bike?: Overr
         air.landing = {
           speed: round(row.speed), pitchError: round(e.slopeError * DEG), slip: round(e.slip * DEG),
           bottomOut: round(e.bottomOut, 2),
-          quality: e.slopeError * DEG > 15 || e.slip * DEG > 15 || e.bottomOut > 0.3 ? 'rough' : 'clean',
+          quality: e.slopeError * DEG > 15 || e.slip * DEG > 15 || e.bottomOut > HARD ? 'rough' : 'clean',
         };
       }
     }

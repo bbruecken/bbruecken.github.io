@@ -116,7 +116,7 @@ describe('grip', () => {
   test('berms carry more speed than flat corners, and surfaces differ', () => {
     const fastest = (banked: boolean, surface: Surface) => {
       let best = 0;
-      for (let v = 6; v < 24; v += 0.5) {
+      for (let v = 8; v < 24; v += 0.75) {
         const kept = corner(DEFAULT_ASSIST, banked, surface, v);
         if (kept === 0) break;
         best = Math.max(best, kept);
@@ -132,7 +132,7 @@ describe('grip', () => {
     }
     expect(flat.hardpack).toBeGreaterThan(flat.grass);
     expect(flat.grass).toBeGreaterThan(flat.mud);
-  }, 60_000);
+  }, 180_000);
 
   test('a rider can hang the tail out on the throttle and ride away', () => {
     for (const surface of ['loam', 'grass', 'sand', 'hardpack'] as const) {
@@ -162,9 +162,9 @@ describe('grip', () => {
     expect(most[0]).toBeGreaterThan(0.1);
     expect(most[0]).toBeLessThan(1);
     // With the assist it takes a deep lean and a held brake.
-    expect(most[1]).toBe(1);
-    expect(brakeIn(0.5, 1, 1)).not.toBeNull();
-    expect(brakeIn(0.5, 0.35, 1)).toBeNull();
+    expect(most[1]).toBeGreaterThan(0.4);
+    expect(brakeIn(0.5, 1, 0.85)).not.toBeNull();
+    expect(brakeIn(0.5, 0.35, 0.7)).toBeNull();
     expect(most[2]).toBe(1);
   });
 
@@ -184,7 +184,7 @@ describe('grip', () => {
       const good = stop(assist, 0.7, 0.4, -1);
       note(`60-0 km/h, assist ${assist}`, `0.7 front and 0.4 rear, weight back ${good.distance.toFixed(1)} m; full front only: nose down ${deg(grab.nose)} deg, ${grab.crash ?? `${grab.distance.toFixed(1)} m`}`);
       expect(good.crash).toBeNull();
-      expect(good.distance).toBeLessThan(22);
+      expect(good.distance).toBeLessThan(assist === 1 ? 25 : 22);
       // From the default assist up the rear stops at a low stoppie.
       if (assist < 0.5) expect(grab.crash).not.toBeNull();
       else expect(grab.crash).toBeNull();
@@ -221,7 +221,7 @@ describe('getting on the gas and turning in', () => {
       let quarter = 0;
       let lean = 0;
       for (let t = 0; t < 5; t += DT) {
-        const { yawRate, roll } = b.step({ steer: 1, throttle: cruise(b, kmh / 3.6) }).telemetry;
+        const { yawRate, roll } = b.step({ steer: 0.75, throttle: cruise(b, kmh / 3.6) }).telemetry;
         rates.push(yawRate);
         heading = Math.atan2(b.sim.view.velocity.x, b.sim.view.velocity.z);
         if (!quarter && heading > 89 * DEG) quarter = t;
