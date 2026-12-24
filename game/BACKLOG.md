@@ -1,0 +1,12 @@
+# Backlog
+
+Wanted, not started. Newest requests are not first in line: order is decided when a round is planned.
+
+- **Rider comes off the bike in a crash.** Rider and bike separate and tumble on their own, thrown by how the
+  crash happened: over the bars, off the high side, sliding out on the low side, off the back. Both hit the ground,
+  walls and trees. The camera follows the rider. Restart stays instant, replays show it, and other players see it.
+- **Rep and levels** that give items. On hold until the riding is right.
+- **Bikes bump into each other** in multiplayer.
+- **Engine sounds of other riders.**
+- **Glow and deeper shading** (bloom, ambient occlusion), once High has frame time to spare.
+- **Finer bike shapes and chain detail.**
