@@ -1,0 +1,5 @@
+#!/bin/sh
+# Opens the newest MotoX in Chrome. Rides are saved in "recordings" beside this app.
+here="$(cd "$(dirname "$0")/../Resources" && pwd)"
+folder="$(cd "$here/../../.." && pwd)"
+exec /usr/bin/python3 "$here/play.py" "$folder"

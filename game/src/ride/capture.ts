@@ -1,7 +1,7 @@
 /** Saving what was recorded: downloads, the note dialog, and the recordings folder. */
 import { el } from '../lab/dom.ts';
 import { indexText } from './compact.ts';
-import { picker, pickFolder, rememberedFolder, rememberFolder, writeFile, type Folder } from './folder.ts';
+import { appFolder, picker, played, pickFolder, rememberedFolder, rememberFolder, writeFile, type Folder } from './folder.ts';
 import { connectedPad } from './menu.ts';
 import type { Attempt, Recorder } from './record.ts';
 import ReportWorker from './report-worker.ts?worker&inline';
@@ -126,7 +126,7 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
   });
   const folderNote = el('p', { class: 'saved', 'data-test': 'folder-note' },
     'To save every ride by itself, pick the folder named "recordings" and allow the page to edit files there.');
-  const folderControls = picker() ? el('div', { class: 'folder' }, folderNote, el('div', { class: 'row' }, reconnect, choose)) : null;
+  const folderControls = played() || picker() ? el('div', { class: 'folder' }, folderNote, el('div', { class: 'row' }, reconnect, choose)) : null;
 
   function use(next: Folder): void {
     folder = next;
@@ -162,7 +162,20 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     }
   }
 
-  if (picker())
+  if (played()) {
+    use(appFolder);
+    folderNote.textContent = 'Every ride is saved by itself.';
+    choose.hidden = true;
+    // Tells the app that it is still wanted.
+    setInterval(() => void fetch('/play').catch(() => {}), 60_000);
+    // A ride is safe without pausing first, and a closed tab loses little.
+    let had = 0;
+    setInterval(() => {
+      const ticks = recorder.attempts.find((r) => r.end === 'open')?.ticks ?? 0;
+      if (ticks > 0 && ticks !== had) flush();
+      had = ticks;
+    }, 30_000);
+  } else if (picker())
     void rememberedFolder().then(async (found) => {
       if (!found || folder) return;
       kept = found;

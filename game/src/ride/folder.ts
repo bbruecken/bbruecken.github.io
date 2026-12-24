@@ -9,6 +9,26 @@ export interface Folder {
   queryPermission?(o: { mode: 'readwrite' }): Promise<string>;
   requestPermission?(o: { mode: 'readwrite' }): Promise<string>;
 }
+/** True on a page opened by the MotoX app, which saves files itself. */
+export const played = (): boolean => document.querySelector('meta[name="moto-play"]') !== null;
+
+/** The recordings folder beside the MotoX app: no picking, no permission. */
+export const appFolder: Folder = {
+  name: 'recordings',
+  getFileHandle: async (name) => ({
+    createWritable: async () => {
+      const parts: (Blob | string)[] = [];
+      return {
+        write: async (data) => void parts.push(data),
+        close: async () => {
+          const done = await fetch(`/recordings/${name}`, { method: 'POST', headers: { 'X-Moto': '1' }, body: new Blob(parts) });
+          if (!done.ok) throw new Error(`The MotoX app could not save ${name}.`);
+        },
+      };
+    },
+  }),
+};
+
 type Picker = (o: { mode: 'readwrite'; id: string }) => Promise<Folder>;
 
 export const picker = (): Picker | undefined => (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;

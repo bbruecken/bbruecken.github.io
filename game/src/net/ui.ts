@@ -55,7 +55,8 @@ const signed = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(1)} s
 
 export function onlineUi(net: Online) {
   const saved = recall();
-  const served = location.protocol.startsWith('http');
+  // The MotoX app serves the page as well, but has no room to join.
+  const served = location.protocol.startsWith('http') && !document.querySelector('meta[name="moto-play"]');
   const name = el('input', { type: 'text', maxlength: '16', 'data-test': 'net-name', placeholder: 'Your name', autocomplete: 'off' });
   name.value = saved.name;
   const colour = el('select', { 'data-test': 'net-colour' },
