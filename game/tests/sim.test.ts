@@ -318,7 +318,7 @@ describe('tricks, through the real scorer', () => {
       if (last && airborne(last) && z > FLIP_LIP) air += 1 / TICK_HZ;
       if (air > 0) angle += (last?.telemetry.pitchRate ?? 0) / TICK_HZ;
       if (z > FLIP_LIP + 28) return {};
-      if (air > 0 && angle > (assist < 1 ? 4.9 : 5.6)) return { leanForward: 0.5, rearBrake: last!.telemetry.pitchRate > 1.5 ? 0.4 : 0 };
+      if (air > 0 && angle > 5.6) return { leanForward: 0.5, rearBrake: last!.telemetry.pitchRate > 1.5 ? 0.4 : 0 };
       if (z > FLIP_LIP - 2) return { leanForward: -1, throttle: 1 };
       return { ...cruise(s, 13), leanForward: z > FLIP_LIP - 7 ? 0.6 : 0 };
     });

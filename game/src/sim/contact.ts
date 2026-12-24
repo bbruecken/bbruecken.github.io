@@ -114,7 +114,9 @@ export function findWheelContact(
     const align = Math.max(0.2, dot(normal, axis));
     out = { compression, point, normal, centre, axis, tilted: axis !== ownAxis, depth: out ? out.depth : depth, sprung };
     if (!sprung) return out;
-    const move = depth / align;
+    // High above the ground with the fork nearly level, the full step would land the
+    // next guess under some other piece of terrain.
+    const move = Math.max(depth / align, -radius);
     compression += move;
     const shift = scale(axis, move);
     out = { ...out, compression, point: sub(add(point, shift), scale(normal, depth)), centre: add(centre, shift) };

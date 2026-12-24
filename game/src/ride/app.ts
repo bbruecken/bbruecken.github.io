@@ -30,10 +30,12 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'The way back after the berm now runs over hardpack, loam, sand, mud and grass, with a sign at each. Start at "Surfaces" to try them.',
-  'Each surface rides differently: loam grips best, hardpack lets go suddenly, sand slows you down, mud is slippery and grass is slick once you slide.',
-  'Burnouts now swing the rear out on loam as well.',
-  'The tyres throw dirt when they slip: the bigger the spray, the more the rear is spinning or sliding.',
+  'Full stick and full gas slides the rear out and holds it, from standstill to about 50 km/h. Ease the gas and it grips again.',
+  'Lock the rear brake and steer to swing the rear out either way. Letting go hooks it up gently.',
+  'Full front brake with full stick turns in much more. Braking out of a wheelie sets the front down with the wheel still rolling.',
+  'Throwing the stick from side to side no longer drops the bike.',
+  'Wheelies stay upright when the stick is not pulled quite straight, and warn you longer before they loop.',
+  'Backflips come right round: body fully back and full gas off a big jump. Let go as the wheels come under; body forward gets you out.',
 ];
 
 export function startRide(root: HTMLElement): void {

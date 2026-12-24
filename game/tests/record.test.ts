@@ -59,11 +59,11 @@ function ridden() {
   s.startAt('tabletop');
   run(4, 75);
   s.startAt('tabletop');
-  // Thrown into a flip that is never stopped: crashes on landing, and resets by itself.
+  // Still without hands on the bars at the landing: crashes, and resets by itself.
   for (const end = i + 11 / DT; i < end; i++) {
     const { frontGrounded, rearGrounded } = s.current;
-    const flip = !frontGrounded && !rearGrounded && s.current.position.z > 125;
-    s.tick({ ...wiggle(s, i, 60), ...(flip ? { leanForward: -1, throttle: 1 } : {}) });
+    const flying = !frontGrounded && !rearGrounded && s.current.position.z > 125;
+    s.tick({ ...wiggle(s, i, 60), ...(flying ? { pose: 'no-hander' as const } : {}) });
   }
   s.configure({ ...s.config, bike: 'bike-electric-mx' });
   run(2, 40);

@@ -188,7 +188,7 @@ function rowOf(rig: Rig, ground: Ground, input: Parameters<Rig['step']>[0], tick
     pitch: pitch * DEG, pitchToGround: (pitch - slope) * DEG,
     lean: Math.atan2(left.y, up.y) * DEG, yaw: 0,
     slide: speed > 2 ? wrapAngle(Math.atan2(forward.x, forward.z) - Math.atan2(v.velocity.x, v.velocity.z)) * DEG : 0,
-    slip: speed > 2 ? tyres.rear.slip : 0, frontSlip: speed > 2 ? tyres.front.slip : 0,
+    slip: speed > 2 || (input.throttle ?? 0) > 0.2 ? tyres.rear.slip : 0, frontSlip: speed > 2 ? tyres.front.slip : 0,
     load: tyres.rear.loadShare, frontLoad: tyres.front.loadShare, gripUsed: tyres.rear.gripUsed, frontGripUsed: tyres.front.gripUsed,
     fork: v.front.compression / rig.spec.front.suspension.travel, shock: v.rear.compression / rig.spec.rear.suspension.travel,
     grounded: `${v.front.grounded ? 'F' : '-'}${v.rear.grounded ? 'R' : '-'}`,

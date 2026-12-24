@@ -259,7 +259,7 @@ describe('the test track', () => {
   }, 60_000);
 
   test('whoops reward weight a little back and punish weight forward', () => {
-    const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 85, 90, 95, 100];
+    const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 85, 90, 95, 100, 110, 120];
     const ride = (leanForward: number) => {
       const through: number[] = [];
       let out = 0;
