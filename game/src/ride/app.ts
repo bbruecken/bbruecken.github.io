@@ -47,13 +47,9 @@ const CRASHES: Record<string, string> = {
 /** Shown on the start screen. */
 const CHANGES = [
   'Multiplayer on your own network: one computer runs "MotoX Host", the others open the address it shows. Race or free ride, up to 8. The host keeps everyone\'s rides.',
-  'Three ways to ride: Training wheels, Weekend rider and Pro. Pro eases nothing and catches nothing.',
-  'Weight makes grip: lean back or climb and the rear drives harder, brake or lean forward and the front bites.',
-  'Turning too sharp at speed now slides the bike, and keeping at it drops you. Ease the stick to save it.',
-  'Letting go all at once in a big slide makes the rear bite and throw the bike the other way. Ease out of it.',
-  'In flat corners push the right stick to the outside; in berms leave it centred.',
-  'Body back before a jump, then let go just before the lip, for more height.',
-  'Hard landings no longer stop the bike dead. A badly wrong angle still throws you.',
+  'In the air: gas brings the nose up, brakes drop it, body does either. Left alone it no longer dives, in Pro too.',
+  'Landing on a jump face or between jumps no longer flips the bike over the front.',
+  'Pro corners harder than Weekend. Below 50 km/h or so a push over the limit builds up first: feel it, and ease the stick.',
 ];
 
 export function startRide(root: HTMLElement): void {

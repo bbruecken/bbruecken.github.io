@@ -189,7 +189,7 @@ const START = {
     inputRate: [1.4, 1, 0.85],
     /** Cornering force asked for at full stick, as a share of the grip there is, and how
      * much of the wait before a held stick means more than the grip. */
-    overAsk: [1.33, 1.3, 0.6],
+    overAsk: [1.2, 1.3, 0.6],
     wait: [0.5, 0.6, 1],
     /** Most the bike is leaned from the ground on purpose, rad. */
     lean: [69 * DEG, 66 * DEG, 55 * DEG],
@@ -199,6 +199,11 @@ const START = {
     heave: [0.25, 0.85, 1],
     sitUp: [0.35, 0.9, 1],
     react: [0.8, 1, 1],
+    /** Sideways grip a rider gets out of the same tyre: what Pro pays back for its edge. (FEEL) */
+    corner: [1.12, 1, 1],
+    /** On Pro too, below these speeds, m/s, pushing over the limit takes a while and can be caught:
+     * slowFall and heave there. A rear that has stepped out still snaps back. */
+    readable: { speed: [14, 16.5], slowFall: 1.4, heave: 1.5 },
     /** Steadying a rear that bites and whips back. */
     snap: [0.08, 0.55, 1],
     /** And how hard that throws the bike: a practised rider goes loose and lets it move. */
@@ -223,7 +228,7 @@ const START = {
     /** Most drive on the gas alone, as a share of the weight on top of what the slope takes, and most of the brakes given. */
     push: [2, 0.5, 0.32],
     brake: [1, 1, 0.75],
-  } as Record<'tipRate' | 'inputRate' | 'overAsk' | 'wait' | 'lean' | 'slowFall' | 'heave' | 'sitUp' | 'react' | 'snap' | 'thrown' |
+  } as { readable: { speed: number[]; slowFall: number; heave: number } } & Record<'corner' | 'tipRate' | 'inputRate' | 'overAsk' | 'wait' | 'lean' | 'slowFall' | 'heave' | 'sitUp' | 'react' | 'snap' | 'thrown' |
     'brace' | 'loopOut' | 'endo' | 'brakeFeel' | 'ease' | 'drive' | 'noseLow' | 'noseHigh' | 'crossed' | 'whip' | 'push' | 'brake', [number, number, number]>,
 
   steering: {
@@ -631,6 +636,13 @@ const START = {
       deadZone: [0.1, 0.3],
       diagonal: [0.35, 0.7],
     },
+    /**
+     * Held by arms, legs and the spinning wheels, the nose turns towards a steady rate and
+     * no more spin than that is left after a moment: gas brings it up, brake down, body
+     * either way, rad/s; 1/s, and the most torque in Pro, Weekend and Training, N·m. Each fades
+     * out as the nose gets this far off the landing: pedals, body, rad, over the last `soft`. (FEEL)
+     */
+    steer: { gas: 1, brake: 1.1, body: 1.1, gain: 9, torque: [110, 50, 0], pedals: 28 * DEG, lean: 45 * DEG, soft: 25 * DEG },
     /** Self-levelling when there is no input. (FEEL) */
     levelTorque: [15, 450],
     levelStiffness: 22,
@@ -644,6 +656,11 @@ const START = {
      * other wheel down: it digs in and skates, share of the load and of the grip, for so many s. (FEEL)
      */
     crooked: { from: [8 * DEG, 35 * DEG], drop: [1.5, 5], drag: 0.2, skate: 0.2, lasts: 0.9 },
+    /**
+     * Coming down hard, the rear kicks: from this pitch rate, rad/s, arms and legs stop it with up
+     * to this torque, N·m, for so long, s. Full from the second of these falling speeds, m/s. (FEEL)
+     */
+    kick: { rate: 1.2, gain: 14, torque: 1800, lasts: 0.7, drop: [2, 6] },
     /** Air control fades in over this time after leaving the ground. */
     fadeIn: 0.12,
     /** Turning is asked for in full only on flights this long (s); on hops shorter
