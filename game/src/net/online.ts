@@ -1,0 +1,327 @@
+/**
+ * Multiplayer without any page: the room as this player sees it, the race, and
+ * the other riders. Nothing here opens a connection until `join` is called, so
+ * single player is untouched.
+ */
+import type { BikeSpec, RiderInput } from '../contracts/bike.ts';
+import type { MapDef, RemoteRider, RiderState, TrackPoint } from '../contracts/map.ts';
+import { getMap, MAPS } from '../maps/index.ts';
+import { BIKES } from '../garage/bikes.ts';
+import { parseAddress } from './address.ts';
+import { createClient, type Client, type SocketLike, type Status } from './client.ts';
+import { RemoteTrack } from './interp.ts';
+import { PROTOCOL, SEND_HZ, type HostMessage, type Mode, type PlayerInfo, type Room, type Sample } from './protocol.ts';
+import { History, order, RouteProgress, type Standing } from './race.ts';
+
+/** What multiplayer needs from the game it is added to. */
+export interface NetGame {
+  /** The map being ridden. */
+  mapId(): string;
+  /** Switches ground, scene and bike to a map; false if this build has no such map. */
+  useMap(id: string): boolean;
+  /** Stands the bike at a point, at rest; `passed` m round the route if not at the start. */
+  place(point: TrackPoint, passed?: number): void;
+  /** A countdown has begun: get the menu out of the way. */
+  raceStarting(): void;
+}
+
+/** This computer's own ride at this moment. */
+export interface OwnRide {
+  state: RiderState;
+  /** Counts up whenever the bike is put somewhere else. */
+  respawns: number;
+  bike: string;
+}
+
+export interface Profile { name: string; colour: number }
+
+export interface OnlineOptions {
+  build?: string;
+  /** Lasts as long as the tab: who this player is when coming back. */
+  key: () => string;
+  socket?: (url: string) => SocketLike;
+  now?: () => number;
+}
+
+export interface Row extends Standing {
+  name: string;
+  colour: number;
+  me: boolean;
+  /** s behind (+) or ahead (-) of this player, if both are racing and it is known. */
+  gap: number | null;
+  /** Straight-line distance, m, when seen. */
+  away: number | null;
+}
+
+interface Other { track: RemoteTrack; history: History; latest: Sample | null; position: RiderState['position'] | null }
+
+const SEND_EVERY = 1000 / SEND_HZ;
+
+export function createOnline(game: NetGame, options: OnlineOptions) {
+  const now = options.now ?? (() => performance.now());
+  let client: Client | null = null;
+  let status: Status | 'off' = 'off';
+  let why = '';
+  let room: Room | null = null;
+  let me = 0;
+  let addresses: string[] = [];
+  let host = '';
+  let profile: Profile = { name: 'Rider', colour: 0x1f6f8b };
+  let bike = 'bike-gas-125';
+  const others = new Map<number, Other>();
+  let mine = new History();
+  let progress: RouteProgress | null = null;
+  let progressMap = '';
+  let lastRespawns = -1;
+  let lastDistance = 0;
+  let lastPosition: RiderState['position'] | null = null;
+  /** The race this page has lined up for, by its start: numbers begin again if the host restarts. */
+  let raced = -1;
+  let myTime: number | null = null;
+  let finishSent = false;
+  let due = 0;
+  let listener = () => {};
+
+  const mapNow = (): MapDef | null => (room && MAPS.some((m) => m.id === room!.map) ? getMap(room.map) : null);
+  const serverNow = () => client?.now() ?? 0;
+  const racing = () => !!room?.race && (room.phase === 'countdown' || room.phase === 'racing') &&
+    room.race.startAt === raced && room.race.racers.some((r) => r.id === me);
+  const raceTime = () => (room?.race ? serverNow() - room.race.startAt : 0);
+  const holding = () => racing() && raceTime() < 0;
+
+  function useProgress(map: MapDef): RouteProgress {
+    if (!progress || progressMap !== map.id) {
+      progress = new RouteProgress(map.route);
+      progressMap = map.id;
+      if (lastPosition) progress.reset(lastPosition.x, lastPosition.z);
+    }
+    return progress;
+  }
+
+  /** Puts this bike on the grid, or back where it had got to after a reload. */
+  function lineUp(next: Room): void {
+    const map = mapNow();
+    const race = next.race;
+    if (!map || !race) return;
+    const slot = race.racers.find((r) => r.id === me)?.slot;
+    if (slot === undefined) return;
+    raced = race.startAt;
+    // Already home before a reload, perhaps.
+    myTime = race.finished.find((f) => f.id === me)?.time ?? null;
+    finishSent = false;
+    mine = new History();
+    for (const other of others.values()) other.history = new History();
+    game.raceStarting();
+    const gone = next.players.find((p) => p.id === me)?.distance ?? 0;
+    const along = useProgress(map);
+    let point = map.grid[slot % map.grid.length]!;
+    if (next.phase === 'racing' && gone > 20) {
+      const { length, checkpoints } = map.route;
+      const s = gone % length;
+      const back = checkpoints.reduce((best, c) => (c <= s ? c : best), 0);
+      point = map.route.at(back);
+      game.place(point, back);
+      along.reset(point.x, point.z, gone - s + back);
+    } else {
+      game.place(point);
+      along.reset(point.x, point.z);
+    }
+  }
+
+  function onRoom(next: Room): void {
+    room = next;
+    if (next.map !== game.mapId() && !game.useMap(next.map))
+      why = `This copy of the game does not have the map "${next.map}". Everyone needs the same version.`;
+    for (const id of others.keys()) if (!next.players.some((p) => p.id === id && p.online)) others.delete(id);
+    const race = next.race;
+    if (race && (next.phase === 'countdown' || next.phase === 'racing') && race.startAt !== raced) lineUp(next);
+  }
+
+  function onMessage(m: HostMessage): void {
+    if (m.t === 'welcome') {
+      if (m.id !== me) raced = -1;
+      me = m.id;
+      addresses = m.addresses;
+      others.clear();
+      finishSent = false;
+    } else if (m.t === 'room') onRoom(m);
+    listener();
+  }
+
+  function onSamples(batch: { id: number; sample: Sample }[], arrived: number): void {
+    for (const { id, sample } of batch) {
+      if (id === me) continue;
+      let other = others.get(id);
+      if (!other) others.set(id, (other = { track: new RemoteTrack(), history: new History(), latest: null, position: null }));
+      other.track.push(sample, arrived);
+      other.latest = sample;
+      if (room?.race && sample.time >= room.race.startAt)
+        other.history.add(sample.distance, (sample.time - room.race.startAt) / 1000);
+    }
+  }
+
+  function standings(): Row[] {
+    if (!room) return [];
+    const inRace = room.race ? new Set(room.race.racers.map((r) => r.id)) : null;
+    const times = new Map(room.race?.finished.map((f) => [f.id, f.time / 1000]));
+    if (myTime !== null) times.set(me, myTime / 1000);
+    const riders = room.players.filter((p) => (inRace ? inRace.has(p.id) : p.online));
+    const distanceOf = (p: PlayerInfo) =>
+      p.id === me ? lastDistance : (others.get(p.id)?.latest?.distance ?? p.distance);
+    const t = raceTime() / 1000;
+    const rows = riders.map((p): Row => {
+      const other = others.get(p.id);
+      let gap: number | null = null;
+      const distance = distanceOf(p);
+      if (p.id !== me && room!.phase === 'racing' && t > 0 && other?.latest) {
+        if (distance > lastDistance) {
+          const at = other.history.timeAt(lastDistance);
+          if (at !== null) gap = -(t - at);
+        } else {
+          const at = mine.timeAt(distance);
+          if (at !== null) gap = (other.latest.time - room!.race!.startAt) / 1000 - at;
+        }
+      }
+      const seen = other?.position;
+      return {
+        id: p.id, name: p.name, colour: p.colour, me: p.id === me, distance, time: times.get(p.id) ?? null, gap,
+        away: seen && lastPosition ? Math.hypot(seen.x - lastPosition.x, seen.z - lastPosition.z) : null,
+      };
+    });
+    const rank = order(rows).map((s) => s.id);
+    return rows.sort((a, b) => rank.indexOf(a.id) - rank.indexOf(b.id));
+  }
+
+  return {
+    set onChange(f: () => void) { listener = f; },
+    get status() { return status; },
+    get active() { return status !== 'off' && status !== 'stopped'; },
+    get why() { return why; },
+    get room() { return room; },
+    get me() { return me; },
+    /** The addresses the host says others can use. */
+    get addresses() { return addresses; },
+    get host() { return host; },
+    get isHost() { return !!room && room.host === me; },
+    get holding() { return holding(); },
+    get racing() { return racing(); },
+    get raceTime() { return raceTime() / 1000; },
+    get myTime() { return myTime === null ? null : myTime / 1000; },
+    get lap() { return progress && room ? progress.lap(room.laps) : 1; },
+    get distance() { return lastDistance; },
+    standings,
+    serverNow,
+
+    /** Returns what is wrong with the address, or null once connecting. */
+    join(address: string, who: Profile): string | null {
+      const parsed = parseAddress(address);
+      if ('error' in parsed) return (why = parsed.error);
+      this.leave();
+      profile = who;
+      host = parsed.host;
+      client = createClient({
+        url: parsed.url, socket: options.socket, now,
+        hello: () => ({ v: PROTOCOL, key: options.key(), ...profile, bike, map: game.mapId(), build: options.build }),
+        message: onMessage,
+        samples: onSamples,
+        status: (next, text) => {
+          status = next;
+          why = text;
+          if (next !== 'open') {
+            // Others are not shown while cut off; the room is asked for again.
+            others.clear();
+            if (next === 'stopped') room = null;
+          }
+          listener();
+        },
+      });
+      return null;
+    },
+    leave(): void {
+      client?.stop();
+      client = null;
+      room = null;
+      others.clear();
+      status = 'off';
+      why = '';
+      me = 0;
+      raced = -1;
+      listener();
+    },
+    setProfile(who: Profile): void {
+      profile = who;
+      client?.send({ t: 'profile', ...who });
+    },
+    ready: (ready: boolean) => client?.send({ t: 'ready', ready }),
+    setup: (mode: Mode, map: string, laps: number) => client?.send({ t: 'setup', mode, map, laps }),
+    /** The host's pick of map, if this player is the host and no race is on. */
+    chooseMap(id: string): boolean {
+      if (!room || room.host !== me || (room.phase !== 'lobby' && room.phase !== 'results')) return false;
+      client?.send({ t: 'setup', mode: room.mode, map: id, laps: getMap(id).route.closed ? getMap(id).laps : 1 });
+      return true;
+    },
+    start: () => client?.send({ t: 'start' }),
+    abort: () => client?.send({ t: 'abort' }),
+
+    /** The controls to give the sim: held on the line until GO. */
+    controls(raw: RiderInput, spec: BikeSpec): RiderInput {
+      if (!holding()) return raw;
+      return {
+        ...raw, throttle: spec.powertrain.kind === 'gas' ? raw.throttle : 0, frontBrake: 1, rearBrake: 1,
+        clutch: 1, shiftUp: false, shiftDown: false, leanForward: 0, leanSide: 0,
+      };
+    },
+
+    /** Call once a frame: sends this ride, and gives the others to draw. */
+    frame(ride: OwnRide, dt: number): RemoteRider[] {
+      lastPosition = ride.state.position;
+      if (ride.bike !== bike) {
+        bike = ride.bike;
+        client?.send({ t: 'profile', bike });
+      }
+      const map = mapNow();
+      if (!client || !room || !map) return [];
+      // Followed even while the line is down, or the bike would seem to have jumped.
+      const along = useProgress(map);
+      const respawned = ride.respawns !== lastRespawns;
+      lastRespawns = ride.respawns;
+      along.update(ride.state.position.x, ride.state.position.z, respawned);
+      lastDistance = along.distance;
+      if (status !== 'open') return [];
+      const t = raceTime();
+      if (racing() && room.phase !== 'results' && t > 0) {
+        mine.add(along.distance, t / 1000);
+        if (myTime === null && t > 1000 && along.finished(room.laps)) myTime = Math.round(t);
+        if (myTime !== null && !finishSent && !room.race!.finished.some((f) => f.id === me)) {
+          finishSent = true;
+          client.send({ t: 'finish', race: room.race!.n, time: myTime });
+        }
+      }
+      due += dt;
+      if (due >= SEND_EVERY - 1) {
+        due = Math.min(SEND_EVERY, Math.max(0, due - SEND_EVERY));
+        client.sendState({
+          time: client.now(), state: ride.state, respawns: ride.respawns,
+          lap: along.lap(room.laps), distance: along.distance,
+        });
+      }
+      const time = client.now();
+      const out: RemoteRider[] = [];
+      for (const p of room.players) {
+        const other = others.get(p.id);
+        if (p.id === me || !other) continue;
+        const shown = other.track.show(time, dt);
+        other.position = shown?.state.position ?? null;
+        if (shown)
+          out.push({
+            id: p.id, name: p.name, colour: p.colour, spec: BIKES.get(p.bike) ?? BIKES.get('bike-gas-125')!,
+            state: shown.state, respawns: shown.respawns,
+          });
+      }
+      return out;
+    },
+    /** For tests: how far in the past each rider is shown, ms. */
+    delays: () => new Map([...others].map(([id, o]) => [id, o.track.delay])),
+  };
+}
+export type Online = ReturnType<typeof createOnline>;

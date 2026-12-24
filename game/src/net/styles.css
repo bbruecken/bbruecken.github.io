@@ -1,0 +1,19 @@
+.net { border-top: 1px solid rgba(22, 25, 29, 0.14); padding-top: 8px; }
+.net input[type='text'] { grid-column: 2 / -1; font: inherit; min-width: 0; }
+.net-status:empty, .net-share:empty { display: none; }
+.net-status { font-weight: 600; margin: 6px 0; }
+.net-status.bad { color: #b3261e; }
+.net-share { font-weight: 800; user-select: text; margin: 6px 0; }
+.net-players { list-style: none; margin: 6px 0; padding: 0; }
+.net-players li { display: grid; grid-template-columns: 14px 1fr 8em 8em 5em; gap: 8px; align-items: center; }
+.net-swatch { display: inline-block; width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.net-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; font-variant-numeric: tabular-nums; white-space: pre; }
+.net-bar strong { font-size: 1.4rem; margin-right: 10px; }
+.net-bar span { margin: 0 6px; font-weight: 700; }
+.net-list { position: fixed; top: 150px; left: 12px; margin: 0; min-width: 150px; max-width: 220px; list-style-position: inside; pointer-events: none; font-size: 0.85rem; }
+.net-list li.me { font-weight: 800; }
+.net-list .net-swatch { margin: 0 5px; }
+.net-list small { margin-left: 8px; }
+.net-count { position: fixed; top: 26%; left: 50%; transform: translateX(-50%); font-size: 6rem; font-weight: 900; color: #fff; text-shadow: 0 3px 14px rgba(0, 0, 0, 0.55); pointer-events: none; }
+.net-results { position: fixed; z-index: 1; top: 22%; left: 50%; transform: translateX(-50%); min-width: 300px; text-align: center; }
+.net-results td { padding: 2px 10px; }

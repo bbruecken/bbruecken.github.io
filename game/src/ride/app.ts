@@ -6,7 +6,12 @@ import type { Ground } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
-import { getMap } from '../maps/index.ts';
+import { getMap, MAPS } from '../maps/index.ts';
+import { createOnline } from '../net/online.ts';
+import { riderState } from '../net/state.ts';
+import { onlineUi, playerKey } from '../net/ui.ts';
+import type { RemoteRider } from '../contracts/map.ts';
+import type { RiderInput } from '../contracts/bike.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
 import { connectedPad, feelPanel, mapPicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
@@ -18,6 +23,12 @@ import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
 import type { FeatureId } from './track.ts';
+
+/** The bike while its rider is in the menu and others ride on: held where it is. */
+const HANDS_OFF: RiderInput = {
+  throttle: 0, frontBrake: 0, rearBrake: 1, clutch: 1, steer: 0, leanForward: 0, leanSide: 0,
+  shiftUp: false, shiftDown: false, pose: 'seated',
+};
 
 const CRASHES: Record<string, string> = {
   rider: 'the rider hit the ground',
@@ -32,6 +43,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Multiplayer on your own network: one computer runs "Host MotoX", the others open the address it shows. Race or free ride, up to 8.',
   'Full stick and full gas slides the rear out and holds it, from standstill to about 50 km/h. Ease the gas and it grips again.',
   'Lock the rear brake and steer to swing the rear out either way. Letting go hooks it up gently.',
   'Full front brake with full stick turns in much more. Braking out of a wheelie sets the front down with the wheel still rolling.',
@@ -147,7 +159,39 @@ export function startRide(root: HTMLElement): void {
     remember();
   }, () => rumble.test()));
   const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
+  // ---- Multiplayer: nothing connects until the player asks ------------------
+  const online = createOnline({
+    mapId: () => session.map.id,
+    useMap: (id) => {
+      if (!MAPS.some((m) => m.id === id)) return false;
+      if (replay.active) replay.close();
+      switchMap(id);
+      return true;
+    },
+    place: (p, passed) => {
+      session.startAt(null);
+      session.placeAt(p.x, p.z, p.heading, passed);
+    },
+    raceStarting: () => {
+      if (replay.active) replay.close();
+      resume();
+    },
+  }, { key: playerKey, build: capture.build });
+  const net = onlineUi(online);
+  let others = 0;
+  /** Sends this ride and draws the others. Does nothing in single player. */
+  function onlineFrame(dt: number, menuOpen: boolean): void {
+    const riders: RemoteRider[] = online.active
+      ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike }, dt * 1000)
+      : [];
+    if (riders.length || others)
+      (scene as { setRemote?(r: readonly RemoteRider[]): void }).setRemote?.(replay.active ? [] : riders);
+    others = riders.length;
+    net.frame(menuOpen);
+  }
   const startAt = (feature: FeatureId | null) => {
+    // No jumping about the track in the middle of a race.
+    if (online.racing && online.room?.phase !== 'results') return;
     session.startAt(feature);
     resume();
   };
@@ -165,8 +209,14 @@ export function startRide(root: HTMLElement): void {
       return time === null ? 'No lap yet on this bike' : `Best on this bike ${lapText(time)}`;
     });
   }
-  /** Moves to another map's start line. The menu stays open. */
+  /** The start screen's picker. In a room the map is everyone's, so only the host's choice counts. */
   function chooseMap(id: string): void {
+    if (!online.active || !online.room) return switchMap(id);
+    if (id !== session.map.id && !online.chooseMap(id))
+      setText(why, 'In a room the host picks the map, between races.');
+  }
+  /** Moves to another map's start line. The menu stays open. */
+  function switchMap(id: string): void {
     const map = getMap(id);
     if (map === session.map) return;
     session.setMap(map);
@@ -231,6 +281,7 @@ export function startRide(root: HTMLElement): void {
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
     el('div', { class: 'panel sheet' }, title, why, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
+      net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
@@ -249,21 +300,22 @@ export function startRide(root: HTMLElement): void {
     el('div', { class: 'panel' }, sideSound.node),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
-  root.append(drive, banner, toast, side, pauseButton, build, menu, replay.node, replay.file, capture.dialog);
+  root.append(drive, banner, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
   let paused = true;
   let started = false;
   function pause(reason: string): void {
-    setText(why, reason);
+    setText(why, reason || (online.active ? 'The others ride on while you are in here.' : ''));
     if (paused) return;
     paused = true;
     rumble.stop();
     menu.hidden = false;
     pauseButton.hidden = true;
-    setText(title, 'Paused');
+    setText(title, online.active ? 'Menu' : 'Paused');
     go.textContent = 'Resume';
     go.focus();
+    net.focusReady();
     capture.flush();
   }
   function resume(): void {
@@ -377,6 +429,7 @@ export function startRide(root: HTMLElement): void {
         banner.textContent = `CRASHED: ${CRASHES[playback.reason ?? ''] ?? 'down'}`;
         banner.className = 'banner bad';
       }
+      onlineFrame(dt, true);
       scene.render(playback, playback.blend, playback.dt);
       soundFrame(playback.dt > 0 ? playback : null, playback.respawns, playback.dt);
       requestAnimationFrame(frame);
@@ -389,7 +442,7 @@ export function startRide(root: HTMLElement): void {
     let blend = 1;
     if (!paused) {
       // Instant, and before this frame's ticks.
-      if (input.takeRestart()) session.respawn();
+      if (input.takeRestart() && !online.holding) session.respawn();
       const marked = input.takeMark();
       if (marked && recorder.mark(marked)) say(`Marked: felt ${marked === 'bad' ? 'wrong' : 'good'}`);
       const before = performance.now();
@@ -399,7 +452,7 @@ export function startRide(root: HTMLElement): void {
       let ticks = 0;
       blend = session.advance(dt, (step) => {
         ticks++;
-        return input.read(step);
+        return online.controls(input.read(step), session.spec);
       }, report);
       note(times.sim, performance.now() - from);
       vibrate(ticks * DT);
@@ -408,12 +461,20 @@ export function startRide(root: HTMLElement): void {
       feel.update();
       if (capture.dialog.hidden) navigate(pad);
       while (input.takeMark());
+      if (online.active) {
+        // There is no pausing a shared world: the bike is simulated, hands off.
+        recorder.frame(dt * 1000, null);
+        blend = session.advance(dt, () => online.controls(HANDS_OFF, session.spec), report);
+      }
     }
+    // The lap clock starts at GO, not on the line.
+    if (online.holding) session.lapTime = 0;
+    onlineFrame(dt, paused);
     updateHud(session, now);
     if (now > bannerUntil) banner.hidden = true;
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
-    scene.render(session, blend, paused ? 0 : dt);
+    scene.render(session, blend, paused && !online.active ? 0 : dt);
     note(times.render, performance.now() - from);
     const heard = performance.now();
     soundFrame(paused ? null : session, session.respawns, dt);
@@ -433,6 +494,7 @@ export function startRide(root: HTMLElement): void {
       get map() { return shown; },
       sound,
       get paused() { return paused; },
+      online,
       get info() { return scene.info; },
       get camera() { return scene.chase; },
       get roost() { return scene.roost.state; },

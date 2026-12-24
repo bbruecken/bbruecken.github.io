@@ -34,6 +34,13 @@ export class Progress {
     this.s = this.at;
   }
 
+  /** Carries on from a distance already ridden, as after rejoining a race. */
+  resume(s: number): void {
+    this.pinned = null;
+    this.index = this.map.route.checkpoints.reduce((best, c, i) => (c <= s ? i : best), 0);
+    this.s = s;
+  }
+
   /** `null` goes back to following progress, from the start line. */
   startAt(feature: FeatureId | null): void {
     this.pinned = feature;

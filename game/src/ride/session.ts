@@ -116,6 +116,18 @@ export class RideSession {
     this.respawn();
   }
 
+  /**
+   * Stands the bike at a point, at rest, as on a starting grid. `passed` is how
+   * far round the route it has already come. The lap from here is not a timed one.
+   */
+  placeAt(x: number, z: number, heading: number, passed?: number): void {
+    if (this.sim) this.recorder?.finalCheck(this.sim);
+    if (passed !== undefined) this.progress.resume(passed);
+    this.lapTime = 0;
+    this.fromLine = false;
+    this.place(x, z, heading);
+  }
+
   /** Practise one feature (resets return to it), or `null` for a run from the start line. */
   startAt(feature: FeatureId | null): void {
     this.scorer = new RunScorer(this.scorer.carry);
