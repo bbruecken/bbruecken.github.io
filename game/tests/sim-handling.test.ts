@@ -288,7 +288,7 @@ describe('the test track', () => {
       }
   });
 
-  test('casing the double or diving into the landing crashes, a level landing on the slope is easy', () => {
+  test('diving into the landing crashes, a level landing on the slope is easy, casing the double costs speed', () => {
     const { doubleTakeoff } = TEST_TRACK;
     const lip = doubleTakeoff.start + doubleTakeoff.up;
     const cased = [36, 38, 40, 42].map((v) => jump(DEFAULT_ASSIST, track, 215, lip - 0.5, v / 3.6));
@@ -297,7 +297,9 @@ describe('the test track', () => {
     const show = (r: ReturnType<typeof jump>) => `${r.crash ?? 'clean'}, slope error ${deg(r.slopeError)} deg, bottomOut ${r.bottomOut.toFixed(2)}`;
     note('double at 36 38 40 42 km/h', cased.map((r) => r.crash ?? 'clean').join(', '));
     note('tabletop at 61 km/h', `hands off: ${show(level)}; forward and rear brake: ${show(dive)}`);
-    expect(cased.some((r) => r.crash !== null)).toBe(true);
+    // Coming down short on the wheels is a hard landing, not a crash.
+    for (const r of cased) expect(r.crash).toBeNull();
+    expect(Math.max(...cased.map((r) => r.bottomOut))).toBeGreaterThan(level.bottomOut);
     expect(level.crash).toBeNull();
     expect(level.bottomOut).toBeLessThan(0.6);
     expect(dive.crash).not.toBeNull();
@@ -327,9 +329,8 @@ test('a flat landing from tabletop height is survivable and costs something', ()
     const grades = [0.5, 1, 1.5, 2.2, 3].map((h) => drop(assist, h).bottomOut);
     let limit = 0.5;
     while (limit < 10 && drop(assist, limit).crash === null) limit += 0.25;
-    note(`flat drop, assist ${assist}`, `crashes from ${limit} m; bottomOut at 0.5 / 1 / 1.5 / 2.2 / 3 m: ${grades.map((g) => g.toFixed(2)).join(' / ')}`);
+    note(`flat drop, assist ${assist}`, `${limit < 10 ? `crashes from ${limit} m` : 'ridden out up to 10 m'}; bottomOut at 0.5 / 1 / 1.5 / 2.2 / 3 m: ${grades.map((g) => g.toFixed(2)).join(' / ')}`);
     expect(limit).toBeGreaterThan(tabletop.height + 0.5);
-    expect(limit).toBeLessThan(6);
     for (let i = 1; i < grades.length; i++) expect(grades[i]).toBeGreaterThan(grades[i - 1]!);
     expect(grades[3]).toBeGreaterThan(0.3);
     expect(grades[4]).toBeLessThan(1);

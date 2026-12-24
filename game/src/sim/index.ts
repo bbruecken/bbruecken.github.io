@@ -58,6 +58,7 @@ export type CrashReason =
 export const DEFAULT_ASSIST = 0.5;
 
 const DT = 1 / TICK_HZ;
+const DEG = Math.PI / 180;
 const LEFT = vec(1, 0, 0);
 const UP = vec(0, 1, 0);
 const FORWARD = vec(0, 0, 1);
@@ -125,6 +126,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   const help = assist * assist;
   /** For the few helpers that already matter at the default. */
   const guard = Math.min(1, help * 2);
+  /** For wheelies and brakes: all there from the default up. */
+  const steady = Math.min(1, assist * 2);
   /** Picks from a [raw, learner] pair. */
   const mix = (pair: readonly [number, number]) => lerp(pair[0], pair[1], help);
 
@@ -193,6 +196,12 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   let landingCheck = 0;
   /** How long exactly one wheel has been down, s. */
   let oneWheelTime = 0;
+  /** Wheelie angle being held, rad. */
+  let wheelieAim = 0;
+  /** How much of a jump the last time in the air was, 0 to 1. */
+  let landed = 0;
+  /** Pressure built up in the front brake, 0 to 1. */
+  let frontPressure = 0;
 
   const attitude = (): Attitude => {
     const left = rotate(orientation, LEFT);
@@ -330,7 +339,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const surface = ground.surface(contact.point.x, contact.point.z);
     const real = Math.min(front.spec.grip[surface], rear.spec.grip[surface]) * TUNING.tyre.sideGrip;
     const spent = clamp(Math.max(front.lengthUse, rear.lengthUse), 0, 0.85);
-    let asked = lerp(S.assumedGrip, S.gripShare * real * Math.sqrt(1 - spent ** 2), guard);
+    const there = S.gripShare * real * Math.sqrt(1 - spent ** 2);
+    let asked = lerp(S.assumedGrip, there, guard);
+    // Full stick on slippery ground asks for what it can give, not for a fall.
+    asked = lerp(asked, Math.min(asked, S.gripShare * real), steady);
     // With the rear stepped out and driving, only what its grip has left can hold
     // a lean. A rider feels that and sits the bike up to match.
     const loose = smoothstep(S.looseFrom, S.looseFrom * 2, Math.abs(slide));
@@ -341,7 +353,11 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const next = ground.normal(contact.point.x + velocity.x * S.lookAhead, contact.point.z + velocity.z * S.lookAhead);
     const support = Math.min(bank * Math.sign(steer), Math.atan2(dot(next, a.side), next.y) * Math.sign(steer));
     const steepest = clamp(Math.atan(asked) + support, 0.05, S.maxLean);
-    const curvature = steer * Math.min(S.maxCurvature, (felt * Math.tan(steepest)) / (v * v));
+    // One curve for all speeds: the bars set the tightest radius at walking pace, the
+    // lean adds to it with the square of speed. Slow turns ask for less of the lean.
+    const brisk = smoothstep(S.slowTurn[0], S.slowTurn[1], v);
+    const most = felt * Math.tan(steepest) * lerp(S.slowLean, 1, brisk);
+    const curvature = steer / (lerp(S.tightest[0], S.tightest[1], steady) * (1 - brisk) + (v * v) / most);
     const wanted = Math.atan((v * v * curvature) / felt);
 
     // Lean of the line from the contact patches to the centre of mass, + = left.
@@ -351,14 +367,25 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const lean = Math.atan2(dot(arm, a.side), Math.max(0.2, arm.y));
     const leanRate = -dot(spinW, a.ahead);
     const swing = spec.comHeight + whole.z / (mass * spec.comHeight);
-    const leanAccel = spec.stability * (B.stiffness * (wanted - lean) - B.damping * leanRate);
+    // The faster the wheels spin, the more a bike resists being tipped over.
+    const heavy = lerp(1, B.fastShare, smoothstep(B.heavyFrom[0], B.heavyFrom[1], v));
+    const leanAccel = spec.stability * (B.stiffness * heavy * (wanted - lean) - B.damping * Math.sqrt(heavy) * leanRate);
 
     // Sideways acceleration the tyres must give for that change of lean.
     const tilt = Math.max(0.3, Math.cos(lean));
     const needed = (felt * Math.sin(lean) - swing * leanAccel * B.steerShare) / tilt;
-    const most = felt * Math.tan(clamp(grip + Math.abs(bank), 0.1, 1.2));
+    const limit = felt * Math.tan(clamp(grip + Math.abs(bank), 0.1, 1.2));
     const rolling = smoothstep(2, 6, v);
-    const side = lerp(v * v * curvature, clamp(needed, -most, most), rolling);
+    const asking = v * v * curvature;
+    // Tipping in by steering the other way first is quick but points the bike the
+    // wrong way for a moment. Only so much of it is used, less the slower it goes.
+    // It ends well before the lean is reached, which is left to the balance above.
+    const entering = steady * smoothstep(0, 0.1, Math.abs(wanted)) *
+      (1 - smoothstep(0.35, 0.8, (lean / wanted) || 0));
+    const least = asking * lerp(S.lead[0], S.lead[1], brisk);
+    const settling = clamp(needed, -limit, limit);
+    const eager = Math.sign(wanted) * Math.max(settling * Math.sign(wanted), least * Math.sign(wanted));
+    const side = lerp(asking, lerp(settling, eager, entering), rolling);
 
     let target = 0;
     if (front.grounded && front.contact) {
@@ -382,29 +409,51 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const beyond = Math.abs(lean) - grip - Math.abs(bank);
     const settled = 1 - (1 - help) * Math.max(
       front.locked, smoothstep(B.slideFade[0], B.slideFade[1], Math.abs(slide)), smoothstep(B.leanFade[0], B.leanFade[1], beyond));
+    // Coming down hard with some lean on, the ground hits back with many times the
+    // bike's weight. A rider lands braced for that, unless the bike is far over or crossed.
+    const brace = B.landing * steady * landed * (1 - smoothstep(B.landingTime[0], B.landingTime[1], groundTime)) *
+      (1 - smoothstep(B.landingLean[0], B.landingLean[1], Math.max(Math.abs(lean), Math.abs(slide))));
     const push = mass * spec.comHeight *
       (swing * leanAccel - felt * Math.sin(lean) + turning * Math.cos(lean));
     // Help is for staying up. Leaning in is left to counter-steering: pushed over
     // faster than the tyres can turn it, the bike would only slide out.
-    const strength = push * wanted > 0 ? B.leanInTorque : mix(B.rollTorque);
-    const cap = spec.stability * (strength * settled + B.footTorque * (1 - smoothstep(1, 4, Math.abs(speed))));
-    const yawCap = mix(B.yawTorque) * settled;
+    const strength = push * wanted > 0 ? lerp(B.leanInTorque[0], lerp(B.leanInTorque[1], B.leanInTorque[2], brisk), entering) : mix(B.rollTorque);
+    const cap = spec.stability * (strength * settled + B.footTorque * (1 - smoothstep(1, 4, Math.abs(speed))) + brace);
+    const yawCap = mix(B.yawTorque) * settled + brace * B.landingYaw;
     const yaw = clamp(whole.y * B.yawGain * (speed * curvature - spinW.y), -yawCap, yawCap);
     return add(scale(a.ahead, -clamp(push, -cap, cap)), scale(contact.normal, yaw));
   }
 
-  /** Nose-up angle from the ground at which assist holds a wheelie (or stoppie, negative). */
+  /**
+   * Wheelie angle that throttle and body ask for. More gas or more weight back is
+   * higher, so small changes hold it; everything back and flat out is past saving.
+   */
+  function wheelieAngle(input: RiderInput): number {
+    const W = TUNING.wheelie;
+    const lean = input.leanForward;
+    const asked = input.throttle * mix(W.fromThrottle) +
+      (lean < 0 ? -lean * mix(W.fromBack) : -lean * W.fromForward) - input.rearBrake * 2;
+    const { ask, angle } = W;
+    let at = 0;
+    for (let i = 1; i < ask.length; i++)
+      at += (angle[i]! - angle[i - 1]!) * clamp((asked - ask[i - 1]!) / (ask[i]! - ask[i - 1]!), 0, 1);
+    return at * smoothstep(0.02, 0.15, input.throttle) - Math.max(0, lean) * W.forwardDrop;
+  }
+  /** Fastest the front may come up unhindered, rad/s. */
+  const wheelieRate = (nose: number) =>
+    lerp(TUNING.wheelie.rate[0], TUNING.wheelie.rate[1], smoothstep(10 * DEG, 45 * DEG, nose));
+
+  /** Nose-down angle from the ground at which assist holds a stoppie, negative. */
   function pitchHoldAngle(input: RiderInput): number {
     const P = TUNING.pitchHold;
-    if (rear.grounded)
-      return input.leanForward > 0 ? P.wheelieIdle * (1 - input.leanForward)
-        : lerp(P.wheelieIdle, P.wheelieBack, -input.leanForward);
     return -lerp(P.stoppieIdle, P.stoppieForward, Math.max(0, input.leanForward));
   }
 
+  /** Nose-up angle from the ground, right through the vertical, rad. */
+  const noseAngle = (a: Attitude, normal: Vec3) => Math.atan2(dot(a.forward, normal), dot(a.up, normal));
   function slopeError(a: Attitude): number {
     const w = rear.grounded ? rear : front;
-    return w.contact ? a.pitch - slopeAlong(w.contact.normal, a.ahead) : 0;
+    return w.contact ? noseAngle(a, w.contact.normal) : 0;
   }
 
   /** Solid parts against the terrain: impulses that stop them and rub. */
@@ -465,7 +514,12 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       if (t.depth > deepest.depth) deepest = t;
       const closing = -dot(speedAt(t), t.normal);
       if (t.part === 'rider' || t.part === 'bars') crash(t.part);
-      else if (t.part === 'frame' && closing > mix(TUNING.crash.frameSpeed)) crash('frame');
+      // The skid plate slapping down under a bike on its wheels is only a hard landing.
+      else if (t.part === 'frame' && noseAngle(attitude(), t.normal) > 75 * DEG) crash('loop-out');
+      else if (t.part === 'frame' && closing > mix(TUNING.crash.frameSpeed)) {
+        const upright = dot(rotate(orientation, UP), t.normal);
+        if (upright < 0.6 || !(front.grounded || rear.grounded)) crash('frame');
+      }
       t.bounce = closing > 1 ? closing * T.restitution : 0;
     }
     for (let pass = 0; pass < 5; pass++) {
@@ -540,6 +594,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     let throttle = crashed ? 0 : input.throttle;
     let frontBrake = crashed ? 0 : input.frontBrake;
     let rearBrake = crashed ? 0.3 : input.rearBrake;
+    frontPressure = Math.min(frontBrake, frontPressure + TUNING.frontBrakeBuild * DT);
+    frontBrake = frontPressure;
     if (!crashed && rear.grounded && length(velocity) > 1) {
       const [from, to] = TUNING.slideEase;
       const ease = 1 - help * smoothstep(from, to, Math.abs(headingError(a, 1)));
@@ -557,23 +613,49 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const planted = rear.load / (mass * rear.share * G);
       frontBrake *= (1 - leaning * H.brakeCut) * (1 - leaning * (1 - smoothstep(0, H.rearLoad, planted)));
     }
+    /** How far a front that comes up too fast or too far makes the rider back off. */
+    let cut = 0;
     if (!crashed && front.grounded !== rear.grounded) {
       const P = TUNING.pitchHold;
-      const past = slopeError(a) - spin.x * 0.2 - pitchHoldAngle(input);
-      if (rear.grounded) throttle *= 1 - guard * smoothstep(-P.easeBand / 2, P.easeBand, past);
-      else frontBrake *= 1 - help * smoothstep(-P.easeBand / 2, P.easeBand, -past);
+      if (rear.grounded) {
+        const nose = slopeError(a);
+        const W = TUNING.wheelie;
+        // On the gas the wanted angle sinks only slowly, which leaves time to react.
+        // Shut the throttle or touch the rear brake and it goes at once.
+        const target = wheelieAngle(input);
+        const slow = input.throttle > 0.08 && input.rearBrake < 0.1;
+        wheelieAim = slow ? Math.max(target, Math.min(wheelieAim, nose + 5 * DEG) - W.sink * DT) : target;
+        const over = smoothstep(-W.easeBand / 2, W.easeBand, nose - spin.x * 0.25 - wheelieAim);
+        const fast = smoothstep(0, 0.6, -spin.x - wheelieRate(nose));
+        cut = steady * smoothstep(0.05, 0.2, oneWheelTime) * Math.max(over, fast);
+        throttle *= 1 - cut;
+      }
+      else frontBrake *= 1 - help *
+        smoothstep(-P.easeBand / 2, P.easeBand, pitchHoldAngle(input) + spin.x * 0.2 - slopeError(a));
     }
     let clutch = crashed ? 1 : input.clutch;
     if (spec.powertrain.kind === 'gas' && assist > 0) {
       const { idleRpm, stallRpm } = spec.powertrain;
       const slip = 1 - smoothstep(stallRpm, idleRpm * TUNING.autoClutch, powertrain.state.rpm);
-      clutch = Math.max(clutch, slip);
+      // Shut the throttle and a heavy crank still drives on; so the clutch goes in too.
+      clutch = Math.max(clutch, slip, smoothstep(0.6, 1, cut));
     }
     let driveTorque = powertrain.step({
       dt: DT, throttle, clutch,
       shiftUp: input.shiftUp && !crashed, shiftDown: input.shiftDown && !crashed,
       wheelSpeed: rear.state.omega - spin.x,
     });
+    if (!crashed && rear.grounded) {
+      // Full gas unloads the front, and a front with no weight on it cannot turn the
+      // bike. Asked to turn, a rider slips the clutch enough to keep it biting.
+      // Weight forward does the same, and leaves the power to slide the rear.
+      const D = TUNING.turnDrive;
+      const { x, z } = rear.contact?.point ?? bikePosition;
+      const slippery = Math.min(1, rear.spec.grip[ground.surface(x, z)]);
+      const most = lerp(D[0], D[1] * slippery, steady * smoothstep(0.1, 0.9, Math.abs(steerInput)) *
+        (1 - smoothstep(0.2, 0.6, input.leanForward)));
+      driveTorque = Math.min(driveTorque, most * mass * G * rear.spec.radius);
+    }
     if (driveTorque < 0) {
       // Like a slipper clutch: engine braking may not drag the rear into a slide.
       const drag = 1 - (rear.state.omega * rear.spec.radius) / Math.max(4, dot(velocity, a.forward));
@@ -597,6 +679,9 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const old = w.compression;
       const contact = findWheelContact(ground, mount, axis, axle, w.spec.radius, old);
       w.contact = contact;
+      const give = contact.axis;
+      // A tilted line stays put as the bike turns, so the force acts at the mount.
+      const hub = contact.tilted ? mount : contact.centre;
 
       // Left alone, the wheel drops only as fast as rebound damping lets it.
       const free = Math.max(0, old - (DT * springForce(w.suspension, old)) / w.suspension.rebound);
@@ -619,15 +704,12 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         continue;
       }
 
-      if (old <= w.suspension.travel && w.compression > w.suspension.travel &&
-        rate > mix(TUNING.crash.stopSpeed)) crash('impact');
-
       const { normal, point, centre } = contact;
       const along = unit(cross(axle, normal), a.ahead);
       const across = cross(normal, along);
       const surface = ground.surface(point.x, point.z);
       const grip = w.spec.grip[surface];
-      const align = dot(normal, axis);
+      const align = dot(normal, give);
 
       let axial = Math.max(0, springForce(w.suspension, w.compression) + damperForce(w.suspension, w.compression, rate));
       if (!isFront) axial = Math.max(0, axial + (TUNING.suspension.antiSquat * wheelTorque) / w.spec.radius);
@@ -638,7 +720,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         brake = Math.min(brake, lerp(brake, Math.min(brake, limit), help));
       }
 
-      const axleVel = add(addScaled(bikeVelocity, axis, rate), cross(spinW, sub(centre, bikePosition)));
+      const axleVel = add(addScaled(bikeVelocity, give, rate), cross(spinW, sub(hub, bikePosition)));
       const carried = addScaled(spinW, axle, -frameOmega);
       const patchVel = add(axleVel, cross(carried, sub(point, centre)));
       // The part of tyre force that acts along the fork also loads the spring, so
@@ -657,7 +739,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       w.locked += (locked - w.locked) * (1 - Math.exp(-TUNING.tyre.lockRate * DT));
       const wander = w.locked * TUNING.tyre.lockWander * load * Math.sin(2 * point.x + 1.3 * point.z);
       const pushed = add(scale(along, tyre.long), scale(across, tyre.lat + wander));
-      w.forkShare = load > 1 ? dot(pushed, axis) / load : 0;
+      w.forkShare = load > 1 ? dot(pushed, give) / load : 0;
       w.load = Math.min(60_000, axial / Math.max(MIN_SHARE, align + w.forkShare));
       const grab = scale(pushed, load > 1 ? w.load / load : 0);
       const total = addScaled(grab, normal, w.load);
@@ -668,7 +750,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       w.slip = (w.state.omega * w.spec.radius - velLong) / road;
       w.slipAngle = -Math.atan2(velLat, road);
       w.gripUsed = tyre.used;
-      const twist = cross(sub(point, bikePosition), total);
+      const twist = cross(add(sub(hub, bikePosition), sub(point, centre)), total);
       const aboutAxle = dot(cross(sub(point, centre), total), axle);
       torque = add(torque, addScaled(twist, axle, -aboutAxle - tyre.torque));
     }
@@ -697,13 +779,24 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         torque = add(torque, balance(input, a, footing, spinW));
         const { gain, torque: limit } = TUNING.pitchCalm;
         torque = addScaled(torque, a.left, clamp(-whole.x * gain * spin.x, -mix(limit), mix(limit)));
-        if (front.grounded !== rear.grounded && oneWheelTime > 0.05) {
+        if (rear.grounded && !front.grounded) {
+          const W = TUNING.wheelie;
+          const nose = slopeError(a);
+          const rate = -spin.x;
+          // Jumps and bumps lift the front for a moment too; those are left alone.
+          // Weight back holds the front up; just rolling along on the gas lets it down.
+          const real = steady * smoothstep(W.after[0], W.after[1], oneWheelTime) * smoothstep(W.from[0], W.from[1], nose);
+          const up = input.throttle > 0.05 ? W.lift * smoothstep(0, 0.3, -input.leanForward) : 0;
+          const hold = clamp(whole.x * (W.stiffness * (wheelieAim - nose) - W.damping * rate), -W.torque, up);
+          const slow = whole.x * W.rateGain * Math.max(0, rate - wheelieRate(nose));
+          torque = addScaled(torque, a.left, -real * clamp(hold - slow, -W.torque, up));
+        } else if (front.grounded && !rear.grounded && oneWheelTime > 0.05) {
           const P = TUNING.pitchHold;
           const cap = mix(P.torque);
           const error = slopeError(a) - pitchHoldAngle(input);
           // Only holds back a loop-out; it never lifts a wheel for the player.
-          const lifting = rear.grounded ? error : -error;
-          const wants = Math.abs(input.leanForward) > 0.3 && (rear.grounded ? input.throttle : input.frontBrake) > 0.05;
+          const lifting = -error;
+          const wants = Math.abs(input.leanForward) > 0.3 && input.frontBrake > 0.05;
           if (lifting > 0 || wants) {
             const push = clamp(whole.x * (P.stiffness * error - P.damping * spin.x), -cap, cap);
             torque = addScaled(torque, a.left, push);
@@ -729,7 +822,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const raised = above(bikePosition);
     if (raised.y > bikePosition.y) {
       bikeVelocity = vec(bikeVelocity.x, Math.max(0, bikeVelocity.y), bikeVelocity.z);
-      crash('impact');
+      if (attitude().up.y < 0.5) crash('impact');
     }
     bikePosition = raised;
     const riderRaised = above(rider.position);
@@ -753,18 +846,17 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
           Math.max(0, -dot(velocity, normal)), mix(TUNING.crash.stopSpeed)),
       });
       if (pose !== 'seated') crash('pose');
-      if (slip > mix(TUNING.crash.landingSlip) && airTime > 0.3 &&
+      if (slip > mix(TUNING.crash.landingSlip) && airTime > 0.3 && now.up.y > 0.3 &&
         Math.hypot(velocity.x, velocity.z) > TUNING.crash.landingSlipSpeed) crash('sideways');
     }
+    if (airborne) landed = smoothstep(0.3, 0.8, airTime);
     airTime = airborne ? airTime + DT : 0;
     if (!airborne) trim = trimRate = 0;
     groundTime = airborne ? 0 : groundTime + DT;
     if (!airborne && !crashed && touched.contact) {
       const n = touched.contact.normal;
-      const lean = Math.atan2(dot(now.up, now.side), dot(now.up, n)) - Math.atan2(dot(n, now.side), n.y);
-      const pitch = now.pitch - slopeAlong(n, now.ahead);
-      if (Math.abs(pitch) > TUNING.crash.pitch) crash('loop-out');
-      else if (now.up.y < 0.1 || Math.abs(lean) > TUNING.crash.lean) crash('tip-over');
+      if (Math.abs(dot(now.left, n)) > Math.sin(TUNING.crash.lean)) crash('tip-over');
+      else if (Math.abs(noseAngle(now, n)) > TUNING.crash.pitch) crash('loop-out');
     }
 
     syncView();
@@ -818,7 +910,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     felt = G;
     landingIn = Infinity;
     landingCheck = 0;
-    oneWheelTime = 0;
+    oneWheelTime = wheelieAim = frontPressure = landed = 0;
     for (const w of wheels) {
       w.state.omega = w.state.stretchLat = w.state.stretchLong = 0;
       w.angle = 0;

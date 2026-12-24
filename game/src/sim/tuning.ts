@@ -121,8 +121,18 @@ const START = {
     quickness: 28,
     /** Smoothing of the player's input, 1/s. Lower = calmer, lazier. (FEEL) */
     inputRate: 14,
-    /** Tightest curve at walking pace, 1/m. */
-    maxCurvature: 0.32,
+    /** Tightest radius the bars alone turn, m: raw, and from the default assist up. (FEEL) */
+    tightest: [3.5, 1.5],
+    /** Between these speeds, m/s, turning goes over from bars to lean; slower, full
+     * stick asks for only this share of the cornering force. (FEEL) */
+    slowTurn: [4, 10],
+    slowLean: 0.75,
+    /**
+     * From the default assist up, the least cornering force while tipping in, as a
+     * share of what is asked: slow and fast. Negative allows steering the other way
+     * first, as on a real bike at speed. (FEEL)
+     */
+    lead: [0.5, -0.4],
     /**
      * Cornering force that full steering asks for. A learner gets this share of
      * the grip that is really there; otherwise the stick means the same lean
@@ -150,18 +160,29 @@ const START = {
     /** Stiffness (1/s²) and damping (1/s) of the return to the wanted lean. (FEEL) */
     stiffness: 65,
     damping: 16.5,
+    /** That stiffness falls to this share between these speeds, m/s. (FEEL) */
+    fastShare: 0.45,
+    heavyFrom: [9, 24],
     /** How much of that is done by counter-steering. Much more makes the bike weave at speed. */
     steerShare: 0.6,
     /** Limit on the direct lean torque, N·m. This is what decides which mistakes are saved. */
     rollTorque: [120, 750],
-    /** The same for leaning further in, which is left to counter-steering. */
-    leanInTorque: 60,
+    /** The same for leaning further in: raw, where counter-steering does it, and with
+     * help the rider's weight thrown to the inside, slow and fast. (FEEL) */
+    leanInTorque: [60, 1500, 600],
     /** Extra at walking pace: the rider's foot on the ground. */
     footTorque: 350,
     /** Balance help fades while the rear slides between these angles. */
     slideFade: [12 * DEG, 36 * DEG],
     /** And between these angles past the lean that the grip can hold. */
     leanFade: [2 * DEG, 14 * DEG],
+    /** From the default assist up, extra strength against being thrown over by a hard
+     * landing, N·m; it fades over this time on the ground, s, and this lean or slide. (FEEL) */
+    landing: 4000,
+    /** The same against being swung round, as a share of that. */
+    landingYaw: 0.2,
+    landingTime: [0.35, 0.8],
+    landingLean: [28 * DEG, 45 * DEG],
     yawTorque: [0, 160],
     yawGain: 6,
   },
@@ -169,20 +190,49 @@ const START = {
   /** Learner help against fore-aft pitching over bumps: gain 1/s, limit N·m. */
   pitchCalm: { gain: 4, torque: [0, 350] },
 
-  /** Holding wheelies and stoppies. Angles are relative to the ground. */
+  /**
+   * Wheelies: the help of a practised rider, in full from the default assist up and
+   * none at 0. Throttle (raw, learner) and body add up to an `ask`, and each `ask`
+   * has its `angle`. The help brings the bike there with limited torque, and slows
+   * the front on its way up. Without throttle it only brings the front down.
+   */
+  wheelie: {
+    fromThrottle: [.3, 0.25],
+    fromBack: [1, 0.65],
+    fromForward: 0.7,
+    /** Weight forward also presses the front down this much harder, rad. */
+    forwardDrop: 0.35,
+    ask: [0.12, 0.3, 0.75, 1.1, 1.3],
+    angle: [0, 22 * DEG, 45 * DEG, 60 * DEG, 110 * DEG],
+    stiffness: 30,
+    damping: 9,
+    /** Strongest push down, and up while on the gas with weight back, N·m. (FEEL) */
+    torque: 900,
+    lift: 350,
+    /** Fastest rise left alone near the ground and near the balance point, rad/s. (FEEL) */
+    rate: [1.1, 0.7],
+    rateGain: 9,
+    /** On the gas, the angle held sinks no faster than this, rad/s. (FEEL) */
+    sink: 0.5,
+    easeBand: 14 * DEG,
+    /** Fades in over this time on one wheel, s, and this nose angle. */
+    after: [0.08, 0.3],
+    from: [5 * DEG, 14 * DEG],
+  },
+
+  /** Holding stoppies. Angles are relative to the ground. */
   pitchHold: {
     torque: [0, 600],
     stiffness: 40,
     damping: 11,
-    /** Wheelie angle with the rider sitting still, and leaning fully back. (FEEL) */
-    wheelieIdle: 1 * DEG,
-    wheelieBack: 31 * DEG,
     stoppieIdle: 5 * DEG,
     stoppieForward: 24 * DEG,
     /** Assist eases off the throttle or front brake over this band past the hold angle. */
     easeBand: 11 * DEG,
   },
 
+  /** Pressure in the front brake builds this fast, 1/s, so a snatch is not an instant lock. */
+  frontBrakeBuild: 8,
   /** Assist keeps front braking below this share of the grip; Sim lets the wheel lock. */
   frontBrakeGrip: 0.93,
   /** Assist eases throttle and rear brake while the rear slides out between these angles. (FEEL) */
@@ -196,6 +246,10 @@ const START = {
    * wheel cannot stop the bike from swapping ends.
    */
   leanHelp: { lean: [8 * DEG, 22 * DEG], wheelspin: [0.12, 0.4], throttleCut: 0.85, brakeCut: 0.65, rearLoad: 0.35 },
+
+  /** Most drive force, as a share of the weight, riding straight and (from the default
+   * assist up) with full stick, so that full gas does not lift the front out of a turn. (FEEL) */
+  turnDrive: [2, 0.32],
 
   /** Assist fades out engine braking as the rear turns this much slower than the ground. */
   slipperClutch: [0.03, 0.12],
@@ -240,13 +294,14 @@ const START = {
   },
 
   crash: {
-    /** Speed left when the suspension hits its stop, m/s. */
+    /** Speed left when the suspension hits its stop that grades as a landing of 1, m/s.
+     * It only grades: landing on the wheels is never a crash by itself. */
     stopSpeed: [6, 7.2],
     /** Speed of frame parts into the ground, m/s. */
     frameSpeed: [3.5, 5],
     /** Lean and nose-up/nose-down angles from the ground, rad. */
     lean: 74 * DEG,
-    pitch: 80 * DEG,
+    pitch: 105 * DEG,
     /** Landing this far sideways at speed is a high-side. */
     landingSlip: [50 * DEG, 65 * DEG],
     landingSlipSpeed: 5,
@@ -291,7 +346,6 @@ export const FEEL_SLIDERS: readonly FeelSlider[] = [
   { path: 'steering.slideDamping', name: 'Slide calm', min: 0, max: 0.3 },
   { path: 'steering.inputRate', name: 'Stick response', min: 5, max: 25 },
   { path: 'tyre.latStiffness', name: 'Tyre sharpness', min: 7, max: 20 },
-  { path: 'crash.stopSpeed.0', name: 'Hardest landing, raw', min: 4, max: 9 },
 ];
 function place(path: string): [Record<string, number>, string] {
   const keys = path.split('.');

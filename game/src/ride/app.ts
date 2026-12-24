@@ -30,10 +30,11 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'The stick that moves the rider now preloads the suspension and pitches the bike in the air.',
-  'In the air, throttle lifts the nose and rear brake drops it.',
-  'Assist now starts at 50%.',
-  'A full pull on the front brake can lock the wheel.',
+  'Land on the wheels and you ride on. Hard or crooked landings cost speed, not a crash.',
+  'Wheelies come up slower and can be held. Shut the throttle or touch the rear brake to drop the front.',
+  'Steering answers at once: quick and tight at low speed, heavier as you go faster.',
+  'The front brake takes a moment to bite fully.',
+  'New: engine, tyre and landing sounds, and controller vibration. Try the Test vibration button.',
 ];
 
 export function startRide(root: HTMLElement): void {

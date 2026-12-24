@@ -358,17 +358,16 @@ describe('crashes and landings', () => {
     return { sim, events, crashes: events.filter((e) => e.type === 'crash').length };
   };
 
-  test('hard impacts crash, ordinary drops do not', () => {
+  test('a flat drop on the wheels is ridden out, with learner help from any height on the track', () => {
     const limit = (assist: number) => {
       let h = 0.5;
       while (h < 12 && drop(h, assist).crashes === 0) h += 0.25;
       return h;
     };
-    const [sim, assisted] = [limit(0), limit(1)];
-    note('flat drop that crashes', `${sim} m at assist 0, ${assisted} m at assist 1`);
+    const [sim, assisted] = [limit(0), limit(DEFAULT_ASSIST)];
+    note('flat drop that crashes', `${sim} m at assist 0, ${assisted} m at assist ${DEFAULT_ASSIST}`);
     expect(sim).toBeGreaterThan(2);
-    expect(assisted).toBeGreaterThan(sim);
-    expect(assisted).toBeLessThan(7);
+    expect(assisted).toBeGreaterThan(7);
   });
 
   test('landing with hands off, upside down or sideways crashes once', () => {

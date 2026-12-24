@@ -88,7 +88,10 @@ export function jump(
   const b = bike(assist, ground, o.id ?? 'bike-gas-250');
   b.start(from, v);
   let last: SimStep | null = null;
-  const r = { apex: 0, air: 0, turned: 0, slopeError: 0, bottomOut: 0, landed: false, crash: null as string | null, exit: 0 };
+  const r = { apex: 0, air: 0, turned: 0, slopeError: 0, bottomOut: 0, landed: false, crash: null as string | null, exit: 0,
+    /** Lean at touchdown; then the highest bounce, the lowest the bike got, energy beyond the rider's own work, and spin left at the end. */
+    lean: 0, bounce: 0, lowest: Infinity, gained: 0, sway: 0 };
+  let energy = 0;
   for (let i = 0; i < 7 * TICK_HZ && !b.sim.view.crashed; i++) {
     const { z, y } = b.sim.view.position;
     if (flying(last) && z > lip && !r.landed) {
@@ -101,8 +104,19 @@ export function jump(
         : { throttle: cruise(b, v), ...o.before?.(z) };
     last = b.step(input);
     const landing = last.events.find((e) => e.type === 'landing');
-    if (landing && r.air > 0.3 && !r.landed) Object.assign(r, { ...landing, landed: true });
+    if (landing && r.air > 0.3 && !r.landed) {
+      Object.assign(r, { ...landing, landed: true, lean: Math.abs(last.telemetry.roll) });
+      energy = b.sim.energy - b.sim.riderWork;
+    }
+    if (r.landed) {
+      const p = b.sim.view.position;
+      const height = p.y - ground.height(p.x, p.z);
+      if (flying(last)) r.bounce = Math.max(r.bounce, height);
+      r.lowest = Math.min(r.lowest, height);
+      r.gained = Math.max(r.gained, b.sim.energy - b.sim.riderWork - energy);
+    }
   }
+  r.sway = Math.abs(last!.telemetry.roll) + Math.abs(last!.telemetry.yawRate);
   r.crash = b.sim.crashReason;
   r.exit = b.speed;
   return r;

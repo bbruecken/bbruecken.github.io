@@ -102,8 +102,9 @@ test('a crash resets by itself to the chosen feature, and reset is immediate', (
   expect(s.current.position.z).toBeCloseTo(100, 0);
   let crashedAt = -1;
   let resetAt = -1;
+  // Full gas hanging off the back goes over; the jump itself is landed.
   for (let i = 0; i < 20 / DT && resetAt < 0; i++)
-    for (const e of s.tick(cruise(s, 70))) {
+    for (const e of s.tick({ ...idle, throttle: 1, leanForward: -1 })) {
       if (e.type === 'crash') crashedAt = i;
       if (e.type === 'reset') resetAt = i;
     }

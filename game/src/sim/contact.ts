@@ -10,8 +10,22 @@ const COS = Array.from({ length: 2 * ARMS + 1 }, (_, i) => Math.cos((i - ARMS) *
 const SIN = Array.from({ length: 2 * ARMS + 1 }, (_, i) => Math.sin((i - ARMS) * SPACING));
 /** Contacts within this depth of the deepest share the load: the tyre's give, m. */
 const BLEND = 0.02;
-/** Below this the suspension points too far from the ground normal to carry load. */
-const MIN_ALIGN = 0.3;
+/**
+ * Steeper than this (cosine to the ground normal) the wheel is taken to give along
+ * a line tilted back towards the normal. Without that the suspension would turn
+ * rigid in a tall wheelie, and the bike would stick at the angle where it does.
+ */
+const MIN_ALIGN = 0.45;
+/** Beyond this the wheel is on its side or upside down, and just a solid part. */
+const MAX_TILT = -0.25;
+
+/** `axis` tilted towards `normal` until it is `MIN_ALIGN` along it. */
+function givingAlong(axis: Vec3, normal: Vec3): Vec3 {
+  const align = dot(normal, axis);
+  if (align >= MIN_ALIGN) return axis;
+  const across = unit(addScaled(axis, normal, -align), axis);
+  return addScaled(scale(normal, MIN_ALIGN), across, Math.sqrt(1 - MIN_ALIGN ** 2));
+}
 
 export interface WheelContact {
   /** Compression that makes the wheel just touch, m. Negative = gap. */
@@ -19,6 +33,9 @@ export interface WheelContact {
   point: Vec3;
   normal: Vec3;
   centre: Vec3;
+  /** Direction the wheel gives in, and whether that was tilted off its own axis. */
+  axis: Vec3;
+  tilted: boolean;
   /** Depth at the compression that was passed in, m. */
   depth: number;
   /** False when the wheel meets the ground side-on or upside down. */
@@ -31,18 +48,19 @@ export interface WheelContact {
  * terrain, in the wheel's own plane and with a rounded tyre cross-section.
  *
  * @param mount wheel centre at zero compression
- * @param axis direction the wheel moves when compressed
+ * @param ownAxis direction the wheel moves when compressed
  * @param axle unit vector to the wheel's left
  */
 export function findWheelContact(
-  ground: Ground, mount: Vec3, axis: Vec3, axle: Vec3, radius: number, guess: number,
+  ground: Ground, mount: Vec3, ownAxis: Vec3, axle: Vec3, radius: number, guess: number,
 ): WheelContact {
   const tube = TUNING.tyre.crossSection;
   const hoop = radius - tube;
   let compression = guess;
   let out: WheelContact | null = null;
+  let axis = ownAxis;
 
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < (axis === ownAxis ? 2 : 3); pass++) {
     const centre = addScaled(mount, axis, compression);
     const facing = scale(ground.normal(centre.x, centre.z), -1);
     const down = unit(addScaled(facing, axle, -dot(facing, axle)), scale(axis, -1));
@@ -84,9 +102,17 @@ export function findWheelContact(
     point = scale(point, 1 / total);
     normal = unit(normal, UP);
 
-    const align = dot(normal, axis);
-    const sprung = align >= MIN_ALIGN;
-    out = { compression, point, normal, centre, depth: out ? out.depth : depth, sprung };
+    const sprung = dot(normal, ownAxis) > MAX_TILT;
+    if (sprung && !out) {
+      axis = givingAlong(ownAxis, normal);
+      if (axis !== ownAxis) {
+        // Measured along the wrong line so far; start again along the right one.
+        out = { compression, point, normal, centre, axis, tilted: true, depth, sprung };
+        continue;
+      }
+    }
+    const align = Math.max(0.2, dot(normal, axis));
+    out = { compression, point, normal, centre, axis, tilted: axis !== ownAxis, depth: out ? out.depth : depth, sprung };
     if (!sprung) return out;
     const move = depth / align;
     compression += move;

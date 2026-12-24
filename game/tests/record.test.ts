@@ -58,8 +58,13 @@ function ridden() {
   recorder.mark('bad');
   s.startAt('tabletop');
   run(4, 75);
-  // Full gas, hanging off the back: loops out, and resets by itself.
-  for (const end = i + 6 / DT; i < end; i++) s.tick({ ...wiggle(s, i, 75), throttle: 1, leanForward: -1 });
+  s.startAt('tabletop');
+  // Thrown sideways in the air and never brought back: crashes on landing, and resets by itself.
+  for (const end = i + 9 / DT; i < end; i++) {
+    const { frontGrounded, rearGrounded } = s.current;
+    const whip = !frontGrounded && !rearGrounded && s.current.position.z > 125;
+    s.tick({ ...wiggle(s, i, 70), ...(whip ? { steer: 1 } : {}) });
+  }
   s.configure({ ...s.config, bike: 'bike-electric-mx' });
   run(2, 40);
   s.configure({ ...s.config, assist: 0.6 }); // while riding: carries speed over

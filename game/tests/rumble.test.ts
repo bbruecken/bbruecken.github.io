@@ -166,7 +166,8 @@ describe('mixer on the real sim', () => {
     expect(peak(skid, 'strong')).toBe(0);
     expect(Math.min(...skid.map((l) => l.weak))).toBeGreaterThan(0.2);
 
-    const front = ride(flatGround(), 0, 15, 1.5, (_v, t) => ({ frontBrake: t > 0.3 ? 1 : 0 })).out.slice(30);
+    // Sitting back unloads the front, so a full pull really locks it.
+    const front = ride(flatGround(), 0, 15, 1.5, (_v, t) => ({ frontBrake: t > 0.3 ? 1 : 0, leanForward: -1 })).out.slice(30);
     expect(peak(front, 'strong')).toBeGreaterThan(0.2);
     expect(peak(front, 'weak')).toBeGreaterThan(0.6);
     expect(front.filter((l) => l.weak === 0).length).toBeGreaterThan(10);
