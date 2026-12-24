@@ -32,6 +32,12 @@ test('work over the frame time is less than nothing to spare', () => {
   expect(summarise(p)!.spare).toBeLessThan(0);
 });
 
+test('a graphics clock that counts waiting frames is held to the time between frames', () => {
+  const p = newPerf();
+  for (let i = 0; i < 100; i++) addFrame(p, 25.6, 2, [43], drawn);
+  expect(summarise(p)!.spare).toBeCloseTo(-0.54, 1);
+});
+
 test('older recordings and damaged figures give nothing', () => {
   expect(summarise(undefined)).toBeNull();
   expect(summarise({} as never)).toBeNull();

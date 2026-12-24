@@ -31,7 +31,7 @@ export interface PerfSummary {
   late: number;
   cpu: Spread | null;
   gpu: Spread | null;
-  /** Share of a 60 fps frame left unused in 95 of 100 frames, by the busier of the two. Below 0 is too slow. */
+  /** Share of a 60 fps frame left unused in a typical frame, by the busier of the two. Below 0 is too slow. */
   spare: number | null;
   drawn: Drawn;
 }
@@ -85,7 +85,9 @@ export function summarise(p: Perf | undefined): PerfSummary | null {
   const late = p.interval.reduce((sum, n, i) => sum + (i * BIN > FRAME + 2 ? n : 0), 0) / frames;
   const cpu = spread(p.cpu);
   const gpu = spread(p.gpu);
-  const busy = Math.max(cpu?.p95 ?? 0, gpu?.p95 ?? 0);
+  // Some chips count the wait behind earlier frames too, so drawing can seem to
+  // take longer than there was between frames. It cannot, over many frames.
+  const busy = Math.max(cpu?.median ?? 0, Math.min(mean, gpu?.median ?? 0));
   return {
     frames, fps: 1000 / mean, low: (1000 * slowest) / time, late, cpu, gpu,
     // The processor alone says little: drawing is nearly always the slower part.
