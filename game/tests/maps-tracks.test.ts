@@ -112,6 +112,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
       const at = route.locate(p.x, p.z);
       expect(route.length - at.s).toBeLessThan(12);
       expect(at.off).toBeLessThan(route.halfWidth(at.s));
+      expect(straightOver(map, 'bike-gas-125', p, 8, 6).along).toBeGreaterThanOrEqual(8);
     }
     const session = new RideSession(map, defaultConfig());
     const stands = (where: string) => {
@@ -129,7 +130,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
       session.startAt(spot.id);
       stands(spot.id);
     }
-  });
+  }, 60_000);
 
   test('a bike that stopped can get going again, all round the lane', () => {
     const steep = built.features.filter((f) => f.kind === 'gap');
@@ -172,10 +173,11 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
   test.each(['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'])('%s laps it, easy and brisk', (bike) => {
     const laps = bike === 'bike-gas-125' ? 2 : 1;
     const easy = rideMap(built, bike, EASY);
-    const brisk = rideMap(built, bike, BRISK, 0.5, laps);
+    const brisk = rideMap(built, bike, BRISK, 0.5, laps, -8);
     console.log(`${id} ${bike}: easy ${easy.time} s, brisk ${brisk.time / laps} s`);
     expect(easy.crash, `easy at ${easy.s}`).toBeNull();
     expect(brisk.crash, `brisk at ${brisk.s}`).toBeNull();
+    expect([easy.laps, brisk.laps]).toEqual([1, laps]);
     expect(brisk.time / laps).toBeGreaterThan(map.parTime * 0.85);
     expect(brisk.time / laps).toBeLessThan(map.parTime * 1.15);
   }, 60_000);
@@ -191,4 +193,4 @@ test('the desert jumps away from the loop can be rolled and jumped', () => {
       expect(ride, `jump ${i} at ${pace} m/s`).toMatchObject({ crash: null, along: Math.round(48 + l.shape.length + 35) });
     }
   }
-});
+}, 60_000);

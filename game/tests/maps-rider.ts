@@ -1,6 +1,7 @@
 /** A scripted rider who looks at the map ahead: slows for bends, picks a speed for each jump. */
 import type { Feature, BuiltMap } from '../src/maps/build.ts';
 import type { MapDef } from '../src/contracts/map.ts';
+import { Progress } from '../src/ride/track.ts';
 import { TICK_HZ, type SimStep } from '../src/contracts/sim.ts';
 import { DEG, bike, clamp, flying } from './sim-rider.ts';
 
@@ -78,6 +79,8 @@ export function paces({ map, features }: BuiltMap, how: Manner): Float64Array {
 
 export interface Ride {
   time: number;
+  /** Laps counted by the game itself, through its checkpoints. */
+  laps: number;
   s: number;
   crash: string | null;
   /** Farthest from the centre line as a share of the half-width, and where. */
@@ -89,6 +92,7 @@ export interface Ride {
 /** Rides from the start line for `laps`, or until a crash. */
 export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, laps = 1, from = 0, watch?: (row: string) => void): Ride {
   const { route, ground } = built.map;
+  const progress = new Progress(built.map);
   const v = paces(built, how);
   const b = bike(assist, ground, id);
   const start = route.at(from);
@@ -98,9 +102,9 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
   let s = from;
   let ridden = from;
   let t = 0;
-  const out: Ride = { time: 0, s: 0, crash: null, wide: 0, wideAt: 0, airs: [] };
+  const out: Ride = { time: 0, laps: 0, s: 0, crash: null, wide: 0, wideAt: 0, airs: [] };
   let air: Ride['airs'][number] | null = null;
-  for (; t < 240 * laps && !b.sim.view.crashed && ridden < route.length * laps; t += DT) {
+  for (; t < 240 * laps && !b.sim.view.crashed && ridden < route.length * laps + 15; t += DT) {
     const { position: p, velocity } = b.sim.view;
     const at = route.locate(p.x, p.z, s);
     ridden += wrap(((at.s - s) / route.length) * 2 * Math.PI) * route.length / 2 / Math.PI;
@@ -138,6 +142,7 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
       frontBrake: 0.6 * brake, rearBrake: 0.5 * brake, leanForward: whoops ? -0.5 : speed < 3 ? 0.6 : 0,
     });
     watch?.([t, s, share, speed, pace, last.telemetry.roll / DEG, stick, b.pitch / DEG, brake].map((x) => x.toFixed(2)).join(' ') + (flying(last) ? ' air' : ''));
+    if (b.sim.view.rear.grounded && !b.sim.view.crashed && progress.update(b.sim.view.position.x, b.sim.view.position.z)) out.laps++;
     if (flying(last)) {
       air ??= { s: Math.round(s), to: 0, air: 0, speed: Math.round(speed * 10) / 10 };
       air.air += DT;
@@ -146,7 +151,7 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
       air = null;
     }
   }
-  return { ...out, time: Math.round(t * 100) / 100, s: Math.round(s), crash: b.sim.crashReason ?? (ridden < route.length * laps ? 'too slow' : null) };
+  return { ...out, time: Math.round(t * 100) / 100, s: Math.round(s), crash: b.sim.crashReason ?? (ridden < route.length * laps + 15 ? 'too slow' : null) };
 }
 
 /** Rides straight from a point at a steady speed, holding the line. */
