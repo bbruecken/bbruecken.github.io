@@ -2,6 +2,7 @@
 import type { Ground, Vec3 } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
+import { summarise, type PerfSummary } from './perf.ts';
 import { getMap } from '../maps/index.ts';
 import { TEST_TRACK } from '../sim/ground.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
@@ -165,6 +166,7 @@ export interface AttemptReport extends Outcome {
   beforeCrash: Row[] | null;
   controller: { axes: Record<string, Axis>; l2: Axis; r2: Axis } | null;
   frames: { count: number; medianMs: number; worstMs: number; slow: { t: number; ms: number }[] };
+  perf: PerfSummary | null;
   marks: { kind: Mark['kind']; t: number; note: string; rows: Row[] }[];
   /** What the same controls do on the current sim, with `against`. */
   now: (Outcome & { divergedAt: number | null; maxApart: number; differences: string[] }) | null;
@@ -471,6 +473,7 @@ export function analyse(session: Session, options: Options = {}): Report {
         count: frames.length, medianMs: round(median(times)), worstMs: round(max(times)),
         slow: frames.filter((f) => f.dt > 25).slice(0, 20).map((f) => ({ t: sec(f.tick), ms: round(f.dt) })),
       },
+      perf: summarise(a.perf),
       marks: session.marks.filter((m) => m.attempt === a.n).map((m) => ({
         kind: m.kind, t: sec(m.tick), note: m.note, rows: every(rows, m.tick - 3 * TICK_HZ, m.tick, TICK_HZ / 10),
       })),

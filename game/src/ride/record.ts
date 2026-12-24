@@ -8,6 +8,7 @@ import type { PadPresetName, Tuning } from '../input/bindings.ts';
 import type { MotoSim } from '../sim/index.ts';
 import { ANALOG, STEPS, type Start } from './rig.ts';
 import type { RideConfig } from './setup.ts';
+import { addFrame, newPerf, type Drawn, type Perf } from './perf.ts';
 
 export const FORMAT = 'moto-session';
 export const VERSION = 2;
@@ -69,6 +70,8 @@ export interface Attempt {
   changes: Change[];
   crash: { tick: number; reason: string | null } | null;
   end: Ending;
+  /** How the computer kept up. Missing in older recordings. */
+  perf?: Perf;
 }
 
 export interface Mark { attempt: number; tick: number; kind: 'bad' | 'good'; note: string }
@@ -222,6 +225,11 @@ export class Recorder {
     ];
     for (let i = 0; i < FRAME; i++) a.frames.push(now[i]! - (this.lastFrame[i] ?? 0));
     this.lastFrame = now;
+  }
+
+  /** `interval` and `cpu` are this frame's times in ms; `gpu` those that came in, of frames just before. */
+  worked(interval: number, cpu: number, gpu: readonly number[], drawn: Drawn): void {
+    if (this.open) addFrame(this.open.perf ??= newPerf(), interval, cpu, gpu, drawn);
   }
 
   /** Flags the seconds just ridden. Right after a reset that means the attempt before. */

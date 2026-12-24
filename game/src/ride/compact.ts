@@ -6,6 +6,7 @@
 import type { AttemptReport, Report, Row } from './analyse.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { Attempt, Mark } from './record.ts';
+import { perfText, summarise } from './perf.ts';
 
 /** Bytes a report aims to stay under. */
 export const BUDGET = 6000;
@@ -78,6 +79,7 @@ export function compactReport(report: Report, budget = BUDGET): string {
     ...(a.turns.length
       ? [`  turns ${a.turns.length}: e.g. ${a.turns.slice(0, 2).map((t) => `at ${t.s}m ${t.speed}kmh stick ${t.steer} -> ${t.peakYaw}deg/s lean ${t.peakLean}, 90% in ${t.to90}s`).join('; ')}`]
       : []),
+    ...(a.perf ? [`  ${perfText(a.perf)}`] : []),
     ...(a.frames.worstMs > 40 ? [`  slow frames: worst ${a.frames.worstMs}ms`] : []),
   ]);
 
@@ -130,11 +132,13 @@ export function indexText(
       const n = mine.filter((m) => m.kind === kind).length;
       return n ? [`${n} ${kind === 'bad' ? 'wrong' : 'good'}`] : [];
     });
+    const speed = summarise(a.perf);
     const seconds = (a.ticks / TICK_HZ).toFixed(1);
     return [
       `a${a.n}`, short(a.config.bike), `assist ${percent(a.assist)}%`, `${a.feature ?? 'run'}${where(a.ground?.id)}`,
       flags.length ? `marks: ${flags.join(', ')}` : 'no marks',
       a.crash ? `crash ${a.crash.reason} at ${(a.crash.tick / TICK_HZ).toFixed(1)}s` : `${a.end === 'open' ? 'riding' : 'ok'} ${seconds}s`,
+      ...(speed ? [`${Math.round(speed.fps)} fps${speed.spare === null ? '' : `, ${Math.round(speed.spare * 100)}% spare`}`] : []),
       files.get(a.n) ?? '(not yet written)',
     ].join(' | ');
   });

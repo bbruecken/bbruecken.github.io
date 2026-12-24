@@ -60,6 +60,7 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .replay p { margin: 0; }
 .replay > input { width: 100%; }
 .telemetry.floating { position: fixed; top: 12px; right: 12px; }
+.telemetry.fps { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 5; pointer-events: none; }
 .folder p { margin: 0 0 4px; }
 .changes { font-size: 0.85rem; }
 .changes ul { margin: 2px 0 0; padding-left: 18px; }

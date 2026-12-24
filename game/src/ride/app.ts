@@ -22,6 +22,7 @@ import { RideScene } from './scene.ts';
 import { bestLap, loadSettings, loadSound, noteLap, saveSettings, saveSound } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
+import { gpuTimer, Meter } from './perf.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
 import type { FeatureId } from './track.ts';
 
@@ -44,8 +45,9 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'More grip everywhere, but a tyre that breaks loose now stays loose until you let off the gas or brake. Then it bites and snaps back in line.',
-  'Two new sliders under Feel: overall grip, and how much of it is lost once a tyre breaks loose.',
+  'Recordings now measure how hard your computer works: frame rate, processor and graphics time, and how much is to spare.',
+  'Turn on FPS in the side panel to see it while you ride.',
+  'The riding itself has not changed in this version.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -110,6 +112,7 @@ export function startRide(root: HTMLElement): void {
   const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rep);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
+  const fps = el('pre', { class: 'panel telemetry fps', hidden: '', 'data-test': 'fps' });
   let repWanted = true;
   const toast = el('div', { class: 'toast', role: 'status', hidden: '', 'data-test': 'toast' });
   let toastUntil = 0;
@@ -294,12 +297,13 @@ export function startRide(root: HTMLElement): void {
     el('div', { class: 'panel row' },
       toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
       toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on))),
+      toggle('FPS', false, 'show-fps', (on) => (fps.hidden = !on)),
       toggle('Dirt spray', true, 'show-dirt', (on) => (scene.roost.on = on))),
     el('div', { class: 'panel row' }, ...saveButtons()),
     el('div', { class: 'panel' }, sideSound.node),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
-  root.append(drive, banner, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
+  root.append(drive, fps, banner, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
   let paused = true;
@@ -382,6 +386,9 @@ export function startRide(root: HTMLElement): void {
   let hadPad = false;
   let last = performance.now();
   /** Milliseconds per frame, newest last. */
+  const meter = new Meter();
+  // The scene's own context: asking for it again gives the same one.
+  const gpu = gpuTimer(canvas.getContext('webgl2'));
   const times = { sim: [] as number[], render: [] as number[], record: [] as number[], sound: [] as number[] };
   const note = (list: number[], v: number) => {
     list.push(v);
@@ -408,6 +415,8 @@ export function startRide(root: HTMLElement): void {
   }
 
   function frame(now: number): void {
+    const began = performance.now();
+    const interval = now - last;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     if (!paused || replay.active) scene.paced(now - last);
     last = now;
@@ -474,11 +483,20 @@ export function startRide(root: HTMLElement): void {
     if (now > bannerUntil) banner.hidden = true;
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
+    gpu.begin();
     scene.render(session, blend, paused && !online.active ? 0 : dt);
+    gpu.end();
     note(times.render, performance.now() - from);
     const heard = performance.now();
     soundFrame(paused ? null : session, session.respawns, dt);
     note(times.sound, performance.now() - heard);
+    const { calls, triangles, step } = scene.info;
+    const drawn = { width: canvas.width, height: canvas.height, graphics: `${graphics.quality}${graphics.quality === 'auto' ? ` step ${step}` : ''}`, calls, triangles };
+    const drew = gpu.results();
+    const cpu = performance.now() - began;
+    if (!paused) recorder.worked(interval, cpu, drew, drawn);
+    meter.frame(now, interval, cpu, drew, drawn);
+    if (!fps.hidden) setText(fps, meter.text);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
