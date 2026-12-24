@@ -64,3 +64,5 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .tune button:disabled { visibility: hidden; }
 .feel h3 { margin: 6px 0 0; font-size: 0.9rem; }
 .tune .field { grid-template-columns: 8.5em 1fr auto; font-size: 0.85rem; }
+.sound-hint { display: block; font-weight: 600; }
+.sound-hint[hidden] { display: none; }

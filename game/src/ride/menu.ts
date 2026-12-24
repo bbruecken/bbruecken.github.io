@@ -7,6 +7,7 @@ import {
 } from '../input/bindings.ts';
 import type { Input } from '../input/input.ts';
 import { standardFromRawDs4 } from '../input/pads.ts';
+import type { Sound } from '../audio/sound.ts';
 import { el } from '../lab/dom.ts';
 import { FEEL_SLIDERS, readTuning } from '../sim/index.ts';
 import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
@@ -339,5 +340,29 @@ export function padNavigator(menu: HTMLElement) {
       }
     }
     if (cross) at.click();
+  };
+}
+
+/** Volume and mute, with a hint while the browser is still keeping sound back. */
+export function soundPanel(sound: Sound, onChange: () => void) {
+  const set = (next: Parameters<Sound['set']>[0]) => {
+    sound.set(next);
+    onChange();
+  };
+  const volume = slider('Volume', 0, 1, sound.volume, (v) => set({ volume: v }));
+  volume.input.dataset.test = 'volume';
+  const mute = el('input', { type: 'checkbox', 'data-test': 'mute' });
+  mute.addEventListener('change', () => {
+    set({ muted: mute.checked });
+    mute.blur();
+  });
+  const hint = el('small', { class: 'sound-hint', 'data-test': 'sound-hint' }, 'Click or press a key for sound.');
+  return {
+    node: el('div', { class: 'sound' }, volume.row, el('label', { class: 'check' }, mute, ' Mute'), hint),
+    update() {
+      mute.checked = sound.muted;
+      volume.set(sound.volume);
+      hint.hidden = !sound.blocked;
+    },
   };
 }

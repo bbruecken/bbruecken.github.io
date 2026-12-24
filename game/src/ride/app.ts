@@ -1,14 +1,15 @@
+import { createSound } from '../audio/sound.ts';
 import { createInput } from '../input/input.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { createTestTrack } from '../sim/ground.ts';
 import { createCapture } from './capture.ts';
 import { wheelGaps } from './gaps.ts';
-import { connectedPad, feelPanel, padNavigator, setupPanel, startButtons } from './menu.ts';
+import { connectedPad, feelPanel, padNavigator, setupPanel, soundPanel, startButtons } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
 import { RideScene } from './scene.ts';
-import { loadSettings, saveSettings } from './settings.ts';
+import { loadSettings, loadSound, saveSettings, saveSound } from './settings.ts';
 import { RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
@@ -120,6 +121,18 @@ export function startRide(root: HTMLElement): void {
     side.hidden = menu.hidden = false;
     go.focus();
   });
+  // ---- Sound ---------------------------------------------------------------
+  const sound = createSound(ground, loadSound());
+  const soundControls = () => soundPanel(sound, () => saveSound(sound));
+  const menuSound = soundControls();
+  const sideSound = soundControls();
+  const soundFrame = (src: Parameters<typeof sound.frame>[0], count: number, dt: number) => {
+    sound.pad(connectedPad()?.buttons);
+    sound.frame(src, count, dt);
+    menuSound.update();
+    sideSound.update();
+  };
+
   const saveButtons = () => [
     el('button', { type: 'button', 'data-test': 'save', click: (e) => {
       (e.currentTarget as HTMLElement).blur();
@@ -138,6 +151,7 @@ export function startRide(root: HTMLElement): void {
         el('strong', {}, `New in this build (${capture.build})`),
         el('ul', {}, ...CHANGES.map((c) => el('li', {}, c)))),
       setup.node,
+      menuSound.node,
       capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
@@ -147,6 +161,7 @@ export function startRide(root: HTMLElement): void {
       toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
       toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on)))),
     el('div', { class: 'panel row' }, ...saveButtons()),
+    el('div', { class: 'panel' }, sideSound.node),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
   root.append(drive, banner, toast, side, pauseButton, build, menu, replay.node, replay.file, capture.dialog);
@@ -223,7 +238,7 @@ export function startRide(root: HTMLElement): void {
   let hadPad = false;
   let last = performance.now();
   /** Milliseconds per frame, newest last. */
-  const times = { sim: [] as number[], render: [] as number[], record: [] as number[] };
+  const times = { sim: [] as number[], render: [] as number[], record: [] as number[], sound: [] as number[] };
   const note = (list: number[], v: number) => {
     list.push(v);
     if (list.length > 600) list.shift();
@@ -269,6 +284,7 @@ export function startRide(root: HTMLElement): void {
         banner.className = 'banner bad';
       }
       scene.render(playback, playback.blend, playback.dt);
+      soundFrame(playback.dt > 0 ? playback : null, playback.respawns, playback.dt);
       requestAnimationFrame(frame);
       return;
     }
@@ -300,6 +316,9 @@ export function startRide(root: HTMLElement): void {
     const from = performance.now();
     scene.render(session, blend, paused ? 0 : dt);
     note(times.render, performance.now() - from);
+    const heard = performance.now();
+    soundFrame(paused ? null : session, session.respawns, dt);
+    note(times.sound, performance.now() - heard);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -312,6 +331,7 @@ export function startRide(root: HTMLElement): void {
     },
     moto: {
       session, ground, log, times, recorder,
+      sound,
       get paused() { return paused; },
       get info() { return scene.info; },
       get camera() { return scene.chase; },

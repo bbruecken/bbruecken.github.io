@@ -2,6 +2,7 @@
  * What this page remembers between visits, under a key of its own. It never
  * reads or writes the rep profile.
  */
+import { DEFAULT_SOUND, type SoundSettings } from '../audio/sound.ts';
 import { BIKES } from '../garage/bikes.ts';
 import {
   ANALOG_PARTS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
@@ -63,5 +64,29 @@ export function saveSettings(
       { bike: config.bike, assist: config.assist, preset: controller.preset, tuning }));
   } catch {
     // Nothing to do: the settings last until the page is closed.
+  }
+}
+
+// ---- Sound, under a key of its own: older saves simply have none ----
+
+export const SOUND_KEY = 'moto.ride.sound';
+
+export function loadSound(open: () => KeyValueStore = browser): SoundSettings {
+  const out = { ...DEFAULT_SOUND };
+  try {
+    const { volume, muted } = JSON.parse(open().getItem(SOUND_KEY) ?? '{}') as Record<string, unknown>;
+    if (typeof volume === 'number' && volume >= 0 && volume <= 1) out.volume = volume;
+    if (typeof muted === 'boolean') out.muted = muted;
+  } catch {
+    // Blocked or unreadable: the defaults.
+  }
+  return out;
+}
+
+export function saveSound({ volume, muted }: SoundSettings, open: () => KeyValueStore = browser): void {
+  try {
+    open().setItem(SOUND_KEY, JSON.stringify({ volume, muted }));
+  } catch {
+    // Lasts until the page is closed.
   }
 }
