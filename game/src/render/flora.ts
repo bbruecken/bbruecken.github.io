@@ -50,7 +50,7 @@ const COMMON = `
   attribute vec4 seed;
   uniform sampler2D uHeights; uniform sampler2D uSurfaces; uniform sampler2D uRoute; uniform sampler2D uDetail;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform vec2 uCentre; uniform float uPatch; uniform float uTime;
-  uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers;
+  uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers; uniform float uHard;
   varying vec3 vTint; varying float vSunlit; uniform sampler2D uShade; uniform vec4 uShadeRect;
 `;
 const PLACE = `
@@ -138,8 +138,10 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
   g.setIndex(stone.getIndex());
   add(g, 3600, STONES, 'stones', {
     uA: { value: new Color(look.soil.loam[0]) }, uB: { value: new Color(look.soil.hardpack[1]) }, uAmount: { value: 1 },
+    // Nobody leaves stones lying in the streets.
+    uHard: { value: place.uPaving?.value ? 0 : 0.6 },
   }, `
-      float dirt = clamp( four.r * 0.6 + four.g + four.b * 0.25 + four.a * 0.5, 0.0, 1.0 );
+      float dirt = clamp( four.r * uHard + four.g + four.b * 0.25 + four.a * 0.5, 0.0, 1.0 );
       // Swept off the line and piled up along the edges.
       float swept = 0.12 + 0.88 * smoothstep( 0.3, 0.95, edge );
       float lies = inside * reach * step( fract( seed.w * 19.0 ), dirt * swept );

@@ -5,7 +5,8 @@ import {
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { foliageTexture } from './foliage-texture.ts';
-import { builtShape } from './built.ts';
+import { builtShape, SkinKit } from './built.ts';
+import { skinMaterial } from './city-skins.ts';
 import { Kit, type P3 } from './kit.ts';
 import { hash2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -412,19 +413,37 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
   }
 
   // Buildings, ledges and the like, merged by neighbourhood.
-  const blocks = new Map<string, Kit>();
-  for (const p of map.props) {
-    const shape = builtShape(p, theme);
+  const built = map.props.filter((p) => p.size);
+  const blocks = new Map<string, SkinKit>();
+  /** Does another of them go on from this end at the same height? */
+  const goesOn = (p: Prop, end: 1 | -1) => {
+    const reach = (q: Prop, e: number) => ({
+      x: q.x + e * (q.size!.long / 2) * Math.sin(q.heading), z: q.z + e * (q.size!.long / 2) * Math.cos(q.heading),
+      y: (q.lift ?? 0) + q.size!.high + (e > 0 ? (q.rise ?? 0) : 0),
+    });
+    const me = reach(p, end);
+    return built.some((q) => q !== p && q.kind !== 'building' && [-1, 1].some((e) => {
+      const o = reach(q, e);
+      return Math.hypot(o.x - me.x, o.z - me.z) < 0.3 && Math.abs(o.y - me.y) < 0.12;
+    }));
+  };
+  for (const p of built) {
+    const shape = builtShape(p, theme, [goesOn(p, -1), goesOn(p, 1)]);
     if (!shape) continue;
-    const key = `${Math.floor(p.x / 60)}|${Math.floor(p.z / 60)}`;
+    const key = `${Math.floor(p.x / 100)}|${Math.floor(p.z / 100)}`;
     let kit = blocks.get(key);
-    if (!kit) blocks.set(key, kit = new Kit());
+    if (!kit) blocks.set(key, kit = new SkinKit());
     kit.add(shape.build(), at(p));
   }
-  for (const kit of blocks.values()) {
-    const m = new Mesh(keep(kit.build()), single);
-    m.castShadow = m.receiveShadow = true;
-    group.add(m);
+  if (blocks.size > 0) {
+    const skinned = keep(skinMaterial(shared, look));
+    for (const kit of blocks.values()) {
+      const m = new Mesh(keep(kit.build()), skinned);
+      m.castShadow = m.receiveShadow = true;
+      // The shade baked from above falls on their tops too.
+      m.userData.top = true;
+      group.add(m);
+    }
   }
 
   // Boards, gates and banners: one mesh for the frames and one for all the words.

@@ -1,10 +1,11 @@
 /** Dirt: five surfaces blended by a map of the place, with ruts along the track. */
 import {
   ClampToEdgeWrapping, Color, DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, MeshLambertMaterial,
-  RedFormat, RGBAFormat, UnsignedByteType, Vector4, type IUniform, type Texture, type TextureDataType,
+  RedFormat, RGBAFormat, RGFormat, UnsignedByteType, Vector4, type IUniform, type Texture, type TextureDataType,
 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
-import type { Grid, GroundMaps } from './ground-maps.ts';
+import type { MapDef } from '../contracts/map.ts';
+import { KERB_SPAN, type Grid, type GroundMaps } from './ground-maps.ts';
 import { decorate, BAKED_SHADE, type Shared } from './shade.ts';
 import { dirtTextures } from './textures.ts';
 import type { Look } from './theme.ts';
@@ -15,14 +16,14 @@ const SURFACES: readonly Surface[] = ['hardpack', 'loam', 'sand', 'mud', 'grass'
 const rectOf = (g: Grid) => // so that grid points fall on the middles of texels
   new Vector4(g.x0 - g.cell / 2, g.z0 - g.cell / 2, 1 / (g.width * g.cell), 1 / (g.depth * g.cell));
 
-function gridTexture(g: Grid, data: Float32Array | Uint8Array, one: boolean, floatLinear: boolean): DataTexture {
+function gridTexture(g: Grid, data: Float32Array | Uint8Array, channels: 1 | 2 | 4, floatLinear: boolean): DataTexture {
   let type: TextureDataType = UnsignedByteType;
   let values: Float32Array | Uint8Array | Uint16Array = data;
   if (data instanceof Float32Array) {
     type = floatLinear ? FloatType : HalfFloatType;
     if (!floatLinear) values = Uint16Array.from(data, (v) => DataUtils.toHalfFloat(v));
   }
-  const t = new DataTexture(values as Uint8Array<ArrayBuffer>, g.width, g.depth, one ? RedFormat : RGBAFormat, type);
+  const t = new DataTexture(values as Uint8Array<ArrayBuffer>, g.width, g.depth, { 1: RedFormat, 2: RGFormat, 4: RGBAFormat }[channels] as typeof RGBAFormat, type);
   t.wrapS = t.wrapT = ClampToEdgeWrapping;
   t.magFilter = t.minFilter = LinearFilter;
   // One byte or one half to a texel does not come out in fours.
@@ -32,26 +33,30 @@ function gridTexture(g: Grid, data: Float32Array | Uint8Array, one: boolean, flo
 }
 
 /** The place itself, for every shader that needs to know what is where. */
-export interface PlaceUniforms extends Record<string, IUniform> {
+export interface PlaceUniforms {
+  [name: string]: IUniform;
   uSurfaces: IUniform<Texture>;
   uSurfaceRect: IUniform<Vector4>;
   uRoute: IUniform<Texture>;
   uRouteRect: IUniform<Vector4>;
   uHeights: IUniform<Texture>;
+  /** Only in a city. */
+  uPaving: IUniform<Texture | null>;
 }
 
 export function placeUniforms(maps: GroundMaps, floatLinear: boolean): PlaceUniforms {
   return {
-    uSurfaces: { value: gridTexture(maps.grid, maps.surfaces, false, floatLinear) },
+    uSurfaces: { value: gridTexture(maps.grid, maps.surfaces, 4, floatLinear) },
     uSurfaceRect: { value: rectOf(maps.grid) },
-    uRoute: { value: gridTexture(maps.routeGrid, maps.route, false, floatLinear) },
+    uRoute: { value: gridTexture(maps.routeGrid, maps.route, 4, floatLinear) },
     uRouteRect: { value: rectOf(maps.routeGrid) },
-    uHeights: { value: gridTexture(maps.grid, maps.heights, true, floatLinear) },
+    uHeights: { value: gridTexture(maps.grid, maps.heights, 1, floatLinear) },
+    uPaving: { value: maps.paving && gridTexture(maps.grid, maps.paving, 2, floatLinear) },
   };
 }
 
 export const disposePlace = (p: PlaceUniforms): void => {
-  for (const u of [p.uSurfaces, p.uRoute, p.uHeights]) u.value.dispose();
+  for (const u of [p.uSurfaces, p.uRoute, p.uHeights, p.uPaving]) u.value?.dispose();
 };
 
 const HEAD = `
@@ -188,6 +193,122 @@ const ALBEDO = `
   gSlope = vec3( tilt.x, 0.0, tilt.y );
 `;
 
+/** Streets, pavements and bare concrete. Everything else in a city is the dirt above. */
+const PAVED_HEAD = `
+  uniform sampler2D uPaving; uniform vec4 uCrossings;
+  // A line where v is a whole number, as thin as asked for, which fades rather than shimmers once it is thinner than a pixel.
+  float seam( float v, float halfWide ) {
+    float f = max( fwidth( v ), 1e-5 );
+    return ( 1.0 - smoothstep( halfWide, halfWide + f, abs( fract( v + 0.5 ) - 0.5 ) ) ) * min( 1.0, 2.5 * halfWide / f );
+  }
+  float band( float v, float from, float to ) {
+    float f = max( fwidth( v ), 1e-5 );
+    return smoothstep( from - f * 0.5, from + f * 0.5, v ) * ( 1.0 - smoothstep( to - f * 0.5, to + f * 0.5, v ) );
+  }
+`;
+const PAVED = `
+  vec2 at = vWorld.xz;
+  vec3 up = normalize( ( vec4( normalize( vNormal ), 0.0 ) * viewMatrix ).xyz );
+  float far = length( vWorld - cameraPosition );
+  vec4 fine = texture2D( uDetail, at / 1.9 );
+  vec4 mid = texture2D( uDetail, vec2( at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8 ) / 9.7 );
+  vec4 bump = texture2D( uNormalTex, at / 1.3 ) - 0.5;
+  vec2 mapAt = ( at - uSurfaceRect.xy ) * uSurfaceRect.zw;
+  vec2 paving = texture2D( uPaving, mapAt ).rg;
+  // Past the edge of the map lies open country.
+  vec2 past = max( abs( mapAt - 0.5 ) - 0.5, 0.0 ) / uSurfaceRect.zw;
+  float country = smoothstep( 0.0, 1.5, max( past.x, past.y ) - 0.5 );
+  float kerb = ( paving.x - 0.5 ) * ${(2 * KERB_SPAN).toFixed(1)};
+  // Lines have to be worked out outside the branches.
+  float slope = 1.0 - up.y;
+  float alongKerb = band( kerb, 0.3, 0.42 );
+  float kerbStone = band( kerb, -0.5, 0.0 );
+  float kerbSeams = max( seam( at.x, 0.012 ), seam( at.y, 0.012 ) );
+  vec2 slabAt = at / 2.5;
+  float slabs = max( seam( slabAt.x, 0.006 ), seam( slabAt.y, 0.006 ) );
+  float lifts = seam( vWorld.y / 0.5, 0.02 );
+  vec4 route = texture2D( uRoute, ( at - uRouteRect.xy ) * uRouteRect.zw );
+  float half_ = length( route.zw ) * 16.0;
+  float middle = band( abs( route.x ), -1.0, 0.07 ) * band( fract( route.y / 8.0 ), 0.1, 0.48 );
+  vec4 toCrossing = abs( route.y - uCrossings );
+  float crossing = min( min( toCrossing.x, toCrossing.y ), min( toCrossing.z, toCrossing.w ) );
+  float zebra = band( crossing, -1.0, 1.6 ) * band( fract( route.x ), 0.25, 0.75 );
+  if ( texture2D( uSurfaces, mapAt ).r * ( 1.0 - country ) > 0.5 ) {
+    gWet = 0.0; gDent = 0.0; gPool = 0.0;
+    vec4 broad = texture2D( uDetail, vec2( at.x * 0.6 + at.y * 0.8, at.y * 0.6 - at.x * 0.8 ) / 53.0 );
+    float stained = ( mid.b - 0.5 ) * 0.5 + ( broad.b - 0.5 ) * 0.7;
+    float closeBy = 1.0 - smoothstep( 8.0, 30.0, far );
+    float onLane = smoothstep( 1.0, 2.5, half_ ) * ( 1.0 - smoothstep( 0.45, 1.0, abs( route.x ) / max( half_, 0.1 ) ) );
+    vec3 stone = uLight[0];
+    vec3 paved;
+    float paint = 0.0;
+    if ( kerb > 0.0 ) {
+      // Asphalt, mended here and there.
+      paved = vec3( 0.066, 0.067, 0.072 ) * ( 1.0 + stained * 0.7 );
+      vec2 cell = at / 7.0;
+      vec2 part = fract( cell );
+      float pick = fract( sin( dot( floor( cell ), vec2( 12.99, 78.23 ) ) ) * 43758.5 );
+      vec2 size = vec2( 0.25 + 0.3 * fract( pick * 7.0 ), 0.25 + 0.4 * fract( pick * 13.0 ) );
+      float patch_ = step( 0.72, pick ) * step( 0.15, part.x ) * step( part.x, 0.15 + size.x ) * step( 0.2, part.y ) * step( part.y, 0.2 + size.y );
+      paved *= 1.0 - 0.3 * patch_;
+      paved *= 1.0 + ( fine.r - 0.5 ) * 0.42 * closeBy;
+      // Raised in the middle of the road: a ramp to jump, in smooth concrete.
+      float raised = smoothstep( 0.006, 0.012, slope );
+      paint = max( alongKerb, middle * step( 1.5, kerb ) * step( 2.0, half_ ) );
+      paint = max( paint * ( 1.0 - band( crossing, -1.0, 2.2 ) ), zebra * step( 0.6, kerb ) * step( 3.0, half_ ) );
+      paved = mix( paved, stone * 0.62 * ( 1.0 + stained * 0.4 ), raised );
+      paved *= 1.0 - 0.45 * lifts * raised;
+    } else {
+      float tone = fract( sin( dot( floor( slabAt ), vec2( 39.35, 11.13 ) ) ) * 24634.6 );
+      paved = stone * ( 0.72 + 0.12 * tone + stained * 0.45 + ( fine.r - 0.5 ) * 0.16 * closeBy );
+      float steep = smoothstep( 0.004, 0.02, slope );
+      paved *= 1.0 - 0.5 * mix( slabs, lifts, steep );
+      // Whatever slopes is darker than the slabs about it, so that a bank reads as one from afar.
+      paved *= 1.0 - steep * vec3( 0.36, 0.27, 0.22 );
+      paved = mix( paved, stone * 1.12 * ( 1.0 + stained * 0.3 ) * ( 1.0 - 0.45 * kerbSeams ), kerbStone );
+    }
+    // The upper edge of whatever slopes has been worn pale by wheels and boards.
+    paved *= 1.0 + 1.0 * smoothstep( 0.03, 0.12, - vHollow ) - 0.45 * smoothstep( 0.03, 0.2, vHollow );
+    paved = mix( paved, vec3( 0.78, 0.76, 0.68 ), paint * ( 0.62 + 0.3 * fine.r - 0.25 * mid.b ) );
+    // Rubber: long streaks where everyone rides, and what was laid since.
+    if ( onLane > 0.0 ) {
+      float streaks = texture2D( uDetail, vec2( route.x / 5.0 + 0.004 * sin( route.y / 9.0 ), route.y / 260.0 ), -1.0 ).r;
+      float come = texture2D( uDetail, vec2( route.x / 40.0, route.y / 150.0 ) ).b;
+      paved *= 1.0 - 0.6 * onLane * smoothstep( 0.5, 0.95, streaks ) * smoothstep( 0.3, 0.7, come );
+    }
+    if ( uWorn > 0.0 && half_ > 1.0 && far < 60.0 ) {
+      float worn = textureLod( uWear, vec2( route.x / ${WEAR_WIDTH.toFixed(1)} + 0.5, route.y / uWearLength ), 0.0 ).r;
+      paved *= 1.0 - 0.4 * worn * ( 1.0 - smoothstep( 30.0, 60.0, far ) );
+    }
+    // Oil and old gum.
+    paved *= 1.0 - 0.22 * smoothstep( 0.78, 1.0, mid.b * 0.6 + broad.r * 0.5 );
+    diffuseColor.rgb = paved;
+    gSlope = vec3( bump.z, 0.0, bump.w ) * 0.22 * closeBy;
+  } else if ( country > 0.5 ) {
+    gWet = 0.0; gDent = 0.0; gPool = 0.0; gSlope = vec3( 0.0 );
+    float field = texture2D( uDetail, at / 330.0 ).b;
+    diffuseColor.rgb = mix( uDark[4], uLight[4], clamp( 0.3 + ( field - 0.5 ) * 1.1 + ( mid.b - 0.5 ) * 0.2 * ( 1.0 - smoothstep( 60.0, 250.0, far ) ), 0.0, 1.0 ) ) * vec3( 0.86, 0.8, 0.86 );
+  } else {
+    ${ALBEDO}
+  }
+  diffuseColor.rgb *= 1.0 - paving.y;
+`;
+
+/** Where people cross the road: level, between two pavements, well apart. */
+function crossings(map: MapDef): Vector4 {
+  const { route, ground, kerb } = map, found: number[] = [];
+  for (let s = 20; kerb && s < route.length - 20 && found.length < 4; s += 2) {
+    const p = route.at(s), flat = [-9, -4, 0, 4, 9].every((d) => {
+      const q = route.at(s + d);
+      return Math.abs(q.heading - p.heading) < 0.01 && Math.abs(ground.height(q.x, q.z)) < 0.01 && kerb(q.x, q.z) > 2;
+    });
+    if (!flat) continue;
+    found.push(s);
+    s += route.length / 5;
+  }
+  return new Vector4(...[0, 1, 2, 3].map((i) => found[i] ?? -1e4));
+}
+
 const SHINE = `
   vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;
   if ( gWet > 0.02 || gPool > 0.02 ) {
@@ -213,11 +334,13 @@ const SHINE = `
 
 export interface GroundMaterial { material: MeshLambertMaterial; uniforms: Record<string, IUniform> }
 
-export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms, routeLength: number, wear: Wear['uniforms']): GroundMaterial {
+export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms, map: MapDef, wear: Wear['uniforms']): GroundMaterial {
   const { normal, ruts } = dirtTextures();
+  const routeLength = map.route.length;
+  const city = place.uPaving.value !== null;
   const linear = (hex: number) => new Color(hex);
   const uniforms: Record<string, IUniform> = {
-    ...place, ...wear,
+    ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
     uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
     uNormalTex: { value: normal }, uRuts: { value: ruts },
     // A whole number of repeats, so a closed track joins up.
@@ -228,17 +351,18 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
     uSunLight: { value: linear(look.sun).multiplyScalar(look.sunPower) },
   };
   const material = decorate(new MeshLambertMaterial(), shared, {
-    key: 'terrain',
+    key: city ? 'streets' : 'terrain',
     uniforms,
     vertexHead: 'attribute float hollow; varying float vHollow;',
     vertex: [['#include <begin_vertex>', '$&\nvHollow = hollow;']],
-    fragmentHead: HEAD,
+    fragmentHead: city ? HEAD + PAVED_HEAD : HEAD,
     fragment: [
-      ['#include <color_fragment>', ALBEDO],
+      ['#include <color_fragment>', city ? PAVED : ALBEDO],
       ['#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( normalize( up + gSlope ), 0.0 ) ).xyz );'],
       ['vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', SHINE],
     ],
-    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;`,
+    // Shade is only known on the map; beyond a city it would be smeared out from the edge.
+    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;${city ? ' sunlit = max( sunlit, smoothstep( 0.0, 1.0, max( past.x, past.y ) ) );' : ''}`,
   });
   return { material, uniforms };
 }

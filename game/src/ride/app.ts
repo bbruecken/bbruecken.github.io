@@ -47,7 +47,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'New map: Concrete City. Roofs, ledges, stairs, a skate plaza and a dry canal to roam, and a race loop. The start buttons go to each area. Its look is not finished.',
+  'New map: Concrete City. Roofs, ledges, stairs, a skate plaza and a dry canal to roam, and a race loop. The start buttons go to each area, and yellow marks the edges you can ride.',
   'Trees, fences, bales and the rest are solid now. Slow hits stop you: hold the body back to walk the bike away. Straw gives way. Training takes the hardest knocks, Pro the least.',
   'Pine Ridge, Stadium and Dust Bowl: longer decks and landings, so ordinary speeds no longer overshoot the jumps.',
   'New look for the ground, sky and signs. Ruts wear in where you ride.',

@@ -70,15 +70,22 @@ export function bakeShade(
   renderer.setRenderTarget(target);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
-  // First only the shadow map, by looking away from everything; then only the ground, by hiding the rest.
+  // First only the shadow map, by looking away from everything; then only what can be ridden on, by hiding the rest.
   const away = new OrthographicCamera(-1, 1, 1, -1, 1, 2);
   away.position.y = high + 5000;
   away.lookAt(0, high + 9000, 0);
   renderer.render(scene, away);
   light.shadow.autoUpdate = false;
-  casters.visible = false;
+  // Tops of buildings are ground too, for whoever rides up there.
+  const hidden = casters.children.filter((o) => !o.userData.top && o.visible);
+  for (const o of hidden) o.visible = false;
+  for (const o of casters.children)
+    if (o.userData.top && o instanceof Mesh) {
+      real.set(o, o.material);
+      o.material = cast;
+    }
   renderer.render(scene, camera);
-  casters.visible = true;
+  for (const o of hidden) o.visible = true;
   const pixels = new Uint8Array(target.width * target.height * 4);
   renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
   renderer.setRenderTarget(before.target);

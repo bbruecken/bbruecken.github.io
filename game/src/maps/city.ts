@@ -156,6 +156,16 @@ function height(x: number, z: number): number {
   return KERB * Math.max(0, paved) + h - CANAL.depth * canal(x, z);
 }
 
+/** The canal and the building site are not road either. */
+const NO_ROAD: readonly Rect[] = [
+  ...PAVED, SITE, [CANAL.x - CANAL.floor - CANAL.wall, CANAL.x + CANAL.floor + CANAL.wall, CANAL.from, CANAL.to],
+];
+function kerb(x: number, z: number): number {
+  let on = -Infinity;
+  for (const r of NO_ROAD) on = Math.max(on, inside(r, x, z));
+  return -on;
+}
+
 function surface(x: number, z: number): Surface {
   if (inside(PARK, x, z) > 1) return Math.abs(z - 0.25 * (x + 63) * 0.4) < 1.5 ? 'loam' : 'grass';
   if (inside(SITE, x, z) > 0) return Math.sin(x * 0.4) + Math.sin(z * 0.33) > 1.2 ? 'sand' : 'loam';
@@ -404,7 +414,7 @@ export function city(): BuiltMap {
     ],
     map: withSolids({
       ...CITY_INFO,
-      region: REGION, ground: groundFromHeight(height, surface), offTrack: 'concrete', route,
+      region: REGION, ground: groundFromHeight(height, surface), kerb, offTrack: 'concrete', route,
       spots: [
         spot('ledges', 'Ledge garden', -84, 40.5, N),
         spot('plaza', 'Skate plaza', -72, -66, N),

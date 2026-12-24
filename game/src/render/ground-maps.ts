@@ -1,5 +1,5 @@
 /** The ground read once into grids: heights, what it is made of, and where the track runs. No GPU work. */
-import type { Ground, Surface } from '../contracts/bike.ts';
+import type { Ground, Solid, Surface } from '../contracts/bike.ts';
 import type { MapDef, Route } from '../contracts/map.ts';
 
 export interface Region { x0: number; x1: number; z0: number; z1: number }
@@ -23,10 +23,14 @@ export interface GroundMaps {
   hollow: Float32Array;
   /** Shares of hardpack, loam, sand and mud, 0 to 255. What is left is grass. */
   surfaces: Uint8Array;
+  /** In a city, pairs of 0 to 255: metres from the kerb, 0 at -`KERB_SPAN` to 255 at +`KERB_SPAN`; and how much of the sky walls keep out. */
+  paving: Uint8Array | null;
   routeGrid: Grid;
   /** Metres across (+ = left) and along the route, then its direction times `half / 16`. */
   route: Float32Array;
 }
+
+export const KERB_SPAN = 6;
 
 /** The region grown to whole tiles. */
 export function tiled(r: Region): Region {
@@ -105,7 +109,31 @@ export function routeField(route: Route, grid: Grid): Float32Array {
 
 const ORDER: readonly Surface[] = ['hardpack', 'loam', 'sand', 'mud'];
 
-export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route'>): GroundMaps {
+/** Soft dark at the foot of whatever stands about, wider the higher it is. */
+function footShade(grid: Grid, heights: Float32Array, solids: readonly Solid[], out: Uint8Array): void {
+  for (const s of solids) {
+    if (s.shape !== 'box' || s.kind === 'sign' || s.kind === 'fence') continue;
+    const sin = Math.sin(s.heading), cos = Math.cos(s.heading);
+    const high = s.top + Math.abs(s.rise ?? 0) / 2 - heights[nearest(grid, s.x, s.z)]!;
+    const wide = Math.min(3, 0.35 + 0.45 * high), much = Math.min(0.6, 0.2 + 0.3 * high);
+    const reach = Math.hypot(s.radius, s.half) + wide;
+    for (let j = Math.max(0, Math.ceil((s.z - reach - grid.z0) / grid.cell)); j <= Math.min(grid.depth - 1, (s.z + reach - grid.z0) / grid.cell); j++)
+      for (let i = Math.max(0, Math.ceil((s.x - reach - grid.x0) / grid.cell)); i <= Math.min(grid.width - 1, (s.x + reach - grid.x0) / grid.cell); i++) {
+        const dx = grid.x0 + i * grid.cell - s.x, dz = grid.z0 + j * grid.cell - s.z;
+        const a = Math.max(0, Math.abs(dx * cos - dz * sin) - s.radius), along = dx * sin + dz * cos, b = Math.max(0, Math.abs(along) - s.half);
+        const d = Math.hypot(a, b);
+        if (d >= wide) continue;
+        // Only as high as it is just there: a ramp's foot shades nothing.
+        const k = j * grid.width + i, here = s.top + ((s.rise ?? 0) * Math.max(-1, Math.min(1, along / s.half))) / 2 - heights[k]!;
+        const dark = 255 * much * (1 - d / wide) ** 2 * Math.max(0, Math.min(1, here / 0.4));
+        out[k * 2 + 1] = Math.max(out[k * 2 + 1]!, dark);
+      }
+  }
+}
+const nearest = (g: Grid, x: number, z: number) =>
+  Math.min(g.depth - 1, Math.max(0, Math.round((z - g.z0) / g.cell))) * g.width + Math.min(g.width - 1, Math.max(0, Math.round((x - g.x0) / g.cell)));
+
+export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route' | 'kerb'>): GroundMaps {
   const region = tiled(map.region);
   const { ground } = map;
   const grid = gridOver(region, CELL);
@@ -121,11 +149,20 @@ export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route'>): Gr
       const s = ORDER.indexOf(on === 'concrete' ? 'hardpack' : on);
       if (s >= 0) surfaces[k * 4 + s] = 255;
     }
+  let paving: Uint8Array | null = null;
+  if (map.kerb) {
+    paving = new Uint8Array(n * 2);
+    for (let k = 0; k < n; k++) {
+      const d = map.kerb(region.x0 + (k % grid.width) * CELL, region.z0 + Math.floor(k / grid.width) * CELL);
+      paving[k * 2] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + d / (2 * KERB_SPAN))));
+    }
+    footShade(grid, heights, ground.solids?.all ?? [], paving);
+  }
   const near = blurred(heights, grid, 2), wide = blurred(heights, grid, 7);
   const hollow = near;
   for (let k = 0; k < n; k++) hollow[k] = (near[k]! - heights[k]!) * 1.5 + (wide[k]! - heights[k]!) * 0.5;
   const routeGrid = gridOver(region, ROUTE_CELL);
-  return { region, grid, heights, hollow, surfaces, routeGrid, route: routeField(map.route, routeGrid) };
+  return { region, grid, heights, hollow, surfaces, paving, routeGrid, route: routeField(map.route, routeGrid) };
 }
 
 /** How far a point is past the edge of the track, m; big when nowhere near. */

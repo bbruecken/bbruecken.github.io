@@ -1,4 +1,4 @@
-import type { Ground, SolidKind, Vec3 } from '../contracts/bike.ts';
+import type { Ground, SolidKind, Solids, Vec3 } from '../contracts/bike.ts';
 import { distanceTo } from '../sim/obstacles.ts';
 
 export interface ChaseSubject {
@@ -15,6 +15,8 @@ const BLOCKS = new Set<SolidKind>(['building', 'wall', 'container', 'stand', 'ca
 /** Closest the camera and its line of sight come to the ground, m. */
 const CLEARANCE = 0.6;
 
+const AXES = ['x', 'y', 'z'] as const;
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
@@ -28,6 +30,8 @@ export class ChaseCamera {
   private distance = 5;
   /** Height of the point being watched, smoothed to take the bumps out. */
   private level = 0;
+  /** Share of its distance it can use for walls. */
+  private room = 1;
 
   update(s: ChaseSubject, ground: Ground, dt: number, snap = false): void {
     const speed = Math.hypot(s.velocity.x, s.velocity.z);
@@ -50,18 +54,36 @@ export class ChaseCamera {
         this.target.x + (eye.x - this.target.x) * t, this.target.z + (eye.z - this.target.z) * t) + CLEARANCE;
       eye.y = Math.max(eye.y, this.target.y + (floor - this.target.y) / t);
     }
-    // Closer in when a wall, a roof or the like is in between.
-    const near = ground.solids;
-    if (near)
-      for (let t = 0.1; t <= 1; t += 0.06) {
-        const at = (from: number, to: number) => from + (to - from) * t;
-        const [ex, ey, ez] = [at(this.target.x, eye.x), at(this.target.y + 0.4, eye.y), at(this.target.z, eye.z)];
-        if (!near.near(ex, ez).some((s) => BLOCKS.has(s.kind) && distanceTo(s, ex, ey, ez) < 0.25)) continue;
-        const k = Math.max(0.25, t - 0.06);
-        for (const a of ['x', 'y', 'z'] as const) eye[a] = this.target[a] + (eye[a] - this.target[a]) * k;
-        eye.y += (1 - k) * 0.9;
-        break;
-      }
+    // Closer in when a wall, a roof or the like is in between: in a few frames, never in one, and out again
+    // slowly. Walls are not drawn from inside, so passing through one on the way hides nothing.
+    const free = ground.solids ? this.free(ground.solids, eye) : 1;
+    this.room = snap ? free : free < this.room ? Math.max(free, this.room - dt * 9) : this.room + (free - this.room) * ease(2.5);
+    if (this.room < 0.999) {
+      const k = this.room;
+      for (const a of AXES) eye[a] = this.target[a] + (eye[a] - this.target[a]) * k;
+      eye.y += (1 - k) * 0.9;
+    }
     this.eye = eye;
+  }
+  /** How much of the way back to the eye is clear, 0.25 to 1. */
+  private free(solids: Solids, eye: Vec3): number {
+    const { x, y, z } = this.target;
+    const hit = (t: number) => {
+      const ex = x + (eye.x - x) * t, ey = y + 0.4 + (eye.y - y - 0.4) * t, ez = z + (eye.z - z) * t;
+      const near = solids.near(ex, ez);
+      for (let i = 0; i < near.length; i++) if (BLOCKS.has(near[i]!.kind) && distanceTo(near[i]!, ex, ey, ez) < 0.25) return true;
+      return false;
+    };
+    for (let t = 0.1; t < 1.05; t += 0.06) {
+      if (!hit(Math.min(1, t))) continue;
+      let clear = Math.max(0, t - 0.06), shut = Math.min(1, t);
+      for (let i = 0; i < 5; i++) {
+        const half = (clear + shut) / 2;
+        if (hit(half)) shut = half;
+        else clear = half;
+      }
+      return Math.max(0.25, clear);
+    }
+    return 1;
   }
 }

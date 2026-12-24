@@ -94,6 +94,15 @@ function mesh(h: Float32Array, cell: number, x0: number, z0: number, tolerance: 
   return out;
 }
 
+/** Has the ground a kerb or a lip here that the half-metre grid cuts off? */
+function lost(ground: Ground, maps: GroundMaps, x0: number, z0: number): boolean {
+  const { grid, heights } = maps;
+  for (let z = z0 + grid.cell / 2; z < z0 + TILE; z += grid.cell)
+    for (let x = x0 + grid.cell / 2; x < x0 + TILE; x += grid.cell)
+      if (Math.abs(ground.height(x, z) - sample(grid, heights, x, z)) > 0.01) return true;
+  return false;
+}
+
 /** The lattice for a tile that is ridden on: twice as fine where a lip or an edge needs it. */
 function ridden(ground: Ground, x0: number, z0: number): { h: Float32Array; cell: number } {
   const h = lattice(ground, x0, z0, 0.25), row = Math.round(TILE / 0.25) + 3;
@@ -155,7 +164,8 @@ export class Terrain {
           for (let x = cx; x < Math.min(region.x1, cx + size); x += TILE) {
             let edge = Infinity;
             for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) edge = Math.min(edge, pastEdge(maps, x + i * 2, z + j * 2));
-            const track = edge < 4;
+            // In a city people ride everywhere.
+            const track = edge < 4 || (maps.paving !== null && lost(ground, maps, x, z));
             let cell = grid.cell, h: Float32Array;
             if (track) ({ h, cell } = ridden(ground, x, z));
             else {
@@ -168,7 +178,7 @@ export class Terrain {
                   h[j * n + i] = maps.heights[Math.min(grid.depth - 1, Math.max(0, j0 + j)) * grid.width +
                     Math.min(grid.width - 1, Math.max(0, i0 + i))]!;
             }
-            const tolerance = track ? TOLERANCE : OFF_TRACK;
+            const tolerance = track || maps.paving ? TOLERANCE : OFF_TRACK;
             near.add(mesh(h, cell, x, z, tolerance, 0.1));
             far.add(mesh(h, cell, x, z, tolerance * FAR, 0.4));
           }

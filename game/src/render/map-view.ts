@@ -43,7 +43,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const maps = readGround(map);
   const place = placeUniforms(maps, renderer.extensions.has('OES_texture_float_linear'));
   const wear = new Wear(maps, map.route.length);
-  const { material, uniforms } = terrainMaterial(look, shared, place, map.route.length, wear.uniforms);
+  const { material, uniforms } = terrainMaterial(look, shared, place, map, wear.uniforms);
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(map, look, shared, backdrop);

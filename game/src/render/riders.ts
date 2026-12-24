@@ -12,6 +12,7 @@ import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
 import type { Livery } from './decals.ts';
 import type { Roost, SprayBody, SpraySource } from './roost-layer.ts';
+import { under } from './under.ts';
 import type { Shared } from './shade.ts';
 
 export const MOST_RIDERS = 7;
@@ -218,7 +219,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
         o.tag.visible = away > 3 && away < 160;
         o.tag.material.opacity = Math.min(1, (away - 3) / 2, (160 - away) / 40);
 
-        const floor = ground.height(origin.x, origin.z), n = ground.normal(origin.x, origin.z);
+        const on = under(ground, origin.y), floor = on.height(origin.x, origin.z), n = on.normal(origin.x, origin.z);
         const height = Math.max(0, origin.y - floor);
         o.shadow.position.set(origin.x, floor + 0.02, origin.z);
         turn.setFromUnitVectors(up, lie.set(n.x, n.y, n.z));

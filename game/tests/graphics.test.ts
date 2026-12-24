@@ -18,6 +18,8 @@ import { sagOf, standingPoint } from '../src/render/riders.ts';
 import { trackPlace } from '../src/render/wear.ts';
 import { createRoost } from '../src/render/roost-layer.ts';
 import { tileData } from '../src/render/terrain.ts';
+import { builtShape } from '../src/render/built.ts';
+import { under } from '../src/render/under.ts';
 import { LOOKS, tonesOf } from '../src/render/theme.ts';
 import { DEFAULT_GRAPHICS, GRAPHICS_KEY, inUseText, loadGraphics, saveGraphics } from '../src/ride/graphics.ts';
 import { geometryOf } from '../src/ride/pose.ts';
@@ -344,4 +346,36 @@ test('the panel says what is really being drawn', () => {
   expect(inUseText('high', 3061, 1553, 0)).toBe('In use: High, 3061 × 1553 pixels');
   expect(inUseText('auto', 1360, 690, PLAINER)).toBe('In use: Auto, detail turned down 1 of 3 steps to keep up, 1360 × 690 pixels');
   expect(inUseText('auto', 2720, 1380, 0)).toContain('full detail');
+});
+
+test('built things are drawn exactly as wide, long and high as they are ridden', () => {
+  const map = getMap('city');
+  let decks = 0;
+  for (const p of map.props) {
+    if (!p.size || p.kind === 'streetlight' || p.kind === 'rail') continue;
+    const { wide, high, long } = p.size, lift = p.lift ?? 0, rise = p.rise ?? 0;
+    const at = builtShape(p, map.theme)!.build().getAttribute('position');
+    // What stands on tall houses is out of reach.
+    const tall = p.kind === 'building' && high >= 6;
+    const corners = new Set<string>();
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+      const top = lift + high + rise * (z / long + 0.5);
+      if (!tall) expect(y).toBeLessThan(top + 0.002);
+      expect(Math.abs(x)).toBeLessThan(wide / 2 + 0.04);
+      expect(Math.abs(z)).toBeLessThan(long / 2 + 0.05);
+      if (Math.abs(y - top) < 0.002 && Math.abs(Math.abs(x) - wide / 2) < 0.002 && Math.abs(Math.abs(z) - long / 2) < 0.002) corners.add(`${Math.sign(x)}${Math.sign(z)}`);
+    }
+    if (p.kind !== 'car') expect(corners.size).toBe(4);
+    decks++;
+  }
+  expect(decks).toBeGreaterThan(100);
+});
+
+test('tracks and dust find the roof under a wheel, and the street when it is down there', () => {
+  const { ground } = getMap('city');
+  const street = ground.height(60, 10);
+  expect(under(ground, street + 3.2).height(60, 10)).toBeCloseTo(street + 3.2, 3);
+  expect(under(ground, street).height(60, 10)).toBeCloseTo(street, 3);
+  expect(under(ground, 9).surface(60, 10)).toBe('concrete');
 });

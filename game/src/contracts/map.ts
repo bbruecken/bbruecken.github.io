@@ -65,6 +65,8 @@ export interface MapDef {
   /** Ground to draw; beyond it is scenery. */
   region: { x0: number; x1: number; z0: number; z1: number };
   ground: Ground;
+  /** In a city: metres from the kerb, + on the road and - on what is paved for walking. Only to look at. */
+  kerb?(x: number, z: number): number;
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;

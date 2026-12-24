@@ -14,6 +14,7 @@ import { rotate, wrapAngle } from '../sim/math.ts';
 import { createEmitter, shade, type Stream, type Tones, type WheelInput } from './roost.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
+import { under } from './under.ts';
 
 const POOL = 1100;
 const MARKS = 700;
@@ -285,8 +286,11 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       const first = t.lx === t.rx && t.lz === t.rz;
       const v = nextMark * 4;
       paint.setHex(shade(colours[surface], 0.52));
+      const level = ground.height(x, z);
       const corner = (n: number, px: number, pz: number, far: number, side: number) => {
-        markAt.setXYZ(v + n, px, ground.height(px, pz) + 0.012, pz);
+        // Half a tyre over the edge of a ledge: the track stays up there.
+        const h = ground.height(px, pz);
+        markAt.setXYZ(v + n, px, (Math.abs(h - level) > 0.25 ? level : h) + 0.012, pz);
         markInfo.setXYZW(v + n, now, dark, far, side);
         markTint.setXYZ(v + n, paint.r, paint.g, paint.b);
       };
@@ -318,7 +322,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         emitters.forEach((e) => e.retone(colours));
       },
       /** `much` thins the spray of bikes far away; 0 works everything out and draws nothing. */
-      step(b: SprayBody, ground: Ground, dt: number, much = 1): void {
+      step(b: SprayBody, bare: Ground, dt: number, much = 1): void {
         const f = rotate(b.orientation, { x: 0, y: 0, z: 1 });
         const flat = Math.hypot(f.x, f.z) || 1;
         const fx = f.x / flat, fz = f.z / flat;
@@ -332,6 +336,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           const at = rotate(b.orientation, { x: 0, y: 0, z });
           const x = b.origin.x + at.x, cz = b.origin.z + at.z;
           const input = inputs[end];
+          const ground = under(bare, b.origin.y + at.y);
           input.omega = b.omega[end];
           input.radius = (front ? b.spec.front : b.spec.rear).wheel.radius;
           input.along = front ? speed * Math.cos(b.steer) : speed;
@@ -375,6 +380,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
             const end = b.grounded[1] ? 1 : 0;
             const z = b.spec.wheelbase * (end ? -b.spec.comForward : 1 - b.spec.comForward);
             const at = rotate(b.orientation, { x: 0, y: 0, z });
+            const ground = under(bare, b.origin.y + at.y);
             const x = b.origin.x + at.x, cz = b.origin.z + at.z, y = ground.height(x, cz);
             const surface = ground.surface(x, cz), wet = surface === 'mud';
             const tone = colours[surface];
