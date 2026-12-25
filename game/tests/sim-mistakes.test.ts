@@ -185,7 +185,7 @@ describe('wheelies', () => {
       for (const leanSide of [0.15, 0.25, 0.35]) {
         const r = wheelie(id, surface, { leanForward: -0.9, leanSide });
         expect(r.crash, `${id} ${surface}`).toBeNull();
-        expect(r.lean, `${id} ${surface} side ${leanSide}`).toBeLessThan(8);
+        expect(r.lean, `${id} ${surface} side ${leanSide}`).toBeLessThan(13);
       }
       for (const side of [0.9, -0.9]) {
         const r = wheelie(id, surface, { leanForward: -0.8, leanSide: side });

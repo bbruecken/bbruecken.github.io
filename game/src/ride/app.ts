@@ -52,7 +52,7 @@ const CHANGES = [
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
   'NEW: falls look human. The rider reaches for the ground, tucks and rolls, and props up to look around afterwards.',
   'NEW stoppie: brake hard with the right stick forward and the rear comes up at once, at any speed. How far forward sets how high.',
-  'NEW wheelie: the right stick does it all. Back sets how high, sideways leans and steers. The left stick only turns the bars until the front is down again.',
+  'NEW wheelie: the right stick does it all. Back sets how high, sideways leans and steers, tight if you push it all the way. The left stick only turns the bars until the front is down again.',
   'NEW: in the air the bike lines itself up with the landing unless you move the right stick. A rough landing no longer throws you off by itself.',
   'NEW: hay bales are heavy and soft. They get shoved, topple and tumble in one piece, with loose straw; only a very hard hit bursts one. Banners crumple and boxes squash.',
   'NEW: Graphics check, under Graphics in the menu. It takes about a minute and shows what costs your computer the most. High and Ultra now lower only the sharpness when they get too slow.',

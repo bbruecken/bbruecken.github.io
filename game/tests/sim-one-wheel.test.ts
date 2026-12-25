@@ -177,9 +177,9 @@ describe('wheelies', () => {
             last = heading(side);
             bend = Math.max(bend, Math.abs(s.telemetry.roll) / DEG);
           }
-          expect(sum / G, what).toBeGreaterThan(0.33);
-          expect(sum / G, what).toBeLessThan(0.55);
-          expect(bend, what).toBeLessThan(35);
+          expect(sum / G, what).toBeGreaterThan(0.9);
+          expect(sum / G, what).toBeLessThan(1.35);
+          expect(bend, what).toBeLessThan(55);
           // Let go, it rights itself and runs straight.
           for (let i = 0; i < TICK_HZ; i++) side.step({ throttle: 0.5, leanForward: -0.7 });
           const straight = heading(side);

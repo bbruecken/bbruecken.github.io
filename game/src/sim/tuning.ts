@@ -271,7 +271,7 @@ const START = {
     /** Stick this far off its middle counts for nothing. */
     slip: 0.1,
     /** Turning with the stick all the way to the side, G, and how far the bars turn, rad. */
-    curve: 0.45,
+    curve: 1.15,
     bars: 30 * DEG,
     /** It is one after so long on the rear wheel, s, with the nose this high, rad; and then takes over in so long, s. */
     meant: [0.25, 8 * DEG],
