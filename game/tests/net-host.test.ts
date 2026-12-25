@@ -221,4 +221,15 @@ describe.skipIf(!python)('host.py', () => {
     expect(watcher.closed).toBeNull();
     expect(log).not.toMatch(/Traceback|Exception/);
   });
+
+  it('has bikes bumping unless the host says not, and changing that starts nothing over', async () => {
+    const a = await joinRoom('Boss');
+    const b = await joinRoom('Other');
+    expect(a.room!.bump).toBe(true);
+    b.send({ t: 'setup', mode: 'free', map: a.room!.map, laps: 1, bump: false });
+    await sleep(150);
+    expect(a.room!.bump).toBe(true);
+    a.send({ t: 'setup', mode: 'free', map: a.room!.map, laps: 1, bump: false });
+    await until(() => b.room!.bump === false, 'bumps off');
+  });
 });

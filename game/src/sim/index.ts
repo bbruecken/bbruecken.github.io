@@ -7,6 +7,7 @@ import {
   add, addScaled, clamp, cross, dot, length, lerp, multiply, normalizeQuat, quatFromVector, rotate,
   scale, smoothstep, sub, unit, unrotate, vec, wrapAngle,
 } from './math.ts';
+import { UNIT, type Push } from './bump.ts';
 import { Fall, fallKind } from './fall.ts';
 import { createDecks, createObstacles, obstacleSetup, type HitReason, type Moving } from './obstacles.ts';
 import { compressionAt, damperForce, predictBottomOut, springEnergy, springForce } from './suspension.ts';
@@ -37,6 +38,8 @@ export interface MotoSim extends BikeSim {
   readonly tyres: { readonly front: TyreReading; readonly rear: TyreReading };
   /** Overrides motion, e.g. to start a scenario at speed. Spin is in bike axes. */
   launch(velocity: Vec3, spin?: Vec3): void;
+  /** `push` is a knock from another bike, worked out by `bump.ts`. */
+  step(input: RiderInput, push?: Push): SimStep;
 }
 
 export interface TyreReading {
@@ -57,7 +60,7 @@ export interface TyreReading {
 }
 
 export type CrashReason =
-  'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out' | HitReason;
+  'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out' | 'hit by another rider' | HitReason;
 
 /** Demanding but rideable on a pad: mistakes are felt first, then punished. */
 export const DEFAULT_ASSIST = 0.5;
@@ -224,6 +227,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   /** The furthest it lately pointed to one side of its way, rad, + = left, wearing off: tells a high side from a low side. */
   let skew = 0;
   let leant = 0;
+  /** s left in which a crash is put down to a knock from another rider. */
+  let knocked = 0;
   /** After a crash: rider and bike on their own. */
   let fall: Fall | null = null;
   /** The engine then, running down. */
@@ -884,7 +889,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   /** Lets go of the rider: from the next tick on `fall` moves both. */
   function separate(a: Attitude): void {
     const w = rear.contact ?? front.contact;
-    const kind = fallKind(crashReason!, noseAngle(a, w?.normal ?? UP), -spin.x, -Math.asin(clamp(a.left.y, -1, 1)), skew, leant);
+    // Knocked off by a rider, the fall goes by how the bike was lying, not as into a tree.
+    const kind = fallKind(crashReason === 'hit by another rider' ? 'knocked off' : crashReason!, noseAngle(a, w?.normal ?? UP), -spin.x, -Math.asin(clamp(a.left.y, -1, 1)), skew, leant);
     const wheel = (x: Wheel) => ({ mount: x.mount, axis: x.axis, compression: x.compression, radius: x.spec.radius, omega: x.state.omega });
     fall = new Fall({
       spec, ground, kind, bikePosition, bikeVelocity, orientation, spin: worldSpin(), riderVelocity: rider.velocity,
@@ -925,7 +931,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     };
   }
 
-  function step(raw: RiderInput): SimStep {
+  function step(raw: RiderInput, push?: Push): SimStep {
     if (fall) return stepFall(fall);
     const input = cleanInput(raw);
     const events: SimEvent[] = [];
@@ -935,10 +941,21 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const crash = (why: CrashReason) => {
       if (crashed) return;
       crashed = true;
-      crashReason = obstacles?.blame() ?? why; // OBSTACLES
+      crashReason = knocked > 0 ? 'hit by another rider' : obstacles?.blame() ?? why; // OBSTACLES
       rider.goLimp();
       events.push({ type: 'crash' });
     };
+
+    if (knocked > 0) knocked -= DT;
+    if (push) {
+      const change = vec(push[0] * UNIT, push[1] * UNIT, push[2] * UNIT);
+      bikeVelocity = add(bikeVelocity, change);
+      rider.velocity = add(rider.velocity, change);
+      velocity = add(velocity, change);
+      spin = add(spin, vec(push[3] * UNIT, push[4] * UNIT, push[5] * UNIT));
+      if (push[6] > 0) knocked = 0.8;
+      if (push[6] === 2) crash('hit by another rider');
+    }
 
     const wasAirborne = !front.grounded && !rear.grounded;
     const a = attitude();
@@ -1459,6 +1476,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     poseTimer = 0;
     crashed = false;
     crashReason = null;
+    knocked = 0;
     fall = null;
     respawned = true;
     landingPitch = 0;

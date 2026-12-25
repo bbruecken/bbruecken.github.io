@@ -47,11 +47,10 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Bikes bump into each other in multiplayer. Lean on someone and you both give way; a hard hit from the side or behind can put a rider down, soonest on Pro. The host can switch it off.',
+  'Race gaps are right again after a rider has been put back.',
   'The rider comes off the bike in a crash, thrown the way it happened: over the bars, off the high side, sliding out on the low side, off the back, or into what you hit. The view follows the rider, and the restart waits up to 3 seconds. R or Share restarts at once, as before.',
   'More grip in every mode and on every surface, most of all in corners: you can turn sharper at speed.',
-  'The bike leans in quicker in Weekend and Pro, and leans further in Pro.',
-  'Bikes show what they have been through: scuffs, cracks, bent fenders, plate and levers where they were hit, and smoke after the worst. It is only looks. Restarts keep it; the Start button, a new bike or a new map clears it.',
-  'Finer bikes: a running chain, hoses, exhausts and plastics, and electric bikes look like electric bikes.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -85,9 +84,10 @@ export function startRide(root: HTMLElement): void {
     }
     if (input.device !== 'gamepad') return rumble.stop();
     if (seconds > 0)
-      rumble.play(mixer.update(sampleBike(
-        session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0,
-      ), seconds));
+      rumble.play(mixer.update({
+        ...sampleBike(session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0),
+        knocks: session.knocks, knock: session.knock,
+      }, seconds));
   }
 
   const canvas = el('canvas', { role: 'img' });
@@ -198,6 +198,10 @@ export function startRide(root: HTMLElement): void {
       : [];
     if (riders.length || others)
       scene.setRemote(replay.active ? [] : riders);
+    if (riders.length || others) {
+      session.me = online.me;
+      session.meet(replay.active ? [] : online.solid);
+    }
     others = riders.length;
     net.frame(menuOpen);
   }

@@ -51,7 +51,7 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
-VERSION = "1"                 # of this program; the app restarts an older one
+VERSION = "2"                 # of this program; the app restarts an older one
 STATS_EVERY = 10.0            # how often the log notes each player's line quality
 SEND_HZ = 30
 IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
@@ -291,6 +291,7 @@ class Room:
         self.next_id = 1
         self.host = 0
         self.mode, self.map, self.laps = "free", "test-track", 1
+        self.bump = True           # bikes push each other
         self.phase = "lobby"       # lobby, countdown, racing, results
         self.race = 0
         self.start_at = 0.0        # ms on the room's clock
@@ -430,6 +431,10 @@ class Room:
         mode, track, laps = message.get("mode"), ident(message.get("map")), message.get("laps")
         if self.phase not in ("lobby", "results"):
             return
+        if isinstance(message.get("bump"), bool) and message["bump"] != self.bump:
+            # Only how bikes meet: nothing to start over.
+            self.bump, self.changed = message["bump"], True
+            self.note("bumps", on=self.bump)
         if mode not in ("free", "race") or not track or not isinstance(laps, int) or not number(laps, 1, 20):
             return
         if (mode, track, laps) != (self.mode, self.map, self.laps):
@@ -518,7 +523,7 @@ class Room:
             race = {"n": self.race, "startAt": int(self.start_at), "endsAt": int(self.ends_at), "racers": self.racers,
                     "finished": [{"id": i, "time": t} for i, t in self.finished.items()], "results": self.results}
         return {"t": "room", "host": self.host, "phase": self.phase, "mode": self.mode, "map": self.map,
-                "laps": self.laps, "race": race,
+                "laps": self.laps, "bump": self.bump, "race": race,
                 "players": [{"id": p.id, "name": p.name, "colour": p.colour, "bike": p.bike, "ping": p.ping,
                              "ready": p.ready, "online": p.online,
                              "away": p.online and self.clock() - p.seen_state > 1.5,

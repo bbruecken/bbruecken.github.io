@@ -366,3 +366,15 @@ describe('rejoining a race part way round', () => {
     expect(session.sim.view.position.z).toBeCloseTo(point.z, 0);
   });
 });
+
+it('measures a gap by the latest time round after a rider is put back', () => {
+  const h = new History();
+  for (let d = 0; d <= 100; d += 10) h.add(d, d / 10);
+  // A fall at 100 m, back to the checkpoint at 50 m, and on again from there.
+  for (let d = 50; d <= 100; d += 10) h.add(d, 40 + d / 10);
+  expect(h.timeAt(80)).toBe(48);
+  expect(h.timeAt(30)).toBe(3);
+  // Rolling back a little is not a fall.
+  h.add(99, 60);
+  expect(h.timeAt(100)).toBe(50);
+});

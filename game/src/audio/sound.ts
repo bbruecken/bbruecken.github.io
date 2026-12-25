@@ -17,6 +17,9 @@ export interface SoundSource {
   tyres?: { rear: { slip: number; slipAngle: number } };
   telemetry: { speed: number } | null;
   input: RiderInput | null;
+  /** Knocks from other riders. */
+  knocks?: number;
+  knock?: number;
 }
 
 export function stateOf(src: SoundSource, ground: Ground): SoundState {
@@ -29,6 +32,7 @@ export function stateOf(src: SoundSource, ground: Ground): SoundState {
     frontGrounded: v.front.grounded, rearGrounded: v.rear.grounded,
     slip: tyre?.slip ?? 0, slipAngle: tyre?.slipAngle ?? 0,
     surface: ground.surface(v.position.x, v.position.z), crashed: v.crashed,
+    ...(src.knocks ? { knocks: src.knocks, knock: src.knock ?? 0 } : {}),
     ...(v.fallen ? { hits: v.fallen.hits, impact: v.fallen.impact } : {}),
   };
 }

@@ -24,5 +24,5 @@ Nothing goes to the internet; the only thing fetched from it is the newest build
   connection or a restarted host loses nothing while the tab stays open.
 - Limits: 8 MB a file, 500 MB a player in a session, 2 GB for all sessions together.
 - Only private network addresses are let in. `session.jsonl` holds the events; no IP addresses are written.
-- Bikes pass through each other: there are no collisions between riders yet.
+- Bikes bump into each other; the host can switch that off in the Multiplayer panel.
 - The older Terminal way still works: `npm run host-kit` makes a folder with `Host MotoX.command`.

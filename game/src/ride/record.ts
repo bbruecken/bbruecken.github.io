@@ -2,6 +2,7 @@
  * The session recording: what the sim was fed, tick by tick, with enough to
  * start it the same way and to check that a replay matches. No DOM.
  */
+import type { Push } from '../sim/bump.ts';
 import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ, type RiderPose } from '../contracts/sim.ts';
 import type { PadPresetName, Tuning } from '../input/bindings.ts';
@@ -74,6 +75,8 @@ export interface Attempt {
   damage?: number[];
   /** How the computer kept up. Missing in older recordings. */
   perf?: Perf;
+  /** Knocks from other riders: for each tick with one, its number and the `Push`. */
+  bumps?: number[];
 }
 
 export interface Mark { attempt: number; tick: number; kind: 'bad' | 'good'; note: string }
@@ -178,9 +181,10 @@ export class Recorder {
   }
 
   /** `input` must be the quantised controls the sim is about to be given; `sim` is after the step. */
-  tick(input: RiderInput, sim: MotoSim): void {
+  tick(input: RiderInput, sim: MotoSim, push: Push | null = null): void {
     const a = this.open;
     if (!a) return;
+    if (push) (a.bumps ??= []).push(a.ticks, ...push);
     const flags = +input.shiftUp + 2 * +input.shiftDown + 4 * Math.max(0, POSES.indexOf(input.pose));
     const last = this.lastInput;
     let same = last.length > 0 && last[7] === flags;
@@ -323,6 +327,7 @@ function fault(a: unknown): string | null {
   if (!numbers(a.inputs, RUN)) return 'controls damaged';
   if (!numbers(a.checkpoints, CHECK)) return 'checkpoints damaged';
   if (!numbers(a.frames, FRAME)) return 'frame data damaged';
+  if (a.bumps !== undefined && !numbers(a.bumps, 8)) return 'knocks from other riders damaged';
   if (!Array.isArray(a.changes)) return 'changes damaged';
   let ticks = 0;
   for (let i = 0; i < a.inputs.length; i += RUN) {

@@ -5,6 +5,7 @@
 import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
+import { createBumps, type Bumps, type Other } from '../sim/bump.ts';
 import { createDecks } from '../sim/obstacles.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
@@ -53,6 +54,15 @@ export class RideSession {
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;
+  /** Knocks from other riders, made anew wherever the bike is put. */
+  private bumps!: Bumps;
+  private others: readonly Other[] = [];
+  /** Who this is in a room, to settle which way two on top of each other part. */
+  me = 0;
+  /** Knocks so far, and how hard the last one was, 0 to 1. */
+  knocks = 0;
+  knock = 0;
+  private metBefore = 0;
   /** Marks left on the bike, for the eye only. They outlast a restart; a new bike, a new map or a run from the start line begins with none. */
   readonly damage = new Damage();
 
@@ -92,6 +102,9 @@ export class RideSession {
         sliders: changedSliders(), ...(damage.some((v) => v !== 0) ? { damage } : {}),
       });
     }
+    this.bumps = createBumps({ id: () => this.me, mass: this.spec.mass + this.spec.riderMass, assist: this.config.assist });
+    this.metBefore = 0;
+    this.bumps.set(this.others);
     this.auto = createAutoShift(this.spec);
     this.downFor = 0;
     this.crashReason = null;
@@ -147,6 +160,12 @@ export class RideSession {
     this.respawn();
   }
 
+  /** The other riders that can be bumped into, as seen now. Empty in single player. */
+  meet(others: readonly Other[]): void {
+    this.others = others;
+    this.bumps.set(others);
+  }
+
   /** Changes one of the sim's numbers, for every bike from the next tick. */
   setTuning(path: string, value: number): void {
     writeTuning(path, value);
@@ -181,8 +200,14 @@ export class RideSession {
   tick(raw: RiderInput): RideEvent[] {
     const input = quantise(this.config.autoGearbox ? this.auto(raw, this.sim.view, DT) : raw);
     this.input = input;
-    const step = this.rig.step(input);
-    this.recorder?.tick(input, this.sim);
+    const push = this.others.length ? this.bumps.step(this.sim.view, DT) : null;
+    if (this.bumps.knocks !== this.metBefore) {
+      this.metBefore = this.bumps.knocks;
+      this.knocks++;
+      this.knock = this.bumps.strength;
+    }
+    const step = this.rig.step(input, push ?? undefined);
+    this.recorder?.tick(input, this.sim, push);
     this.previous = this.current;
     this.current = this.rig.snapshot(step.telemetry.pose);
     this.telemetry = step.telemetry;

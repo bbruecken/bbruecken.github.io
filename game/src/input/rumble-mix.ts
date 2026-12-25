@@ -21,6 +21,9 @@ export interface BikeSample {
   /** Knocks of rider and bike after a crash: how many so far, and the last one's speed, m/s. */
   hits?: number;
   impact?: number;
+  /** Knocks from other riders: how many so far, and how hard the last one was, 0 to 1. */
+  knocks?: number;
+  knock?: number;
   /** Over the ground, m/s. */
   speed: number;
   /** Speed towards the ground under the bike, m/s. */
@@ -190,6 +193,12 @@ export function createMixer(options: MixerOptions = {}): Mixer {
     }
 
     const T = MIX.thump;
+    // Another rider's knock is a thump of its own.
+    if (last && (s.knocks ?? 0) > (last.knocks ?? 0)) {
+      thumpAge = 0;
+      bottomed = true;
+      thumpStrength = 0.35 + 0.65 * clamp01(s.knock ?? 0.5);
+    }
     if (thumpAge < T.hold + T.fade) {
       const deepest = Math.max(s.front.compression / s.front.travel, s.rear.compression / s.rear.travel);
       if (!bottomed && thumpAge < T.watchBottom && deepest >= T.bottomed) {

@@ -1,4 +1,5 @@
 /** Runs a recorded attempt through the sim again, tick by tick. No DOM. */
+import type { Push } from '../sim/bump.ts';
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
@@ -144,6 +145,7 @@ export function rerun(
     let next = 0;
     let change = 0;
     let tick = 0;
+    let knock = 0;
     for (const input of decodeInputs(attempt.inputs)) {
       for (; change < attempt.changes.length && attempt.changes[change]!.tick <= tick; change++) {
         const made = attempt.changes[change]!;
@@ -151,7 +153,11 @@ export function rerun(
         if (s) assignSpec(own, fresh(s));
         for (const [path, value] of Object.entries(made.tuning ?? {})) tryTuning(path, value);
       }
-      const step = rig.step(input);
+      // What other riders did to this bike is part of what it was given.
+      const bumps = attempt.bumps;
+      const push = bumps?.[knock] === tick ? (bumps.slice(knock + 1, knock + 8) as unknown as Push) : undefined;
+      if (push) knock += 8;
+      const step = rig.step(input, push);
       tick++;
       if (next < points.length && points[next] === tick) {
         const now = stateOf(rig.sim, tick);

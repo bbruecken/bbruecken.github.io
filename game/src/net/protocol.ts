@@ -183,6 +183,8 @@ export interface Room {
   mode: Mode;
   map: string;
   laps: number;
+  /** Bikes push each other; missing from an older host, which is as on. */
+  bump?: boolean;
   race: Race | null;
   players: PlayerInfo[];
 }

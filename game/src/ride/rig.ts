@@ -3,6 +3,7 @@
  * for every reset, so a recording replays from the same clean start. Used both
  * by the ride and by replays.
  */
+import type { Push } from '../sim/bump.ts';
 import './same-math.ts';
 import type { BikeSpec, FallenView, Ground, Quat, RiderInput, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ, type RiderPose, type SimStep } from '../contracts/sim.ts';
@@ -80,8 +81,8 @@ export class Rig {
     if (launch) this.sim.launch(launch);
   }
 
-  step(input: RiderInput): SimStep {
-    return this.sim.step(input);
+  step(input: RiderInput, push?: Push): SimStep {
+    return this.sim.step(input, push);
   }
 
   snapshot(pose: RiderPose): Snapshot {

@@ -59,7 +59,13 @@ export class History {
   private points: [distance: number, time: number][] = [];
 
   add(distance: number, time: number): void {
-    const last = this.points[this.points.length - 1];
+    let last = this.points[this.points.length - 1];
+    // Put back after a fall: the way from there is ridden again, and it is this time round that
+    // says who is ahead of whom. Smaller steps back are only rolling backwards.
+    if (last && distance < last[0] - 3) {
+      while (this.points.length && this.points[this.points.length - 1]![0] >= distance) this.points.pop();
+      last = this.points[this.points.length - 1];
+    }
     if (last && (distance <= last[0] || time - last[1] < 0.05)) return;
     this.points.push([distance, time]);
     if (this.points.length > 12000) this.points.shift();

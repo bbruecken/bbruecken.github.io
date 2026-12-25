@@ -7,6 +7,7 @@ import type { BikeSpec, RiderInput } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState, TrackPoint } from '../contracts/map.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { BIKES } from '../garage/bikes.ts';
+import type { Other as Bump } from '../sim/bump.ts';
 import { parseAddress } from './address.ts';
 import { createClient, type Client, type SocketLike, type Status } from './client.ts';
 import { RemoteTrack } from './interp.ts';
@@ -58,6 +59,22 @@ export interface Row extends Standing {
 interface Other { track: RemoteTrack; history: History; latest: Sample | null; position: RiderState['position'] | null }
 
 const SEND_EVERY = 1000 / SEND_HZ;
+/** No newer word of a rider than this and they cannot be bumped, ms. */
+const STALE = 700;
+/** Within this a rider is carried forward to now in full, and beyond the second not at all, m. */
+const NEAR = [8, 18] as const;
+
+/** A rider's state carried forward by its age, the less the further off they are. */
+export function nowOf(state: RiderState, age: number, from: RiderState['position']): RiderState {
+  const t = Math.min(0.3, Math.max(0, age));
+  if (t === 0 || state.crashed) return state;
+  const { position: p, velocity: v } = state;
+  const fly = state.frontGrounded || state.rearGrounded ? 0 : 4.9 * t * t;
+  const dx = v.x * t, dy = v.y * t - fly, dz = v.z * t;
+  const far = Math.hypot(p.x + dx - from.x, p.z + dz - from.z);
+  const share = Math.min(1, Math.max(0, (NEAR[1] - far) / (NEAR[1] - NEAR[0])));
+  return share === 0 ? state : { ...state, position: { x: p.x + dx * share, y: p.y + dy * share, z: p.z + dz * share } };
+}
 
 export function createOnline(game: NetGame, options: OnlineOptions) {
   const now = options.now ?? (() => performance.now());
@@ -71,6 +88,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
   let profile: Profile = { name: 'Rider', colour: 0x1f6f8b };
   let bike = 'bike-gas-125';
   const others = new Map<number, Other>();
+  let solid: Bump[] = [];
   let mine = new History();
   let progress: RouteProgress | null = null;
   let progressMap = '';
@@ -281,7 +299,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       client?.send({ t: 'profile', ...who });
     },
     ready: (ready: boolean) => client?.send({ t: 'ready', ready }),
-    setup: (mode: Mode, map: string, laps: number) => client?.send({ t: 'setup', mode, map, laps }),
+    setup: (mode: Mode, map: string, laps: number, bump?: boolean) => client?.send({ t: 'setup', mode, map, laps, bump }),
     /** The host's pick of map, if this player is the host and no race is on. */
     chooseMap(id: string): boolean {
       if (!room || room.host !== me || (room.phase !== 'lobby' && room.phase !== 'results')) return false;
@@ -342,19 +360,31 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       }
       const time = client.now();
       const out: RemoteRider[] = [];
+      const bumps = room.bump !== false;
+      solid = [];
       for (const p of room.players) {
         const other = others.get(p.id);
         if (p.id === me || !other) continue;
         const shown = other.track.show(time, dt);
         other.position = shown?.state.position ?? null;
-        if (shown)
-          out.push({
-            id: p.id, name: p.name, colour: p.colour, spec: BIKES.get(p.bike) ?? BIKES.get('bike-gas-125')!,
-            state: shown.state, respawns: shown.respawns,
+        if (!shown) continue;
+        const spec = BIKES.get(p.bike) ?? BIKES.get('bike-gas-125')!;
+        // Near enough to touch, a rider is shown where they must be by now, not where they
+        // were last heard of: else two side by side would each see the other far behind.
+        const state = bumps ? nowOf(shown.state, (time - shown.time) / 1000, ride.state.position) : shown.state;
+        other.position = state.position;
+        out.push({ id: p.id, name: p.name, colour: p.colour, spec, state, respawns: shown.respawns });
+        // One who has stopped sending is a ghost until they are heard again.
+        if (bumps && !holding() && other.latest && time - other.latest.time < STALE)
+          solid.push({
+            id: p.id, position: state.position, velocity: state.velocity, orientation: state.orientation,
+            rider: state.rider, crashed: state.crashed, respawns: shown.respawns, mass: spec.mass + spec.riderMass,
           });
       }
       return out;
     },
+    /** The riders that can be bumped into, as of the last `frame`. */
+    get solid(): readonly Bump[] { return status === 'open' ? solid : []; },
     /** For tests: how far in the past each rider is shown, ms. */
     delays: () => new Map([...others].map(([id, o]) => [id, o.track.delay])),
   };

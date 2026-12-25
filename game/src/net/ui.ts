@@ -160,7 +160,14 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
   });
   const field = (label: string, node: HTMLElement) => el('label', { class: 'field' }, el('span', {}, label), node);
   const lapsField = field('Laps', laps);
-  const hostBox = el('div', {}, field('Mode', mode), field('Map', map), lapsField);
+  const bumps = el('input', { type: 'checkbox', 'data-test': 'net-bump' });
+  bumps.addEventListener('change', () => {
+    const room = net.room;
+    if (room) net.setup(room.mode, room.map, room.laps, bumps.checked);
+    bumps.blur();
+  });
+  const hostBox = el('div', {}, field('Mode', mode), field('Map', map), lapsField,
+    el('label', { class: 'check' }, bumps, ' Bikes bump into each other'));
   const chosen = el('p', { 'data-test': 'net-chosen' });
   let amReady = false;
   const ready = button('Ready', 'net-ready', () => net.ready(!amReady));
@@ -175,8 +182,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'),
   field('Host address', address), el('div', { class: 'row' }, join));
   const panel = el('details', { class: 'net', 'data-test': 'net' }, el('summary', {}, 'Multiplayer on this network'),
-    offline, lobby, status,
-    el('p', { class: 'marking' }, 'Bikes pass through each other: there are no collisions between riders yet.'));
+    offline, lobby, status);
 
   // ---- Over the ride ----
   const position = el('strong', { 'data-test': 'net-position' });
@@ -224,7 +230,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     const meNow = room.players.find((p) => p.id === net.me);
     amReady = meNow?.ready ?? false;
     const key = JSON.stringify([room.host, room.phase, room.mode, room.map, room.laps, net.me,
-      room.players.map((p) => [p.name, p.colour, p.bike, p.ping, p.ready, p.online, p.away])]);
+      room.players.map((p) => [p.name, p.colour, p.bike, p.ping, p.ready, p.online, p.away]), room.bump]);
     if (key === drawn && !force) return;
     drawn = key;
     const urls = net.addresses;
@@ -241,6 +247,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     const track = MAPS.find((m) => m.id === room.map);
     hostBox.hidden = !net.isHost || !setting;
     mode.value = room.mode;
+    bumps.checked = room.bump !== false;
     map.value = room.map;
     laps.value = String(room.laps);
     lapsField.hidden = room.mode !== 'race' || !track || !getMap(track.id).route.closed;
@@ -248,6 +255,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     const racer = room.race?.racers.some((r) => r.id === net.me);
     setText(chosen, `${room.mode === 'race' ? 'Race' : 'Free ride'} · ${track?.name ?? room.map}` +
       (room.mode === 'race' ? ` · ${room.laps} lap${room.laps > 1 ? 's' : ''}` : '') +
+      (room.bump === false ? ' · bikes pass through each other' : '') +
       (!setting && !racer ? ' · race in progress: ride freely, you are in the next one' : ''));
     ready.hidden = room.mode !== 'race' || !setting;
     ready.textContent = amReady ? 'Not ready' : 'Ready';
