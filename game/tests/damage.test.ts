@@ -4,7 +4,10 @@ import { DEFAULT_TUNING } from '../src/input/bindings.ts';
 import { getMap } from '../src/maps/index.ts';
 import { BikeModel, PLACEHOLDER } from '../src/render/bike.ts';
 import { chainOffset, CHAIN } from '../src/render/bike-mesh.ts';
-import { Damage, HURTS } from '../src/render/damage.ts';
+import { Damage, HURTS, LOOSENS } from '../src/render/damage.ts';
+import { LostParts } from '../src/render/lost-parts.ts';
+import { createShared } from '../src/render/shade.ts';
+import { flatGround } from '../src/sim/index.ts';
 import { prepare } from '../src/ride/player.ts';
 import { parseSession, Recorder } from '../src/ride/record.ts';
 import { simBuild } from '../src/ride/rerun.ts';
@@ -120,4 +123,52 @@ test("another rider's bike works out its own marks from what is seen of it, and 
   expect(bike.uniforms.uHurt.value).toBe(bike.damage.values);
   bike.mud.wash();
   expect(total(bike.damage)).toBe(0);
+});
+
+test('parts come off in a hard blow on their side, stay off, and come back with a mended bike', () => {
+  const lost = (d: Damage) => LOOSENS.filter((_, i) => d.lost & (1 << i));
+  expect(lost(stopped({ x: 0, y: 0, z: 4 }))).toEqual([]);
+  expect(lost(stopped({ x: 0, y: 0, z: 13 }))).toContain('fender');
+  const left = lost(stopped({ x: 10, y: 0, z: 0 }));
+  expect(left).toContain('guardLeft');
+  expect(left).not.toContain('guardRight');
+  const d = stopped({ x: 0, y: 0, z: 13 }), had = d.lost;
+  const back = new Damage();
+  back.load(JSON.parse(JSON.stringify(d.save())));
+  expect(back.lost).toBe(had);
+  d.step(UPRIGHT, { x: 0, y: 0, z: 0 }, true, 1 / 240);
+  expect(d.lost).toBe(had);
+  d.mend();
+  expect(d.lost).toBe(0);
+});
+
+test('a lost part flies from the bike, comes to rest on the ground, and goes when the bike is mended', () => {
+  const model = new BikeModel(PLACEHOLDER), parts = new LostParts(createShared()), ground = flatGround('loam');
+  parts.watch(model, { x: 0, y: 0, z: 12 }, ground, false);
+  expect(parts.lying).toBe(0);
+  model.damage = new Damage();
+  for (let i = 0; i < 6; i++) model.damage.strike(12, { x: i % 2 ? 0.7 : -0.7, y: 0, z: -0.7 });
+  const count = LOOSENS.filter((_, i) => model.damage.lost & (1 << i)).length;
+  expect(count).toBe(LOOSENS.length);
+  parts.watch(model, { x: 0, y: 0, z: 12 }, ground, false);
+  expect(parts.lying).toBe(count);
+  let highest = 0;
+  for (let i = 0; i < 180; i++) {
+    parts.update(1 / 60);
+    for (const { position: p } of parts.group.children) {
+      expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
+      expect(p.y).toBeGreaterThan(-0.001);
+      highest = Math.max(highest, p.y);
+    }
+  }
+  expect(highest).toBeLessThan(3);
+  for (const { position: p } of parts.group.children) expect(p.y).toBeLessThan(0.25);
+  // Put back somewhere with parts missing: they do not come off again.
+  const other = new BikeModel(PLACEHOLDER);
+  other.damage = model.damage;
+  parts.watch(other, { x: 0, y: 0, z: 0 }, ground, true);
+  expect(parts.lying).toBe(count);
+  model.damage.mend();
+  parts.watch(model, { x: 0, y: 0, z: 0 }, ground, false);
+  expect(parts.lying).toBe(0);
 });

@@ -49,6 +49,9 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',
   'What you broke stays broken when you restart. The Start button, a race or another map sets it all up again. A broken fence is no shortcut: nothing counts until you are back where you left the track.',
+  'More to hit: low branches that bend and snap, young trees, bushes and small cactuses, and crates, pallets, barrels, bins, boxes, plant pots and street signs. Trunks stay solid; a hard hit shakes their leaves down.',
+  'Heavy hits knock parts off the bike: front fender, number plate, levers and hand guards. They lie there until you press Start. Looks only: the bike rides the same.',
+  'In multiplayer everyone sees the same things broken, also those who join later. The host needs the new MotoX Host for that.',
   'A new look for every map: skies, distances, trees, ruts and meadows, spectators, city shops, and the rider.',
   'Bikes bump into each other in multiplayer. A hard hit from the side or behind can put a rider down. The host can switch it off.',
   'The rider comes off the bike in a crash, thrown the way it happened, and bikes show their damage.',
@@ -181,7 +184,10 @@ export function startRide(root: HTMLElement): void {
       resume();
     },
     stopping: () => capture.flush(),
+    wrecked: (b) => session.wrecked({ ...b, at: session.world.tick }),
+    adopt: (packed) => session.adopt(packed),
   }, { key: playerKey, build: capture.build });
+  session.onBreak = (b) => online.broke(b);
   const uploader = createUploader({ say: (text) => say(text) });
   const sendRides = (files: RideFiles) => uploader.add(files);
   const net = onlineUi(online, (who) => scene.setLivery(playerLivery(who)));
@@ -189,6 +195,7 @@ export function startRide(root: HTMLElement): void {
   /** Sends this ride and draws the others. Does nothing in single player. */
   function onlineFrame(dt: number, menuOpen: boolean): void {
     session.progress.racing = online.racing;
+    session.shared = online.shares;
     const to = online.upload;
     if (to) {
       uploader.to(to);
@@ -210,7 +217,10 @@ export function startRide(root: HTMLElement): void {
     // No jumping about the track in the middle of a race.
     if (online.racing && online.room?.phase !== 'results') return;
     // From the start line is a new outing, on a clean bike.
-    if (feature === null) scene.wash();
+    if (feature === null) {
+      scene.wash();
+      if (online.shares && online.isHost) online.mend();
+    }
     session.startAt(feature);
     resume();
   };

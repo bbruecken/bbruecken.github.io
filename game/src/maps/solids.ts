@@ -3,6 +3,7 @@ import type { Ground, Solid, SolidKind, Solids } from '../contracts/bike.ts';
 import type { BuiltKind, LooseKind, MapDef, Prop, Theme } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
 import { solidsFrom } from '../sim/cells.ts';
+import { furnish } from './loose.ts';
 
 export { solidsFrom };
 
@@ -71,6 +72,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
   switch (prop.kind) {
     case 'tree': {
       const { radius, height } = trunk(theme, variant);
+      if ((prop.scale ?? 1) < SAPLING) return [round('bush', radius, height)];
       if (theme === 'desert' && variant % 2 === 0 && (prop.scale ?? 1) < SMALL_CACTUS) return [round('cactus', radius, height)];
       return [round('tree', radius, height)];
     }
@@ -103,6 +105,8 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
       return [round('flag', 0.03, 2.9)];
     case 'banner':
       return [box('banner', 0.06, 3, 0.9)];
+    case 'bough':
+      return [box('branch', 0.1, BOUGH.reach - 0.2, BOUGH.heights[variant % 3]! + 0.06, BOUGH.heights[variant % 3]! - 0.06, 0, BOUGH.reach / 2 + 0.1)];
     case 'bush':
       // Its stem: leaves are no hindrance.
       return [round('bush', 0.12, 0.5)];
@@ -121,7 +125,12 @@ export const LOOSE: Record<LooseKind, Part> = {
   carton: box('carton', 0.5, 0.62, 0.44),
   barrel: round('barrel', 0.29, 0.9),
   pot: round('pot', 0.3, 0.72),
+  roadsign: round('sign', 0.04, 2.5),
 };
+/** Low boughs: how far they reach from the middle of the trunk, and how high above its foot they are, by variant. */
+export const BOUGH = { reach: 1.7, heights: [1.12, 1.28, 1.46] } as const;
+/** Trees smaller than this are saplings, no harder than a bush. */
+export const SAPLING = 0.4;
 /** Cactuses smaller than this go over. */
 export const SMALL_CACTUS = 0.8;
 /** Elsewhere fences are crowd barriers of steel. */
@@ -153,8 +162,9 @@ export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground
   return solidsFrom(all);
 }
 
-/** The map with its props made solid. */
-export function withSolids(map: MapDef): MapDef {
+/** The map with its props made solid, and loose things put out to ride into. */
+export function withSolids(bare: MapDef, more = true): MapDef {
+  const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare))] } : bare;
   const ground: Ground = { ...map.ground, solids: solidsOf(map) };
   return { ...map, ground };
 }

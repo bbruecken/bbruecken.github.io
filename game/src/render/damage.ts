@@ -15,7 +15,11 @@ export const HURT = {
   leverLeft: 15, leverRight: 16,
   /** How much it smokes, 0 to 1; fades by itself. */
   smoke: 17,
+  /** Which of `LOOSENS` are gone: a bit for each, in 64ths. */
+  lost: 18,
 } as const;
+/** What a hard enough blow knocks off, by its name in `PART`. */
+export const LOOSENS = ['fender', 'plate', 'leverLeft', 'leverRight', 'guardLeft', 'guardRight'] as const;
 export type Hurt = keyof typeof HURT;
 export const HURTS = Object.keys(HURT).length;
 /** Most that a part ever bends. */
@@ -44,6 +48,16 @@ export class Damage {
 
   get(what: Hurt): number {
     return this.values[HURT[what]]!;
+  }
+
+  /** A bit for each of `LOOSENS` that has come off. */
+  get lost(): number {
+    return Math.round(this.values[HURT.lost]! * 64) & 63;
+  }
+
+  /** Comes off if this blow and the wear it already has are too much for it. */
+  private loosen(what: (typeof LOOSENS)[number], blow: number, worn: number): void {
+    if (blow > 0.3 && blow + 0.35 * worn > 0.95) this.values[HURT.lost] = (this.lost | (1 << LOOSENS.indexOf(what))) / 64;
   }
 
   /** As new. */
@@ -128,6 +142,13 @@ export class Damage {
       this.bend('leverLeft', b * (1.8 * left + 0.9 * above));
       this.bend('leverRight', b * (1.8 * right + 0.9 * above));
     }
+    const { values: v } = this;
+    this.loosen('fender', e * (front + 0.35 * above + 0.25 * side), v[HURT.fender]!);
+    this.loosen('plate', e * (0.95 * front + 0.6 * above + 0.2 * side), v[HURT.plate]!);
+    this.loosen('guardLeft', e * (1.3 * left + 0.35 * front + 0.4 * above), v[HURT.bars]!);
+    this.loosen('guardRight', e * (1.3 * right + 0.35 * front + 0.4 * above), v[HURT.bars]!);
+    this.loosen('leverLeft', e * (1.1 * left + 0.4 * above), v[HURT.leverLeft]!);
+    this.loosen('leverRight', e * (1.1 * right + 0.4 * above), v[HURT.leverRight]!);
     const heavy = e - 0.55;
     if (heavy > 0) this.values[HURT.smoke] = Math.min(1, this.values[HURT.smoke]! + 0.45 + heavy * 1.3);
   }

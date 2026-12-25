@@ -51,7 +51,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
       gBent = position; vHurt = 0.0;
       if ( part > 0 ) {
         vec3 arm = position - uHinges[ part ], w = vec3( 0.0 );
-        if ( part < 11 ) vHurt = part < 9 ? uHurt[ part - 1 ] : uHurt[ 5 ];
+        if ( part < 11 || part > 14 ) vHurt = part < 9 ? uHurt[ part - 1 ] : uHurt[ 5 ];
         if ( part == 1 ) w = vec3( uHurt[ 9 ], uHurt[ 8 ], uHurt[ 8 ] * 0.7 ) * smoothstep( 0.0, 0.35, arm.z );
         else if ( part == 2 ) w = vec3( - uHurt[ 11 ], - uHurt[ 10 ], uHurt[ 10 ] * 0.6 ) * smoothstep( 0.0, 0.35, - arm.z );
         else if ( part == 3 ) w = vec3( uHurt[ 13 ], 0.0, uHurt[ 12 ] );
@@ -64,15 +64,18 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
         else if ( part == 9 || part == 10 ) w = ( part == 9 ? vec3( 0.0, -0.5, -0.65 ) * uHurt[ 15 ] : vec3( 0.0, 0.5, 0.65 ) * uHurt[ 16 ] ) * smoothstep( 0.015, 0.12, abs( arm.x ) );
         else if ( part == 11 ) arm.z += uChain;
         else if ( part == 12 ) arm.z -= uChain;
-        else if ( part >= 13 ) w.x = uChain / ( part == 13 ? CHAIN_REAR : CHAIN_FRONT );
+        else if ( part == 13 || part == 14 ) w.x = uChain / ( part == 13 ? CHAIN_REAR : CHAIN_FRONT );
         gBent = uHinges[ part ] + turnBy( arm, w );
         objectNormal = turnBy( objectNormal, w );
         // The whole bar has turned in its clamps.
-        if ( part == 6 || part == 9 || part == 10 ) {
+        if ( part == 6 || part == 9 || part == 10 || part > 14 ) {
           w = uHinges[ 0 ] * uHurt[ 14 ];
           gBent = turnBy( gBent, w );
           objectNormal = turnBy( objectNormal, w );
         }
+        // Knocked off: LOOSENS in damage.ts.
+        int bit = part == 1 ? 1 : part == 3 ? 2 : part == 9 ? 4 : part == 10 ? 8 : part == 15 ? 16 : part == 16 ? 32 : 0;
+        if ( ( int( uHurt[ 18 ] * 64.0 + 0.5 ) & bit ) != 0 ) gBent = uHinges[ part ];
       }`.replace('CHAIN_REAR', CHAIN.rear.toFixed(4)).replace('CHAIN_FRONT', CHAIN.front.toFixed(4))], ['#include <begin_vertex>', `$&
       transformed = gBent;
       vPaint = color * uTints[ int( surf.z + 0.5 ) ];

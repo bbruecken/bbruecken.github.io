@@ -65,6 +65,8 @@ export interface Peer {
   room: Room | null;
   welcome: { upload?: string; local?: boolean; build?: string | null } | null;
   messages: string[];
+  /** What it was told of things broken, with the phase of the room it knew of by then. */
+  broken: { t: 'broken'; w: number; map: string; all: boolean; list: number[]; phase?: string }[];
   batches: { id: number; sample: Sample }[];
   bytes: number;
   pongs: string[];
@@ -82,7 +84,7 @@ export function open(headers: Record<string, string> = {}): Promise<Peer> {
     sockets.push(socket);
     const key = randomBytes(16).toString('base64');
     const peer: Peer = {
-      socket, status: 0, id: 0, room: null, welcome: null, messages: [], batches: [], bytes: 0, pongs: [], closed: null, ended: false, midFrame: false,
+      socket, status: 0, id: 0, room: null, welcome: null, messages: [], broken: [], batches: [], bytes: 0, pongs: [], closed: null, ended: false, midFrame: false,
       send: (m) => void socket.write(frame(1, Buffer.from(JSON.stringify(m)))),
       raw: (data) => void socket.write(data),
     };
@@ -122,6 +124,7 @@ export function open(headers: Record<string, string> = {}): Promise<Peer> {
           peer.messages.push(m.t);
           if (m.t === 'welcome') [peer.id, peer.welcome] = [m.id, m];
           if (m.t === 'room') peer.room = m;
+          if (m.t === 'broken') peer.broken.push({ ...m, phase: peer.room?.phase });
         } else if (opcode === 2) peer.batches.push(...decodeBatch(new Uint8Array(body)));
         else if (opcode === 8) peer.closed = body.readUInt16BE(0);
         else if (opcode === 9 && !peer.midFrame) socket.write(frame(10, body));

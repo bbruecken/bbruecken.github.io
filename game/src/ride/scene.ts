@@ -7,6 +7,7 @@ import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
 import { createFeel } from '../render/feel.ts';
+import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
 import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createRiders, soil } from '../render/riders.ts';
@@ -39,7 +40,8 @@ export class RideScene {
   private shared = createShared();
   readonly roost = createRoost(undefined, this.shared);
   private scrapes = this.roost.faller();
-  private others = createRiders(this.shared, this.roost);
+  readonly lost = new LostParts(this.shared);
+  private others = createRiders(this.shared, this.roost, this.lost);
   private remote: readonly RemoteRider[] = [];
   private contact = createContact();
   private feel = createFeel();
@@ -73,7 +75,8 @@ export class RideScene {
     this.roost.use(look);
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
-    scene.add(this.roost.group, this.others.group, this.contact.mesh);
+    this.lost.forget(null);
+    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group);
     if (this.bike) {
       scene.add(this.bike.root);
       this.bike.mud.use(this.roost.tones);
@@ -136,6 +139,7 @@ export class RideScene {
     if (old) {
       bike.mud.cover.set(old.mud.cover);
       bike.mud.wet.set(old.mud.wet);
+      this.lost.forget(old);
       old.dispose();
     }
     this.bike = bike;
@@ -163,6 +167,8 @@ export class RideScene {
     placeBike(bike, a, b, blend, snap ? 1 : dt);
 
     const { ground } = session.world;
+    this.lost.watch(bike, view.velocity, ground, snap);
+    this.lost.update(dt);
     const machine = mixVec(a.position, b.position, blend);
     // Off the bike it is the rider who is followed, without a jump.
     const { fallen } = b;
@@ -269,6 +275,7 @@ export class RideScene {
     this.others.dispose();
     this.contact.dispose();
     this.roost.dispose();
+    this.lost.dispose();
     this.bike?.dispose();
     this.renderer.dispose();
   }

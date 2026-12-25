@@ -1,6 +1,7 @@
 /** Everything that belongs to one place: built from its MapDef, and thrown away with it. */
 import { DirectionalLight, FogExp2, HemisphereLight, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { MapDef } from '../contracts/map.ts';
+import { SAPLING } from '../maps/solids.ts';
 import { createBackdrop } from './backdrop.ts';
 import { createFlora } from './flora.ts';
 import { readGround } from './ground-maps.ts';
@@ -56,7 +57,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const wreckage = createWreckage(map, look, shared, props.standIns);
   const flora = createFlora(look, shared, place);
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
-  const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
+  const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree' && (p.scale ?? 1) > SAPLING), backdrop.height);
   if (shafts) scene.add(shafts.mesh);
   const motes = createMotes(map.theme, shared);
   scene.add(motes.mesh);

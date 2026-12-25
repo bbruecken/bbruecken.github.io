@@ -1,5 +1,6 @@
 /** The built tracks: smooth ground, a route that knows where it is, and laps that can be ridden. */
 import '../src/ride/same-math.ts';
+import { SMALL_CACTUS } from '../src/maps/solids.ts';
 import { performance } from 'node:perf_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
@@ -150,7 +151,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
     for (const p of map.props) {
       if (p.kind === 'gate') continue;
       const { s, off } = route.locate(p.x, p.z);
-      expect(off, `${p.kind} at ${s.toFixed(0)}`).toBeGreaterThan(route.halfWidth(s) + (p.kind === 'tree' ? 5 : 0.3));
+      expect(off, `${p.kind} at ${s.toFixed(0)}`).toBeGreaterThan(route.halfWidth(s) + (p.kind !== 'tree' ? 0.3 : (p.scale ?? 1) < SMALL_CACTUS ? 2.2 : 5));
     }
   });
 

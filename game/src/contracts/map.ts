@@ -33,7 +33,7 @@ export type BuiltKind = 'building' | 'block' | 'ramp' | 'plank' | 'car' | 'conta
   | 'planter' | 'skip' | 'streetlight' | 'rail';
 
 /** Light things that stand about to be ridden into. */
-export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
+export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot' | 'roadsign';
 
 /**
  * Something beside the track. Most kinds are solid, as listed with their sizes in
@@ -42,7 +42,7 @@ export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot'
  */
 export interface Prop {
   kind: 'sign' | 'gate' | 'cone' | 'post' | 'flag' | 'banner' | 'bale' | 'tyres' | 'fence' | 'tree' | 'bush' | 'rock'
-    | 'stand' | 'light' | 'tent' | 'arrow' | LooseKind | BuiltKind;
+    | 'stand' | 'light' | 'tent' | 'arrow' | 'bough' | LooseKind | BuiltKind;
   x: number;
   z: number;
   heading: number;

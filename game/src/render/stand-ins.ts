@@ -23,7 +23,7 @@ export class StandIns {
     else this.slots.set(prop, [slot]);
   }
 
-  /** It is instance `i` of a mesh, standing at `home`. A `shadow` is only for what stands. */
+  /** It is instance `i` of a mesh, standing at `home`. A `shadow`, or a picture of it from far, is only for what stands. */
   instance(prop: Prop, mesh: InstancedMesh, i: number, home: Matrix4, shadow = false): void {
     if (!shadow) this.homes.set(prop, home);
     this.add(prop, { mesh, i, home, shadow });

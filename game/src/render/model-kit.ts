@@ -15,7 +15,7 @@ export interface Finish {
 /** Pieces that get marked and bent, as `damage.ts` has them, and those that move as the chain runs. The shader goes by these numbers. */
 export const PART = {
   none: 0, fender: 1, tail: 2, plate: 3, left: 4, right: 5, bars: 6, under: 7, tank: 8, leverLeft: 9, leverRight: 10,
-  chainTop: 11, chainLow: 12, chainRear: 13, chainFront: 14,
+  chainTop: 11, chainLow: 12, chainRear: 13, chainFront: 14, guardLeft: 15, guardRight: 16,
 } as const;
 export type Part = keyof typeof PART;
 

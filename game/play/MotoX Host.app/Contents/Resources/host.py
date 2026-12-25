@@ -51,12 +51,14 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
-VERSION = "2"                 # of this program; the app restarts an older one
+VERSION = "3"                 # of this program; the app restarts an older one
 STATS_EVERY = 10.0            # how often the log notes each player's line quality
 SEND_HZ = 30
 IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
 STOP_AFTER = 6.0              # for players to send their last rides, s
 UPLOADS_AT_ONCE = 4
+MAX_BROKEN = 4000             # things broken on one map
+MAX_BREAKS = 64               # of them in one message
 LEFT_MAY_SEND = 60.0          # a player who just left may still send rides, s
 
 PRIVATE = [ipaddress.ip_network(n) for n in
@@ -300,6 +302,10 @@ class Room:
         self.finished = {}         # id -> ms
         self.results = []
         self.changed = True
+        self.world = 1             # counts how often everything was set up again
+        self.broken = {}           # thing -> [stage, direction, strength]
+        self.news = []             # broken since the last relay, four numbers each
+        self.mended = False
 
     def now(self):
         """ms since the room opened: the clock every player syncs to."""
@@ -345,6 +351,8 @@ class Room:
         # An empty room takes the map its first player has on screen.
         track = ident(message.get("map"))
         if track and self.phase == "lobby" and not any(p.online for p in self.players.values()):
+            if track != self.map:
+                self.mend()
             self.map, self.laps = track, 1
         host = self.players.get(self.host)
         # The player on the hosting computer leads; otherwise whoever came first.
@@ -416,6 +424,8 @@ class Room:
                 self.check_start()
         elif kind == "finish":
             self.finish(player, message)
+        elif kind == "broke":
+            self.broke(message)
         elif player.id != self.host:
             return
         elif kind == "setup":
@@ -423,9 +433,47 @@ class Room:
         elif kind == "start":
             if self.phase in ("lobby", "results") and self.mode == "race":
                 self.start()
+        elif kind == "mend":
+            if self.phase in ("lobby", "results"):
+                self.mend()
         elif kind == "abort":
             if self.phase != "lobby":
                 self.to_lobby()
+
+    # ---- What is broken: the same for everyone, first come first served ---
+
+    def broke(self, message):
+        things = message.get("list")
+        # Broken before word came that everything stands again: too late.
+        if message.get("w") != self.world or not isinstance(things, list) or len(things) % 4 or len(things) > 4 * MAX_BREAKS:
+            return
+        for i in range(0, len(things), 4):
+            thing = things[i:i + 4]
+            if not all(type(v) is int and low <= v <= high for v, low, high in zip(thing, (0, 1, 0, 0), (65535, 2, 255, 255))):
+                return
+            had = self.broken.get(thing[0])
+            if (had and had[0] >= thing[1]) or (not had and len(self.broken) >= MAX_BROKEN):
+                continue
+            self.broken.pop(thing[0], None)
+            self.broken[thing[0]] = thing[1:]
+            self.news += thing
+
+    def mend(self):
+        self.world += 1
+        self.broken, self.news, self.mended = {}, [], True
+
+    def wreckage(self):
+        """Everything that is broken, for someone who has just come in."""
+        return {"t": "broken", "w": self.world, "map": self.map, "all": True,
+                "list": [v for n, rest in self.broken.items() for v in [n] + rest]}
+
+    def broken_news(self):
+        """The message for everyone, or None if there is nothing new."""
+        news, self.news = self.news, []
+        if self.mended:
+            self.mended = False
+            return self.wreckage()
+        return {"t": "broken", "w": self.world, "map": self.map, "all": False, "list": news} if news else None
 
     def setup(self, message):
         mode, track, laps = message.get("mode"), ident(message.get("map")), message.get("laps")
@@ -438,6 +486,8 @@ class Room:
         if mode not in ("free", "race") or not track or not isinstance(laps, int) or not number(laps, 1, 20):
             return
         if (mode, track, laps) != (self.mode, self.map, self.laps):
+            if track != self.map:
+                self.mend()
             self.mode, self.map, self.laps = mode, track, laps
             self.note("map", mode=mode, map=track, laps=laps)
             self.to_lobby()
@@ -459,6 +509,7 @@ class Room:
         if not online:
             return
         self.race += 1
+        self.mend()
         self.racers = [{"id": p.id, "slot": i} for i, p in enumerate(online)]
         self.finished, self.results, self.ends_at = {}, [], 0.0
         for p in self.players.values():
@@ -737,6 +788,7 @@ class Server:
             sock.json({"t": "welcome", "v": PROTOCOL, "id": player.id, "now": self.room.now(),
                        "addresses": self.addresses, "build": self.build, "local": player.local,
                        "upload": player.token if self.store else None})
+            sock.json(self.room.wreckage())
             sock.json(self.room.snapshot())
             self.room.check_start()
         elif kind == "bye":
@@ -807,6 +859,12 @@ class Server:
             await asyncio.sleep(TICK)
             self.room.tick()
             self.relay()
+            news = self.room.broken_news()
+            if news:
+                # Before the room: a race begins with everything standing.
+                for p in self.room.players.values():
+                    if p.socket is not None:
+                        p.socket.json(news)
             now = time.monotonic()
             if any(p.online for p in self.room.players.values()):
                 self.used_at = now

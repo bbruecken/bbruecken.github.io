@@ -13,6 +13,7 @@ import { TICK_HZ } from '../contracts/sim.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
 import type { Livery } from './decals.ts';
+import type { LostParts } from './lost-parts.ts';
 import type { Roost, SprayBody, SpraySource } from './roost-layer.ts';
 import type { TumbleDust } from './tumble-dust.ts';
 import { under } from './under.ts';
@@ -153,7 +154,7 @@ export interface RidersView {
 
 const hot = new Vector3(), up = new Vector3(0, 1, 0), lie = new Vector3(), turn = new Quaternion(), about = new Quaternion();
 
-export function createRiders(shared: Shared, roost: Roost): RidersView {
+export function createRiders(shared: Shared, roost: Roost, lost: LostParts): RidersView {
   const group = new Group();
   const all = new Map<number, Other>();
   const parts: BikeParts = { frontTravel: 0, rearTravel: 0, frontSpin: 0, rearSpin: 0, steer: 0, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0 };
@@ -171,6 +172,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
     group.add((o.tag = nameTag(r.name, r.colour)));
   };
   const remove = (id: number, o: Other) => {
+    lost.forget(o.model);
     o.model.dispose();
     o.tag.removeFromParent();
     o.tag.material.map?.dispose();
@@ -246,6 +248,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
         const { view: fallen } = o.tumble;
         if (fallen) o.model.fall(fallen, fallen, 1);
         o.model.uniforms.uSunlit.value = sunAt(origin.x, origin.z);
+        lost.watch(o.model, s.velocity, ground, jumped);
 
         if (dt > 0) {
           const f = rotate(s.orientation, { x: 0, y: 0, z: 1 }), flat = Math.hypot(f.x, f.z) || 1;

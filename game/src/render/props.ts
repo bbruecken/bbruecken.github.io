@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { foliageTexture } from './foliage-texture.ts';
+import { boughShape } from './bough.ts';
 import { builtShape, SkinKit } from './built.ts';
 import { skinMaterial } from './city-skins.ts';
 import { stand, SWAY } from './crowd.ts';
@@ -340,7 +341,8 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     list.forEach((p, i) => {
       const home = at(p);
       m.setMatrixAt(i, home);
-      standIns.instance(p, m, i, home);
+      // The picture of a tree always stands upright: gone once the tree does not.
+      standIns.instance(p, m, i, home, far.includes(material));
       if (tint) m.setColorAt(i, tint(p));
     });
     m.castShadow = cast;
@@ -448,6 +450,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
       swaps.push({ near: close, far: away, centre: sphere.center.clone(), radius: sphere.radius });
     }
   }
+  for (const { variant, list } of heaps('bough', 3)) instance(keep(boughShape(theme, variant)), leaf, list, false, leafTint);
   const thorny = groves.filter((g) => isCactus(g.kind, g.variant));
   if (thorny.length > 0) {
     const shape = keep(cactus(new Kit()));
@@ -568,7 +571,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   // Soft dark where things meet the ground: the sun's own shade is baked, this is the light of the sky they keep out.
   const ROUND: Partial<Record<Prop['kind'], readonly [wide: number, long: number]>> = {
     tree: [1.5, 1.5], bush: [0.95, 0.95], rock: [1.05, 0.9], bale: [0.62, 0.95], tyres: [0.62, 0.62], cone: [0.3, 0.3], fence: [0.35, 1.45],
-    tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], crate: [0.5, 0.5], pallet: [0.7, 0.8], bin: [0.42, 0.42], carton: [0.4, 0.48], barrel: [0.45, 0.45], pot: [0.45, 0.45], post: [0.2, 0.2], banner: [0.25, 1.6],
+    tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], crate: [0.5, 0.5], pallet: [0.7, 0.8], bin: [0.42, 0.42], carton: [0.4, 0.48], barrel: [0.45, 0.45], roadsign: [0.16, 0.16], pot: [0.45, 0.45], post: [0.2, 0.2], banner: [0.25, 1.6],
   };
   const resting = placed.filter((p) => ROUND[p.kind]);
   if (resting.length > 0) {

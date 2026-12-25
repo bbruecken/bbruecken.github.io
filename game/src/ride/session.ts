@@ -6,7 +6,7 @@ import type { BikeSpec, BikeView, Break, RiderInput, Vec3 } from '../contracts/b
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBumps, type Bumps, type Other } from '../sim/bump.ts';
-import { pack, World } from '../sim/breaks.ts';
+import { pack, PACKED, World } from '../sim/breaks.ts';
 import { blowOf, harm, type Stuff } from '../sim/stuff.ts';
 import { createDecks } from '../sim/obstacles.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
@@ -16,7 +16,7 @@ import { Damage } from '../render/damage.ts';
 import { TUNING, writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import type { Controller, Recorder } from './record.ts';
-import { mapHash } from './rerun.ts';
+import { LONG_AGO, mapHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
 import { applyFeel, buildSpec, changedSliders, type RideConfig } from './setup.ts';
 import { Progress, type FeatureId } from './track.ts';
@@ -195,6 +195,13 @@ export class RideSession {
   /** In a room everyone sees the same mess, so one player's start button does not clear it. */
   shared = false;
 
+  /** All that is broken here, as everyone in the room has it. A new attempt, as a recording cannot take back a break. */
+  adopt(packed: readonly number[]): void {
+    const things = (list: readonly number[]) => list.reduce<string[]>((all, _, i) => (i % PACKED ? all : [...all, list.slice(i, i + PACKED).join()]), []).sort().join(' ');
+    if (things(packed) === things(pack(this.world.list))) return;
+    this.again(() => this.world.load(packed, LONG_AGO));
+  }
+
   /** Another player broke something. */
   wrecked(b: Break): void {
     if (this.world.set(b, true)) this.recorder?.wreck(b);
@@ -221,11 +228,16 @@ export class RideSession {
       this.recorder?.change({ config: next, spec: this.spec });
       return;
     }
+    this.again(() => this.build());
+  }
+
+  /** Puts a new sim where the bike is, at the speed it has, after a change that needs one. */
+  private again(change: () => void): void {
     const { position, velocity, orientation, crashed } = this.sim.view;
     const riding = !crashed && this.current.rearGrounded;
     this.recorder?.finalCheck(this.sim);
     this.recorder?.close('rebuild');
-    this.build();
+    change();
     if (!riding) return this.respawn();
     const forward = rotate(orientation, { x: 0, y: 0, z: 1 });
     this.place(position.x, position.z, Math.atan2(forward.x, forward.z), { x: velocity.x, y: 0, z: velocity.z }, position.y);

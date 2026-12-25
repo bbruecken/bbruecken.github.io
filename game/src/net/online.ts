@@ -3,10 +3,11 @@
  * the other riders. Nothing here opens a connection until `join` is called, so
  * single player is untouched.
  */
-import type { BikeSpec, RiderInput } from '../contracts/bike.ts';
+import type { BikeSpec, Break, RiderInput } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState, TrackPoint } from '../contracts/map.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { BIKES } from '../garage/bikes.ts';
+import { pack, PACKED, unpack } from '../sim/breaks.ts';
 import type { Other as Bump } from '../sim/bump.ts';
 import { parseAddress } from './address.ts';
 import { createClient, type Client, type SocketLike, type Status } from './client.ts';
@@ -26,6 +27,10 @@ export interface NetGame {
   raceStarting(): void;
   /** The host is about to stop. */
   stopping?(): void;
+  /** Someone broke something, or this rider's own break as the host has it. */
+  wrecked?(b: Break): void;
+  /** All that is broken on this map, as `pack` makes it: nothing else is. */
+  adopt?(packed: readonly number[]): void;
 }
 
 /** This computer's own ride at this moment. */
@@ -61,6 +66,8 @@ export interface Row extends Standing {
 interface Other { track: RemoteTrack; history: History; latest: Sample | null; position: RiderState['position'] | null }
 
 const SEND_EVERY = 1000 / SEND_HZ;
+/** Between messages about things broken, ms, and things in one: the host allows few messages. */
+const BREAKS_EVERY = 200, BREAKS_MOST = 64;
 /** No newer word of a rider than this and they cannot be bumped, ms. */
 const STALE = 700;
 /** Within this a rider is carried forward to now in full, and beyond the second not at all, m. */
@@ -109,6 +116,10 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
   let frames = 0;
   let framed = 0;
   let listener = () => {};
+  /** What is broken as the host has it, by thing, or null while the host says nothing about that. */
+  let mess: { w: number; map: string; things: Map<number, Break> } | null = null;
+  let pending: Break[] = [];
+  let told = -Infinity;
 
   const mapNow = (): MapDef | null => (room && MAPS.some((m) => m.id === room!.map) ? getMap(room.map) : null);
   const serverNow = () => client?.now() ?? 0;
@@ -156,10 +167,31 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     }
   }
 
+  const adopt = () => {
+    if (mess && mess.map === game.mapId()) game.adopt?.(pack([...mess.things.values(), ...pending]));
+  };
+  function onBroken(m: Extract<HostMessage, { t: 'broken' }>): void {
+    if (m.all) {
+      // Those made before everything was set up again are gone; those the host has not heard of yet are not.
+      if (mess?.w !== m.w || mess.map !== m.map) pending = [];
+      mess = { w: m.w, map: m.map, things: new Map() };
+    }
+    if (!mess || mess.w !== m.w) return;
+    for (let i = 0; i < m.list.length; i += PACKED) {
+      const b = unpack(m.list, i, 0);
+      mess.things.delete(b.n);
+      mess.things.set(b.n, b);
+      if (!m.all && mess.map === game.mapId()) game.wrecked?.(b);
+    }
+    if (m.all) adopt();
+  }
+
   function onRoom(next: Room): void {
     room = next;
+    const from = game.mapId();
     if (next.map !== game.mapId() && !game.useMap(next.map))
       why = `This copy of the game does not have the map "${next.map}". Everyone needs the same version.`;
+    if (game.mapId() !== from) adopt();
     for (const id of others.keys()) if (!next.players.some((p) => p.id === id && p.online)) others.delete(id);
     const race = next.race;
     if (race && (next.phase === 'countdown' || next.phase === 'racing') && race.startAt !== raced) lineUp(next);
@@ -177,6 +209,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       upload = typeof m.upload === 'string' ? m.upload : '';
       stopping = false;
     } else if (m.t === 'room') onRoom(m);
+    else if (m.t === 'broken') onBroken(m);
     else if (m.t === 'stopping') {
       stopping = true;
       game.stopping?.();
@@ -292,6 +325,8 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       why = '';
       me = 0;
       raced = -1;
+      mess = null;
+      pending = [];
       hostBuild = upload = '';
       local = stopping = false;
       listener();
@@ -308,6 +343,14 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       client?.send({ t: 'setup', mode: room.mode, map: id, laps: getMap(id).route.closed ? getMap(id).laps : 1 });
       return true;
     },
+    /** True if everyone in the room sees the same things broken. */
+    get shares() { return mess !== null; },
+    /** This rider broke something. */
+    broke(b: Break): void {
+      if (mess && mess.map === game.mapId()) pending.push(b);
+    },
+    /** Sets everything up again for everyone: the host may, between races. */
+    mend: () => client?.send({ t: 'mend' }),
     start: () => client?.send({ t: 'start' }),
     abort: () => client?.send({ t: 'abort' }),
 
@@ -342,6 +385,10 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       if (framed >= 10_000) {
         client.send({ t: 'stats', fps: (1000 * frames) / framed });
         frames = framed = 0;
+      }
+      if (mess && pending.length > 0 && now() - told > BREAKS_EVERY) {
+        told = now();
+        client.send({ t: 'broke', w: mess.w, list: pack(pending.splice(0, BREAKS_MOST)) });
       }
       const t = raceTime();
       if (racing() && room.phase !== 'results' && t > 0) {

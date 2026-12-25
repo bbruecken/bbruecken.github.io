@@ -23,7 +23,7 @@ function asBark(wood: Kit): BufferGeometry {
 }
 
 /** Leaves as they are gathered: the low ones apart. */
-class Crown {
+export class Crown {
   private high = new Kit();
   private low = new Kit();
   readonly wood = new Kit().color(BROWN, 0.8);

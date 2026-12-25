@@ -1,10 +1,10 @@
 /** Light things that stand about to be ridden into, at the sizes of `LOOSE` in `maps/solids.ts`. */
 import type { BufferGeometry } from 'three';
 import type { LooseKind } from '../contracts/map.ts';
-import { Kit } from './kit.ts';
+import { Kit, type P3 } from './kit.ts';
 import { seeded } from './rand.ts';
 
-export const LOOSE_LOOKS: readonly LooseKind[] = ['crate', 'pallet', 'bin', 'carton', 'barrel', 'pot'];
+export const LOOSE_LOOKS: readonly LooseKind[] = ['crate', 'pallet', 'bin', 'carton', 'barrel', 'pot', 'roadsign'];
 export const WOOD = 0xb08d5a;
 const BINS = [0x2f6b46, 0x3d4a57, 0x2f5f9a] as const;
 const BARRELS = [0x2a62b8, 0xd8d3c6, 0xd8622a] as const;
@@ -72,4 +72,28 @@ function pot(n: number): BufferGeometry {
   return k.build();
 }
 
-export const looseShape = (kind: LooseKind, n: number): BufferGeometry => ({ crate, pallet, bin, carton, barrel, pot })[kind](n);
+/** A street sign on a pole: a round one, a triangle or a plate, facing -Z and back. */
+function roadsign(n: number): BufferGeometry {
+  const k = new Kit().color(0x9aa1a8).bar([0, -0.2, 0], [0, 2.5, 0], 0.03, 0.03, 7);
+  const disc = (hex: number, r: number, z: number, sides: number, turn = 0) => {
+    const y = 2.15, p = (i: number): P3 => [r * Math.sin(turn + (i / sides) * 2 * Math.PI), y + r * Math.cos(turn + (i / sides) * 2 * Math.PI), z];
+    k.color(hex);
+    for (let i = 0; i < sides; i += 1) k.quad(p(z < 0 ? i : i + 1), p(z < 0 ? i + 1 : i), [0, y, z], [0, y, z]);
+  };
+  if (n === 0) {
+    disc(0xb3281e, 0.33, -0.036, 18);
+    disc(0xf1efe8, 0.25, -0.038, 18);
+    k.color(0x17191c).box([0.05, 0.22, 0.004], [-0.07, 2.15, -0.041]).box([0.05, 0.22, 0.004], [0.07, 2.15, -0.041]);
+    disc(0x7f868d, 0.33, 0.036, 18);
+  } else if (n === 1) {
+    disc(0xb3281e, 0.42, -0.036, 3, 0);
+    disc(0xf1efe8, 0.28, -0.038, 3, 0);
+    disc(0x7f868d, 0.42, 0.036, 3, 0);
+  } else {
+    k.color(0x1f5fa8).box([0.56, 0.56, 0.02], [0, 2.15, -0.045]).color(0xf1efe8).box([0.09, 0.34, 0.004], [-0.08, 2.15, -0.057])
+      .box([0.2, 0.08, 0.004], [0.04, 2.28, -0.057]).box([0.2, 0.08, 0.004], [0.04, 2.13, -0.057]).box([0.08, 0.2, 0.004], [0.11, 2.2, -0.057]);
+  }
+  return k.build();
+}
+
+export const looseShape = (kind: LooseKind, n: number): BufferGeometry => ({ crate, pallet, bin, carton, barrel, pot, roadsign })[kind](n);

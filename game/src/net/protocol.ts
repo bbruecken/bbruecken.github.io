@@ -200,6 +200,12 @@ export type HostMessage =
     /** Proves who is sending when rides are uploaded. */
     upload?: string | null;
   }
+  /**
+   * Things on the map that are broken, four numbers each as `pack` in sim/breaks.ts makes them:
+   * news, or with `all` the whole list. `w` counts how often everything was set up again.
+   * An older host never sends it; then nobody's breaks are shared.
+   */
+  | { t: 'broken'; w: number; map: string; all: boolean; list: number[] }
   /** The host is about to stop: last rides, please. */
   | { t: 'stopping' }
   | { t: 'sync'; c: number; s: number };
@@ -222,6 +228,12 @@ export function parseMessage(text: string): HostMessage | null {
   if (m.t === 'stopping') return { t: 'stopping' };
   if (m.t === 'welcome') {
     const ok = num(m.id) && num(m.now) && Array.isArray(m.addresses) && m.addresses.every((a) => typeof a === 'string');
+    return ok ? (m as unknown as HostMessage) : null;
+  }
+  if (m.t === 'broken') {
+    const { list: things } = m;
+    const ok = num(m.w) && typeof m.map === 'string' && typeof m.all === 'boolean' && Array.isArray(things) &&
+      things.length % 4 === 0 && things.length <= 20_000 && things.every((v) => Number.isInteger(v) && v >= 0 && v <= 65535);
     return ok ? (m as unknown as HostMessage) : null;
   }
   if (m.t !== 'room') return null;

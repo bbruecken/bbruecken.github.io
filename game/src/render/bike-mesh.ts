@@ -439,7 +439,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       else k.use(F.black).box([0.022, 0.026, 0.026], [0.165, 0.163, -0.008]).use(F.red).bar([0.165, 0.17, -0.02], [0.165, 0.172, -0.026], 0.006, undefined, 8);
     }
     // Hand guards.
-    k.use(F.plastic).dirt('front', 0.6).sheet(6, 3, (i, j) => {
+    k.part(s > 0 ? 'guardLeft' : 'guardRight').use(F.plastic).dirt('front', 0.6).sheet(6, 3, (i, j) => {
       const t = i / 6;
       return [s * (0.21 + 0.21 * t), 0.115 + 0.062 * (j / 3) + 0.02 * Math.sin(t * Math.PI), 0.03 + 0.045 * Math.sin((0.15 + t * 0.8) * Math.PI)];
     }, false, new Vector3(0, 0, 1));
@@ -447,7 +447,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       const t = i / 6;
       return [s * (0.21 + 0.21 * t), 0.115 + 0.062 * (j / 3) + 0.02 * Math.sin(t * Math.PI), 0.026 + 0.045 * Math.sin((0.15 + t * 0.8) * Math.PI)];
     }, false, new Vector3(0, 0, -1));
-    k.dirt('front', 0.2);
+    k.part('bars').dirt('front', 0.2);
   }
   if (electric && fine) k.use(F.black).box([0.085, 0.014, 0.05], [0, 0.205, 0.0], [0.5, 0, 0]).use(F.screen).box([0.074, 0.004, 0.04], [0, 0.2125, -0.004], [0.5, 0, 0]);
   k.part('none');

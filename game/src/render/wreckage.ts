@@ -9,7 +9,7 @@ import {
 import type { Break, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { MapDef, Prop } from '../contracts/map.ts';
-import { woodenFences } from '../maps/solids.ts';
+import { BOUGH, woodenFences } from '../maps/solids.ts';
 import { SHOVED, speedOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
 import { barrelColour, binColour, CLAY, WOOD } from './loose.ts';
 import { TEAM } from './props.ts';
@@ -26,7 +26,7 @@ const G = 9.81;
 const UP = new Vector3(0, 1, 0);
 
 /** How a thing goes over in one piece: height of its middle, and of its middle once it lies. */
-interface Fall { middle: number; lies: number; /** Which way it is thin: it lands on that. */ thin?: 'along' | 'across'; /** Extra turns for each m/s, and the most. */ turns?: number; most?: number; rolls?: number; squash?: number; hop?: number }
+interface Fall { middle: number; /** How far ahead of its foot the middle is. */ out?: number; /** It lay level to begin with, and drops. */ level?: boolean; lies: number; /** Which way it is thin: it lands on that. */ thin?: 'along' | 'across'; /** Extra turns for each m/s, and the most. */ turns?: number; most?: number; rolls?: number; squash?: number; /** Angle it ends at, if it does not go all the way over. */ over?: number; hop?: number }
 const FALLS: Partial<Record<Prop['kind'], Fall>> = {
   cone: { middle: 0.18, lies: 0.13, turns: 0.12, most: 3, hop: 1.5 },
   post: { middle: 0.65, lies: 0.05, turns: 0.05, most: 1 },
@@ -38,9 +38,13 @@ const FALLS: Partial<Record<Prop['kind'], Fall>> = {
   bin: { middle: 0.45, lies: 0.26, turns: 0, rolls: 0.27 },
   barrel: { middle: 0.45, lies: 0.28, turns: 0, rolls: 0.28, hop: 0.7 },
   carton: { middle: 0.22, lies: 0.1, turns: 0.1, most: 2, squash: 0.45, hop: 1.3 },
-  bush: { middle: 0.35, lies: 0.2, squash: 0.6, hop: 0.2 },
+  roadsign: { middle: 1.25, lies: 0.06, hop: 0.5 },
+  bush: { middle: 0.35, lies: 0.1, squash: 0.5, hop: 0.2, over: 0.6 },
   tree: { middle: 1.8, lies: 0.24, hop: 0 },
+  bough: { middle: 1.28, lies: 0.12, out: BOUGH.reach / 2 + 0.1, level: true, hop: 0.3 },
 };
+/** Of leaves. */
+const SAPLINGS: Fall = { middle: 4.5, lies: 1.1, hop: 0 };
 
 class Piece {
   live = false;
@@ -75,6 +79,12 @@ function hop(up: number, t: number): number {
     up *= 0.36;
   }
   return 0;
+}
+
+/** Height of something `t` s after it flew off with `up`: it falls to `to`, and bounces there. */
+export function heightAt(from: number, to: number, up: number, t: number): number {
+  const down = (up + Math.sqrt(up * up + 2 * G * Math.max(0, from - to))) / G;
+  return t < down ? Math.max(to, from + up * t - 0.5 * G * t * t) : to + hop(0.3 * (G * down - up), t - down);
 }
 
 class Pieces {
@@ -132,10 +142,7 @@ class Pieces {
         v.z += 0.18 * Math.cos(t * 2.3 + p.order) * (1 - s);
       } else {
         // Falls from where it was, then bounces along the ground.
-        const drop = Math.max(0, p.from.y - p.to.y);
-        const down = (p.up + Math.sqrt(p.up * p.up + 2 * G * drop)) / G;
-        v.y = t < down ? Math.max(p.to.y, p.from.y + p.up * t - 0.5 * G * t * t) : p.to.y + hop(0.3 * (G * down - p.up), t - down);
-        if (s >= 1) v.y = p.to.y;
+        v.y = s < 1 ? heightAt(p.from.y, p.to.y, p.up, t) : p.to.y;
       }
       q.setFromAxisAngle(p.axis, p.spin * (1 - ease)).multiply(p.end);
       mesh.setMatrixAt(i, m.compose(v, q, one.copy(p.size).multiplyScalar(bare)));
@@ -229,7 +236,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       case 'post':
         splinters(4, 0xe7e3d6, 0.3);
         return false;
-      case 'sign': case 'arrow':
+      case 'sign': case 'arrow': case 'roadsign':
         splinters(4, 0x4a4e54, 0.3, 0.1);
         return false;
       case 'fence': {
@@ -285,11 +292,21 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         for (let i = 0; i < 9; i++)
           fling(bits, b, home, next, { size: [0.07, 0.01, 0.26], hex: 0x4d7a35, at: [(next() - 0.5) * 0.3, 0.55, (next() - 0.5) * 0.3], far: 0.8 });
         return true;
+      case 'bough': {
+        const y = BOUGH.heights[(prop.variant ?? 0) % 3]!;
+        for (let i = 0; i < 9; i++)
+          fling(bits, b, home, next, { size: [0.05 + 0.06 * next(), 0.006, 0.04 + 0.04 * next()], hex: leafColour(next), light: 1.3, at: [(next() - 0.5) * 0.5, y, 0.6 + next()], far: 0.4, wide: 0.6, sail: true });
+        for (let i = 0; i < 3; i++) fling(bits, b, home, next, { size: [0.02, 0.014, 0.1 + 0.12 * next()], hex: 0x8a6a48, at: [0, y, 0.25], up: 1.2 });
+        return false;
+      }
       case 'bush':
         leaves(b, home, next, 14, 0.2, 0.9, 1);
         return false;
       case 'tree':
-        // Only a small cactus gives.
+        if (theme !== 'desert') {
+          leaves(b, home, next, 12, 0.3 / (prop.scale ?? 1), 1.8 / (prop.scale ?? 1), 1 / (prop.scale ?? 1));
+          return false;
+        }
         for (let i = 0; i < 8; i++)
           fling(bits, b, home, next, { size: [0.12, 0.06 + 0.06 * next(), 0.14], hex: 0x5d7440, at: [0, 0.3 + 0.8 * next(), 0] });
         return false;
@@ -302,6 +319,13 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   function pose(o: Moving, t: number): boolean {
     const { b, prop, home, start, end } = o;
     const speed = speedOf(b), way = wayOf(b), size = prop.scale ?? 1;
+    if (b.stage === 1 && prop.kind === 'bough') {
+      // About the trunk.
+      const side = Math.cos(prop.heading) * way.x - Math.sin(prop.heading) * way.z;
+      const swing = Math.sign(side) * (0.15 + 0.5 * Math.exp(-t * 3.5) * Math.cos(t * 13)) * Math.min(1, t * 14);
+      m.makeRotationY(prop.heading + swing).setPosition(v.setFromMatrixPosition(home));
+      return t > 1.6;
+    }
     if (b.stage === 1) {
       const pushed = SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'bale');
       const s = Math.min(1, t / 0.45), ease = 1 - (1 - s) * (1 - s);
@@ -313,7 +337,8 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       m.copy(home).setPosition(0, 0, 0).premultiply(m2.makeRotationFromQuaternion(q)).setPosition(v);
       return t > 1.6;
     }
-    const f = FALLS[prop.kind]!;
+    const f = prop.kind === 'tree' && theme !== 'desert' ? SAPLINGS : FALLS[prop.kind]!;
+    if (f.level) return drops(o, t, f);
     const far = Math.hypot(end.x - start.x, end.z - start.z);
     const time = Math.min(1.8, Math.max(0.55, far > 0.1 ? (2.4 * far) / Math.max(1, speed) : 0.55) + 0.25);
     const s = Math.min(1, t / time), ease = 1 - (1 - s) * (1 - s);
@@ -328,7 +353,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     } else if (f.rolls) [fx, fz] = [way.z, -way.x];
     const turns = Math.min(f.most ?? 0, Math.round((f.turns ?? 0) * speed));
     const over = Math.min(1, t / Math.min(time, 0.5 + 0.25 * turns));
-    const angle = (Math.PI / 2 + 2 * Math.PI * turns) * (1 - (1 - over) * (1 - over));
+    const angle = ((f.over ?? Math.PI / 2) + 2 * Math.PI * turns) * (1 - (1 - over) * (1 - over));
     const n = ground.normal(end.x, end.z);
     // Along the slope only once it lies.
     q.setFromUnitVectors(UP, v2.set(n.x, n.y, n.z)).slerp(q2.identity(), 1 - over);
@@ -345,6 +370,20 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     return t > Math.max(time, 1.2);
   }
 
+  /** A bough: yields and swings back, or comes off and falls. */
+  function drops({ b, prop, start, end }: Moving, t: number, f: Fall): boolean {
+    const way = wayOf(b), h = prop.heading, high = BOUGH.heights[(prop.variant ?? 0) % 3]!, out = f.out!;
+    const drop = Math.sqrt((2 * (high - f.lies)) / G), s = Math.min(1, t / (drop * 1.3)), ease = 1 - (1 - s) * (1 - s);
+    v.lerpVectors(start, end, ease);
+    const low = ground.height(end.x, end.z), from = ground.height(prop.x, prop.z);
+    v.y = Math.max(low + f.lies, from + high - 0.5 * G * t * t) + (t > drop ? hop(0.8, t - drop) : 0);
+    const n = ground.normal(end.x, end.z);
+    q.identity().slerp(q2.setFromUnitVectors(UP, v2.set(n.x, n.y, n.z)), s);
+    q.multiply(q2.setFromAxisAngle(UP, h + (Math.cos(h) * way.x - Math.sin(h) * way.z) * 1.1 * ease)).multiply(q2.setFromAxisAngle(v2.set(0, 0, 1), ((b.n % 5) - 2) * 0.5 * ease));
+    m.compose(v, q, one.setScalar(1)).multiply(m2.makeTranslation(0, -high, -out));
+    return t > 1.4;
+  }
+
   function begin(b: Break, from: World): void {
     const prop = map.props[b.n];
     const home = prop && standIns.home(prop);
@@ -352,6 +391,9 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     const part = from.partsOf(b.n);
     if (!part.length) return;
     const start = new Vector3().setFromMatrixPosition(home);
+    // From the middle of what stands there.
+    start.x += part.reduce((sum, s) => sum + s.x, 0) / part.length - prop.x;
+    start.z += part.reduce((sum, s) => sum + s.z, 0) / part.length - prop.z;
     const old = moving.findIndex((o) => o.b.n === b.n);
     if (old >= 0) moving.splice(old, 1);
     const was = drawn.get(b.n);
@@ -364,7 +406,8 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     // What only bends stays where it stands.
     const end = b.stage === 1 && !SHOVED.has(part[0]!.kind) ? start.clone() : new Vector3(at.x, ground.height(at.x, at.z), at.z);
     if (b.stage === 2) {
-      m2.copy(home).setPosition(start);
+      m2.copy(home);
+      if (was) m2.setPosition(start);
       if (shatter(b, prop, m2.clone()) || !FALLS[prop.kind]) return standIns.put(prop, null);
     }
     moving.push({ b, prop, home, start, end, shown: false });
