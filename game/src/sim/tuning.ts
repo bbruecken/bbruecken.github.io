@@ -137,8 +137,8 @@ const START = {
     /** How much of that the rider does by themselves. */
     bodyHelp: [0, 0, 0.45],
     /** Gas eased, as a share, with the stick far over at speed; and `calmBrake`, the rear brake that goes with all of it. */
-    calm: [0, 0, 0.7],
-    calmBrake: 0.35,
+    calm: [0, 0, 0.4],
+    calmBrake: 0.1,
     /** Stopping the nose from dropping in hops too long to be a bump and too short to be a jump, N·m. */
     catches: [125, 500, 500],
     /** Bringing the nose in line with the landing by themselves, N·m. */
@@ -259,6 +259,56 @@ const START = {
    * Wheelies, the same in every mode: started by stick back and gas. From then on how far back the
    * stick is sets the height, and the stick to the side curves the way; the bars only turn. (FEEL)
    */
+  /** Over low things in a wheelie, see climb.ts. */
+  climb: {
+    /** Lower than this it is a bump like any other, m. */
+    least: 0.1,
+    /** Things may be this much taller than the middle of the raised front wheel, m; clipping that much costs m/s. */
+    clip: 0.2,
+    clipped: 3.5,
+    /** The front wheel counts as there this far ahead of its rim, m. */
+    ahead: 0.1,
+    /** Half as wide as the bike, for what it brushes past, and as the track of the rear wheel, m. */
+    beside: 0.3,
+    track: 0.08,
+    /** Needs this many times the energy of the climb. */
+    speed: 1.3,
+    /** The skid plate starts to lift this far before the rear wheel is there, m, to so much above the top. */
+    from: 2.1,
+    over: 0.03,
+    /**
+     * Upwards: at most, m/s, and how quickly that is reached and lost again on top, m/s², within so many s;
+     * and at most as it leaves. (FEEL)
+     */
+    most: 7,
+    push: 160,
+    settle: 220,
+    settles: 0.15,
+    leaves: 2.6,
+    /** Share of what is lost again that goes into speed. */
+    back: 0.7,
+    /** Of that over things that break or slide. */
+    soft: 0.8,
+    /** Speed lost at the edge, m/s, and more per metre of height. (FEEL) */
+    bump: 0.7,
+    taller: 2,
+    /** The rear shock goes in this far, as a share of its travel, at so much, m/s. */
+    shock: 0.55,
+    squeeze: 3,
+    /** Nose above level as the rear comes up, and more with the stick all the way back, rad; and how that is reached: 1/s, rad/s, 1/s. */
+    nose: [0.1, 0.3],
+    levels: 6,
+    tips: 2.4,
+    quick: 25,
+    /** Wheels come up out of a top no faster than so much a tick, m. */
+    give: 0.012,
+    /** Share of its speed a thing that breaks is hit with, and of what that costs that the bike loses. */
+    blow: 0.5,
+    takes: 0.5,
+    /** Pushed aside by what only brushes the side, m/s, at so much, m/s². */
+    aside: 1.2,
+    shove: 25,
+  },
   wheelie: {
     /** Height with the stick all the way back: the balance point, rad. */
     balance: 56 * DEG,

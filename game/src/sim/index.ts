@@ -9,6 +9,7 @@ import {
 } from './math.ts';
 import { UNIT, type Push } from './bump.ts';
 import { Fall, fallKind } from './fall.ts';
+import { createClimbs, type Climber } from './climb.ts';
 import { createDecks, createObstacles, obstacleSetup, type HitReason, type Moving } from './obstacles.ts';
 import { compressionAt, damperForce, predictBottomOut, springEnergy, springForce } from './suspension.ts';
 import { RiderBody } from './rider.ts';
@@ -192,12 +193,17 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
   // OBSTACLES: trees, fences and the like, if this ground has any.
   const place = (w: Wheel) => ({ mount: w.mount, axis: w.axis, sag: w.sag, radius: w.spec.radius });
-  const obstacles = ground.solids?.all.length ? createObstacles(ground.solids, obstacleSetup({
+  const climbs = ground.solids?.all.length ? createClimbs(ground.solids, {
+    mass: spec.mass, riderMass: spec.riderMass, pitchInertia: inertia.x, radius: spec.rear.wheel.radius, travel: spec.rear.suspension.travel,
+    stored: (x) => springEnergy(rear.suspension, x),
+  }) : null;
+  const obstacles = climbs ? createObstacles(climbs.solids, obstacleSetup({
     assist, mass: spec.mass, riderMass: spec.riderMass, inertia, comHeight: spec.comHeight, bikeCentre, riderHome,
     front: place(front), rear: place(rear),
   })) : null;
   /** The ground for something at height `y`, with the ledges and roofs below it. */
-  const groundUnder = ground.solids ? createDecks(ground, ground.solids) : () => ground;
+  const decks = climbs ? createDecks(ground, climbs.solids) : () => ground;
+  const groundUnder = (y: number): Ground => (climbs?.busy ? climbs.over(decks(y), y) : decks(y));
 
   /** Of the bike's own centre of mass. */
   let bikePosition: Vec3 = ZERO;
@@ -1114,6 +1120,17 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     bikeVelocity = addScaled(bikeVelocity, force, DT / spec.mass);
     rotateBody(unrotate(orientation, torque));
     collideBody(crash);
+    if (climbs && !crashed) {
+      const nose = Math.asin(clamp(a.forward.y, -1, 1));
+      const c: Climber = { bikePosition, bikeVelocity, riderVelocity: rider.velocity, spin, compression: rear.compression };
+      const middle = (w: Wheel) => add(bikePosition, armTo(addScaled(w.mount, w.axis, w.compression)));
+      const up = rear.grounded && !front.grounded && slopeError(a) > TUNING.wheelie.meant[1]!;
+      if (climbs.step(c, orientation, ground, middle(front), middle(rear), up, nose, Math.max(0, -input.leanForward))) {
+        ({ bikeVelocity, spin } = c);
+        rider.velocity = c.riderVelocity;
+        rear.compression = c.compression;
+      }
+    }
     if (obstacles) { // OBSTACLES
       const body: Moving = { position: bikePosition, velocity: bikeVelocity, spin, front: front.compression, rear: rear.compression };
       const changedBody = obstacles.step(body, rider, orientation, steerAngle, input, crashed, crash);
@@ -1269,6 +1286,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       feelGround(w, add(bikePosition, armTo(w.mount)), Infinity);
     }
     obstacles?.reset(); // OBSTACLES
+    climbs?.reset();
     powertrain.reset();
     syncView();
   }
