@@ -98,7 +98,12 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     net.join(address.value, who());
     update(true);
   });
-  const leave = button('Leave', 'net-leave', () => net.leave());
+  /** They have left on purpose: riding on alone is what they want. */
+  let alone = false;
+  const leave = button('Leave', 'net-leave', () => {
+    alone = true;
+    net.leave();
+  });
   address.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') join.click();
   });
@@ -176,7 +181,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
 
   const lobby = el('div', {}, share, players, hostBox, chosen, el('div', { class: 'row' }, ready, start, abort, leave));
   const offline = el('div', {}, el('p', { class: 'marking' }, served
-    ? 'This page came from the host. Pick a name and join.'
+    ? 'This page came from the host. Pick a name: Ride takes you into the room with the others.'
     : 'One computer runs "MotoX Host". Type the address it shows.'),
   el('p', { 'data-test': 'net-notice' },
     'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'),
@@ -285,6 +290,10 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     /** Name and colour count without a network too, so they stand on their own. */
     you: el('div', { class: 'net-you' }, field('Your name', name), field('Your colour', colour)),
     hud,
+    /** On the way out of the menu: a page that came from the host is there to join its room. */
+    ride(): void {
+      if (served && !alone && net.status === 'off') join.click();
+    },
     /** With a controller, one press of Cross readies up when the menu opens between races. */
     focusReady(): void {
       if (!amReady && !ready.hidden && ready.checkVisibility()) ready.focus();
