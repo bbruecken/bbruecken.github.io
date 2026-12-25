@@ -4,13 +4,16 @@
  */
 import {
   BufferAttribute, BufferGeometry, Camera, Color, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, PerspectiveCamera, RGBAFormat,
-  Scene, ShaderMaterial, SRGBColorSpace, UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, type IUniform, type WebGLRenderer,
+  Scene, ShaderMaterial, SRGBColorSpace, UnsignedByteType, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type IUniform, type WebGLRenderer,
 } from 'three';
+import type { Shared } from './shade.ts';
 
 /** Steps of the glow, each half the size of the one before. */
 const GLOWS = 5;
-/** Metres round a spot that can shade it. */
-const REACH = 0.75;
+/** Metres round a spot that can shade it. Most looks go close by, so that both a boot and a stand are grounded. */
+const REACH = 1.3;
+/** How far the sun's own shade is followed, m: for whatever has none in the map's picture of it. */
+const THROW = 1.1;
 /** The blur is as long as the way covered in this many seconds, however fast frames come. */
 const SHUTTER = 1 / 160;
 
@@ -21,43 +24,62 @@ const DEPTH = `
   vec3 spotAt( vec2 at ) { float z = away( at ); return vec3( ( at * 2.0 - 1.0 ) * uLens * z, - z ); }
 `;
 
-/** How closed in each spot is, at half size, with its distance for the smoothing. */
+/** How closed in each spot is, its distance for the smoothing, and how much sun it gets past what stands close by; at half size. */
 const CORNERS = `
-  varying vec2 vUv; uniform vec2 uStep; ${DEPTH}
+  varying vec2 vUv; uniform vec2 uStep; uniform vec2 uFull; uniform vec3 uSunWay; uniform mat4 uView; uniform sampler2D uShade; uniform vec4 uShadeRect; uniform vec4 uKeep; ${DEPTH}
+  // At half size every spot falls on the border of two pixels. Always the same one of them, or rounding bends whole rows of a flat ground.
+  vec3 on( vec2 at ) { return spotAt( ( floor( at * uFull + 0.25 ) + 0.5 ) / uFull ); }
   void main() {
-    vec3 p = spotAt( vUv );
+    vec3 p = on( vUv );
     float z = - p.z;
-    if ( z > 90.0 ) { gl_FragColor = vec4( 1.0, z, 0.0, 1.0 ); return; }
+    if ( z > 90.0 ) { gl_FragColor = vec4( 1.0, z, 1.0, 1.0 ); return; }
     // The way the face looks, from whichever neighbours lie on it.
-    vec3 l = p - spotAt( vUv - vec2( uStep.x, 0.0 ) ), r = spotAt( vUv + vec2( uStep.x, 0.0 ) ) - p;
-    vec3 d = p - spotAt( vUv - vec2( 0.0, uStep.y ) ), u = spotAt( vUv + vec2( 0.0, uStep.y ) ) - p;
+    vec3 l = p - on( vUv - vec2( uStep.x, 0.0 ) ), r = on( vUv + vec2( uStep.x, 0.0 ) ) - p;
+    vec3 d = p - on( vUv - vec2( 0.0, uStep.y ) ), u = on( vUv + vec2( 0.0, uStep.y ) ) - p;
     vec3 n = normalize( cross( abs( l.z ) < abs( r.z ) ? l : r, abs( d.z ) < abs( u.z ) ? d : u ) );
     vec2 wide = min( ${REACH.toFixed(2)} / ( uLens * z ) * 0.5, vec2( 0.12 ) );
     // Turned differently in each of four by four pixels, which the smoothing evens out again.
     vec2 cell = mod( floor( gl_FragCoord.xy ), 4.0 );
     float turn = ( cell.x + cell.y * 4.0 ) * 2.399963 + mod( cell.x + cell.y, 2.0 ) * 0.8, shut = 0.0;
-    for ( int i = 0; i < 10; i ++ ) {
-      float k = ( float( i ) + 0.35 + 0.05 * cell.x ) / 10.0, a = turn + float( i ) * 2.399963;
-      vec3 v = spotAt( vUv + vec2( cos( a ), sin( a ) ) * wide * k ) - p;
+    for ( int i = 0; i < 12; i ++ ) {
+      float k = ( float( i ) + 0.5 + 0.08 * cell.x ) / 12.0, a = turn + float( i ) * 2.399963;
+      vec3 v = on( vUv + vec2( cos( a ), sin( a ) ) * wide * k * k ) - p;
       float far2 = dot( v, v ), off = 1.0 - far2 / ${(REACH * REACH).toFixed(4)};
       // A slope seen at a slant is not a corner.
-      if ( off > 0.0 ) shut += off * max( 0.0, dot( v, n ) / sqrt( far2 + 1e-5 ) - 0.12 - 0.002 * z );
+      if ( off > 0.0 ) shut += off * max( 0.0, dot( v, n ) / sqrt( far2 + 1e-5 ) - 0.1 - 0.002 * z );
     }
-    float open = 1.0 - min( 0.78, shut * 0.5 );
-    gl_FragColor = vec4( mix( open, 1.0, smoothstep( 30.0, 85.0, z ) ), z, 0.0, 1.0 );
+    float open = 1.0 - min( 0.82, shut * 0.42 ), sun = 1.0;
+    // Towards the sun, step by step: grass, stones, kerbs and posts throw shade on what is next to them.
+    float facing = dot( n, uSunWay );
+    vec3 world = ( uView * vec4( p, 1.0 ) ).xyz;
+    float bright = 1.0 - texture2D( uShade, ( world.xz - uShadeRect.xy ) * uShadeRect.zw ).r;
+    // The bike has a proper shadow of its own.
+    bright *= smoothstep( 1.0, 2.0, distance( world, uKeep.xyz ) ) * ( 1.0 - smoothstep( 26.0, 40.0, z ) ) * smoothstep( 0.02, 0.2, facing );
+    if ( bright > 0.02 ) {
+      for ( int i = 0; i < 10; i ++ ) {
+        float t = ( float( i ) + 0.3 + mod( cell.x + cell.y * 2.0, 4.0 ) * 0.2 ) / 10.0;
+        vec3 q = p + n * ( 0.01 + 0.0015 * z ) + uSunWay * t * t * ${THROW.toFixed(2)};
+        vec2 at = ( q.xy / ( uLens * - q.z ) ) * 0.5 + 0.5;
+        float behind = - q.z - away( ( floor( at * uFull + 0.25 ) + 0.5 ) / uFull );
+        if ( behind > 0.012 + 0.002 * z && behind < 0.12 + 0.5 * t ) { sun = 1.0 - bright * ( 1.0 - 0.6 * t ); break; }
+      }
+    }
+    gl_FragColor = vec4( mix( open, 1.0, smoothstep( 40.0, 88.0, z ) ), z, sun, 1.0 );
   }`;
 const SMOOTH = `
   varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uStep;
   void main() {
-    vec2 here = texture2D( uFrom, vUv ).rg;
-    float sum = here.r, all = 1.0;
+    vec3 here = texture2D( uFrom, vUv ).rgb;
+    vec2 sum = here.rb;
+    float all = 1.0;
     for ( int i = - 3; i <= 3; i ++ ) {
       if ( i == 0 ) continue;
-      vec2 there = texture2D( uFrom, vUv + uStep * float( i ) ).rg;
+      vec3 there = texture2D( uFrom, vUv + uStep * float( i ) ).rgb;
       float w = max( 0.0, 1.0 - abs( there.g - here.g ) / ( 0.12 + 0.03 * here.g ) );
-      sum += there.r * w; all += w;
+      sum += there.rb * w; all += w;
     }
-    gl_FragColor = vec4( sum / all, here.g, 0.0, 1.0 );
+    sum /= all;
+    gl_FragColor = vec4( sum.x, here.g, sum.y, 1.0 );
   }`;
 
 /** Halves a picture. The first time only what is bright gets through. */
@@ -102,7 +124,7 @@ const RAYS = `
 
 const FINISH = `
   varying vec2 vUv; uniform sampler2D uPicture; uniform sampler2D uCorners; uniform sampler2D uGlowing; uniform vec2 uSmall;
-  uniform mat4 uBack; uniform mat4 uView; uniform vec4 uKeep; uniform float uRush; uniform float uGlowMuch; uniform sampler2D uRays; uniform vec3 uRayColour; ${DEPTH}
+  uniform mat4 uBack; uniform mat4 uView; uniform vec4 uKeep; uniform float uRush; uniform float uGlowMuch; uniform sampler2D uRays; uniform vec3 uRayColour; uniform vec3 uParts; uniform vec4 uAir; uniform vec3 uAirGlow; uniform vec3 uSunWay; uniform vec3 cameraPosition_; ${DEPTH}
   // How much a spot belongs to the rider, who moves with the view and stays sharp.
   float kept( vec3 world ) { return 1.0 - smoothstep( uKeep.w, uKeep.w * 2.2, distance( world, uKeep.xyz ) ); }
   void main() {
@@ -131,14 +153,28 @@ const FINISH = `
     // The shade was worked out at half size: of its four nearest spots those at the same distance count.
     vec2 at = vUv / uSmall - 0.5, part = fract( at );
     vec2 base = ( floor( at ) + 0.5 ) * uSmall;
-    float shade_ = 0.0, all = 1e-4;
+    vec2 shade_ = vec2( 0.0 );
+    float all = 1e-4;
     for ( int i = 0; i < 4; i ++ ) {
       vec2 o = vec2( i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0 );
-      vec2 s = texture2D( uCorners, base + o * uSmall ).rg;
+      vec3 s = texture2D( uCorners, base + o * uSmall ).rgb;
       float w = ( mix( 1.0 - part.x, part.x, o.x ) * mix( 1.0 - part.y, part.y, o.y ) + 0.01 ) / ( 1.0 + 40.0 * abs( s.g - z ) / z );
-      shade_ += s.r * w; all += w;
+      shade_ += s.rb * w; all += w;
     }
-    c *= mix( vec3( 1.0 ), vec3( 0.96, 0.98, 1.0 ), 1.0 - shade_ / all ) * ( shade_ / all );
+    shade_ = mix( vec2( 1.0 ), shade_ / all, uParts.xy );
+    // Light finds its way into a corner by way of its walls, and takes on their colour: bright ones never go black.
+    vec3 lit = c * 0.75;
+    c *= max( vec3( shade_.x ), ( ( lit * 2.0404 - 0.3324 ) * shade_.x - lit * 4.7951 + 0.6417 ) * shade_.x * shade_.x + ( lit * 2.7552 + 0.6903 ) * shade_.x );
+    // Out of the sun there is still the sky, a little blue.
+    c *= mix( vec3( 0.5, 0.55, 0.64 ), vec3( 1.0 ), shade_.y );
+    if ( uAir.w * uParts.z > 0.0 && z < 1200.0 ) {
+      // Air: thicker low down and towards the sun, so that near, middle and far come apart.
+      vec3 seen = vec3( ( vUv * 2.0 - 1.0 ) * uLens * z, - z ), way = ( uView * vec4( normalize( seen ), 0.0 ) ).xyz;
+      float up = cameraPosition_.y + way.y * z - uKeep.y;
+      float thick = ( 1.0 - exp( - max( 0.0, z - 12.0 ) * uAir.w ) ) * exp( - max( 0.0, up ) / 14.0 ) * uParts.z;
+      float towards = pow( max( 0.0, dot( way, uSunWay ) ), 5.0 );
+      c = mix( c, mix( uAir.rgb, uAirGlow, towards * 0.8 ), min( 0.42, thick * ( 1.0 + towards ) ) );
+    }
     vec3 glow = sqrt( max( texture2D( uGlowing, vUv ).rgb, 0.0 ) ) * uGlowMuch;
     c = 1.0 - ( 1.0 - c ) * ( 1.0 - min( glow, 0.6 ) );
     c = 1.0 - ( 1.0 - c ) * ( 1.0 - uRayColour * min( 1.0, texture2D( uRays, vUv ).r ) );
@@ -147,10 +183,12 @@ const FINISH = `
     gl_FragColor = vec4( c, 1.0 );
   }`;
 
-/** Which way the sun stands, and the colour of its rays; black for none. */
-export interface Sun { way: Vector3; rays: Color }
+/** Which way the sun stands and the colour of its rays, black for none; the air's colour, that towards the sun, and how thick it is. */
+export interface Sun { way: Vector3; rays: Color; air: Color; glow: Color; thick: number }
 
 export interface Post {
+  /** 0 to leave one out, to see what it does and costs: corners, shade of small things, air, glow, rays. */
+  parts: { corners: number; small: number; air: number; glow: number; rays: number };
   /** Draws the scene. `rider` is what the view follows; `blur` 0 leaves the rush out; `glow` 0 to 1. */
   render(scene: Scene, camera: PerspectiveCamera, rider: Vector3, dt: number, blur: boolean, glow: number, sun: Sun): void;
   /** The view has jumped: nothing rushed by. */
@@ -158,7 +196,8 @@ export interface Post {
   dispose(): void;
 }
 
-export function createPost(renderer: WebGLRenderer): Post {
+export function createPost(renderer: WebGLRenderer, shared: Shared): Post {
+  const parts = { corners: 1, small: 1, air: 1, glow: 1, rays: 1 }, uKeep = { value: new Vector4(0, 0, 0, 1.25) };
   const size = new Vector2(), small = new Vector2();
   const tiny = { depthBuffer: false, type: HalfFloatType, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter } as const;
   const depth = new DepthTexture(1, 1, UnsignedIntType);
@@ -177,7 +216,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const lens = { uDepth: { value: depth }, uRange: { value: new Vector2() }, uLens: { value: new Vector2() } };
   const pass = (fragmentShader: string, uniforms: Record<string, IUniform>) =>
     new ShaderMaterial({ vertexShader: FLAT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, toneMapped: false });
-  const shut = pass(CORNERS, { ...lens, uStep: { value: new Vector2() } });
+  const shut = pass(CORNERS, { ...lens, uStep: { value: new Vector2() }, uFull: { value: size }, uSunWay: { value: new Vector3() }, uView: { value: new Matrix4() }, uShade: shared.uShade, uShadeRect: shared.uShadeRect, uKeep });
   const smooth = pass(SMOOTH, { uFrom: { value: null }, uStep: { value: new Vector2() } });
   const shrink = pass(SHRINK, { uFrom: { value: null }, uStep: { value: new Vector2() }, uFirst: { value: 0 } });
   const spread = pass(SPREAD, { uFrom: { value: null }, uOver: { value: null }, uStep: { value: new Vector2() } });
@@ -186,7 +225,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   const before = new Matrix4(), now = new Matrix4();
   const finish = pass(FINISH, {
     ...lens, uPicture: { value: picture.texture }, uCorners: { value: corners[0]!.texture }, uGlowing: { value: ups[0]!.texture }, uSmall: { value: small },
-    uBack: { value: before }, uView: { value: new Matrix4() }, uKeep: { value: { x: 0, y: 0, z: 0, w: 1.25 } }, uRush: { value: 0 }, uGlowMuch: { value: 0 },
+    uBack: { value: before }, uView: { value: new Matrix4() }, uKeep, uParts: { value: new Vector3() }, uAir: { value: new Vector4() }, uAirGlow: { value: new Color() }, uSunWay: { value: new Vector3() }, cameraPosition_: { value: new Vector3() }, uRush: { value: 0 }, uGlowMuch: { value: 0 },
     uRays: { value: rays.texture }, uRayColour: { value: new Color() },
   });
 
@@ -216,6 +255,7 @@ export function createPost(renderer: WebGLRenderer): Post {
   };
 
   return {
+    parts,
     render(scene, camera, rider, dt, blur, glow, sun) {
       fit();
       renderer.setRenderTarget(picture);
@@ -224,15 +264,18 @@ export function createPost(renderer: WebGLRenderer): Post {
       lens.uRange.value.set(camera.near, camera.far);
       lens.uLens.value.set(1 / p[0]!, 1 / p[5]!);
 
+      uKeep.value.set(rider.x, rider.y, rider.z, 1.25);
       shut.uniforms.uStep!.value.copy(small);
-      draw(shut, corners[0]!);
-      for (const i of [0, 1]) {
+      shut.uniforms.uSunWay!.value.copy(sun.way).transformDirection(camera.matrixWorldInverse);
+      shut.uniforms.uView!.value.copy(camera.matrixWorld);
+      if (parts.corners + parts.small > 0) draw(shut, corners[0]!);
+      for (const i of parts.corners + parts.small > 0 ? [0, 1] : []) {
         smooth.uniforms.uFrom!.value = corners[i]!.texture;
         smooth.uniforms.uStep!.value.set(i ? 0 : small.x, i ? small.y : 0);
         draw(smooth, corners[1 - i]!);
       }
 
-      if (glow > 0) {
+      if (glow * parts.glow > 0) {
         for (let i = 0; i < GLOWS; i++) {
           const from = i ? downs[i - 1]! : picture;
           shrink.uniforms.uFrom!.value = from.texture;
@@ -257,15 +300,19 @@ export function createPost(renderer: WebGLRenderer): Post {
       const out = Math.max(Math.abs(sunAt.x), Math.abs(sunAt.y));
       const strength = ahead > 0.05 ? Math.min(1, Math.max(0, (2.2 - out) / 1.1)) : 0;
       f.uRayColour!.value.copy(sun.rays);
-      if (strength * (sun.rays.r + sun.rays.g + sun.rays.b) > 0) {
+      if (parts.rays * strength * (sun.rays.r + sun.rays.g + sun.rays.b) > 0) {
         shine.uniforms.uSunAt!.value.set(sunAt.x * 0.5 + 0.5, sunAt.y * 0.5 + 0.5, strength);
         shine.uniforms.uWide!.value = size.x / size.y;
         draw(shine, rays);
       } else f.uRayColour!.value.setRGB(0, 0, 0);
       f.uView!.value.copy(camera.matrixWorld);
-      Object.assign(f.uKeep!.value as object, { x: rider.x, y: rider.y, z: rider.z });
+      f.uParts!.value.set(parts.corners, parts.small, parts.air);
+      f.uAir!.value.set(sun.air.r, sun.air.g, sun.air.b, sun.thick);
+      f.uAirGlow!.value.copy(sun.glow);
+      f.uSunWay!.value.copy(sun.way);
+      f.cameraPosition_!.value.copy(camera.position);
       f.uRush!.value = blur && known && dt > 0 ? Math.min(1, SHUTTER / dt) : 0;
-      f.uGlowMuch!.value = glow;
+      f.uGlowMuch!.value = glow * parts.glow;
       draw(finish, null);
       now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       // Paused, the view stands still and so does what it is measured from.

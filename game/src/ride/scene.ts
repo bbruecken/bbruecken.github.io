@@ -1,6 +1,7 @@
 /** Draws a ride or a replay on a map. It only reads what it is given. */
-import { Color, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { Color, type Material, type Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
+import type { Part } from './check.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
@@ -9,12 +10,12 @@ import { createContact } from '../render/contact.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
-import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
+import { stepsOf, AUTO, Governor, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createPost, type Post } from '../render/post.ts';
 import { createRiders, soil } from '../render/riders.ts';
 import { createRoost } from '../render/roost-layer.ts';
 import { useTone } from '../render/tone.ts';
-import { createShared } from '../render/shade.ts';
+import { createShared, makeFine } from '../render/shade.ts';
 import { createStreaks } from '../render/streaks.ts';
 import { rotate } from '../sim/math.ts';
 import type { GraphicsSettings } from './graphics.ts';
@@ -51,7 +52,8 @@ export class RideScene {
   private options: { rush: Rush; shake: boolean; blur: boolean } = { rush: 'normal', shake: true, blur: true };
   /** Only there on Ultra. */
   private post: Post | null = null;
-  private built = 0;
+  private built: Quality | null = null;
+  private steps: readonly Quality[] = AUTO;
   private rider: Partial<Livery> = {};
   private view: MapView;
   private quality: Quality = AUTO[START]!;
@@ -63,12 +65,13 @@ export class RideScene {
   private hot = new Vector3();
   private middle = new Vector3();
   private rays = new Color();
+  private air = new Color();
 
   constructor(canvas: HTMLCanvasElement, private map: MapDef) {
-    // An opaque canvas: the soft edges of leaves write how much they cover, and the page behind would shine through there.
-    const wish = { antialias: true, powerPreference: 'high-performance', depth: true, stencil: false } as const;
-    const context = canvas.getContext('webgl2', { ...wish, alpha: false });
-    this.renderer = new WebGLRenderer(context ? { canvas, context, ...wish } : { canvas, ...wish });
+    // The soft edges of leaves write how much they cover, and what is behind the canvas shines through there: black adds nothing.
+    // An opaque canvas would do too, but some browsers can only imitate one, at a price.
+    canvas.style.background = '#000';
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = useTone();
@@ -78,7 +81,8 @@ export class RideScene {
   }
 
   private enter(): MapView {
-    this.built = this.quality.shade;
+    this.built = this.quality;
+    makeFine(this.quality.post);
     const view = createMapView(this.renderer, this.map, this.quality, this.shared);
     const { sun, scene, look } = view;
     sun.castShadow = true;
@@ -87,6 +91,7 @@ export class RideScene {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
     this.roost.use(look);
+    this.air.setHex(look.horizon, 'srgb-linear');
     this.rays.setHex(look.indoors ? 0 : look.sun, 'srgb-linear').multiplyScalar(0.42);
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
@@ -135,20 +140,22 @@ export class RideScene {
     this.options = g;
     if (g.quality === this.wanted) return;
     this.wanted = g.quality;
-    this.governor = new Governor();
-    this.use(g.quality === 'auto' ? AUTO[START]! : QUALITY[g.quality]);
+    this.steps = stepsOf(g.quality);
+    this.governor = g.quality === 'auto' ? new Governor() : new Governor(0, this.steps.length, true);
+    this.use(this.steps[this.governor.step]!);
   }
 
   private use(q: Quality): void {
     this.quality = q;
     this.roost.amount = q.particles;
-    if (q.post) this.post ??= createPost(this.renderer);
+    if (q.post) this.post ??= createPost(this.renderer, this.shared);
     else {
       this.post?.dispose();
       this.post = null;
     }
-    // The map's own shade is drawn finer on Ultra. Everywhere else what is there will do.
-    if (q.shade > this.built && q.post) this.rebuild();
+    this.roost.soft = q.post;
+    // The map's own shade and its shaders are finer on Ultra. All other levels share theirs.
+    if (this.built && q.post !== this.built.post) this.rebuild();
     this.resize(this.size.width, this.size.height, this.size.ratio);
   }
 
@@ -175,9 +182,9 @@ export class RideScene {
     return bike;
   }
 
-  resize(width: number, height: number, pixelRatio: number): void {
+  resize(width: number, height: number, pixelRatio: number, share = 1): void {
     this.size = { width, height, ratio: pixelRatio };
-    this.renderer.setPixelRatio(Math.min(this.quality.pixels, pixelRatio));
+    this.renderer.setPixelRatio(Math.min(this.quality.pixels, pixelRatio) * share);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -265,17 +272,62 @@ export class RideScene {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
+    // The higher the bike is, the softer the edge of its shadow; plain shadows on all other levels.
+    sun.shadow.radius = this.post ? 1 + 2.4 * Math.min(3, Math.max(0, position.y - ground.height(position.x, position.z) - 1.1)) : 1;
     sun.target.position.set(position.x, position.y, position.z);
     sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
-    this.view.wear.flush(this.renderer);
+    if (this.left !== 'tracks') this.view.wear.flush(this.renderer);
     this.draw(position, dt, this.options.blur);
   }
 
+  /** Nothing is drawn while this is set, everything else goes on. */
+  unseen = false;
+  private hidden: Object3D[] = [];
+  private left: Part | null = null;
+  private plain: MeshBasicMaterial | null = null;
+  private painted: { mesh: Mesh; material: Mesh['material'] }[] = [];
+
+  /** Leaves one thing out of the picture until told otherwise: to find out what it costs. */
+  leave(part: Part | null): void {
+    const { view, post } = this, soft = (m: Mesh) => (m.material as Material).alphaToCoverage;
+    for (const { mesh, material } of this.painted) mesh.material = material;
+    const things = view.props.children as Mesh[], leaves = things.filter((m) => m.isMesh && (soft(m) || m.userData.soft));
+    const people = things.filter((m) => m.isMesh && (m.material as Material).customProgramCacheKey().startsWith('people'));
+    const edges = (on: boolean) => {
+      for (const m of leaves) {
+        const material = m.material as Material;
+        m.userData.soft = true;
+        if (material.alphaToCoverage !== on) Object.assign(material, { alphaToCoverage: on, needsUpdate: true });
+      }
+    };
+    edges(part !== 'edges');
+    this.painted = [];
+    if (part === 'ground') {
+      this.plain ??= new MeshBasicMaterial({ color: 0x6a5238 });
+      view.terrain.traverse((o) => void ((o as Mesh).isMesh && this.painted.push({ mesh: o as Mesh, material: (o as Mesh).material })));
+      for (const { mesh } of this.painted) mesh.material = this.plain;
+    }
+    this.hidden = part === 'grass' ? [view.flora] : part === 'leaves' ? leaves : part === 'people' ? people
+      : part === 'props' ? things.filter((m) => !leaves.includes(m) && !people.includes(m)) : part === 'far' ? [view.backdrop]
+      : part === 'sky' ? [view.sky] : part === 'bike' && this.bike ? [this.bike.root, this.contact.mesh]
+      : part === 'dust' ? [this.roost.group, this.streaks.mesh, view.motes] : [];
+    this.renderer.shadowMap.autoUpdate = part !== 'shadow';
+    if (post) Object.assign(post.parts, { corners: part === 'corners' ? 0 : 1, small: part === 'corners' ? 0 : 1, glow: part === 'glow' ? 0 : 1, rays: part === 'rays' ? 0 : 1 });
+    const fewer = part === 'pixels';
+    if (fewer !== (this.left === 'pixels')) this.resize(this.size.width, this.size.height, this.size.ratio, fewer ? Math.SQRT1_2 : 1);
+    this.left = part;
+  }
+
   private draw(rider: { x: number; y: number; z: number }, dt: number, blur: boolean): void {
-    const { scene, look } = this.view;
+    if (this.unseen) return;
+    const { scene, look } = this.view, { hidden } = this;
+    for (const o of hidden) o.traverse((x) => x.layers.disable(0));
     this.renderer.info.reset();
-    if (this.post) this.post.render(scene, this.camera, this.middle.set(rider.x, rider.y + 0.75, rider.z), dt, blur, look.indoors ? 0.75 : 0.5, { way: this.shared.uSun.value, rays: this.rays });
+    if (this.post && this.left !== 'post') this.post.render(scene, this.camera, this.middle.set(rider.x, rider.y + 0.75, rider.z), dt, blur && this.left !== 'blur', look.indoors ? 0.75 : 0.5, {
+        way: this.shared.uSun.value, rays: this.rays, air: this.air, glow: this.shared.uGlow.value, thick: look.haze * 0.9,
+      });
     else this.renderer.render(scene, this.camera);
+    for (const o of hidden) o.traverse((x) => x.layers.enable(0));
   }
 
   /** Spray, tracks and dirt for a frame's worth of riding. Draws nothing. */
@@ -291,9 +343,9 @@ export class RideScene {
     if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }
 
-  /** The time since the last frame, ms: lets Auto turn things down. */
+  /** The time since the last frame, ms: lets Auto turn things down. A level chosen by hand only gives up pixels, and only when far too slow. */
   paced(ms: number): void {
-    if (this.wanted === 'auto' && this.governor.frame(ms)) this.use(AUTO[this.governor.step]!);
+    if (this.governor.frame(ms)) this.use(this.steps[this.governor.step]!);
   }
 
   /** Whatever a new map still paints bit by bit, all at once: for pictures. */

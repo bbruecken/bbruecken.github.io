@@ -98,9 +98,9 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
   geometry.setAttribute('look', look);
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { scale: { value: 700 }, uNear: { value: 5 }, uSun: shared.uSun, uDetail: shared.uDetail, ...light },
+    uniforms: { scale: { value: 700 }, uNear: { value: 5 }, uSoft: { value: 0 }, uSun: shared.uSun, uDetail: shared.uDetail, ...light },
     vertexShader: `
-      attribute vec3 tint; attribute vec4 look; uniform float scale; uniform float uNear;
+      attribute vec3 tint; attribute vec4 look; uniform float scale; uniform float uNear; uniform float uSoft;
       varying vec3 vTint; varying float vAlpha; varying float vSoft; varying float vShape;
       void main() {
         vec4 p = modelViewMatrix * vec4(position, 1.0);
@@ -110,10 +110,13 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         vAlpha = look.y * smoothstep(1.6, 4.0, -p.z) * mix(1.0, smoothstep(uNear * 0.45, uNear + 0.2, -p.z) * 0.6 + 0.4, look.z);
         gl_PointSize = min(220.0, look.x * scale / max(0.1, -p.z));
         gl_Position = projectionMatrix * p;
+        // A puff is as deep as it is wide: held against the ground at its front, not cut off along its middle.
+        float ahead = uSoft * vSoft * min( 1.4, look.x * 1.2 );
+        if ( ahead > 0.0 && -p.z > ahead + 0.5 ) { vec4 q = projectionMatrix * ( p + vec4( 0.0, 0.0, ahead, 0.0 ) ); gl_Position.z = q.z / q.w * gl_Position.w; }
       }`,
     fragmentShader: `
       varying vec3 vTint; varying float vAlpha; varying float vSoft; varying float vShape;
-      uniform sampler2D uDetail; uniform vec3 uSun;
+      uniform sampler2D uDetail; uniform vec3 uSun; uniform float uSoft;
       ${LIT}
       void main() {
         vec2 q = (gl_PointCoord - 0.5) * 2.0;
@@ -126,6 +129,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         float puff = max(0.0, 1.0 - r * r);
         puff *= smoothstep(0.1, 0.75, puff * 0.55 + torn * 0.6);
         float a = vAlpha * mix(hard, puff, vSoft);
+        // Thins out towards the ground instead of being cut off by it.
+        a *= mix( 1.0, smoothstep( 0.95, 0.4, gl_PointCoord.y ) * 1.35, uSoft * vSoft );
         if (a < 0.01) discard;
         // As round as it looks: lit from the sun's side.
         vec3 n = normalize(vec3(q.x, -q.y, sqrt(max(0.05, 1.0 - r * r))));
@@ -342,7 +347,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       /** Strength of a landing this frame, 0 to 1. */
       landing: 0,
       speed: 0,
-      /** How well the body hangs into the turn the bike is in, 0 to 1. */
+      /** How right the body is for the turn the bike is in, 0 to 1. */
       poised: 0,
       reset(): void {
         moving = false;
@@ -428,7 +433,11 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         moving = true;
         // In g, along the bike and to its left.
         const along = (px * fx + pz * fz) / 9.8, left = (px * fz - pz * fx) / 9.8, push = Math.hypot(along, left);
-        source.poised = Math.min(1, Math.max(0, (b.hang ?? 0) * Math.sign(left) * 1.25)) * Math.min(1, Math.max(0, (Math.abs(left) - 0.2) / 0.35));
+        // The right side is the riding's own: one side on the flat, the inside in a berm.
+        const C = TUNING.corner, lies = bare.normal(b.origin.x, b.origin.z);
+        const bank = Math.atan2((lies.x * fz - lies.z * fx) * Math.sign(left), lies.y);
+        const berm = Math.min(1, Math.max(0, (bank - C.berm[0]) / (C.berm[1] - C.berm[0])));
+        source.poised = Math.min(1, Math.max(0, (b.hang ?? 0) * Math.sign(left) * (C.bodySide + (1 - C.bodySide) * berm) * 1.25)) * Math.min(1, Math.max(0, (Math.abs(left) - 0.2) / 0.35));
         const digs = Math.min(1, Math.max(0, (push - 0.3) / 0.9)) * Math.min(1, Math.max(0, (Math.abs(speed) - 2) / 6)) * (0.75 + 1.5 * source.poised);
         if (much > 0 && digs > 0.02 && source.grounded[1]) {
           const surface = source.surfaces[1], [clods, dust] = DUG[surface], tone = colours[surface];
@@ -528,6 +537,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       api.clear();
     },
     get tones() { return colours; },
+    /** Puffs melt into the ground: for Ultra. */
+    set soft(on: boolean) { material.uniforms.uSoft!.value = on ? 1 : 0; },
     /** Distance from the camera to the rider's bike, so that dust in between can thin out. */
     set near(d: number) { material.uniforms.uNear!.value = d; },
     /** Steam from a burst radiator, or the thin grey smoke of a battery; `much` from 0 to 1. */

@@ -6,6 +6,7 @@ import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, OrthographicCamera, Scene, ShaderMaterial,
   Vector4, WebGLRenderTarget, type Texture, type WebGLRenderer,
 } from 'three';
+import { settle } from './settle.ts';
 
 const CELL_W = 192, CELL_H = 384;
 
@@ -62,7 +63,7 @@ export function drawTrees(renderer: WebGLRenderer, shapes: readonly BufferGeomet
     renderer.setRenderTarget(before.target);
     renderer.setClearColor(before.colour, before.alpha);
     material.dispose();
-    return target;
+    return settle(renderer, target);
   };
   const colour = paint('colour'), facing = paint('facing');
   const made: BufferGeometry[] = [];

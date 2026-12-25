@@ -15,6 +15,7 @@ import type { RiderInput } from '../contracts/bike.ts';
 import { createCapture } from './capture.ts';
 import { createUploader, type RideFiles } from '../net/rides.ts';
 import { wheelGaps } from './gaps.ts';
+import { checkText, GraphicsCheck } from './check.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
@@ -49,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: Graphics check, under Graphics in the menu. It takes about 45 seconds and shows what costs your computer the most. High and Ultra now lower only the sharpness when they get too slow.',
   'NEW: leaning out pays more the faster the corner, most of all above 75 km/h. The camera is calmer.',
   'More grip, stronger brakes and sharper turns everywhere.',
   'On concrete the tires leave a mark only when they skid: in a burnout, a slide or under hard braking.',
@@ -172,7 +174,7 @@ export function startRide(root: HTMLElement): void {
   const graphicsBlock = graphicsPanel(graphics, () => {
     applyGraphics();
     saveGraphics(graphics);
-  });
+  }, () => startCheck());
   // ---- Multiplayer: nothing connects until the player asks ------------------
   const online = createOnline({
     mapId: () => session.map.id,
@@ -377,6 +379,7 @@ export function startRide(root: HTMLElement): void {
   go.focus();
 
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden && check) endCheck();
     if (document.hidden && started) pause('Paused while the tab was hidden.');
   });
   // The input layer ignores keys while a list or slider has focus; still let Esc close.
@@ -451,7 +454,44 @@ export function startRide(root: HTMLElement): void {
     readout.update(from, now);
   }
 
+  // ---- Graphics check -------------------------------------------------------
+  let check: GraphicsCheck | null = null;
+  function startCheck(): void {
+    if (check || replay.active || !paused) return;
+    if (online.active) return graphicsBlock.say('Leave the room first: the check needs the computer to itself.');
+    check = new GraphicsCheck(scene, gpu, canvas);
+    show(getMap('pine-ridge'));
+    rumble.stop();
+    menu.hidden = side.hidden = drive.hidden = true;
+  }
+  function endCheck(): void {
+    check?.stop();
+    check = null;
+    banner.hidden = true;
+    menu.hidden = side.hidden = drive.hidden = false;
+    applyGraphics();
+    show(session.map);
+    go.focus();
+  }
+
   function frame(now: number): void {
+    if (check) {
+      last = now;
+      banner.hidden = false;
+      banner.className = 'banner';
+      setText(banner, check.progress);
+      const found = check.frame(now);
+      input.poll();
+      const stopped = input.takePause();
+      if (found) {
+        const text = checkText(found, capture.build, capture.browser, gpu.exact);
+        graphicsBlock.say(text);
+        void capture.extra('graphics', text).then((kept) => say(kept ? 'Graphics check saved with your rides.' : 'Graphics check downloaded.'));
+      }
+      if (found || stopped) endCheck();
+      requestAnimationFrame(frame);
+      return;
+    }
     const began = performance.now();
     const interval = now - last;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));

@@ -58,7 +58,7 @@ const COMMON = `
   uniform sampler2D uHeights; uniform sampler2D uSurfaces; uniform sampler2D uRoute; uniform sampler2D uDetail;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform vec2 uCentre; uniform float uPatch; uniform float uTime;
   uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers; uniform float uHard; uniform vec2 uFrom;
-  varying vec3 vTint; varying float vSunlit; uniform sampler2D uShade; uniform vec4 uShadeRect;
+  varying vec3 vTint; varying float vSunlit; uniform vec3 uSun; uniform sampler2D uShade; uniform vec4 uShadeRect;
 `;
 const PLACE = `
   vec2 spot = uCentre + mod( seed.xy * uPatch - uCentre + uPatch * 0.5, uPatch ) - uPatch * 0.5;
@@ -144,6 +144,11 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
       float flower = step( 0.93, fract( seed.w * 61.0 ) ) * smoothstep( 0.45, 0.6, textureLod( uDetail, spot / 41.0 + 0.3, 0.0 ).b ) * step( 0.9, position.y ) * uFlowers;
       vTint = mix( vTint, mix( vec3( 0.95, 0.75, 0.12 ), vec3( 0.95 ), step( 0.5, fract( seed.z * 7.0 ) ) ), flower );
       transformed.xz += ( position.xz ) * flower * 0.12;
+      #ifdef FINE
+        // Light comes through the blades towards the sun, and little of any reaches their feet.
+        float through_ = pow( max( 0.0, dot( normalize( transformed - cameraPosition ), uSun ) ), 3.0 );
+        vTint *= mix( 0.5, 1.12, position.y ) * ( 1.0 + vec3( 1.7, 1.5, 0.5 ) * through_ * vSunlit * position.y );
+      #endif
     `, 'vec3 objectNormal = normalize( vec3( ( turn * position.xz ) * 1.6, 1.0 ).xzy );', look.grassAmount * 1.45);
 
   // Twelve corners instead of sixty: the faces are lit flat from their own slope.

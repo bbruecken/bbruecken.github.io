@@ -1,5 +1,5 @@
 /** Everything that belongs to one place: built from its MapDef, and thrown away with it. */
-import { DirectionalLight, FogExp2, HemisphereLight, Scene, Vector3, type WebGLRenderer } from 'three';
+import { DirectionalLight, FogExp2, HemisphereLight, type Object3D, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { MapDef } from '../contracts/map.ts';
 import { SAPLING } from '../maps/solids.ts';
 import { createBackdrop } from './backdrop.ts';
@@ -22,6 +22,13 @@ import { environmentFor } from './environment.ts';
 export interface MapView {
   look: Look;
   scene: Scene;
+  /** Its parts, for finding out what each costs. */
+  terrain: Object3D;
+  backdrop: Object3D;
+  props: Object3D;
+  flora: Object3D;
+  sky: Object3D;
+  motes: Object3D;
   sun: DirectionalLight;
   wear: Wear;
   /** What is broken, and its pieces. */
@@ -74,6 +81,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   renderer.toneMappingExposure = look.exposure;
   return {
     look, scene, sun, wear, wreckage,
+    terrain: terrain.group, backdrop: backdrop.group, props: props.group, flora: flora.group, sky: sky.mesh, motes: motes.mesh,
     height: backdrop.height,
     sunAt: (x, z) => 1 - shade.at(x, z),
     update(eye, ahead, dt, q) {

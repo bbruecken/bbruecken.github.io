@@ -8,6 +8,7 @@ import {
   ShadowMaterial, Vector4, WebGLRenderTarget, type Material, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { GroundMaps } from './ground-maps.ts';
+import { settle } from './settle.ts';
 import type { Shared } from './shade.ts';
 
 export interface BakedShade {
@@ -88,6 +89,7 @@ export function bakeShade(
   for (const o of hidden) o.visible = true;
   const pixels = new Uint8Array(target.width * target.height * 4);
   renderer.readRenderTargetPixels(target, 0, 0, target.width, target.height, pixels);
+  const picture = settle(renderer, target);
   renderer.setRenderTarget(before.target);
   renderer.setClearColor(before.colour, before.alpha);
 
@@ -103,7 +105,7 @@ export function bakeShade(
   cast.dispose();
 
   // Seen from above with -Z at the top, so rows run from +Z down: flip by a negative step.
-  shared.uShade.value = target.texture;
+  shared.uShade.value = picture.texture;
   shared.uShadeRect.value = new Vector4(region.x0, region.z1, 1 / w, -1 / d);
   const one = new Uint8Array(target.width * target.height);
   for (let i = 0; i < one.length; i++) one[i] = pixels[i * 4]!;
@@ -113,6 +115,6 @@ export function bakeShade(
       const u = Math.floor(((x - region.x0) / w) * target.width), v = Math.floor(((region.z1 - z) / d) * target.height);
       return one[Math.min(target.height - 1, v) * target.width + Math.min(target.width - 1, u)]! / 255;
     },
-    dispose: () => target.dispose(),
+    dispose: () => picture.dispose(),
   };
 }

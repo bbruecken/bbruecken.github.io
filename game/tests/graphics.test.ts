@@ -195,6 +195,30 @@ test.each([...BIKES.values()].map((b) => [b.id, b] as const))('%s: hands stay on
   expect(off('seated')).toEqual([false, false]);
 });
 
+test('leaned right over at speed, both hands keep the bars whichever side the body hangs, and no limb stretches', () => {
+  const at = (m: BikeModel, bone: number) => new Vector3().setFromMatrixPosition(m.mesh.skeleton.bones[bone]!.matrixWorld);
+  for (const deg of [-58, -30, 30, 58])
+    for (const steer of [-0.3, 0.3]) {
+      const m = new BikeModel(), half = (-deg * Math.PI) / 360;
+      const show = (over: Partial<BikeParts>) => {
+        m.animate(parts({ steer, ...over }), 10);
+        m.root.updateMatrixWorld(true);
+      };
+      show({});
+      const grips = [at(m, R.hand), at(m, R.hand + 1)];
+      for (let i = 0; i < 90; i++) m.carry({ x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) }, { x: 0, y: 0, z: 18 }, true, 0, 0, 1 / 60);
+      for (const leanSide of [-0.23, 0, 0.23])
+        for (const leanForward of [-0.28, 0, 0.3]) {
+          show({ leanSide, leanForward });
+          for (const side of [0, 1]) {
+            expect(at(m, R.hand + side).distanceTo(grips[side]!)).toBeLessThan(1e-6);
+            expect(at(m, R.foreArm + side).distanceTo(at(m, R.upperArm + side))).toBeLessThan(ARM[0] * 1.12);
+            expect(at(m, R.shin + side).distanceTo(at(m, R.thigh + side))).toBeLessThan(LEG[0] * 1.12);
+          }
+        }
+    }
+});
+
 test('the rider stands in the air and over bumps, and hangs the inside leg out in a corner', () => {
   const model = new BikeModel();
   const foot = (side: number) => new Vector3().setFromMatrixPosition(model.mesh.skeleton.bones[R.foot + side]!.matrixWorld);

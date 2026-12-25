@@ -74,14 +74,19 @@ const swap = (text: string, from: string, to: string): string => {
 
 export const BAKED_SHADE = 'float sunlit = 1.0 - texture2D( uShade, ( vWorld.xz - uShadeRect.xy ) * uShadeRect.zw ).r;';
 
+let fine = false;
+/** Whether materials made from now on get the dearer versions of their shaders, inside `#ifdef FINE`. Only for Ultra; the others never see that code. */
+export const makeFine = (on: boolean): void => void (fine = on);
+
 /** Changes a material in place and returns it. */
 export function decorate<T extends Material>(material: T, shared: Shared, patch: Patch = { key: 'plain' }): T {
+  const define = fine ? '#define FINE\n' : '', key = patch.key + (fine ? '+' : '');
   material.onBeforeCompile = (s: Shader) => {
     Object.assign(s.uniforms, shared, patch.uniforms);
     let { vertexShader: v, fragmentShader: f } = s;
     for (const [from, to] of patch.vertex ?? []) v = swap(v, from, to);
     for (const [from, to] of patch.fragment ?? []) f = swap(f, from, to);
-    v = `varying vec3 vWorld;\n${patch.vertexHead ?? ''}\n${swap(v, '#include <project_vertex>', `$&
+    v = `${define}varying vec3 vWorld;\n${patch.vertexHead ?? ''}\n${swap(v, '#include <project_vertex>', `$&
       vec4 worldAt = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
         worldAt = instanceMatrix * worldAt;
@@ -97,13 +102,13 @@ export function decorate<T extends Material>(material: T, shared: Shared, patch:
         float towards = max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) );
         gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, uGlow, 0.65 * pow( towards, 6.0 ) ), min( hazed, 0.97 ) );
       #endif`);
-    f = `varying vec3 vWorld;
+    f = `${define}varying vec3 vWorld;
       uniform vec3 uSun; uniform vec3 uGlow; uniform sampler2D uShade; uniform vec4 uShadeRect;
       uniform float uTime; uniform sampler2D uDetail;
       ${patch.fragmentHead ?? ''}\n${f}`;
     s.vertexShader = v;
     s.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => patch.key;
+  material.customProgramCacheKey = () => key;
   return material;
 }

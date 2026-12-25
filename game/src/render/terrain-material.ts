@@ -117,12 +117,36 @@ const ALBEDO = `
   // Seen at a slant, the far wall of a groove shows and the near one hides: the floor is looked up further on.
   vec3 toEye = ( cameraPosition - vWorld ) / max( far, 0.01 );
   float slant = clamp( dot( toEye.xz, across ) / max( dot( toEye, up ), 0.22 ), -2.5, 2.5 );
+  #ifdef FINE
+  // Looked along until the line of sight meets the ground: near walls hide what lies behind them.
+  vec2 gx = dFdx( rutAt ), gy = dFdy( rutAt );
+  float sink = slant * depth_ * 2.6 / 8.0, h = 0.0, before = 0.0, last = 0.0;
+  vec2 from = rutAt + vec2( sink * 0.3, 0.0 );
+  for ( int i = 1; i <= 7; i ++ ) {
+    h = float( i ) / 7.0;
+    float there = textureGrad( uRuts, from - vec2( sink * h, 0.0 ), gx, gy ).r;
+    if ( there <= h ) { h = mix( h - 1.0 / 7.0, h, clamp( before / max( before + h - there, 1e-4 ), 0.0, 1.0 ) ); break; }
+    before = there - h;
+  }
+  rutAt = from - vec2( sink * h, 0.0 );
+  rut = textureGrad( uRuts, rutAt, gx, gy );
+  #else
   rutAt.x -= slant * ( rut.r - 0.3 ) * depth_ / 8.0;
   rut = texture2D( uRuts, rutAt );
+  #endif
   // The wall on the sun's side throws shade into it.
   float sunSlant = clamp( dot( uSun.xz, across ) / max( uSun.y, 0.2 ), -2.0, 2.0 );
+  #ifdef FINE
+  float wall = textureGrad( uRuts, rutAt + vec2( sunSlant * 0.05 / 8.0, 0.0 ), gx, gy ).r;
+  for ( int i = 1; i <= 5; i ++ ) {
+    float up_ = float( i ) / 5.0;
+    last = max( last, rut.r * ( 1.0 - up_ ) - textureGrad( uRuts, rutAt + vec2( sunSlant * rut.r * up_ * 0.15 / 8.0, 0.0 ), gx, gy ).r );
+  }
+  gDent = clamp( max( last * 5.0, ( rut.r - wall ) * 3.0 * abs( sunSlant ) ), 0.0, 0.85 ) * rutted * near_;
+  #else
   float wall = texture2D( uRuts, rutAt + vec2( sunSlant * 0.05 / 8.0, 0.0 ) ).r;
   gDent = clamp( ( rut.r - wall ) * 2.2 * abs( sunSlant ), 0.0, 0.62 ) * rutted * near_;
+  #endif
   }
   // From afar the grooves melt into one worn, darker lane instead of drawing lines on it.
   float groove = ( rut.r - 0.3 ) * rutted * mix( 0.3, 1.0, 1.0 - smoothstep( 8.0, 45.0, far ) );
@@ -184,6 +208,11 @@ const ALBEDO = `
   // Crests dry out pale, hollows stay dark: jumps read from far off.
   soil *= 1.0 - 0.42 * max( damp, 0.0 ) + 0.5 * max( - damp, 0.0 );
   gWet = clamp( w[3] * ( 0.55 + 0.9 * smoothstep( 0.62, 0.36, mid.b * 0.6 + broad.b * 0.4 ) + groove ) * 0.95, 0.0, 1.0 );
+  #ifdef FINE
+  // Little sky reaches the floor of a deep rut, and water stays there longest: it shines against the light.
+  soil *= 1.0 - 0.34 * floor_ * near_;
+  gWet = max( gWet, 0.75 * ( 1.0 - uGusts ) * ( w[0] + w[1] ) * smoothstep( 0.2, 0.7, floor_ ) * smoothstep( 0.4, 0.62, broad.b * 0.75 + mid.b * 0.25 ) * near_ );
+  #endif
   soil *= 1.0 - 0.22 * gWet;
   // The lowest spots of the mud stand full of water.
   gPool = w[3] * smoothstep( 0.465, 0.385, mid.b * 0.5 + broad.b * 0.5 - groove * 0.12 - pressed * 0.08 ) * smoothstep( 0.982, 0.996, up.y );
@@ -205,7 +234,8 @@ const ALBEDO = `
   tilt += across * pressedSlope * 1.5;
   // Grains and crumbs right by the camera.
   vec2 grainAt = at / 0.47;
-  float grainy = uClose * ( 1.0 - smoothstep( 3.5, 11.0, far ) ) * ( 1.0 - w[4] * 0.6 );
+  // Nobody sees single grains at speed.
+  float grainy = uClose * max( 0.0, 1.0 - uRush ) * ( 1.0 - smoothstep( 3.5, 11.0, far ) ) * ( 1.0 - w[4] * 0.6 );
   if ( grainy > 0.01 ) {
     vec4 grain = texture2D( uDetail, grainAt );
     vec4 grainBump = texture2D( uNormalTex, grainAt ) - 0.5;
@@ -215,8 +245,8 @@ const ALBEDO = `
   // At speed the ground by the wheels draws out into lines. They lie still along the track, and only come out the faster one goes.
   float lines = uRush * onTrack * ( 1.0 - smoothstep( 4.0, 15.0, far ) );
   if ( lines > 0.01 ) {
-    float line = texture2D( uDetail, vec2( lateral / 1.3, route.y / 13.0 ), 0.6 ).r + texture2D( uDetail, vec2( lateral / 0.61 + 0.3, route.y / 9.0 ), 0.9 ).r - 1.0;
-    diffuseColor.rgb *= 1.0 + clamp( line * 0.95, -0.28, 0.36 ) * lines;
+    float line = texture2D( uDetail, vec2( lateral / 1.1, route.y / 12.0 ), 0.6 ).r - 0.5;
+    diffuseColor.rgb *= 1.0 + clamp( line * 1.4, -0.28, 0.36 ) * lines;
   }
   tilt *= ( 1.0 - gWet * 0.8 ) * ( 1.0 - gPool );
   gSlope = vec3( tilt.x, 0.0, tilt.y );

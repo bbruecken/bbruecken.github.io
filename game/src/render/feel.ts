@@ -27,7 +27,7 @@ export interface Motion {
   landing: number;
   /** 0 to 1, how hard the wheels are being shaken. */
   rough: number;
-  /** 0 to 1, how well the body hangs into the turn. */
+  /** 0 to 1, how right the body is for the turn. */
   poised?: number;
 }
 

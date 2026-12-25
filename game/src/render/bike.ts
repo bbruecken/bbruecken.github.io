@@ -175,6 +175,7 @@ export class BikeModel {
   /** How far the rider has stood up, 0 to 1, and hangs a leg out: + left, - right. */
   private stand = 0;
   private corner = 0;
+  private over = 0;
   private bumpy = 0;
   /** 0 to 1: at a standstill, a foot on the ground. */
   private down = 0;
@@ -290,7 +291,7 @@ export class BikeModel {
       if (dt >= 1) this.seen.jump();
       this.seen.step(o, velocity, grounded, dt);
     }
-    if (dt >= 1) this.stand = this.corner = this.bumpy = this.push = this.round = this.down = 0;
+    if (dt >= 1) this.stand = this.over = this.corner = this.bumpy = this.push = this.round = this.down = 0;
     const rate = (Math.abs(front - this.lastFront) + Math.abs(rear - this.lastRear)) / dt;
     this.lastFront = front;
     this.lastRear = rear;
@@ -317,6 +318,9 @@ export class BikeModel {
     const down = grounded && speed < 0.7 && upright > 0.85 ? 1 : 0;
     this.down = jumped ? down : this.down + (down - this.down) * (1 - Math.exp(-dt * (down ? 4 : 9)));
     this.corner += (corner - this.corner) * (1 - Math.exp(-dt * 7));
+    // Which side it lies over to, + = left, on the ground at any speed.
+    const over = grounded && upright > 0 ? Math.sign(lean) * fade(0.2, 0.6, Math.abs(lean)) * fade(2, 5, speed) : 0;
+    this.over += (over - this.over) * (1 - Math.exp(-dt * 7));
     this.stand += (stand - this.stand) * (1 - Math.exp(-dt * 6));
   }
 
@@ -392,9 +396,11 @@ export class BikeModel {
     const slung = Math.max(-1, Math.min(1, moved.x / TUNING.rider.reachSide)) * seated, far = Math.abs(slung);
     hipMid.x += 0.1 * slung + 0.05 * this.corner * far * seated;
     hipMid.y -= 0.05 * far;
-    chestMid.x += 0.24 * slung + 0.07 * this.corner * far * seated;
-    chestMid.y -= 0.13 * far;
-    chestMid.z += 0.05 * far;
+    // Over the high side the chest stays above the bars, or the low arm would hang straight down.
+    const high_ = Math.max(0, -this.over * Math.sign(slung));
+    chestMid.x += (0.24 - 0.2 * high_) * slung + 0.07 * this.corner * far * seated;
+    chestMid.y -= (0.13 - 0.04 * high_) * far;
+    chestMid.z += (0.05 + 0.07 * high_) * far;
     // A spine does not stretch: the chest sits its own length from the hips.
     spine.copy(chestMid).sub(hipMid).normalize();
     chestMid.copy(hipMid).addScaledVector(spine, SPINE);
@@ -431,7 +437,7 @@ export class BikeModel {
     b.set(0, 1, 0).lerp(spine, 0.65).normalize().negate();
     hang(b, FRONT, B[R.hips]!.quaternion);
     B[R.hips]!.position.copy(hipMid);
-    q2.setFromAxisAngle(UP, steer * 0.3 * onBar + 0.1 * this.round * seated + 0.22 * slung);
+    q2.setFromAxisAngle(UP, steer * 0.3 * onBar + 0.1 * this.round * seated + 0.22 * slung * (1 - high_));
     B[R.chest]!.quaternion.copy(q2).multiply(qSpine);
     const chestAt = B[R.chest]!.position.copy(hipMid).addScaledVector(spine, REST.chest[1] - REST.hips[1]);
     // Now that the shoulders are turned: whatever an arm still lacks, the upper body gives.
@@ -464,6 +470,8 @@ export class BikeModel {
       hint.x *= s;
       hint.addScaledVector(moved, FOLLOW.elbow);
       // The outside elbow comes up and pushes the bar down into the corner.
+      // The low arm stays bent with its elbow out.
+      hint.x += s * 0.12 * high_ * far * (s * slung < 0 ? 1 : 0);
       hint.y += seated * (0.2 * Math.max(0, -s * this.corner) - 0.1 * Math.max(0, s * this.corner) - 0.12 * rest);
       let stretch = bendJoint(a, end, ARM[0], ARM[1], hint, joint);
       this.limb(R.upperArm + side, a, joint, b.set(-s * 0.2, 0.2, 1), stretch);
@@ -479,7 +487,7 @@ export class BikeModel {
       hint.x *= s;
       hint.addScaledVector(moved, FOLLOW.knee);
       // The knee on that side opens out, the other holds on to the tank.
-      hint.x += Math.max(0, s * slung) * s * 0.3 - Math.max(0, -s * slung) * s * 0.06;
+      hint.x += Math.max(0, s * slung) * s * (0.3 - 0.26 * high_) - Math.max(0, -s * slung) * s * 0.06;
       if (legs[side]! > 0) hint.lerp(a.set(outKnee.x * s, outKnee.y, outKnee.z), legs[side]!);
       if (side === 0 && rest > 0) hint.lerp(restKnee, rest);
       a.set(s * REST.hip[0], REST.hip[1] - REST.hips[1], 0).applyQuaternion(B[R.hips]!.quaternion).add(hipMid);

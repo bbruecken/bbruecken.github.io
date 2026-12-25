@@ -9,6 +9,7 @@ import { createRoost } from '../src/render/roost-layer.ts';
 import { DT } from '../src/ride/rig.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
+import { TUNING } from '../src/sim/tuning.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
 
 const tones: Tones = { hardpack: 0xb3a695, loam: 0x7a5c45, sand: 0xd8c690, mud: 0x54433a, grass: 0x6f8a58, concrete: 0x908d86 };
@@ -152,18 +153,18 @@ test('a full burnout costs little', () => {
   expect(ms).toBeLessThan(2);
 });
 
-test('a tyre that holds digs in as it turns the bike, most with the body hung into the turn, and throws dirt to the outside', () => {
+test('a tyre that holds digs in as it turns the bike, most with the body on the side the riding rewards, and throws dirt to the outside', () => {
   const spec = [...BIKES.values()][0]!;
   const flat: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'loam' };
   /** Turns left at one g for a second. */
-  const corner = (hang: number, turn = 0.65) => {
+  const corner = (hang: number, turn = 0.65, ground = flat) => {
     const roost = createRoost(), one = roost.join(), v = 15;
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * turn, omega = v / spec.rear.wheel.radius;
       one.step({
         spec, origin: { x: 0, y: 0, z: 0 }, orientation: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }, velocity: { x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v },
         steer: 0, omega: [omega, omega], load: [1, 1], grounded: [true, true], crashed: false, hang,
-      }, flat, 1 / 60);
+      }, ground, 1 / 60);
     }
     const points = roost.group.children.find((c) => c instanceof Points) as Points;
     const look = points.geometry.getAttribute('look');
@@ -173,13 +174,18 @@ test('a tyre that holds digs in as it turns the bike, most with the body hung in
     roost.dispose();
     return { lumps, poised };
   };
-  const right = corner(1), middle = corner(0), wrong = corner(-1), straight = corner(1, 0);
+  const side = TUNING.corner.bodySide;
+  const right = corner(side), middle = corner(0), wrong = corner(-side), straight = corner(side, 0);
   expect(right.poised).toBeGreaterThan(0.8);
   expect(middle.poised + wrong.poised + straight.poised).toBe(0);
   expect(right.lumps).toBeGreaterThan(middle.lumps * 1.7);
   expect(wrong.lumps).toBe(middle.lumps);
   expect(middle.lumps).toBeGreaterThan(20);
   expect(straight.lumps).toBe(0);
+  // In a berm it is always the inside. This one tilts down to the left of a bike heading along z.
+  const berm: Ground = { ...flat, normal: () => ({ x: Math.sin(0.5), y: Math.cos(0.5), z: 0 }) };
+  expect(corner(1, 0.65, berm).poised).toBeGreaterThan(0.5);
+  expect(corner(-1, 0.65, berm).poised).toBe(0);
 });
 
 test('on concrete only a skid leaves a line: hard braking, a burnout, a slide', () => {

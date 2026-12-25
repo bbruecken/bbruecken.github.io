@@ -311,5 +311,20 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     noteBox.focus();
   }
 
-  return { save, openDialog, dialog, status, folderControls, flush, share, build: `${build.page}.${build.sim}` };
+  /** One more file beside the rides, or a download without a folder. True when it went into the folder. */
+  async function extra(what: string, body: string): Promise<boolean> {
+    const name = `moto-${what}-${stamp(new Date())}.txt`, file = new Blob([body], { type: 'text/plain' });
+    try {
+      if (folder) {
+        await writeFile(folder, name, file);
+        return true;
+      }
+    } catch {
+      // Then as a download.
+    }
+    download(file, name);
+    return false;
+  }
+
+  return { extra, browser: browserName(), save, openDialog, dialog, status, folderControls, flush, share, build: `${build.page}.${build.sim}` };
 }

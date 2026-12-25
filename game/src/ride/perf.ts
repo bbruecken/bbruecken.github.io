@@ -117,6 +117,8 @@ export function gpuTimer(gl: WebGL2RenderingContext | null) {
   const ready: number[] = [];
   let timing = false;
   return {
+    /** Whether this browser tells at all. */
+    exact: Boolean(ext),
     begin(): void {
       timing = false;
       if (!gl || !ext || waiting.length >= WAITING || gl.isContextLost()) return;

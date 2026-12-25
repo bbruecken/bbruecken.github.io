@@ -304,7 +304,12 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const LEAF = 'uniform vec4 uClear; float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }';
   /** Leaves let light through, most of all against the sun. */
   const THROUGH = `$&
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.25, 1.15, 0.45 ) * ( 0.1 + 0.9 * pow( towardsSun(), 3.0 ) ) * 0.34 * sunColour();`;
+        #ifdef FINE
+          float glows = 0.6;
+        #else
+          float glows = 0.34;
+        #endif
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.25, 1.15, 0.45 ) * ( 0.1 + 0.9 * pow( towardsSun(), 3.0 ) ) * glows * sunColour();`;
   const sunColour = `vec3 sunColour() { return vec3( ${new Color(look.sun).multiplyScalar(look.sunPower / Math.PI).toArray().map((v) => v.toFixed(3)).join(', ')} ); }`;
   const leaf = keep(decorate(new MeshLambertMaterial({
     vertexColors: true, map: foliageTexture(), alphaTest: LEAF_EDGE, alphaToCoverage: true, side: DoubleSide,
