@@ -163,6 +163,8 @@ export class Fall {
   private readonly off = new Uint8Array(N);
   private readonly walls: Wall[] = [];
   private riderStill = 0;
+  /** Which way out from under the bike, while at it. */
+  private crawling: Vec3 | null = null;
   /** Turning that bending the limbs back has given the whole, kg m2. */
   private readonly twist = new Float64Array(3);
   /** 0 while moving, towards 1 as the rider stops anywhere: the limbs go to rest too. */
@@ -211,29 +213,46 @@ export class Fall {
   }
 
   /**
-   * Rider and bike push off each other the way this kind of fall goes. The bike gets the opposite,
-   * and what it takes comes out of the bike's own tumbling.
+   * Rider and bike push off each other the way this kind of fall goes, harder with speed. The bike
+   * takes the push back, and where its wheel digs in it stands still under it; what the rider rises
+   * with comes out of the bike's own movement, so both together never have more than before.
    */
   private letGo(s: Separation, side: number): Vec3 {
-    const [along, up, out] = TUNING.fall.throw[s.kind];
+    const F = TUNING.fall;
+    const [along, up, out, by, dig] = F.throw[s.kind] as [number, number, number, number, number];
     const v = s.bikeVelocity, flat = Math.hypot(v.x, v.z);
     const { body } = this;
     // The way it goes, and the side it falls to.
     const ahead = flat > 1 ? vec(v.x / flat, 0, v.z / flat) : unit(((f) => vec(f.x, 0, f.z))(rotate(s.orientation, vec(0, 0, 1))), vec(0, 0, 1));
     const left = vec(ahead.z, 0, -ahead.x);
-    const share = smoothstep(1, 8, flat);
-    const push = add(add(scale(ahead, along! * share), scale(UP, up! * share)), scale(left, out! * side * share));
-    const { mass, riderMass } = s.spec, all = mass + riderMass;
-    const energy = () => body.energy + 0.5 * riderMass * dot(rider, rider);
-    let rider = s.riderVelocity;
-    const before = energy();
-    rider = addScaled(rider, push, mass / all);
+    const share = smoothstep(0, 2.5, flat);
+    let hard = Math.min(1, flat / F.fast);
+    // How hard the rear bit shows in how fast it slid across, or in how fast it whips over already.
+    if (s.kind === 'high side')
+      hard = Math.min(1, Math.max(Math.abs(unrotate(s.orientation, v).x) / F.across, Math.abs(unrotate(s.orientation, s.spin).z) / F.whip));
+    const { mass, riderMass } = s.spec;
+    const from = s.riderVelocity;
+    let first = along, stop = dig, lift = up * (1 + by * hard);
+    if (s.kind === 'over the bars') {
+      // Decided late, the bike is upside down over the rider, who swung under it backwards: there the way
+      // out is ahead, as fast as both went, while bars and seat plough in.
+      const over = smoothstep(0.3, -0.5, dot(rotate(s.orientation, vec(0, 0, 1)), ahead));
+      first += Math.max(0, (mass / (mass + riderMass)) * dot(sub(v, from), ahead));
+      stop = lerp(dig, F.plough, over);
+      lift *= lerp(1, 0.85, over);
+    }
+    const push = add(scale(ahead, first * share), scale(left, out * side * share));
+    const rise = up > 0 ? Math.max(from.y, lerp(from.y, lift, share)) : from.y;
+    const rider = vec(from.x + push.x, rise, from.z + push.z);
     if (this.alone) return rider;
-    body.velocity = addScaled(body.velocity, push, -riderMass / all);
-    const extra = energy() - before, turning = body.turningEnergy;
-    if (extra > 0 && turning > 0) body.spin = scale(body.spin, Math.sqrt(Math.max(0.1, 1 - extra / turning)));
-    const owed = energy() - before;
+    const before = body.energy + 0.5 * riderMass * dot(from, from);
+    const taken = riderMass / mass;
+    body.velocity = sub(addScaled(body.velocity, push, -taken), scale(ahead, stop * share * flat));
+    const owed = body.energy + 0.5 * riderMass * dot(rider, rider) - before;
     if (owed > 0) body.lose(owed);
+    // Less of a throw if the bike has not got that much.
+    const over = body.energy + 0.5 * riderMass * dot(rider, rider) - before;
+    if (over > 1e-6) return scale(rider, Math.sqrt(Math.max(0, 1 - over / (0.5 * riderMass * dot(rider, rider)))));
     return rider;
   }
 
@@ -291,6 +310,7 @@ export class Fall {
     this.sinceHit += DT;
     let hit = 0;
     if (!this.alone && !this.body.resting) hit = this.body.step(this.ground);
+    this.crawl();
     if (this.riderStill < REST || this.bikeNear()) hit = Math.max(hit, this.move());
     if (hit > 2.2 && this.sinceHit > 0.1) {
       this.hits++;
@@ -298,6 +318,61 @@ export class Fall {
       this.sinceHit = 0;
     }
     this.still = this.riderStill >= REST && (this.alone || this.body.resting) ? this.still + DT : 0;
+  }
+
+  /** A rider left lying under the bike works their way out from under it, to the side that is free. */
+  private crawl(): void {
+    const { p, body } = this;
+    const F = TUNING.fall.crawl;
+    const u = this.middle(this.v);
+    if (this.time < F.after || this.time > F.until || u.x * u.x + u.y * u.y + u.z * u.z > 1) {
+      this.crawling = null;
+      return;
+    }
+    const c = this.middle(p);
+    if (length(sub(c, body.position)) > 2.2) return;
+    let under = 0;
+    for (let i = 0; i < N; i++) {
+      const at = this.get(p, i);
+      if (at.y > body.position.y) continue;
+      const l = body.local(sub(at, body.position));
+      if (Math.abs(l.x) < 0.33 && l.y > 0.1 && l.y < 1.05 && Math.abs(l.z) < 0.9) under++;
+    }
+    if (under < (this.crawling ? 1 : 2)) {
+      this.crawling = null;
+      return;
+    }
+    this.crawling ??= this.wayOut(c);
+    const by = scale(this.crawling, F.speed * DT);
+    for (let i = 0; i < N; i++) {
+      p[3 * i]! += by.x;
+      p[3 * i + 1]! += by.y;
+      p[3 * i + 2]! += by.z;
+      this.clear[i] = 0;
+    }
+    this.riderStill = 0;
+  }
+
+  private wayOut(c: Vec3): Vec3 {
+    const { solids } = this.ground;
+    const { body } = this;
+    // Across the bike on the ground, whichever way it lies, the nearer side first.
+    const long = rotate(body.orientation, vec(0, 0, 1));
+    const over = unit(vec(long.z, 0, -long.x), vec(1, 0, 0));
+    const near = dot(sub(c, body.position), over) < 0 ? -1 : 1;
+    const ways = [scale(over, near), scale(over, -near), unit(vec(long.x, 0, long.z), vec(0, 0, 1)), unit(vec(-long.x, 0, -long.z), vec(0, 0, -1))];
+    let best = ways[0]!, most = -Infinity;
+    for (const way of ways) {
+      const at = addScaled(c, way, 1);
+      let room = 0.7;
+      if (solids) for (const s of solids.near(at.x, at.z)) room = Math.min(room, distanceTo(s, at.x, at.y, at.z), distanceTo(s, c.x + 0.5 * way.x, c.y, c.z + 0.5 * way.z));
+      if (room > most + 0.05) {
+        most = room;
+        best = way;
+      }
+    }
+    const n = this.ground.normal(c.x, c.z);
+    return unit(addScaled(best, n, -dot(best, n)), best);
   }
 
   /** The bike slides up to a rider at rest. */
@@ -322,6 +397,8 @@ export class Fall {
     const limp = smoothstep(0.15, F.limp, this.time);
     const pull = lerp(0.0035, 0.00015, limp);
     for (const [i, j, want] of TUCK) this.pull(i, j, want, pull);
+    // Then the legs stretch out and lie down.
+    if (limp > 0) for (const s of [0, 1]) this.pull(J.hip + s, J.foot + s, 0.82, 0.0015 * limp);
     for (let pass = 0; pass < PASSES; pass++) {
       this.shape();
       this.keepOut();
@@ -653,6 +730,8 @@ export class Fall {
   private meetBike(): void {
     const { p, v, r, off, body } = this;
     const c = this.middle(p);
+    if (this.crawling) return;
+    const thrown = (this.kind === 'over the bars' || this.kind === 'high side') && this.time < 0.8;
     if (length(sub(c, body.position)) > 2.2) {
       off.fill(1);
       return;
@@ -686,8 +765,8 @@ export class Fall {
         n = vec(rb * (Math.sign(x) || 1), (ra * y) / (d2 || 1), (ra * z) / (d2 || 1));
       }
       if (!off[i]) {
-        // Legs come out from under it first.
-        if (near > (i >= J.knee || i === J.hip || i === J.hip + 1 ? 0.3 : 0.05)) off[i] = 1;
+        // Legs come out from under it first, and one thrown clear of it is clear of all of it.
+        if (near > (thrown || i >= J.knee || i === J.hip || i === J.hip + 1 ? 0.3 : 0.05)) off[i] = 1;
         continue;
       }
       if (near > 0.1) continue;

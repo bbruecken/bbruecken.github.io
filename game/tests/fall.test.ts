@@ -10,6 +10,7 @@ import { Damage } from '../src/render/damage.ts';
 import { Tumble } from '../src/render/riders.ts';
 import { geometryOf } from '../src/ride/pose.ts';
 import { flatGround, groundFromHeight } from '../src/sim/index.ts';
+import { sub, unrotate } from '../src/sim/math.ts';
 import { TUNING } from '../src/sim/tuning.ts';
 import { bike, cruise, DEG } from './sim-rider.ts';
 
@@ -150,6 +151,9 @@ test('where the rider ends up tells what went wrong', () => {
     const r = b.sim.view.fallen!.joints[JOINT.waist]!, p = b.sim.view.position;
     return ((r.x - p.x) * x + (r.z - p.z) * z) / Math.hypot(x, z);
   };
+  // Thrown over the front, clear of the bike; left behind it by a wheelie or a front that went.
+  expect(ahead('front brake')).toBeGreaterThan(3);
+  expect(ahead('nose down')).toBeGreaterThan(3);
   expect(ahead('looped out')).toBeLessThan(-1);
   expect(ahead('too fast a turn')).toBeLessThan(-0.5);
   expect(ahead('a bale')).toBeGreaterThan(5);
@@ -157,6 +161,39 @@ test('where the rider ends up tells what went wrong', () => {
   const b = CASES['a tree']!.ride('bike-gas-250');
   for (let i = 0; i < 4 * 240; i++) b.step({});
   expect(b.sim.view.fallen!.joints[JOINT.waist]!.z).toBeLessThan(32);
+});
+
+test('a high side throws the rider up, and the faster it slid across the higher', () => {
+  const top = (across: number) => {
+    const b = bike(0, flat, 'bike-gas-250');
+    b.sim.reset({ x: 0, y: 4, z: 0 }, 0);
+    b.sim.launch({ x: across, y: 0, z: 2 * across });
+    until(b, { steer: -1, throttle: 0.3 });
+    expect(b.sim.view.fallen!.kind).toBe('high side');
+    let high = 0;
+    for (let i = 0; i < 240; i++) {
+      b.step({});
+      high = Math.max(high, b.sim.view.fallen!.joints[JOINT.waist]!.y);
+    }
+    return high;
+  };
+  const slow = top(4), quick = top(8);
+  expect(slow).toBeGreaterThan(1.6);
+  expect(quick).toBeGreaterThan(slow + 0.2);
+});
+
+test('nobody is left lying under the bike', () => {
+  for (const name of Object.keys(CASES))
+    for (const id of ids) {
+      const b = CASES[name]!.ride(id);
+      for (let i = 0; i < 4.5 * 240; i++) b.step({});
+      const { position, orientation, fallen } = b.sim.view;
+      const under = fallen!.joints.filter((j) => {
+        const l = unrotate(orientation, sub(j, position));
+        return j.y < position.y - 0.05 && Math.abs(l.x) < 0.2 && Math.abs(l.y) < 0.4 && Math.abs(l.z) < 0.7;
+      });
+      expect(under.length, `${name} ${id}`).toBeLessThan(2);
+    }
 });
 
 test('the same ride falls the same way', () => {

@@ -697,14 +697,28 @@ const START = {
     rolling: 0.04,
     /** Speed given back by a hard knock, as a share. */
     bounce: 0.12,
-    /** Rider against bike as they come apart, m/s: the way they travel, upwards, and to the side the bike falls to. */
+    /**
+     * How the rider is thrown as they come apart, m/s: more than before the way they travel, upwards,
+     * and to the side the bike falls to; how much further up at full strength, as a share; and the
+     * share of its speed the bike loses by digging in under the rider.
+     */
     throw: {
-      'over the bars': [3.8, 2.8, 0], 'high side': [0.8, 3.4, 2], 'low side': [-1.6, 0, 1], 'off the back': [-2.2, 0.3, 0], 'hit something': [0, 0.8, 0],
+      'over the bars': [1, 2.8, 0, 0.2, 0.03], 'high side': [0.4, 2, 1.8, 1.1, 0], 'low side': [-0.9, 0, 0.6, 0, 0],
+      'off the back': [-1.3, 0, 0, 0, 0], 'hit something': [0, 1.4, 1, 0.5, 0],
     } as Record<FallKind, number[]>,
     /** Most speed away from the ground a rider's middle gets by rolling over an arm or a leg, m/s. */
     vault: 0.5,
     /** How far sliding friction slows a rider as a whole instead of tripping them over what touches: low side, others. */
     lie: [0.85, 0.3],
+    /** The same share for a bike upside down over its rider. */
+    plough: 0.13,
+    /** A rider under the bike gets out: seconds after the crash from and until when, and how fast, m/s. */
+    crawl: { after: 0.7, until: 2.9, speed: 0.9 },
+    /** Full strength: over the bars at this speed, m/s, and off the high side at this roll, rad/s,
+     * or sliding across this fast, m/s. */
+    fast: 20,
+    whip: 9,
+    across: 12,
     /** Share of the bike's spin a rider going down on the low side takes along. */
     layDown: 0.4,
     /** Roll and yaw, rad/s, with which even a straight fall goes to one side. */
