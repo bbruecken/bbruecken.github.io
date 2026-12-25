@@ -4,7 +4,7 @@
  * by the ride and by replays.
  */
 import './same-math.ts';
-import type { BikeSpec, Ground, Quat, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { BikeSpec, FallenView, Ground, Quat, RiderInput, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ, type RiderPose, type SimStep } from '../contracts/sim.ts';
 import { createBikeSim, type MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
@@ -68,6 +68,7 @@ export interface Snapshot {
   pose: RiderPose;
   frontGrounded: boolean;
   rearGrounded: boolean;
+  fallen: FallenView | null;
 }
 
 export class Rig {
@@ -106,6 +107,7 @@ export class Rig {
       pose,
       frontGrounded: v.front.grounded,
       rearGrounded: v.rear.grounded,
+      fallen: v.fallen ?? null,
     };
   }
 }

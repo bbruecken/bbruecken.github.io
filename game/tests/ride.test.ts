@@ -9,12 +9,13 @@ import { ChaseCamera } from '../src/render/chase.ts';
 import { tileData } from '../src/render/terrain.ts';
 import { wheelGaps } from '../src/ride/gaps.ts';
 import { geometryOf, placeBike } from '../src/ride/pose.ts';
-import { CRASH_PAUSE, DT, MAX_CATCH_UP, RideSession } from '../src/ride/session.ts';
+import { DT, MAX_CATCH_UP, RideSession } from '../src/ride/session.ts';
 import { loadSettings, OLD_SETTINGS_KEY, saveSettings, SETTINGS_KEY } from '../src/ride/settings.ts';
 import { applyFeel, buildSpec, defaultConfig, settingsText } from '../src/ride/setup.ts';
 import { CHECKPOINTS, LENGTH, locate, pointAt, Progress } from '../src/ride/track.ts';
 import { createTestTrack } from '../src/sim/ground.ts';
 import { DEFAULT_ASSIST } from '../src/sim/index.ts';
+import { TUNING } from '../src/sim/tuning.ts';
 
 const ground = createTestTrack();
 const idle: RiderInput = {
@@ -110,7 +111,10 @@ test('a crash resets by itself to the chosen feature, and reset is immediate', (
       if (e.type === 'reset') resetAt = i;
     }
   expect(crashedAt).toBeGreaterThan(0);
-  expect((resetAt - crashedAt) * DT).toBeCloseTo(CRASH_PAUSE, 1);
+  // Once it has been seen, sooner when rider and bike lie still.
+  const { most, least } = TUNING.fall.wait;
+  expect((resetAt - crashedAt) * DT).toBeGreaterThan(least - 0.01);
+  expect((resetAt - crashedAt) * DT).toBeLessThan(most + 0.01);
   expect(s.sim.view.crashed).toBe(false);
   expect(s.current.position.z).toBeCloseTo(100, 0);
   for (let i = 0; i < 1 / DT; i++) s.tick(cruise(s, 40));

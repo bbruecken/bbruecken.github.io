@@ -198,6 +198,35 @@ export interface BikeView {
   rear: WheelView;
   crashed: boolean;
   powertrain: Readonly<PowertrainState>;
+  /** Only after a crash: the rider, off the bike. Everything above is then the bike's alone. */
+  fallen?: FallenView | null;
+}
+
+/** How rider and bike came apart. */
+export type FallKind = 'over the bars' | 'high side' | 'low side' | 'off the back' | 'hit something';
+export const FALL_KINDS: readonly FallKind[] = ['over the bars', 'high side', 'low side', 'off the back', 'hit something'];
+
+/**
+ * Joints of a fallen rider, in this order; left before right. Middle of the head, the spine
+ * where the chest begins, then shoulders, hips, elbows, wrists, knees and ankles.
+ */
+export const JOINT = {
+  head: 0, waist: 1, shoulder: 2, hip: 4, elbow: 6, hand: 8, knee: 10, foot: 12, count: 14,
+} as const;
+
+export interface FallenView {
+  kind: FallKind;
+  /** World positions, indexed by `JOINT`. New objects every tick, so a reader may keep them. */
+  joints: readonly Vec3[];
+  /** Of the rider's body as a whole, m/s. */
+  velocity: Vec3;
+  /** Seconds since they came apart. */
+  time: number;
+  /** Rider and bike have both come to rest, for so many seconds. */
+  still: number;
+  /** Counts hard knocks of rider or bike, and how fast the last one was, m/s. */
+  hits: number;
+  impact: number;
 }
 
 export interface BikeSim {

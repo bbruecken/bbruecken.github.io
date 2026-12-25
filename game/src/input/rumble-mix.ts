@@ -18,6 +18,9 @@ export interface WheelSample {
 
 export interface BikeSample {
   crashed: boolean;
+  /** Knocks of rider and bike after a crash: how many so far, and the last one's speed, m/s. */
+  hits?: number;
+  impact?: number;
   /** Over the ground, m/s. */
   speed: number;
   /** Speed towards the ground under the bike, m/s. */
@@ -47,6 +50,7 @@ export function sampleBike(
   });
   return {
     crashed: view.crashed,
+    ...(view.fallen ? { hits: view.fallen.hits, impact: view.fallen.impact } : {}),
     speed: Math.hypot(v.x, v.z),
     closing: -(v.x * n.x + v.y * n.y + v.z * n.z),
     front: wheel('front'),
@@ -68,6 +72,8 @@ export const MIX = {
   quietAfter: 0.05,
   thump: { hold: 0.09, fade: 0.11, least: 0.65, soft: 1, hard: 6, watchBottom: 0.15, bottomed: 0.95 },
   crash: { time: 0.35, strong: 1, weak: 0.8 },
+  /** Each knock after it: as long, and full from this speed. */
+  knock: { time: 0.14, hard: 9, least: 0.25 },
   bump: { from: 0.45, full: 2.2, strong: 0.38, decay: 0.07 },
   slide: { attack: 0.03, release: 0.09, cap: 0.7 },
   /** A locked front wheel judders at this rate, on both motors. */
@@ -102,6 +108,8 @@ export function createMixer(options: MixerOptions = {}): Mixer {
   let thumpStrength = 0;
   let bottomed = false;
   let crashAge = Infinity;
+  let knockAge = Infinity;
+  let knock = 0;
   let bump = 0;
   let slide = 0;
   let lockClock = 0;
@@ -109,7 +117,7 @@ export function createMixer(options: MixerOptions = {}): Mixer {
   const reset = () => {
     previous = null;
     airTime = bump = slide = lockClock = thumpStrength = 0;
-    thumpAge = crashAge = Infinity;
+    thumpAge = crashAge = knockAge = Infinity;
     bottomed = false;
   };
 
@@ -148,13 +156,18 @@ export function createMixer(options: MixerOptions = {}): Mixer {
     const step = dt > 0 ? Math.min(dt, 0.1) : 0;
 
     if (s.crashed) {
-      // One strong hit, then nothing. A first sample already down is not a hit.
+      // One strong hit, then one for every knock on the way. A first sample already down is not a hit.
+      if (last?.crashed && (s.hits ?? 0) > (last.hits ?? 0)) {
+        knockAge = 0;
+        knock = Math.max(MIX.knock.least, clamp01((s.impact ?? 0) / MIX.knock.hard));
+      } else knockAge += step;
       if (last && !last.crashed) crashAge = 0;
       else crashAge += step;
       thumpAge = Infinity;
       bump = slide = airTime = 0;
       const hit = crashAge < MIX.crash.time;
-      return hit ? { strong: MIX.crash.strong, weak: MIX.crash.weak } : { strong: 0, weak: 0 };
+      if (hit) return { strong: MIX.crash.strong, weak: MIX.crash.weak };
+      return knockAge < MIX.knock.time ? { strong: knock, weak: 0.5 * knock } : { strong: 0, weak: 0 };
     }
 
     const engine = engineLevel(s);

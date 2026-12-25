@@ -1,5 +1,6 @@
 /** A dirt bike and its rider as one skinned mesh: a single draw, however many parts move. */
 import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
+import { JOINT, type FallenView } from '../contracts/bike.ts';
 import type { RiderPose } from '../contracts/sim.ts';
 import { BONE, buildBike, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
 import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
@@ -134,6 +135,10 @@ const spine = new Vector3(), pull = new Vector3(), hint = new Vector3(), joint =
 const q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
 const ankles = [new Vector3(), new Vector3()] as const;
 const legs = [0, 0];
+const limp = Array.from({ length: JOINT.count }, () => new Vector3());
+const left = new Vector3(), high = new Vector3(), front = new Vector3(), turned = new Matrix4(), inverse = new Quaternion();
+/** Seconds in which the rider goes over from the riding pose to where a fall has the joints. */
+const LET_GO = 0.14;
 const fade = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -416,6 +421,76 @@ export class BikeModel {
       b.set(s * 0.2, 0.06, 1);
       face(b, UP, q);
       foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.7 - 0.9 * legs[side]!)).slerp(q, onPeg * (1 - legs[side]!));
+    }
+  }
+
+  /**
+   * Puts the rider where a fall has them, off the bike: `animate` first, for the bike and for
+   * the pose let go of. The joints are world positions, `t` of the way from `from` to `to`.
+   */
+  fall(from: FallenView, to: FallenView, t: number): void {
+    const B = this.bones, L = limp;
+    inverse.copy(this.root.quaternion).invert();
+    for (let i = 0; i < L.length; i++) {
+      const p = from.joints[i]!, n = to.joints[i]!;
+      L[i]!.set(p.x + (n.x - p.x) * t, p.y + (n.y - p.y) * t, p.z + (n.z - p.z) * t).sub(this.root.position).applyQuaternion(inverse);
+    }
+    const time = from.time + (to.time - from.time) * t;
+    const still = Math.max(0, from.still + (to.still - from.still) * t);
+    // The first moments still have the hands and feet near where the drawn rider held on.
+    const held = 1 - fade(0, LET_GO, time);
+    if (held > 0) {
+      const keep = (i: number, bone: number, x = 0, y = 0) => L[i]!.lerp(a.set(x, y, 0).applyQuaternion(B[bone]!.quaternion).add(B[bone]!.position), held);
+      keep(JOINT.head, R.head, 0, 0.11);
+      keep(JOINT.waist, R.chest);
+      for (const [side, s] of [[0, 1], [1, -1]] as const) {
+        keep(JOINT.shoulder + side, R.chest, s * REST.shoulder[0], REST.shoulder[1] - REST.chest[1]);
+        keep(JOINT.hip + side, R.hips, s * REST.hip[0]);
+        keep(JOINT.elbow + side, R.foreArm + side);
+        keep(JOINT.hand + side, R.hand + side);
+        keep(JOINT.knee + side, R.shin + side);
+        keep(JOINT.foot + side, R.foot + side);
+      }
+    }
+
+    const waist = L[JOINT.waist]!;
+    /** Turns a bone by the line across the body, left, and the one up it. */
+    const turn = (l: Vector3, r: Vector3, up: Vector3, out: Quaternion) => {
+      high.copy(up).normalize();
+      left.copy(l).sub(r);
+      left.addScaledVector(high, -left.dot(high)).normalize();
+      front.crossVectors(left, high);
+      out.setFromRotationMatrix(turned.makeBasis(left, high, front));
+    };
+    const hips = B[R.hips]!, chest = B[R.chest]!, head = B[R.head]!;
+    hips.position.copy(L[JOINT.hip]!).add(L[JOINT.hip + 1]!).multiplyScalar(0.5);
+    turn(L[JOINT.hip]!, L[JOINT.hip + 1]!, a.copy(waist).sub(hips.position), hips.quaternion);
+    chest.position.copy(waist);
+    b.copy(L[JOINT.shoulder]!).add(L[JOINT.shoulder + 1]!).multiplyScalar(0.5);
+    turn(L[JOINT.shoulder]!, L[JOINT.shoulder + 1]!, a.copy(b).sub(waist), chest.quaternion);
+    head.position.set(0, REST.neck[1] - REST.chest[1] + 0.015, 0.012).applyQuaternion(chest.quaternion).add(waist);
+    turn(L[JOINT.shoulder]!, L[JOINT.shoulder + 1]!, a.copy(L[JOINT.head]!).sub(head.position), head.quaternion);
+    // Lying still a while: the head comes up for a look round.
+    if (still > 0.5) head.quaternion.multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.3 * fade(0.5, 1.1, still)));
+
+    for (const side of [0, 1] as const) {
+      const shoulder = L[JOINT.shoulder + side]!, elbow = L[JOINT.elbow + side]!, wrist = L[JOINT.hand + side]!;
+      const hip = L[JOINT.hip + side]!, knee = L[JOINT.knee + side]!, ankle = L[JOINT.foot + side]!;
+      // Which way the inside of a bent limb looks; a straight one goes by the body.
+      const inside = (s: Vector3, m: Vector3, e: Vector3, way: number, body: Quaternion) =>
+        c.copy(s).add(e).multiplyScalar(0.5).sub(m).multiplyScalar(way * 8).add(front.copy(FRONT).applyQuaternion(body).multiplyScalar(0.25));
+      inside(shoulder, elbow, wrist, 1, chest.quaternion);
+      this.limb(R.upperArm + side, shoulder, elbow, c, elbow.distanceTo(shoulder) / ARM[0]);
+      this.limb(R.foreArm + side, elbow, wrist, c, wrist.distanceTo(elbow) / ARM[1]);
+      const hand = B[R.hand + side]!;
+      hand.position.copy(wrist);
+      face(b.copy(wrist).sub(elbow), high.copy(c).negate(), hand.quaternion);
+      inside(hip, knee, ankle, -1, hips.quaternion);
+      this.limb(R.thigh + side, hip, knee, c, knee.distanceTo(hip) / LEG[0]);
+      this.limb(R.shin + side, knee, ankle, c, ankle.distanceTo(knee) / LEG[1]);
+      const foot = B[R.foot + side]!;
+      foot.position.copy(ankle);
+      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.45));
     }
   }
 

@@ -136,6 +136,8 @@ interface Touch {
 
 /** Last answer of `distanceTo`: a direction out of the solid. */
 const out = { x: 0, y: 0, z: 0 };
+/** That direction, to keep. */
+export const outwards = (): Vec3 => vec(out.x, out.y, out.z);
 /** Height of the top of a box over a point, wherever that is along it. */
 export function topOver(s: Solid, x: number, z: number): number {
   if (!s.rise) return s.top;

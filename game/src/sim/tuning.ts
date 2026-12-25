@@ -1,4 +1,4 @@
-import type { Surface, Vec3 } from '../contracts/bike.ts';
+import type { FallKind, Surface, Vec3 } from '../contracts/bike.ts';
 import type { SurfaceFeel } from './tyre.ts';
 
 const DEG = Math.PI / 180;
@@ -681,6 +681,41 @@ const START = {
     pitch: 105 * DEG,
     /** Slower than this, m/s, a landing across the way it goes is not a high-side, see modes.crossed. */
     landingSlipSpeed: 5,
+  },
+
+  /** Rider and bike after they have come apart: see fall.ts. Nothing here has a part in when that happens. */
+  fall: {
+    /**
+     * Seconds until the ride goes on by itself: at most, and at least; in between as soon as
+     * both have lain still for so long. A reset is always at once.
+     */
+    wait: { most: 3, least: 1.8, still: 0.5 },
+    /** Clothing on each surface. */
+    friction: { hardpack: 0.6, loam: 0.75, sand: 0.85, mud: 0.7, grass: 0.55, concrete: 0.6 },
+    /** Bars, pegs and frame digging in, and what is left of that along a wheel that rolls. */
+    bikeFriction: { hardpack: 0.6, loam: 0.75, sand: 0.9, mud: 0.8, grass: 0.6, concrete: 0.45 },
+    rolling: 0.04,
+    /** Speed given back by a hard knock, as a share. */
+    bounce: 0.12,
+    /** Rider against bike as they come apart, m/s: the way they travel, upwards, and to the side the bike falls to. */
+    throw: {
+      'over the bars': [3.8, 2.8, 0], 'high side': [0.8, 3.4, 2], 'low side': [-1.6, 0, 1], 'off the back': [-2.2, 0.3, 0], 'hit something': [0, 0.8, 0],
+    } as Record<FallKind, number[]>,
+    /** Most speed away from the ground a rider's middle gets by rolling over an arm or a leg, m/s. */
+    vault: 0.5,
+    /** How far sliding friction slows a rider as a whole instead of tripping them over what touches: low side, others. */
+    lie: [0.85, 0.3],
+    /** Share of the bike's spin a rider going down on the low side takes along. */
+    layDown: 0.4,
+    /** Roll and yaw, rad/s, with which even a straight fall goes to one side. */
+    lurch: [0.7, 0.5],
+    /** 1/s: joints and muscles stop the limbs flailing, at first and once gone limp; and how long that takes, s. */
+    brace: [7, 2.5],
+    limp: 1.3,
+    /** Fastest rider or bike turn, rad/s: more is a blur that tells nothing. */
+    spin: 9,
+    /** Rider and bike each lose their tumbling this fast while something of them touches, 1/s. */
+    tumble: 1.2,
   },
 
   body: {

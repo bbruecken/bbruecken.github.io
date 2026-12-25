@@ -126,6 +126,7 @@ export class RemoteTrack {
         rearGrounded: near.rearGrounded,
         crashed: near.crashed,
         pose: near.pose,
+        ...(near.fall ? { fall: near.fall } : {}),
       },
     };
   }

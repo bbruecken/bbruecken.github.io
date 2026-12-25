@@ -1,6 +1,6 @@
 /** Draws a ride or a replay on a map. It only reads what it is given. */
 import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
-import type { BikeSpec, BikeView } from '../contracts/bike.ts';
+import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
@@ -159,12 +159,18 @@ export class RideScene {
     placeBike(bike, a, b, blend, snap ? 1 : dt);
 
     const { ground } = this.map;
-    const position = mixVec(a.position, b.position, blend);
-    const { velocity, orientation, crashed } = session.sim.view;
+    const machine = mixVec(a.position, b.position, blend);
+    // Off the bike it is the rider who is followed, without a jump.
+    const { fallen } = b;
+    const body = fallen && mixVec((a.fallen ?? fallen).joints[JOINT.waist]!, fallen.joints[JOINT.waist]!, blend);
+    const position = body ? mixVec(machine, body, Math.min(1, fallen.time / 0.35)) : machine;
+    const { orientation, crashed } = session.sim.view;
+    const velocity = fallen?.velocity ?? session.sim.view.velocity;
     const up = rotate(orientation, { x: 0, y: 1, z: 0 });
     this.chase.update({
       position, velocity, forward: rotate(orientation, { x: 0, y: 0, z: 1 }),
       settled: !crashed && b.rearGrounded && up.y > 0.5,
+      bike: fallen ? machine : null,
     }, ground, dt, snap);
     const { eye, target } = this.chase;
 
@@ -195,9 +201,11 @@ export class RideScene {
     // Those who hover at the edge must not switch it to and fro.
     const near = lens.right > 3 ? 10 : 7;
     let reach = 2.2;
+    // Wide enough for a rider and a bike lying apart.
+    if (fallen) reach = Math.min(6, 2.2 + Math.ceil(Math.hypot(position.x - machine.x, position.z - machine.z)));
     for (let i = 0; i < this.remote.length; i++) {
       const p = this.remote[i]!.state.position;
-      if (Math.hypot(p.x - position.x, p.z - position.z) < near) reach = 4;
+      if (Math.hypot(p.x - position.x, p.z - position.z) < near) reach = Math.max(reach, 4);
     }
     const map = reach > 3 ? this.quality.shadow : this.quality.shadow / 2;
     if (lens.right !== reach) {

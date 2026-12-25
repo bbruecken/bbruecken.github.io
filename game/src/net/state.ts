@@ -28,6 +28,7 @@ export function stateOfView(
     throttle: extra.throttle,
     pose: extra.pose,
     crashed: view.crashed,
+    ...(view.fallen ? { fall: view.fallen.kind } : {}),
   };
 }
 

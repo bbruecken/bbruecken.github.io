@@ -41,4 +41,5 @@ export function placeBike(model: BikeModel, a: Snapshot, b: Snapshot, t: number,
     leanForward: mix(a.leanForward, b.leanForward, t),
     rider: b.pose,
   }, dt);
+  if (b.fallen) model.fall(a.fallen ?? b.fallen, b.fallen, t);
 }

@@ -47,6 +47,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'The rider comes off the bike in a crash, thrown the way it happened: over the bars, off the high side, sliding out on the low side, off the back, or into what you hit. The view follows the rider, and the restart waits up to 3 seconds. R or Share restarts at once, as before.',
   'More grip in every mode and on every surface, most of all in corners: you can turn sharper at speed.',
   'The bike leans in quicker in Weekend and Pro, and leans further in Pro.',
   'Bikes show what they have been through: scuffs, cracks, bent fenders, plate and levers where they were hit, and smoke after the worst. It is only looks. Restarts keep it; the Start button, a new bike or a new map clears it.',
@@ -382,7 +383,7 @@ export function startRide(root: HTMLElement): void {
   function report(e: RideEvent): void {
     log.push(e);
     if (log.length > 500) log.shift();
-    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 1.5);
+    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
       const record = noteLap(session.map.id, config.bike, e.time);

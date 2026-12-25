@@ -3,6 +3,7 @@
  * fixed 40-byte binary record, so eight players fit in under 10 kB/s each way.
  * `host.py` in the MotoX Host app knows the record's size and where `distance` sits.
  */
+import { FALL_KINDS } from '../contracts/bike.ts';
 import type { RiderState } from '../contracts/map.ts';
 import type { RiderPose } from '../contracts/sim.ts';
 
@@ -78,7 +79,9 @@ export function encodeSample(s: Sample, out = new Uint8Array(STATE_BYTES), at = 
   v.setUint8(32, int(r.rpm / 64, 0, 255));
   v.setUint8(33, int(r.throttle * 255, 0, 255));
   v.setUint8(34, (r.frontGrounded ? 1 : 0) | (r.rearGrounded ? 2 : 0) | (r.crashed ? 4 : 0) |
-    (Math.max(0, POSES.indexOf(r.pose as RiderPose)) << 3));
+    (Math.max(0, POSES.indexOf(r.pose as RiderPose)) << 3) |
+    // Older games do not look at these three bits, and send zeros.
+    ((r.crashed && r.fall ? FALL_KINDS.indexOf(r.fall) + 1 : 0) << 5));
   v.setUint8(35, s.respawns & 0xff);
   v.setUint8(36, int(s.lap, 0, 255));
   i24(37, int((s.distance + 1000) * 16, 0, 0xffffff));
@@ -95,6 +98,7 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
   const position = vec((i) => i24(4 + i * 3) / 256);
   if (Math.abs(position.x) > 20000 || Math.abs(position.y) > 2000 || Math.abs(position.z) > 20000) return null;
   const flags = v.getUint8(34);
+  const fall = FALL_KINDS[(flags >> 5) - 1];
   return {
     time: v.getUint32(0, true),
     respawns: v.getUint8(35),
@@ -117,6 +121,7 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
       rearGrounded: (flags & 2) !== 0,
       crashed: (flags & 4) !== 0,
       pose: POSES[(flags >> 3) & 3]!,
+      ...(fall ? { fall } : {}),
     },
   };
 }

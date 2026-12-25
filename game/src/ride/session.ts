@@ -10,7 +10,7 @@ import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
 import { Damage } from '../render/damage.ts';
-import { writeTuning } from '../sim/tuning.ts';
+import { TUNING, writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import type { Controller, Recorder } from './record.ts';
 import { mapHash } from './rerun.ts';
@@ -21,7 +21,6 @@ import { Progress, type FeatureId } from './track.ts';
 export { DT, type Snapshot } from './rig.ts';
 /** Most time caught up in one frame, s. */
 export const MAX_CATCH_UP = 0.1;
-export const CRASH_PAUSE = 1.5;
 /** How far beyond the drawn ground a bike may go before it counts as lost, m. */
 const BEYOND = 12;
 
@@ -218,7 +217,10 @@ export class RideSession {
     const { region, ground } = this.map;
     const lost = y < ground.height(x, z) - 5 || x < region.x0 - BEYOND || x > region.x1 + BEYOND ||
       z < region.z0 - BEYOND || z > region.z1 + BEYOND;
-    if (this.downFor >= CRASH_PAUSE || lost) {
+    // Long enough to see how it went, less when nothing moves any more.
+    const { wait } = TUNING.fall;
+    const seen = this.downFor >= wait.most || (this.downFor >= wait.least && (view.fallen?.still ?? 0) >= wait.still);
+    if (seen || lost) {
       this.respawn();
       out.push({ type: 'reset' });
     }

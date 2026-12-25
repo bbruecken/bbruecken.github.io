@@ -42,6 +42,9 @@ export interface SoundState {
   slipAngle: number;
   surface: Surface;
   crashed: boolean;
+  /** Knocks of rider and bike after a crash: how many so far, and the last one's speed, m/s. */
+  hits?: number;
+  impact?: number;
 }
 
 /** A level (0 to 1) and where it sits (Hz). */
@@ -155,6 +158,7 @@ export function createListener() {
         fall = 0;
       }
       if (last && s.crashed && !last.crashed) hits.push({ kind: 'crash', strength: clamp(0.4 + last.speed / 20) });
+      if (last?.crashed && (s.hits ?? 0) > (last.hits ?? 0)) hits.push({ kind: 'crash', strength: clamp((s.impact ?? 0) / 14) });
       last = s;
       return { params: mapSound(voice, s, sinceShift), hits };
     },

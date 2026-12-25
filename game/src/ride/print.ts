@@ -31,7 +31,7 @@ function attempt(a: AttemptReport): string[] {
         : `only ${a.match.checked} checkpoints reached`}; worst position error ${a.match.worstPosition.toExponential(2)} m. The figures below are from the replay.`,
     `${a.seconds} s, ${a.distance} m, got to ${a.furthest} m${a.reached.length ? ` (past ${a.reached.join(', ')})` : ''}; top ${a.maxSpeed} km/h, mean ${a.meanSpeed}; ended: ${a.end}`,
   ];
-  if (a.crash) out.push(`CRASH at ${a.crash.at} s, ${a.crash.s} m along: ${a.crash.reason}`);
+  if (a.crash) out.push(`CRASH at ${a.crash.at} s, ${a.crash.s} m along: ${a.crash.reason}${a.crash.kind ? `, ${a.crash.kind}` : ''}`);
   for (const j of a.jumps) {
     const i = j.inputs;
     out.push(`jump at ${j.t} s, ${j.s} m along: ${j.airTime} s air, ${j.height} m; takeoff ${j.takeoff.speed} km/h at ${j.takeoff.angle}°, nose ${j.takeoff.pitch}°; ` +

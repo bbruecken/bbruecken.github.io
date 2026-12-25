@@ -1,4 +1,4 @@
-import type { BikeSpec, Ground, Quat, Surface, Vec3 } from './bike.ts';
+import type { BikeSpec, FallKind, Ground, Quat, Surface, Vec3 } from './bike.ts';
 
 /** `heading` 0 faces +Z and grows towards +X, the rider's left. */
 export interface TrackPoint { x: number; z: number; heading: number }
@@ -100,6 +100,8 @@ export interface RiderState {
   throttle: number;
   pose: string;
   crashed: boolean;
+  /** How rider and bike came apart, once crashed. Players with an older game do not say. */
+  fall?: FallKind;
 }
 
 /** Another player, ready to draw this frame: network delay is already smoothed out. */

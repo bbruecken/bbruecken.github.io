@@ -1,5 +1,5 @@
 /** Turns a recorded session into numbers about how it was ridden. No DOM. */
-import type { Ground, Vec3 } from '../contracts/bike.ts';
+import type { FallKind, Ground, Vec3 } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import { summarise, type PerfSummary } from './perf.ts';
@@ -144,7 +144,8 @@ export interface Axis { min: number; max: number; fullShare: number; jitter: num
 export interface Outcome {
   seconds: number;
   /** `s` is the distance along the route, m. */
-  crash: { at: number; reason: string; s: number } | null;
+  /** `kind` is how rider and bike came apart. Missing where only the recording's own word is known. */
+  crash: { at: number; reason: string; s: number; kind?: FallKind } | null;
   distance: number;
   furthest: number;
   reached: string[];
@@ -233,6 +234,7 @@ function ride(attempt: Attempt, map: MapDef, recordedBuild: string, bike?: Overr
   let heading: number | null = null;
   let crashTick = -1;
   let reason = '';
+  let kind: FallKind | undefined;
   let distance = 0;
   let last: { x: number; z: number } = attempt.start;
   const check = rerun(attempt, ground, ({ tick, input, step, rig, view }) => {
@@ -260,6 +262,7 @@ function ride(attempt: Attempt, map: MapDef, recordedBuild: string, bike?: Overr
     if (view.crashed && crashTick < 0) {
       crashTick = tick;
       reason = rig.sim.crashReason ?? 'unknown';
+      kind = view.fallen?.kind;
     }
     if (flying) {
       if (!air && !view.crashed)
@@ -295,7 +298,7 @@ function ride(attempt: Attempt, map: MapDef, recordedBuild: string, bike?: Overr
   const furthest = max(rows.map((r) => r.s));
   const outcome: Outcome = {
     seconds: sec(rows.length),
-    crash: crashTick < 0 ? null : { at: sec(crashTick), reason, s: round(rows[crashTick - 1]!.s) },
+    crash: crashTick < 0 ? null : { at: sec(crashTick), reason, s: round(rows[crashTick - 1]!.s), ...(kind ? { kind } : {}) },
     distance: round(distance),
     furthest: round(furthest),
     reached: spansOf(map).filter(([, , end]) => furthest > end && (rows[0]?.s ?? 0) < end).map(([id]) => id),

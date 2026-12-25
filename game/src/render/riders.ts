@@ -2,12 +2,14 @@
 import {
   CanvasTexture, CircleGeometry, Group, Mesh, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
-import type { BikeSpec, Ground } from '../contracts/bike.ts';
+import type { BikeSpec, FallenView, Ground, Quat } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
 import type { RiderPose } from '../contracts/sim.ts';
 import { geometryOf } from '../ride/pose.ts';
 import { compressionAt } from '../sim/suspension.ts';
-import { rotate } from '../sim/math.ts';
+import { Fall, separationOf } from '../sim/fall.ts';
+import { multiply, rotate, scale } from '../sim/math.ts';
+import { TICK_HZ } from '../contracts/sim.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
 import type { Livery } from './decals.ts';
@@ -93,6 +95,50 @@ interface Other {
   spray: SpraySource;
   respawns: number;
   seen: number;
+  tumble: Tumble;
+}
+
+/**
+ * Another player's rider after a crash. Only the bike comes over the network; the body is worked
+ * out here, from how the bike moved as they came apart. Near enough: everyone sees a fall of the
+ * same kind to the same side, not the same last bounce.
+ */
+export class Tumble {
+  private fall: Fall | null = null;
+  private left = 0;
+  private last: Quat | null = null;
+  view: FallenView | null = null;
+
+  step(s: RiderState, spec: BikeSpec, ground: Ground, dt: number, jumped: boolean): void {
+    const q = s.orientation, l = this.last;
+    this.last = q;
+    if (!s.crashed || jumped) {
+      this.fall = this.view = null;
+      if (!s.crashed) return;
+    }
+    let spin = { x: 0, y: 0, z: 0 };
+    if (l && dt > 0) {
+      // How far it has turned since the last frame, about which line.
+      const d = multiply(q, { x: -l.x, y: -l.y, z: -l.z, w: l.w });
+      spin = scale({ x: d.x, y: d.y, z: d.z }, (2 * Math.sign(d.w || 1)) / Math.max(dt, 0.004));
+      const fast = Math.hypot(spin.x, spin.y, spin.z);
+      if (fast > 9) spin = scale(spin, 9 / fast);
+    }
+    const now = separationOf(spec, ground, s.fall ?? 'low side', { position: s.position, velocity: s.velocity, orientation: q, spin, rider: s.rider });
+    if (!this.fall) {
+      this.fall = new Fall(now, true);
+      this.view = this.fall.view;
+      this.left = 0;
+      return;
+    }
+    this.fall.follow(now);
+    this.left += Math.min(0.1, dt);
+    while (this.left >= 1 / TICK_HZ) {
+      this.left -= 1 / TICK_HZ;
+      this.fall.step();
+    }
+    this.view = this.fall.view;
+  }
 }
 
 export interface RidersView {
@@ -136,7 +182,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
   const make = (r: RemoteRider, key: string): Other => {
     const o: Other = {
       spec: r.spec, key, looks: '', model: new BikeModel(geometryOf(r.spec), shared), sag: sagOf(r.spec), tag: nameTag(r.name, r.colour),
-      shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame,
+      shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame, tumble: new Tumble(),
     };
     o.model.mud.use(roost.tones);
     group.add(o.model.root, o.tag, o.shadow);
@@ -194,6 +240,9 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
         parts.leanForward = s.rider.z;
         o.model.carry(s.orientation, s.velocity, s.frontGrounded || s.rearGrounded, parts.frontTravel, parts.rearTravel, jumped ? 1 : dt);
         o.model.animate(parts, jumped ? 1 : dt);
+        o.tumble.step(s, spec, ground, dt, jumped);
+        const { view: fallen } = o.tumble;
+        if (fallen) o.model.fall(fallen, fallen, 1);
         o.model.uniforms.uSunlit.value = sunAt(origin.x, origin.z);
 
         if (dt > 0) {
