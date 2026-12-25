@@ -4,6 +4,8 @@
  * and `blocked` says when none of that has worked yet.
  */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
+import type { World } from '../sim/breaks.ts';
+import { createEars, type Blow } from '../sim/stuff.ts';
 import { createListener, voiceFor, type SoundState, type Voice } from './mapping.ts';
 import { createSynth, type Synth } from './synth.ts';
 
@@ -17,12 +19,19 @@ export interface SoundSource {
   tyres?: { rear: { slip: number; slipAngle: number } };
   telemetry: { speed: number } | null;
   input: RiderInput | null;
+  /** Things break in it. */
+  world?: World;
   /** Knocks from other riders. */
   knocks?: number;
   knock?: number;
 }
 
-export function stateOf(src: SoundSource, ground: Ground): SoundState {
+/** Past this nothing breaking is heard, m. */
+const EARSHOT = 45;
+/** As many at once as can be told apart. */
+const VOICES = 4;
+
+export function stateOf(src: SoundSource, ground: Ground, blows: readonly Blow[] = []): SoundState {
   const v = src.sim.view;
   const tyre = (src.tyres ?? src.sim.tyres)?.rear;
   return {
@@ -32,6 +41,10 @@ export function stateOf(src: SoundSource, ground: Ground): SoundState {
     frontGrounded: v.front.grounded, rearGrounded: v.rear.grounded,
     slip: tyre?.slip ?? 0, slipAngle: tyre?.slipAngle ?? 0,
     surface: ground.surface(v.position.x, v.position.z), crashed: v.crashed,
+    ...(blows.length ? {
+      blows: blows.map((b) => ({ kind: b.stuff, strength: b.strength * Math.max(0, 1 - Math.hypot(b.x - v.position.x, b.z - v.position.z) / EARSHOT) ** 2 }))
+        .filter((h) => h.strength > 0.02).sort((a, b) => b.strength - a.strength).slice(0, VOICES),
+    } : {}),
     ...(src.knocks ? { knocks: src.knocks, knock: src.knock ?? 0 } : {}),
     ...(v.fallen ? { hits: v.fallen.hits, impact: v.fallen.impact } : {}),
   };
@@ -42,6 +55,7 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
   let ctx: AudioContext | null = null;
   let synth: Synth | null = null;
   const listener = createListener();
+  const ears = createEars();
   let voice: Voice | null = null;
   let spec: BikeSpec | null = null;
   let respawns = NaN;
@@ -115,7 +129,7 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
         voice = voiceFor(spec);
         synth.setVoice(voice);
       }
-      const { params, hits } = listener.update(voice!, stateOf(src, ground), dt);
+      const { params, hits } = listener.update(voice!, stateOf(src, ground, src.world && ears(src.world)), dt);
       synth.apply(params);
       for (const h of hits) synth.hit(h);
     },

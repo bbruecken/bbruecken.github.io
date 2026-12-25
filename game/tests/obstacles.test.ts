@@ -19,6 +19,7 @@ import { mapHash, simBuild } from '../src/ride/rerun.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
 import { flatGround } from '../src/sim/index.ts';
+import { World } from '../src/sim/breaks.ts';
 import { distanceTo, OBSTACLES } from '../src/sim/obstacles.ts';
 import { BRISK, EASY, rideMap } from './maps-rider.ts';
 import { IDLE } from './sim-fixture.ts';
@@ -27,8 +28,11 @@ import { bike, DEG, type Bike } from './sim-rider.ts';
 const WALL = Math.PI / 2;
 const solid = (kind: SolidKind, o: Partial<Solid>): Solid =>
   ({ kind, shape: 'round', x: 0, z: 20, heading: 0, radius: 0.3, half: 0, bottom: -0.5, top: 3, ...o });
-/** One of each, square across the way at z = 20. */
-const KINDS: Record<SolidKind, Solid> = {
+/** Things that hardly hold a bike: `wreck.test.ts` has those. */
+type Light = 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
+type Heavy = Exclude<SolidKind, Light>;
+/** One of each, square across the way at z = 20. Nothing breaks here. */
+const KINDS: Record<Heavy, Solid> = {
   tree: solid('tree', {}),
   rock: solid('rock', { shape: 'ball', radius: 0.55, top: 0.55 }),
   pole: solid('pole', { radius: 0.6 }),
@@ -73,7 +77,7 @@ function hit(s: Solid, kmh: number, input: Partial<RiderInput> = {}, id = 'bike-
   return { b, crash: b.sim.crashReason, before, most, deepest, z: b.sim.view.position.z, speed: b.speed * 3.6 };
 }
 
-describe.each(Object.keys(KINDS) as SolidKind[])('%s', (kind) => {
+describe.each(Object.keys(KINDS) as Heavy[])('%s', (kind) => {
   const s = KINDS[kind];
   const soft = OBSTACLES.materials[kind].hold < Infinity;
 
@@ -220,18 +224,20 @@ describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-b
     const { region, route, ground } = map;
     for (let n = 0; n < 24; n++) {
       const start = route.at(pick() * route.length);
-      const b = bike(0.5, ground, ['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'][n % 3]!);
+      const world = new World(ground);
+      const b = bike(0.5, world.ground, ['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'][n % 3]!);
       b.sim.reset({ x: start.x, y: ground.height(start.x, start.z), z: start.z }, start.heading + (pick() - 0.5) * 3);
       let [steer, gas] = [0, 1];
-      let before = Infinity;
+      // Two ticks back too: in a hard hit the bike gives way first and the rider takes it along again.
+      let [before, last] = [Infinity, Infinity];
       for (let i = 0; i < 14 * TICK_HZ; i++) {
         if (i % 180 === 0) [steer, gas] = [(pick() - 0.5) * 1.2, 0.3 + 0.6 * pick()];
         b.step({ steer, throttle: b.speed < 16 ? gas : 0 });
         const now = motion(b);
-        expect(now - before, `ride ${n}, tick ${i}`).toBeLessThan(12);
-        before = now;
+        expect(now - Math.max(before, last), `ride ${n}, tick ${i}`).toBeLessThan(12);
+        [before, last] = [last, now];
         const { x, y, z } = b.sim.view.position;
-        for (const s of solids!.near(x, z))
+        for (const s of world.ground.solids!.near(x, z))
           if (OBSTACLES.materials[s.kind].hold === Infinity) expect(distanceTo(s, x, y, z), `ride ${n} in a ${s.kind}`).toBeGreaterThan(-0.15);
         if (x < region.x0 || x > region.x1 || z < region.z0 || z > region.z1) break;
       }
@@ -255,16 +261,20 @@ test.each(MAPS.map((m) => m.id))('%s: respawns, grid, lane and run-off are clear
   }
   for (const { id: name, at } of map.spots) if (at) expect(room(at.x, at.z), name).toBeGreaterThan(1);
   for (const p of map.grid) expect(room(p.x, p.z), 'grid').toBeGreaterThan(1.2);
+  // Markers stand right at the edge of the lane.
+  const isLight = (s: Solid) => !(s.kind in KINDS);
   const isSoft = (s: Solid) => ['bale', 'tyres', 'sign'].includes(s.kind);
+  const isFence = (s: Solid) => s.kind === 'fence' || s.kind === 'barrier';
   for (let s = 0; s < route.length; s += 2)
     for (const side of [-1, 1]) {
       const p = route.at(s);
       const off = side * route.halfWidth(s);
       const [x, z] = [p.x + off * Math.cos(p.heading), p.z - off * Math.sin(p.heading)];
+      expect(room(x, z, isLight), `light things at ${s}`).toBeGreaterThan(-0.25);
       expect(room(x, z, isSoft), `soft things at ${s}`).toBeGreaterThan(0.25);
       expect(room(x, z, (k) => k.kind === 'gate'), `gate at ${s}`).toBeGreaterThan(0.5);
-      expect(room(x, z, (k) => !isSoft(k) && k.kind !== 'gate' && k.kind !== 'fence'), `hard things at ${s}`).toBeGreaterThan(4);
-      expect(room(x, z, (k) => k.kind === 'fence'), `fence at ${s}`).toBeGreaterThan(1.4);
+      expect(room(x, z, (k) => !isLight(k) && !isSoft(k) && k.kind !== 'gate' && !isFence(k)), `hard things at ${s}`).toBeGreaterThan(4);
+      expect(room(x, z, isFence), `fence at ${s}`).toBeGreaterThan(1.4);
     }
   // Solids count towards what tells tracks apart.
   expect(mapHash(map)).not.toBe(mapHash({ ...map, ground: { ...ground, solids: undefined } } as unknown as typeof map));

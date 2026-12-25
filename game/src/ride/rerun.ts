@@ -4,6 +4,7 @@ import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.t
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBikeSim, DEFAULT_ASSIST, writeTuning } from '../sim/index.ts';
+import { PACKED, unpack, World } from '../sim/breaks.ts';
 import { createTestTrack } from '../sim/ground.ts';
 import { OBSTACLES } from '../sim/obstacles.ts';
 import { createPowertrain } from '../sim/powertrain/index.ts';
@@ -11,6 +12,9 @@ import { resolveSpec } from '../garage/resolve.ts';
 import { CHECK, CHECK_FIELDS, decodeInputs, stateOf, type Attempt, type Change } from './record.ts';
 import { Rig, simTuning, useTuning } from './rig.ts';
 import { buildSpec } from './setup.ts';
+
+/** When a thing broke that was so already at the start of an attempt: its pieces lie still. */
+export const LONG_AGO = -1e6;
 
 /** FNV-1a. */
 export function hash(text: string): string {
@@ -139,13 +143,18 @@ export function rerun(
   try {
     if (!exact) for (const [path, value] of Object.entries(attempt.sliders ?? {})) tryTuning(path, value);
     const own = fresh(bike?.start ?? (sameBuild ? attempt.spec : buildSpec(attempt.config).spec));
-    const rig = new Rig(own, ground, attempt.assist, attempt.start, attempt.launch);
+    // A recording from before things broke is ridden in a world where nothing does.
+    const world = new World(ground, attempt.broken !== undefined);
+    world.load(attempt.broken, LONG_AGO);
+    const rig = new Rig(own, world.ground, attempt.assist, attempt.start, attempt.launch, world);
     const result: Check = { sameBuild, checked: 0, mismatch: null, worstPosition: 0 };
     const points = exact ? attempt.checkpoints : [];
     let next = 0;
     let change = 0;
     let tick = 0;
     let knock = 0;
+    let wreck = 0;
+    const wrecks = attempt.wrecks ?? [];
     for (const input of decodeInputs(attempt.inputs)) {
       for (; change < attempt.changes.length && attempt.changes[change]!.tick <= tick; change++) {
         const made = attempt.changes[change]!;
@@ -157,6 +166,7 @@ export function rerun(
       const bumps = attempt.bumps;
       const push = bumps?.[knock] === tick ? (bumps.slice(knock + 1, knock + 8) as unknown as Push) : undefined;
       if (push) knock += 8;
+      for (; wreck < wrecks.length && wrecks[wreck]! <= tick; wreck += PACKED + 1) world.set(unpack(wrecks, wreck + 1, tick), true);
       const step = rig.step(input, push);
       tick++;
       if (next < points.length && points[next] === tick) {

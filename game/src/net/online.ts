@@ -34,6 +34,8 @@ export interface OwnRide {
   /** Counts up whenever the bike is put somewhere else. */
   respawns: number;
   bike: string;
+  /** On a shortcut that does not count. */
+  cut?: boolean;
 }
 
 export interface Profile { name: string; colour: number }
@@ -331,7 +333,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       const along = useProgress(map);
       const respawned = ride.respawns !== lastRespawns;
       lastRespawns = ride.respawns;
-      along.update(ride.state.position.x, ride.state.position.z, respawned);
+      if (!ride.cut) along.update(ride.state.position.x, ride.state.position.z, respawned);
       lastDistance = along.distance;
       if (status !== 'open') return [];
       // The host's log wants to know how this computer keeps up.

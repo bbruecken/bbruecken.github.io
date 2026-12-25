@@ -47,13 +47,15 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed and you ride on; heavy ones cost speed, and can upset the bike, most on Pro and least on Training. Below a certain speed they hold, as before.',
+  'What you broke stays broken when you restart, and the pieces lie where they fell. The Start button, a race or another map sets it all up again.',
+  'A way through a broken fence is no shortcut: nothing counts until you are back where you left the track.',
+  'Breaking things leaves its marks on the bike, and you hear and feel what it was: wood, plastic, metal, straw or rubber.',
   'New trees, bushes and cacti: real branches with gaps, moving in the wind, and pictures of the same trees far off.',
   'New skies and distances: real clouds, hills, rock and a skyline on the horizon, and calmer, more natural colours.',
   'Bikes bump into each other in multiplayer. Lean on someone and you both give way; a hard hit from the side or behind can put a rider down, soonest on Pro. The host can switch it off.',
-  'Race gaps are right again after a rider has been put back.',
   'The rider comes off the bike in a crash, thrown the way it happened: over the bars, off the high side, sliding out on the low side, off the back, or into what you hit. The view follows the rider, and the restart waits up to 3 seconds. R or Share restarts at once, as before.',
   'Falls look better: dust, mud, sparks and scrape marks where rider and bike slide, dirt on the rider, and a view that moves round trees and walls. Leaves in the way open up. You see it for other players too, and their bikes smoke after a heavy hit.',
-  'More grip in every mode and on every surface, most of all in corners: you can turn sharper at speed.',
 ];
 
 export function startRide(root: HTMLElement): void {
@@ -89,7 +91,7 @@ export function startRide(root: HTMLElement): void {
     if (seconds > 0)
       rumble.play(mixer.update({
         ...sampleBike(session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0),
-        knocks: session.knocks, knock: session.knock,
+        knocks: session.knocks, knock: session.knock, smashes: session.smashes, smash: session.smash,
       }, seconds));
   }
 
@@ -197,7 +199,7 @@ export function startRide(root: HTMLElement): void {
       capture.share(sendRides);
     } else if (online.status === 'off') capture.share(null);
     const riders: RemoteRider[] = online.active
-      ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike }, dt * 1000)
+      ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike, cut: session.progress.cut }, dt * 1000)
       : [];
     if (riders.length || others)
       scene.setRemote(replay.active ? [] : riders);
@@ -501,6 +503,7 @@ export function startRide(root: HTMLElement): void {
     // The lap clock starts at GO, not on the line.
     if (online.holding) session.lapTime = 0;
     onlineFrame(dt, paused);
+    if (session.progress.cut && now > bannerUntil) flash('Shortcut: go back to where you left the track, or restart', 'bad', 0.5);
     updateHud(session, now);
     if (now > bannerUntil) banner.hidden = true;
     if (now > toastUntil) toast.hidden = true;

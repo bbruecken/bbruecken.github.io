@@ -4,6 +4,7 @@
  */
 import type { BikeSpec, BikeView, Ground } from '../contracts/bike.ts';
 import type { MotoSim } from '../sim/index.ts';
+import type { Stuff } from '../sim/stuff.ts';
 
 export interface WheelSample {
   grounded: boolean;
@@ -24,6 +25,9 @@ export interface BikeSample {
   /** Knocks from other riders: how many so far, and how hard the last one was, 0 to 1. */
   knocks?: number;
   knock?: number;
+  /** Things ridden into: how many so far, how hard the last one was, 0 to 1, and what it was made of. */
+  smashes?: number;
+  smash?: { strength: number; stuff: Stuff };
   /** Over the ground, m/s. */
   speed: number;
   /** Speed towards the ground under the bike, m/s. */
@@ -104,6 +108,13 @@ export interface Mixer {
   reset(): void;
 }
 
+/** Sharp things are felt in the light motor, heavy and soft ones in the other. */
+const SMASH: Record<Stuff, { strong: number; weak: number; time: number }> = {
+  wood: { strong: 0.7, weak: 1, time: 0.13 }, plastic: { strong: 0.35, weak: 0.8, time: 0.1 }, metal: { strong: 0.7, weak: 1, time: 0.24 },
+  straw: { strong: 0.9, weak: 0.2, time: 0.2 }, rubber: { strong: 0.8, weak: 0.3, time: 0.18 }, leaves: { strong: 0.1, weak: 0.55, time: 0.22 },
+  clay: { strong: 0.4, weak: 1, time: 0.12 }, paper: { strong: 0.2, weak: 0.4, time: 0.09 },
+};
+
 export function createMixer(options: MixerOptions = {}): Mixer {
   let previous: BikeSample | null = null;
   let airTime = 0;
@@ -113,6 +124,7 @@ export function createMixer(options: MixerOptions = {}): Mixer {
   let crashAge = Infinity;
   let knockAge = Infinity;
   let knock = 0;
+  let smashAge = Infinity;
   let bump = 0;
   let slide = 0;
   let lockClock = 0;
@@ -120,7 +132,7 @@ export function createMixer(options: MixerOptions = {}): Mixer {
   const reset = () => {
     previous = null;
     airTime = bump = slide = lockClock = thumpStrength = 0;
-    thumpAge = crashAge = knockAge = Infinity;
+    thumpAge = crashAge = knockAge = smashAge = Infinity;
     bottomed = false;
   };
 
@@ -153,7 +165,18 @@ export function createMixer(options: MixerOptions = {}): Mixer {
     return { steady, judder };
   };
 
+  /** What something breaking adds to all the rest. */
   function update(s: BikeSample, dt: number): RumbleLevel {
+    const last = previous, level = riding(s, dt);
+    if (last && s.smash && (s.smashes ?? 0) > (last.smashes ?? 0)) smashAge = 0;
+    else smashAge += dt > 0 ? Math.min(dt, 0.1) : 0;
+    const f = s.smash && SMASH[s.smash.stuff];
+    if (!f || !(smashAge < f.time)) return level;
+    const now = (0.35 + 0.65 * s.smash!.strength) * (1 - smashAge / f.time);
+    return { strong: Math.max(level.strong, f.strong * now), weak: Math.max(level.weak, f.weak * now) };
+  }
+
+  function riding(s: BikeSample, dt: number): RumbleLevel {
     const last = previous;
     previous = s;
     const step = dt > 0 ? Math.min(dt, 0.1) : 0;

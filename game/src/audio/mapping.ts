@@ -1,4 +1,5 @@
 /** What the bike is doing, turned into what it should sound like. No DOM, no Web Audio. */
+import type { Stuff } from '../sim/stuff.ts';
 import type { BikeSpec, Surface } from '../contracts/bike.ts';
 
 export type Voice =
@@ -45,6 +46,8 @@ export interface SoundState {
   /** Knocks of rider and bike after a crash: how many so far, and the last one's speed, m/s. */
   hits?: number;
   impact?: number;
+  /** Things just broken or struck within earshot. */
+  blows?: readonly Hit[];
   /** Knocks from other riders: how many so far, and how hard the last one was, 0 to 1. */
   knocks?: number;
   knock?: number;
@@ -64,7 +67,7 @@ export interface SoundParams {
   wind: Layer;
 }
 
-export interface Hit { kind: 'landing' | 'crash'; strength: number }
+export interface Hit { kind: 'landing' | 'crash' | Stuff; strength: number }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : 0));
 
@@ -163,6 +166,7 @@ export function createListener() {
       if (last && s.crashed && !last.crashed) hits.push({ kind: 'crash', strength: clamp(0.4 + last.speed / 20) });
       if (last?.crashed && (s.hits ?? 0) > (last.hits ?? 0)) hits.push({ kind: 'crash', strength: clamp((s.impact ?? 0) / 14) });
       if (last && !s.crashed && (s.knocks ?? 0) > (last.knocks ?? 0)) hits.push({ kind: 'landing', strength: clamp(s.knock ?? 0.5) });
+      if (s.blows) hits.push(...s.blows);
       last = s;
       return { params: mapSound(voice, s, sinceShift), hits };
     },

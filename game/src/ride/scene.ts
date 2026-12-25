@@ -18,7 +18,7 @@ import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
-export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage'> & { sim: { view: BikeView } };
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & { sim: { view: BikeView } };
 
 const FOV = 62;
 /** Each bike's own plastics and trim. */
@@ -160,7 +160,7 @@ export class RideScene {
     bike.carry(view.orientation, view.velocity, b.frontGrounded || b.rearGrounded, b.frontTravel, b.rearTravel, snap ? 1 : dt);
     placeBike(bike, a, b, blend, snap ? 1 : dt);
 
-    const { ground } = this.map;
+    const { ground } = session.world;
     const machine = mixVec(a.position, b.position, blend);
     // Off the bike it is the rider who is followed, without a jump.
     const { fallen } = b;
@@ -181,6 +181,7 @@ export class RideScene {
       this.roost.lift();
       this.feel.reset();
     }
+    this.view.wreckage.update(session.world, blend);
     this.effects(session, dt);
     const feel = this.feel.update(Math.hypot(velocity.x, velocity.z), dt > 0 ? this.roost.main.landing : 0, dt, this.options);
     this.camera.position.set(eye.x, eye.y + feel.drop, eye.z);
@@ -229,11 +230,12 @@ export class RideScene {
   /** Spray, tracks and dirt for a frame's worth of riding. Draws nothing. */
   effects(session: Drawable, dt: number): void {
     if (!(dt > 0)) return;
-    this.roost.update(session, this.map.ground, dt);
+    const { ground } = session.world;
+    this.roost.update(session, ground, dt);
     const bike = this.fit(session);
     soil(bike, this.roost.main, dt);
     const { fallen, orientation } = session.sim.view;
-    this.scrapes.step(fallen ? { joints: fallen.joints, origin: session.current.origin, orientation } : null, this.map.ground, dt, this.roost.much, bike.mud);
+    this.scrapes.step(fallen ? { joints: fallen.joints, origin: session.current.origin, orientation } : null, ground, dt, this.roost.much, bike.mud);
     const smoke = session.damage.get('smoke');
     if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }

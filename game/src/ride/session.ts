@@ -2,10 +2,12 @@
  * The ride itself, with no DOM and no graphics: sim, gearbox, scorer, respawns
  * and the state to draw. One call to `tick` is one sim step.
  */
-import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { BikeSpec, BikeView, Break, RiderInput, Vec3 } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBumps, type Bumps, type Other } from '../sim/bump.ts';
+import { pack, World } from '../sim/breaks.ts';
+import { blowOf, harm, type Stuff } from '../sim/stuff.ts';
 import { createDecks } from '../sim/obstacles.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
@@ -31,6 +33,18 @@ export type RideEvent =
   | { type: 'reset' }
   /** `full` when timed from the start line. */
   | { type: 'lap'; time: number; rep: number; full: boolean };
+
+/** What the bike broke in the last tick, and the marks that leaves on it. A bike lying down is hurt enough by the fall. */
+export function scars(damage: Damage, world: World, view: BikeView): Break[] {
+  if (world.fresh.length === 0) return world.fresh;
+  const broke = world.fresh.splice(0);
+  if (!view.crashed)
+    for (const b of broke) {
+      const h = harm(b, world.partsOf(b.n)[0]!, view.position, view.orientation);
+      if (h) damage.strike(h.size, h.push);
+    }
+  return broke;
+}
 
 export class RideSession {
   config: RideConfig;
@@ -65,6 +79,13 @@ export class RideSession {
   private metBefore = 0;
   /** Marks left on the bike, for the eye only. They outlast a restart; a new bike, a new map or a run from the start line begins with none. */
   readonly damage = new Damage();
+  /** What is broken on this map. It outlasts restarts; the start button, a race and a new map set it all up again. */
+  world: World;
+  /** Things ridden into so far, and what the last one was like. */
+  smashes = 0;
+  smash: { strength: number; stuff: Stuff } = { strength: 0, stuff: 'wood' };
+  /** Told of whatever this rider breaks. */
+  onBreak: ((b: Break) => void) | null = null;
 
   constructor(
     public map: MapDef, config: RideConfig,
@@ -74,6 +95,7 @@ export class RideSession {
   ) {
     this.config = config;
     this.progress = new Progress(map);
+    this.world = new World(map.ground);
     this.build();
     this.respawn();
   }
@@ -86,11 +108,11 @@ export class RideSession {
 
   /** Stands the bike at a point, at rest or already moving, on a fresh sim. */
   private place(x: number, z: number, heading: number, launch: Vec3 | null = null, above = 0): void {
-    const { ground } = this.map;
+    const { ground } = this.world;
     // On a roof or a ledge, if it is over one.
     const y = (above && ground.solids ? createDecks(ground, ground.solids)(above) : ground).height(x, z);
     const start = { x, y, z, heading };
-    this.rig = new Rig(this.spec, this.map.ground, this.config.assist, start, launch);
+    this.rig = new Rig(this.spec, ground, this.config.assist, start, launch, this.world);
     this.sim = this.rig.sim;
     this.damage.jump();
     const damage = this.damage.save();
@@ -99,7 +121,7 @@ export class RideSession {
       this.recorder.begin({
         config: this.config, spec: this.spec, assist: this.config.assist, tuning: simTuning(),
         ground: { id: this.map.id, hash: mapHash(this.map) }, controller, feature: this.progress.pinned, start, launch,
-        sliders: changedSliders(), ...(damage.some((v) => v !== 0) ? { damage } : {}),
+        sliders: changedSliders(), broken: pack(this.world.list), ...(damage.some((v) => v !== 0) ? { damage } : {}),
       });
     }
     this.bumps = createBumps({ id: () => this.me, mass: this.spec.mass + this.spec.riderMass, assist: this.config.assist });
@@ -132,6 +154,7 @@ export class RideSession {
     this.recorder?.finalCheck(this.sim);
     this.damage.mend();
     this.map = map;
+    this.world = new World(map.ground);
     this.progress = new Progress(map);
     this.scorer = new RunScorer(this.scorer.carry);
     this.lapTime = 0;
@@ -152,7 +175,10 @@ export class RideSession {
 
   /** Practise one feature (resets return to it), or `null` for a run from the start line. */
   startAt(feature: FeatureId | null): void {
-    if (feature === null) this.damage.mend();
+    if (feature === null) {
+      this.damage.mend();
+      if (!this.shared) this.world.restore();
+    }
     this.scorer = new RunScorer(this.scorer.carry);
     this.progress.startAt(feature);
     this.lapTime = 0;
@@ -164,6 +190,14 @@ export class RideSession {
   meet(others: readonly Other[]): void {
     this.others = others;
     this.bumps.set(others);
+  }
+
+  /** In a room everyone sees the same mess, so one player's start button does not clear it. */
+  shared = false;
+
+  /** Another player broke something. */
+  wrecked(b: Break): void {
+    if (this.world.set(b, true)) this.recorder?.wreck(b);
   }
 
   /** Changes one of the sim's numbers, for every bike from the next tick. */
@@ -211,6 +245,12 @@ export class RideSession {
     this.previous = this.current;
     this.current = this.rig.snapshot(step.telemetry.pose);
     this.telemetry = step.telemetry;
+    for (const b of scars(this.damage, this.world, this.sim.view)) {
+      const s = this.world.partsOf(b.n)[0]!;
+      this.smashes++;
+      this.smash = blowOf(s.kind, b.hard / 4, b.stage === 2, s.x, s.z);
+      this.onBreak?.(b);
+    }
     this.damage.look(this.sim.view, DT);
     this.lapTime += DT;
 
@@ -224,7 +264,7 @@ export class RideSession {
       }
 
     const riding = !view.crashed && view.rear.grounded;
-    const lapDone = riding && this.progress.update(view.position.x, view.position.z);
+    const lapDone = riding && this.progress.update(view.position.x, view.position.z, this.world.touched(view.position.x, view.position.z));
     const scored: SimStep = lapDone
       ? { ...step, events: [...step.events, { type: 'finish', time: this.lapTime, parTime: this.map.parTime }] }
       : step;

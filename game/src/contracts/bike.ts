@@ -22,7 +22,8 @@ export interface Ground {
 
 /** What a solid thing is, which decides how hard it is and what a crash into it is called. */
 export type SolidKind = 'tree' | 'rock' | 'pole' | 'gate' | 'stand' | 'tent' | 'fence' | 'sign' | 'bale' | 'tyres'
-  | 'building' | 'wall' | 'car' | 'container' | 'barrier' | 'bench' | 'planter' | 'skip' | 'plank' | 'rail';
+  | 'building' | 'wall' | 'car' | 'container' | 'barrier' | 'bench' | 'planter' | 'skip' | 'plank' | 'rail'
+  | 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
 
 /** Something that never moves, standing upright: a cylinder, a box, or a ball half in the ground. */
 export interface Solid {
@@ -44,12 +45,44 @@ export interface Solid {
   rise?: number;
   /** Wheels can ride on top of it. */
   deck?: boolean;
+  /** Can be broken: the number of the thing this is a part of, the same on every computer. */
+  thing?: number;
+}
+
+/**
+ * One thing broken, in whole numbers, so that it means the same in a recording and on
+ * every computer: which, how far gone (1 bent or shoved, 2 gone), which way it was
+ * hit in 1/256 of a turn (0 = +Z, 64 = +X), and how fast in 1/4 m/s.
+ */
+export interface Break {
+  readonly n: number;
+  readonly stage: 1 | 2;
+  readonly dir: number;
+  readonly hard: number;
+  /** The world's tick it happened on. */
+  readonly at: number;
+}
+
+/** A piece on the ground big enough for a wheel to feel. */
+export interface Litter { x: number; y: number; z: number; radius: number; height: number }
+
+/** What can break in a world, and what has. Kept through restarts, unlike the bike. */
+export interface Breakage {
+  /** 0 whole, 1, 2 gone. */
+  stage(thing: number): 0 | 1 | 2;
+  /** Breaks a thing further; false if it is that far gone already. `way` is where it is knocked, seen from above. */
+  hit(thing: number, stage: 1 | 2, way: { x: number; z: number }, speed: number): boolean;
+  /** Something was hit and stood. Only to see and hear. */
+  thud(solid: Solid, speed: number, at: Vec3): void;
+  litter(x: number, z: number): readonly Litter[];
 }
 
 export interface Solids {
   readonly all: readonly Solid[];
   /** Everything a bike at this point could touch within a tick. Usually nothing. */
   near(x: number, z: number): readonly Solid[];
+  /** Missing where nothing ever breaks. */
+  readonly breakage?: Breakage;
 }
 
 export interface SuspensionSpec {

@@ -14,6 +14,7 @@ import { Terrain } from './terrain.ts';
 import { LOOKS, type Look } from './theme.ts';
 import { createShafts } from './shafts.ts';
 import { Wear } from './wear.ts';
+import { createWreckage, type Wreckage } from './wreckage.ts';
 import { environmentFor } from './environment.ts';
 
 export interface MapView {
@@ -21,6 +22,8 @@ export interface MapView {
   scene: Scene;
   sun: DirectionalLight;
   wear: Wear;
+  /** What is broken, and its pieces. */
+  wreckage: Wreckage;
   /** Height of whatever is drawn, on the map or past it. */
   height(x: number, z: number): number;
   /** How much of the sun reaches a spot, 0 to 1. */
@@ -49,11 +52,12 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(renderer, map, look, shared, backdrop);
+  const wreckage = createWreckage(map, look, shared, props.standIns);
   const flora = createFlora(look, shared, place);
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
   const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
   if (shafts) scene.add(shafts.mesh);
-  scene.add(terrain.group, backdrop.group, props.group, flora.group, sky.mesh);
+  scene.add(terrain.group, backdrop.group, props.group, wreckage.group, flora.group, sky.mesh);
 
   const middle = new Vector3((maps.region.x0 + maps.region.x1) / 2, 0, (maps.region.z0 + maps.region.z1) / 2);
   terrain.view(middle, 100);
@@ -64,7 +68,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   scene.environmentIntensity = look.indoors ? 0.95 : 1.05;
   renderer.toneMappingExposure = look.exposure;
   return {
-    look, scene, sun, wear,
+    look, scene, sun, wear, wreckage,
     height: backdrop.height,
     sunAt: (x, z) => 1 - shade.at(x, z),
     update(eye, ahead, dt, q) {
@@ -84,6 +88,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       disposePlace(place);
       backdrop.dispose();
       props.dispose();
+      wreckage.dispose();
       flora.dispose();
       shafts?.dispose();
       sky.dispose();

@@ -3,6 +3,7 @@
  * offline context. Every level and pitch is eased towards its target, so
  * nothing steps.
  */
+import type { Stuff } from '../sim/stuff.ts';
 import { PITCH_EASE, silent, type Hit, type Layer, type SoundParams, type Voice } from './mapping.ts';
 
 /** Time constants, s. */
@@ -156,6 +157,43 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
     to(n.f.frequency, l.hz, when);
   };
 
+  /** Cracks of noise, one after another, and whatever rings. */
+  function breaking(n: Noise, strength: number, when: number): void {
+    const out = gain(1, mix);
+    let end = when;
+    for (let i = 0; i < n.cracks; i++) {
+      const at = when + n.apart * i * (0.7 + 0.6 * Math.random()), level = gain(0, out);
+      const f = filter(n.type, n.hz * (0.85 + 0.3 * Math.random()), n.q, level);
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.connect(f);
+      const loud = strength * n.gain * (i === 0 ? 1 : 0.35 + 0.4 * Math.random());
+      level.gain.setValueAtTime(0, at);
+      level.gain.linearRampToValueAtTime(loud, at + n.attack);
+      level.gain.setTargetAtTime(0, at + n.attack, n.time / 3);
+      src.start(at, Math.random());
+      src.stop(at + n.time * 2.5);
+      end = Math.max(end, at + n.time * 2.5);
+    }
+    for (const [hz, loud] of n.rings) {
+      const o = ctx.createOscillator(), level = gain(0, out);
+      o.frequency.setValueAtTime(hz * (1.04 - 0.08 * strength), when);
+      o.frequency.exponentialRampToValueAtTime(hz * n.sinks, when + n.ringTime);
+      o.connect(level);
+      level.gain.setValueAtTime(0, when);
+      level.gain.linearRampToValueAtTime(loud * strength, when + 0.003);
+      level.gain.setTargetAtTime(0, when + 0.003, n.ringTime / 4);
+      o.start(when);
+      o.stop(when + n.ringTime * 1.5);
+      end = Math.max(end, when + n.ringTime * 1.5);
+    }
+    // Everything hangs on this; it goes when the last has ended.
+    const last = ctx.createConstantSource();
+    last.onended = () => out.disconnect();
+    last.start(when);
+    last.stop(end + 0.05);
+  }
+
   return {
     /** Choose the sound of a bike. */
     setVoice(voice: Voice): void {
@@ -189,8 +227,9 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       layer(skid, p.skid, 1.5, when);
       layer(wind, p.wind, 1.5, when);
     },
-    /** A landing or a crash: a short burst of its own. */
+    /** A landing, a crash or something breaking: a short burst of its own. */
     hit(h: Hit, when = ctx.currentTime): void {
+      if (h.kind !== 'landing' && h.kind !== 'crash') return breaking(NOISES[h.kind], h.strength, when);
       const crash = h.kind === 'crash';
       const level = gain(0, mix);
       const f = filter('lowpass', crash ? 2500 : 220, 0.8, level);
@@ -219,4 +258,30 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
     },
   };
 }
+
+interface Noise {
+  cracks: number;
+  /** Between cracks, up to full, and until it has died away, s. */
+  apart: number;
+  attack: number;
+  time: number;
+  type: BiquadFilterType;
+  hz: number;
+  q: number;
+  gain: number;
+  rings: readonly (readonly [hz: number, gain: number])[];
+  ringTime: number;
+  /** Pitch at the end, as a share of that at the start. */
+  sinks: number;
+}
+const NOISES: Record<Stuff, Noise> = {
+  wood: { cracks: 4, apart: 0.035, attack: 0.001, time: 0.06, type: 'bandpass', hz: 1500, q: 1.2, gain: 2.4, rings: [[210, 0.5], [470, 0.25]], ringTime: 0.12, sinks: 0.7 },
+  plastic: { cracks: 2, apart: 0.07, attack: 0.002, time: 0.07, type: 'bandpass', hz: 700, q: 1.6, gain: 2, rings: [[165, 0.5], [390, 0.3]], ringTime: 0.16, sinks: 0.75 },
+  metal: { cracks: 3, apart: 0.06, attack: 0.001, time: 0.08, type: 'highpass', hz: 2200, q: 0.7, gain: 0.7, rings: [[430, 0.22], [1130, 0.16], [1870, 0.1], [2960, 0.05]], ringTime: 0.7, sinks: 0.985 },
+  straw: { cracks: 2, apart: 0.05, attack: 0.012, time: 0.22, type: 'lowpass', hz: 900, q: 0.6, gain: 1.4, rings: [[85, 0.7]], ringTime: 0.16, sinks: 0.6 },
+  rubber: { cracks: 2, apart: 0.09, attack: 0.004, time: 0.12, type: 'lowpass', hz: 420, q: 0.9, gain: 1.6, rings: [[105, 0.8], [150, 0.4]], ringTime: 0.2, sinks: 0.7 },
+  leaves: { cracks: 3, apart: 0.07, attack: 0.03, time: 0.25, type: 'highpass', hz: 2800, q: 0.5, gain: 0.55, rings: [], ringTime: 0, sinks: 1 },
+  clay: { cracks: 6, apart: 0.03, attack: 0.001, time: 0.045, type: 'bandpass', hz: 3000, q: 1.8, gain: 1.8, rings: [[820, 0.15], [1500, 0.1]], ringTime: 0.09, sinks: 0.9 },
+  paper: { cracks: 3, apart: 0.04, attack: 0.006, time: 0.09, type: 'bandpass', hz: 1000, q: 0.7, gain: 1.1, rings: [[130, 0.4]], ringTime: 0.1, sinks: 0.7 },
+};
 export type Synth = ReturnType<typeof createSynth>;

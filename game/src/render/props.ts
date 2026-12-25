@@ -8,8 +8,10 @@ import { foliageTexture } from './foliage-texture.ts';
 import { builtShape, SkinKit } from './built.ts';
 import { skinMaterial } from './city-skins.ts';
 import { Kit, type P3 } from './kit.ts';
+import { looseShape, LOOSE_LOOKS } from './loose.ts';
 import { hash2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
+import { StandIns } from './stand-ins.ts';
 import type { Look } from './theme.ts';
 import { drawTrees } from './tree-pictures.ts';
 import { bushShape, cactus, treeShape } from './trees.ts';
@@ -279,6 +281,8 @@ function textOf(p: Prop): string | null {
 
 export interface Props {
   group: Group;
+  /** To move or hide one of the map's props. */
+  standIns: StandIns;
   view(eye: Vector3, detail: number): void;
   dispose(): void;
 }
@@ -288,6 +292,7 @@ export interface Scenery { trees: readonly Prop[]; dressing: readonly Prop[]; he
 export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, shared: Shared, scenery: Scenery): Props {
   const { theme, ground } = map;
   const group = new Group();
+  const standIns = new StandIns();
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T): T => (trash.push(x), x);
   const placed = [...map.props, ...scenery.dressing];
@@ -355,7 +360,9 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const instance = (geometry: BufferGeometry, material: Material, list: readonly Prop[], cast: boolean, tint?: (p: Prop) => Color) => {
     const m = new InstancedMesh(geometry, material, list.length);
     list.forEach((p, i) => {
-      m.setMatrixAt(i, at(p));
+      const home = at(p);
+      m.setMatrixAt(i, home);
+      standIns.instance(p, m, i, home);
       if (tint) m.setColorAt(i, tint(p));
     });
     m.castShadow = cast;
@@ -389,6 +396,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   simple('flag', TEAM.length, flag, cloth);
   simple('bale', 3, bale);
   simple('tyres', 4, tyres);
+  for (const kind of LOOSE_LOOKS) simple(kind, 3, (n) => looseShape(kind, n));
   simple('rock', 4, (n) => rock(n, theme));
   simple('light', 1, mast);
   simple('tent', TEAM.length, tent);
@@ -505,6 +513,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     const text = words(boards.map((p) => `${styleOf(p)}${textOf(p)}`));
     keep(text.texture);
     const frames = new Kit(), faces = new Kit();
+    const runs: { p: Prop; home: Matrix4; frame: number; face: number; corners: number; sides: number }[] = [];
     for (const p of boards) {
       const f = new Kit(), t = new Kit();
       const uv = text.uv(textOf(p)!, styleOf(p));
@@ -560,6 +569,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
           }
       }
       const m = at(p);
+      runs.push({ p, home: m, frame: frames.vertices, face: faces.vertices, corners: f.vertices, sides: t.vertices });
       frames.add(f.build(), m);
       faces.add(t.build(), m);
     }
@@ -568,13 +578,16 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
       const m = new Mesh(keep(kit.build()), material);
       m.castShadow = true;
       group.add(m);
+      for (const r of runs)
+        if (kit === frames) standIns.merged(r.p, m.geometry, r.frame, r.corners, r.home);
+        else standIns.merged(r.p, m.geometry, r.face, r.sides, r.home);
     }
   }
 
   // Soft dark where things meet the ground: the sun's own shade is baked, this is the light of the sky they keep out.
   const ROUND: Partial<Record<Prop['kind'], readonly [wide: number, long: number]>> = {
     tree: [1.5, 1.5], bush: [0.95, 0.95], rock: [1.05, 0.9], bale: [0.62, 0.95], tyres: [0.62, 0.62], cone: [0.3, 0.3], fence: [0.35, 1.45],
-    tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], post: [0.2, 0.2], banner: [0.25, 1.6],
+    tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], crate: [0.5, 0.5], pallet: [0.7, 0.8], bin: [0.42, 0.42], carton: [0.4, 0.48], barrel: [0.45, 0.45], pot: [0.45, 0.45], post: [0.2, 0.2], banner: [0.25, 1.6],
   };
   const resting = placed.filter((p) => ROUND[p.kind]);
   if (resting.length > 0) {
@@ -590,6 +603,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
       const n = ground.normal(p.x, p.z), [w, l] = ROUND[p.kind]!, k = p.scale ?? 1;
       lie.setFromUnitVectors(up, spot.set(n.x, n.y, n.z)).multiply(turn.setFromAxisAngle(up, p.heading));
       m.setMatrixAt(i, matrix.compose(spot.set(p.x, ground.height(p.x, p.z) + 0.025, p.z), lie, size.set(w * k, 1, l * k)));
+      standIns.instance(p, m, i, matrix.clone(), true);
     });
     m.renderOrder = 1;
     m.computeBoundingSphere();
@@ -598,7 +612,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   }
 
   return {
-    group,
+    group, standIns,
     view(eye, detail) {
       for (const s of swaps) {
         const close = s.centre.distanceTo(eye) - s.radius < DETAIL_AT * detail;

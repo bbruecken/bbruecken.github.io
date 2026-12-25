@@ -3,7 +3,8 @@
  * start it the same way and to check that a replay matches. No DOM.
  */
 import type { Push } from '../sim/bump.ts';
-import type { BikeSpec, RiderInput, Vec3 } from '../contracts/bike.ts';
+import type { BikeSpec, Break, RiderInput, Vec3 } from '../contracts/bike.ts';
+import { pack, PACKED } from '../sim/breaks.ts';
 import { TICK_HZ, type RiderPose } from '../contracts/sim.ts';
 import type { PadPresetName, Tuning } from '../input/bindings.ts';
 import type { MotoSim } from '../sim/index.ts';
@@ -77,6 +78,10 @@ export interface Attempt {
   perf?: Perf;
   /** Knocks from other riders: for each tick with one, its number and the `Push`. */
   bumps?: number[];
+  /** What was broken already when it began, four numbers each (`pack` in sim/breaks.ts). Missing from before things broke. */
+  broken?: number[];
+  /** What others broke meanwhile: the tick it came in before, then the same four. */
+  wrecks?: number[];
 }
 
 export interface Mark { attempt: number; tick: number; kind: 'bad' | 'good'; note: string }
@@ -97,7 +102,7 @@ export interface Session extends SessionMeta { attempts: Attempt[]; marks: Mark[
 export interface RawPad { axes: readonly number[]; buttons: readonly number[] }
 
 export type AttemptStart = Pick<Attempt,
-  'config' | 'spec' | 'assist' | 'tuning' | 'sliders' | 'ground' | 'controller' | 'feature' | 'start' | 'launch' | 'damage'>;
+  'config' | 'spec' | 'assist' | 'tuning' | 'sliders' | 'ground' | 'controller' | 'feature' | 'start' | 'launch' | 'damage' | 'broken'>;
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -206,6 +211,12 @@ export class Recorder {
       a.checkpoints.push(...stateOf(sim, a.ticks));
       this.trim();
     }
+  }
+
+  /** Another player broke something, before the next tick. */
+  wreck(b: Break): void {
+    const a = this.open;
+    if (a) (a.wrecks ??= []).push(a.ticks, ...pack([b]));
   }
 
   /** The state after the last tick, so the very end of an attempt is checked too. */
@@ -328,6 +339,7 @@ function fault(a: unknown): string | null {
   if (!numbers(a.checkpoints, CHECK)) return 'checkpoints damaged';
   if (!numbers(a.frames, FRAME)) return 'frame data damaged';
   if (a.bumps !== undefined && !numbers(a.bumps, 8)) return 'knocks from other riders damaged';
+  if ((a.broken !== undefined && !numbers(a.broken, PACKED)) || (a.wrecks !== undefined && !numbers(a.wrecks, PACKED + 1))) return 'broken things damaged';
   if (!Array.isArray(a.changes)) return 'changes damaged';
   let ticks = 0;
   for (let i = 0; i < a.inputs.length; i += RUN) {

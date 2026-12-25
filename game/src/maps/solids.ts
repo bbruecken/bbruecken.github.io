@@ -1,6 +1,10 @@
 /** What of the things beside a track is solid, and how big it is: the sizes they are drawn at. */
 import type { Ground, Solid, SolidKind, Solids } from '../contracts/bike.ts';
-import type { BuiltKind, MapDef, Prop, Theme } from '../contracts/map.ts';
+import type { BuiltKind, LooseKind, MapDef, Prop, Theme } from '../contracts/map.ts';
+import { BREAKS } from '../sim/breaks.ts';
+import { solidsFrom } from '../sim/cells.ts';
+
+export { solidsFrom };
 
 /** One solid part of a prop of natural size, `x` to its left and `z` ahead of it. */
 interface Part {
@@ -67,6 +71,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
   switch (prop.kind) {
     case 'tree': {
       const { radius, height } = trunk(theme, variant);
+      if (theme === 'desert' && variant % 2 === 0 && (prop.scale ?? 1) < SMALL_CACTUS) return [round('cactus', radius, height)];
       return [round('tree', radius, height)];
     }
     case 'rock':
@@ -81,7 +86,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
       return [...[-1.45, 1.45].flatMap((x) => [-1.45, 1.45].map((z) => round('tent', 0.05, 2.15, x, z))),
         box('tent', 2.3, 0.7, 0.8, 0, 0, -0.9)];
     case 'fence':
-      return [box('fence', 0.1, 2.5, theme === 'desert' || theme === 'stadium' ? 1.1 : 1.15)];
+      return [woodenFences(theme) ? box('fence', 0.1, 2.5, 1.15) : box('barrier', 0.1, 2.5, 1.1)];
     case 'sign':
       return [round('sign', 0.05, 2.45, -1.18), round('sign', 0.05, 2.45, 1.18), box('sign', 2.88, 0.06, 2.5, 1.71)];
     case 'arrow':
@@ -90,42 +95,45 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
       return [box('bale', 0.52, 1.16, baleHeight(variant))];
     case 'tyres':
       return [round('tyres', 0.36, 0.84)];
-    default:
-      return [];
+    case 'cone':
+      return [round('cone', 0.12, 0.48)];
+    case 'post':
+      return [round('post', 0.05, 1.38)];
+    case 'flag':
+      return [round('flag', 0.03, 2.9)];
+    case 'banner':
+      return [box('banner', 0.06, 3, 0.9)];
+    case 'bush':
+      // Its stem: leaves are no hindrance.
+      return [round('bush', 0.12, 0.5)];
+    default: {
+      const loose = LOOSE[prop.kind as LooseKind];
+      return loose ? [loose] : [];
+    }
   }
 }
 
-const CELL = 4;
-/** A bike reaches this far from its middle, m, with what it can cover in a tick. */
-const REACH = 1.9;
+/** Light things at natural size, as `render/loose.ts` draws them. */
+export const LOOSE: Record<LooseKind, Part> = {
+  crate: box('crate', 0.62, 0.62, 0.56),
+  pallet: box('pallet', 1, 1.2, 0.45),
+  bin: round('bin', 0.28, 0.98),
+  carton: box('carton', 0.5, 0.62, 0.44),
+  barrel: round('barrel', 0.29, 0.9),
+  pot: round('pot', 0.3, 0.72),
+};
+/** Cactuses smaller than this go over. */
+export const SMALL_CACTUS = 0.8;
+/** Elsewhere fences are crowd barriers of steel. */
+export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training';
+
 /** Feet are sunk this far, so that a slope leaves no gap under them. */
 const SUNK = 0.5;
-const NONE: readonly Solid[] = [];
-
-export function solidsFrom(all: readonly Solid[]): Solids {
-  const cells = new Map<number, Solid[]>();
-  // Whole numbers for every cell within 32 km.
-  const key = (i: number, j: number) => (i + 8192) * 16384 + j + 8192;
-  for (const s of all) {
-    const reach = (s.shape === 'box' ? Math.hypot(s.radius, s.half) : s.radius) + REACH;
-    for (let i = Math.floor((s.x - reach) / CELL); i <= Math.floor((s.x + reach) / CELL); i++)
-      for (let j = Math.floor((s.z - reach) / CELL); j <= Math.floor((s.z + reach) / CELL); j++) {
-        const dx = Math.max(0, i * CELL - s.x, s.x - (i + 1) * CELL);
-        const dz = Math.max(0, j * CELL - s.z, s.z - (j + 1) * CELL);
-        if (dx * dx + dz * dz > reach * reach) continue;
-        const list = cells.get(key(i, j));
-        if (list) list.push(s);
-        else cells.set(key(i, j), [s]);
-      }
-  }
-  return { all, near: (x, z) => cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE };
-}
-
 /** The solid things of a map, from its props. */
 export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground'>): Solids {
   const { route, ground } = map;
   const all: Solid[] = [];
-  for (const p of map.props) {
+  map.props.forEach((p, i) => {
     const lane = p.kind === 'gate' ? route.halfWidth(route.locate(p.x, p.z).s) : 0;
     const size = p.scale ?? 1;
     const c = Math.cos(p.heading);
@@ -139,8 +147,9 @@ export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground
         radius: part.radius * size, half: part.half * size,
         ...(part.rise ? { rise: part.rise * size } : {}), ...(part.deck ? { deck: true } : {}),
         bottom: foot + (part.bottom > 0 ? part.bottom * size : part.bottom * size - SUNK), top: foot + part.top * size,
+        ...(BREAKS[part.kind] ? { thing: i } : {}),
       });
-  }
+  });
   return solidsFrom(all);
 }
 

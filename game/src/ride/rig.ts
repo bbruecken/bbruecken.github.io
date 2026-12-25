@@ -7,6 +7,7 @@ import type { Push } from '../sim/bump.ts';
 import './same-math.ts';
 import type { BikeSpec, FallenView, Ground, Quat, RiderInput, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ, type RiderPose, type SimStep } from '../contracts/sim.ts';
+import type { World } from '../sim/breaks.ts';
 import { createBikeSim, type MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
 import { createPowertrain } from '../sim/powertrain/index.ts';
@@ -75,13 +76,15 @@ export interface Snapshot {
 export class Rig {
   readonly sim: MotoSim;
 
-  constructor(readonly spec: BikeSpec, ground: Ground, assist: number, start: Start, launch: Vec3 | null) {
+  /** `world`, if given, is what `ground` belongs to: its clock runs with the sim. */
+  constructor(readonly spec: BikeSpec, ground: Ground, assist: number, start: Start, launch: Vec3 | null, readonly world: World | null = null) {
     this.sim = createBikeSim({ spec, ground, powertrain: createPowertrain(spec.powertrain), assist });
     this.sim.reset({ x: start.x, y: start.y, z: start.z }, start.heading);
     if (launch) this.sim.launch(launch);
   }
 
   step(input: RiderInput, push?: Push): SimStep {
+    if (this.world) this.world.tick++;
     return this.sim.step(input, push);
   }
 

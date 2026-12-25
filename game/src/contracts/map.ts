@@ -32,14 +32,17 @@ export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'ci
 export type BuiltKind = 'building' | 'block' | 'ramp' | 'plank' | 'car' | 'container' | 'barrier' | 'bench'
   | 'planter' | 'skip' | 'streetlight' | 'rail';
 
+/** Light things that stand about to be ridden into. */
+export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
+
 /**
  * Something beside the track. Most kinds are solid, as listed with their sizes in
- * `maps/solids.ts`: the physics finds them in `Ground.solids`. Bushes, cones, flags,
- * marker posts and banners are only to look at.
+ * `maps/solids.ts`: the physics finds them in `Ground.solids`. What of them breaks, and
+ * how, is in `sim/breaks.ts`.
  */
 export interface Prop {
   kind: 'sign' | 'gate' | 'cone' | 'post' | 'flag' | 'banner' | 'bale' | 'tyres' | 'fence' | 'tree' | 'bush' | 'rock'
-    | 'stand' | 'light' | 'tent' | 'arrow' | BuiltKind;
+    | 'stand' | 'light' | 'tent' | 'arrow' | LooseKind | BuiltKind;
   x: number;
   z: number;
   heading: number;

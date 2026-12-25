@@ -15,6 +15,8 @@ import {
   add, addScaled, clamp, cross, dot, length, lerp, multiply, normalizeQuat, quatFromVector, rotate, scale, smoothstep, sub, unit, unrotate, vec,
 } from './math.ts';
 import { distanceTo, OBSTACLES, outwards } from './obstacles.ts';
+import type { Breakage } from '../contracts/bike.ts';
+import { smash } from './breaks.ts';
 import { TUNING } from './tuning.ts';
 
 const DT = 1 / TICK_HZ;
@@ -687,6 +689,25 @@ export class Fall {
     }
   }
 
+  /** A body flung into something light goes through it, and is slower for it. */
+  private breaks(s: Solid, breakage: Breakage): boolean {
+    if (breakage.stage(s.thing!) === 2) return true;
+    for (let i = 0; i < N; i++) {
+      const way = this.get(this.v, i);
+      const hit = sweep(s, this.get(this.p, i), way, this.r[i]!);
+      const lost = hit && smash(breakage, s, way, hit.normal, 0.6 * this.weight);
+      if (!lost) continue;
+      const slower = clamp(-dot(this.middle(this.v), hit.normal), 0, lost);
+      for (let j = 0; j < N; j++) {
+        this.v[3 * j]! += slower * hit.normal.x;
+        this.v[3 * j + 1]! += slower * hit.normal.y;
+        this.v[3 * j + 2]! += slower * hit.normal.z;
+      }
+      return true;
+    }
+    return false;
+  }
+
   private meetSolids(): void {
     const { solids } = this.ground;
     if (!solids) return;
@@ -697,6 +718,7 @@ export class Fall {
     for (let k = 0; k < near.length; k++) {
       const s = near[k]!;
       if (distanceTo(s, c.x, c.y, c.z) > reach) continue;
+      if (s.thing !== undefined && solids.breakage && this.breaks(s, solids.breakage)) continue;
       const material = OBSTACLES.materials[s.kind];
       const soft = material.hold < Infinity;
       let touching = 0;
@@ -1117,6 +1139,15 @@ export class BikeBody {
         const hit = sweep(s, p, v, pt.radius);
         if (!hit) continue;
         const m = OBSTACLES.materials[s.kind];
+        if (s.thing !== undefined && solids!.breakage) {
+          if (solids!.breakage.stage(s.thing) === 2) continue;
+          const lost = smash(solids!.breakage, s, v, hit.normal, 0.7 * this.mass);
+          if (lost) {
+            // No more than it was going as a whole: spin is left alone.
+            this.velocity = addScaled(this.velocity, hit.normal, clamp(-dot(this.velocity, hit.normal), 0, lost));
+            continue;
+          }
+        }
         touch(hit.normal, hit.start > 0 ? -dot(v, hit.normal) * hit.t : hit.start, m.friction, (m.hold + m.harder * Math.max(0, -hit.start)) * DT);
       }
     }
