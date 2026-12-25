@@ -187,7 +187,7 @@ test('trunks are as thick and tall as they are drawn', () => {
   for (const theme of ['forest', 'coast', 'desert', 'stadium', 'training'] as const)
     for (let variant = 0; variant < 5; variant++) {
       if (theme === 'desert' && variant % 2 === 0) continue; // a cactus
-      const p = treeShape(theme, variant, true).getAttribute('position');
+      const p = treeShape(theme, variant).getAttribute('position');
       let r = 0;
       // The foot of the trunk is the only thing under the ground.
       for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.2) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i)));

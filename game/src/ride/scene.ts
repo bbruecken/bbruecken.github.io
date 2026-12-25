@@ -243,6 +243,11 @@ export class RideScene {
     if (this.wanted === 'auto' && this.governor.frame(ms)) this.use(AUTO[this.governor.step]!);
   }
 
+  /** Whatever a new map still paints bit by bit, all at once: for pictures. */
+  finish(): void {
+    this.view.finish();
+  }
+
   /** A picture from anywhere, for checks. */
   look(eye: Vector3, target: Vector3): void {
     this.camera.position.copy(eye);

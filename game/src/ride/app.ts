@@ -47,6 +47,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'New trees, bushes and cacti: real branches with gaps, moving in the wind, and pictures of the same trees far off.',
   'New skies and distances: real clouds, hills, rock and a skyline on the horizon, and calmer, more natural colours.',
   'Bikes bump into each other in multiplayer. Lean on someone and you both give way; a hard hit from the side or behind can put a rider down, soonest on Pro. The host can switch it off.',
   'Race gaps are right again after a rider has been put back.',

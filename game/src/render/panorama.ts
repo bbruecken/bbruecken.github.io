@@ -14,6 +14,8 @@ export interface Panorama {
   clouds: WebGLRenderTarget | null;
   /** The same, from straight ahead up to `HILLS_TOP`. */
   hills: WebGLRenderTarget | null;
+  /** Paints the next piece; true once there is nothing left to do. */
+  step(): boolean;
   dispose(): void;
 }
 /** Tangent of the highest angle the far land reaches. */
@@ -167,7 +169,7 @@ const HILLS = `${HEAD}
     c *= mix( vec3( 0.62, 0.7, 0.86 ), vec3( 1.22, 1.14, 1.0 ), lit * 1.15 );
     float towards = max( 0.0, dot( normalize( vec3( way.x, slope, way.z ) ), uSun ) );
     vec3 air = mix( uHorizon, uGlow, 0.5 * pow( towards, 6.0 ) );
-    float haze = 1.0 - exp( - hit * 0.12 ) * ( 0.68 + 0.38 * smoothstep( 0.0, 0.05, slope ) );
+    float haze = 1.0 - exp( - hit * 0.14 ) * ( 0.6 + 0.36 * smoothstep( 0.0, 0.05, slope ) );
     float a = 1.0 - smoothstep( 12.5, 14.5, hit );
     gl_FragColor = vec4( mix( c, air, haze ) * a, a );
   }`;
@@ -194,9 +196,9 @@ const SKYLINE = `${HEAD}
         // A set-back top on the tall ones.
         if ( r2 > 0.6 && slope > high * 0.86 ) side *= step( left + wide * 0.2, x ) * step( x, left + wide * 0.75 );
         float in_ = side * ( 1.0 - smoothstep( high - edge, high + edge, slope ) );
-        vec3 wall = mix( uHills[0], mix( vec3( 0.62, 0.56, 0.5 ), vec3( 0.5, 0.56, 0.64 ), r ), 0.5 );
+        vec3 wall = mix( uHills[0], mix( vec3( 0.6, 0.56, 0.52 ), vec3( 0.52, 0.56, 0.62 ), r ), 0.4 );
         bool sunny = ( x > left + wide * ( 0.3 + 0.3 * r ) ) == ( uSun.x * way.z - uSun.z * way.x > 0.0 );
-        wall *= sunny ? 1.12 : 0.8;
+        wall *= sunny ? 1.05 : 0.88;
         float rows = fract( slope * 700.0 / ( 1.0 + 0.25 * k ) );
         wall *= 1.0 - 0.16 * step( 0.45, rows );
         c = mix( c, vec4( mix( wall, air, 0.24 + 0.2 * k + 0.2 * exp( - slope * 60.0 ) ), 1.0 ), in_ );
@@ -205,8 +207,11 @@ const SKYLINE = `${HEAD}
     gl_FragColor = vec4( c.rgb * c.a, c.a );
   }`;
 
+/** How many pieces each picture is painted in, one to a frame: a slow graphics card never stands still for long. */
+const SLICES = 16;
+
 export function bakePanorama(
-  renderer: WebGLRenderer, look: Look, shared: Shared, seaward: Vector3, colours: Record<string, IUniform<Color | Color[]>>,
+  renderer: WebGLRenderer, look: Look, shared: Shared, seaward: Vector3, colours: Record<string, IUniform<Color | Color[]>>, small: boolean,
 ): Panorama {
   const uniforms = {
     ...colours, uDetail: shared.uDetail, uSun: shared.uSun, uGlow: shared.uGlow, uCover: { value: look.clouds }, uWisps: { value: look.wisps },
@@ -214,8 +219,10 @@ export function bakePanorama(
   };
   const g = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const camera = new OrthographicCamera();
+  const trash: { dispose(): void }[] = [g];
+  const jobs: (() => void)[] = [];
   const paint = (fragmentShader: string, width: number, height: number): WebGLRenderTarget => {
-    const target = new WebGLRenderTarget(Math.min(width, renderer.capabilities.maxTextureSize), height, {
+    const target = new WebGLRenderTarget(Math.min(width >> +small, renderer.capabilities.maxTextureSize), height >> +small, {
       depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping,
     });
     const material = new ShaderMaterial({
@@ -225,21 +232,32 @@ export function bakePanorama(
     const sheet = new Mesh(g, material), scene = new Scene();
     sheet.frustumCulled = false;
     scene.add(sheet);
-    const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(before);
-    material.dispose();
+    trash.push(material, target);
+    const wide = target.width / SLICES;
+    for (let i = 0; i < SLICES; i++) jobs.push(() => {
+      target.scissorTest = true;
+      target.scissor.set(i * wide, 0, wide, target.height);
+      const before = renderer.getRenderTarget(), auto = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(before);
+      renderer.autoClear = auto;
+    });
     return target;
   };
-  const clouds = look.clouds > 0 || look.wisps > 0 ? paint(CLOUDS, 2048, 512) : null;
   const hills = look.hills.length ? paint(look.hillKind === 3 ? SKYLINE : HILLS, 8192, 256) : null;
-  g.dispose();
+  const clouds = look.clouds > 0 || look.wisps > 0 ? paint(CLOUDS, 2048, 512) : null;
+  let next = 0;
   return {
     clouds, hills,
+    step() {
+      jobs[next]?.();
+      if (next < jobs.length) next++;
+      return next === jobs.length;
+    },
     dispose() {
-      clouds?.dispose();
-      hills?.dispose();
+      for (const t of trash) t.dispose();
     },
   };
 }

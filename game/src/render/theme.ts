@@ -67,7 +67,7 @@ export const LOOKS: Record<Theme, Look> = {
   forest: {
     ...BASE,
     sunHeading: 222, sunHeight: 34, sun: 0xffd89c, sunPower: 4.7, skyLight: 0xa8c8ee, bounce: 0x6e6844, skyPower: 1.2, shafts: 0.42,
-    zenith: 0x3576b8, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0042,
+    zenith: 0x3576b8, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0031,
     hills: [0x33482f, 0x546d56, 0x8aa199], hillHeight: 0.1, hillKind: 1,
     soil: {
       hardpack: [0x6d4e35, 0xa27a55], loam: [0x533a29, 0x7c573c], sand: [0xa88a5c, 0xd0b685],

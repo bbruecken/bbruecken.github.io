@@ -26,6 +26,8 @@ export interface MapView {
   /** How much of the sun reaches a spot, 0 to 1. */
   sunAt(x: number, z: number): number;
   update(eye: Vector3, ahead: Vector3, dt: number, quality: Quality): void;
+  /** Everything that is painted bit by bit, now. */
+  finish(): void;
   dispose(): void;
 }
 
@@ -46,9 +48,9 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const { material, uniforms } = terrainMaterial(look, shared, place, map, wear.uniforms);
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
-  const props = createProps(map, look, shared, backdrop);
+  const props = createProps(renderer, map, look, shared, backdrop);
   const flora = createFlora(look, shared, place);
-  const sky = createSky(renderer, look, shared, backdrop.seaward);
+  const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
   const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
   if (shafts) scene.add(shafts.mesh);
   scene.add(terrain.group, backdrop.group, props.group, flora.group, sky.mesh);
@@ -67,12 +69,14 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
     sunAt: (x, z) => 1 - shade.at(x, z),
     update(eye, ahead, dt, q) {
       shared.uTime.value += dt;
+      sky.update(dt);
       uniforms.uClose!.value = q.extras ? 1 : 0;
       terrain.view(eye, q.detail);
       props.view(eye, q.detail);
       flora.update(eye, ahead, q.flora);
       if (shafts) shafts.mesh.visible = q.extras;
     },
+    finish: sky.finish,
     dispose() {
       terrain.dispose();
       material.dispose();

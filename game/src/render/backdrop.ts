@@ -20,6 +20,8 @@ export interface Backdrop {
   group: Group;
   /** Drawn ground everywhere: the map's own inside it, scenery beyond. */
   height(x: number, z: number): number;
+  /** How far past the edge of the map a spot lies, m. */
+  past(x: number, z: number): number;
   trees: Prop[];
   /** Low plants and flags that dress the map itself; all of them things a bike goes through. */
   dressing: Prop[];
@@ -180,7 +182,8 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   if (look.indoors) addStadium(group, keep, shared, out, base);
 
-  return { group, height, trees, dressing, seaward, dispose: () => trash.forEach((t) => t.dispose()) };
+  const past = (x: number, z: number) => Math.hypot(x - Math.min(r.x1, Math.max(r.x0, x)), z - Math.min(r.z1, Math.max(r.z0, z)));
+  return { group, height, past, trees, dressing, seaward, dispose: () => trash.forEach((t) => t.dispose()) };
 }
 
 /** Two tiers of stands round the whole floor, a dark roof, and banks of lamps along its edge. */

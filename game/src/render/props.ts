@@ -1,7 +1,7 @@
 /** Everything beside the track, drawn in as few calls as possible: one instanced mesh per shape and part of the map. */
 import {
   BufferAttribute, CanvasTexture, Color, DoubleSide, FrontSide, Group, IcosahedronGeometry, InstancedMesh,
-  Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material,
+  Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material, type WebGLRenderer,
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { foliageTexture } from './foliage-texture.ts';
@@ -11,6 +11,7 @@ import { Kit, type P3 } from './kit.ts';
 import { hash2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { Look } from './theme.ts';
+import { drawTrees } from './tree-pictures.ts';
 import { bushShape, cactus, treeShape } from './trees.ts';
 
 export const TEAM = [0xe8491d, 0x1763c6, 0xf2b81c, 0x18a05a, 0xd42a55] as const;
@@ -19,6 +20,11 @@ const WHITE = 0xf1efe8, BLACK = 0x17191c, STEEL = 0x9aa1a8;
 /** Trees and the like are kept apart in squares this big, so those out of view are skipped. */
 const PATCH = 150;
 const DETAIL_AT = 70;
+/** Trees no further than this past the edge of the map are drawn in full when near. */
+const BESIDE = 30;
+/** How much of a leaf has to cover a spot for it to count. */
+const LEAF_EDGE = 0.38;
+const LEAF_LIGHT = 2.9;
 
 // ---- Shapes, at natural size, standing on the origin ----
 
@@ -277,9 +283,9 @@ export interface Props {
   dispose(): void;
 }
 
-export interface Scenery { trees: readonly Prop[]; dressing: readonly Prop[]; height(x: number, z: number): number }
+export interface Scenery { trees: readonly Prop[]; dressing: readonly Prop[]; height(x: number, z: number): number; past(x: number, z: number): number }
 
-export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Scenery): Props {
+export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, shared: Shared, scenery: Scenery): Props {
   const { theme, ground } = map;
   const group = new Group();
   const trash: { dispose(): void }[] = [];
@@ -297,16 +303,23 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
       float gust = 0.6 + 0.4 * sin( uTime * 0.7 + home.x * 0.05 + home.z * 0.03 );
       transformed.x += loose * gust * ( 0.17 * sin( uTime * 6.0 + position.z * 6.0 + position.y * 1.6 + home.z ) + 0.05 * sin( uTime * 13.0 + position.y * 5.0 + home.x ) );`]],
   }));
-  const leaf = keep(decorate(new MeshLambertMaterial({
-    vertexColors: true, map: foliageTexture(), alphaTest: 0.42, side: DoubleSide,
-  }), shared, {
-    ...lit, key: 'leaf', vertexHead: 'uniform float uTime;',
-    vertex: [['#include <begin_vertex>', `$&
+  const WIND = `
       vec3 home = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
       // The whole tree leans with gusts that cross the map; single sprays flutter.
       float gust = 0.55 + 0.45 * sin( uTime * 0.6 + home.x * 0.04 + home.z * 0.025 );
-      transformed.xz += gust * 0.016 * position.y * ( sin( uTime * vec2( 1.3, 1.0 ) + home.x + position.y * 0.3 ) + vec2( 0.8, 0.3 ) );
-      transformed += gust * 0.035 * length( position.xz ) * sin( uTime * vec3( 4.1, 5.3, 4.7 ) + position.zxy * 3.1 + home.z );`]],
+      vec3 blown = vec3( 0.0 );
+      blown.xz += gust * 0.016 * position.y * ( sin( uTime * vec2( 1.3, 1.0 ) + home.x + position.y * 0.3 ) + vec2( 0.8, 0.3 ) );`;
+  const LEAF = 'uniform vec4 uClear; float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }';
+  /** Leaves let light through, most of all against the sun. */
+  const THROUGH = `$&
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3( 1.25, 1.15, 0.45 ) * ( 0.1 + 0.9 * pow( towardsSun(), 3.0 ) ) * 0.34 * sunColour();`;
+  const sunColour = `vec3 sunColour() { return vec3( ${new Color(look.sun).multiplyScalar(look.sunPower / Math.PI).toArray().map((v) => v.toFixed(3)).join(', ')} ); }`;
+  const leaf = keep(decorate(new MeshLambertMaterial({
+    vertexColors: true, map: foliageTexture(), alphaTest: LEAF_EDGE, alphaToCoverage: true, side: DoubleSide,
+  }), shared, {
+    ...lit, key: `leaf${theme}`, vertexHead: 'uniform float uTime;',
+    vertex: [['#include <begin_vertex>', `$&${WIND}
+      transformed += blown + gust * 0.03 * length( position.xz ) * sin( uTime * vec3( 4.1, 5.3, 4.7 ) + position.zxy * 3.1 + home.z );`]],
     fragment: [
       ['#include <map_fragment>', `if ( uClear.w > 0.0 ) {
         // A hole in the leaves between the camera and a rider lying behind them.
@@ -314,20 +327,31 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
         float t = clamp( dot( from, to ) / dot( to, to ), 0.0, 1.0 );
         if ( length( from - to * t ) < uClear.w * ( 1.25 + 0.5 * texture2D( uDetail, vWorld.xy * 0.7 + vWorld.z * 0.4 ).b ) ) discard;
       }
-      $&`],
-      // Leaves let light through: shaded from the shape of the crown, never from the card's back.
+      $&
+      // Small versions of the picture are thinner than the leaves were: made up for, or trees go bald with distance.
+      vec2 texel = vMapUv * vec2( 1024.0, 512.0 );
+      diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + 0.3 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );`],
+      // Shaded from the shape of the crown, never from the card's back.
       ['#include <normal_fragment_begin>', '$&\nnormal = normalize( vNormal );'],
-      ['#include <lights_fragment_end>', `$&
-        reflectedLight.directDiffuse += diffuseColor.rgb * 0.05 * pow( towardsSun(), 3.0 ) * vec3( 1.0, 0.95, 0.5 ) * 4.0;`],
+      ['#include <lights_fragment_end>', THROUGH],
     ],
-    fragmentHead: 'uniform vec4 uClear; float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }',
+    fragmentHead: `${LEAF}\n${sunColour}`,
   }));
-
+  /** Their pictures, for far off. */
+  const drawn = new Map<string, BufferGeometry>();
+  const shapeOf = (kind: 'tree' | 'bush', variant: number): BufferGeometry => {
+    const key = `${kind}${variant}`, known = drawn.get(key);
+    if (known) return known;
+    const g = keep((kind === 'tree' ? treeShape : bushShape)(theme, variant));
+    drawn.set(key, g);
+    return g;
+  };
   const at = (p: Prop, m = new Matrix4()) => m.compose(
     new Vector3(p.x, scenery.height(p.x, p.z), p.z),
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.heading),
     new Vector3(1, 1, 1).multiplyScalar(p.scale ?? 1));
 
+  const far: Material[] = [];
   const instance = (geometry: BufferGeometry, material: Material, list: readonly Prop[], cast: boolean, tint?: (p: Prop) => Color) => {
     const m = new InstancedMesh(geometry, material, list.length);
     list.forEach((p, i) => {
@@ -336,7 +360,7 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
     });
     m.castShadow = cast;
     // Leaves are full of holes, which cards hide badly: after whatever is solid.
-    if (material === leaf) m.renderOrder = 5;
+    if (material === leaf || far.includes(material)) m.renderOrder = 5;
     m.computeBoundingSphere();
     group.add(m);
     keep(m);
@@ -371,52 +395,74 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
   simple('stand', 1, stand);
   for (const { variant, list } of heaps('fence', 2, PATCH * 1.5)) instance(keep(fence(theme, variant)), solid, list, true);
 
-  // Trees and bushes: a rich version near by, a plain one far off.
+  // Trees and bushes: themselves near by, their pictures far off.
   const swaps: { near: InstancedMesh; far: InstancedMesh; centre: Vector3; radius: number }[] = [];
-  const shapes = new Map<string, BufferGeometry>();
   const leafTint = (p: Prop) => {
     const h = hash2(Math.round(p.x * 13), Math.round(p.z * 13), 4);
     const c = new Color(look.leaves[Math.floor(h * look.leaves.length)]!);
     // The picture of the leaves is mid grey-green, so tints are turned up to match.
-    return c.multiplyScalar(1.55 * (0.82 + 0.4 * hash2(Math.round(p.x * 7), Math.round(p.z * 7), 9)));
+    return c.multiplyScalar(LEAF_LIGHT * (0.82 + 0.4 * hash2(Math.round(p.x * 7), Math.round(p.z * 7), 9)));
   };
-  for (const kind of ['tree', 'bush'] as const) {
-    const count = kind === 'tree' ? 5 : 3;
-    const make = kind === 'tree' ? treeShape : bushShape;
-    for (const { variant, list } of heaps(kind, count, PATCH)) {
-      if (kind === 'tree' && theme === 'desert' && variant % 2 === 0) {
-        const key = 'cactus';
-        if (!shapes.has(key)) shapes.set(key, keep(cactus(new Kit())));
-        instance(shapes.get(key)!, solid, list, true);
-        continue;
-      }
-      const version = (rich: boolean) => {
-        const key = `${kind}${variant}${rich}`;
-        if (!shapes.has(key)) shapes.set(key, keep(make(theme, variant, rich)));
-        return instance(shapes.get(key)!, leaf, list, rich, leafTint);
-      };
-      const near = version(true), far = version(false);
-      const sphere = near.boundingSphere!;
-      swaps.push({ near, far, centre: sphere.center.clone(), radius: sphere.radius });
-    }
-  }
-
-  // Beyond the map: always the plain version, in big heaps.
+  const groves: { kind: 'tree' | 'bush'; variant: number; list: Prop[]; near: boolean }[] = [];
+  const isCactus = (kind: string, variant: number) => theme === 'desert' && kind === 'tree' && variant % 2 === 0;
+  for (const kind of ['tree', 'bush'] as const)
+    for (const { variant, list } of heaps(kind, kind === 'tree' ? 5 : 3, PATCH)) groves.push({ kind, variant, list, near: true });
+  // Beyond the map: those along its edge can be ridden up to, the rest are never more than a picture.
   const beyond = new Map<string, Prop[]>();
   for (const p of scenery.trees) {
-    const key = `${p.variant ?? 0}|${Math.floor(p.x / 200)}|${Math.floor(p.z / 200)}`;
+    const close = scenery.past(p.x, p.z) < BESIDE, size = close ? PATCH : 200;
+    const key = `${(p.variant ?? 0) % 5}|${close ? 1 : 0}|${Math.floor(p.x / size)}|${Math.floor(p.z / size)}`;
     beyond.set(key, [...(beyond.get(key) ?? []), p]);
   }
   for (const [key, list] of beyond) {
-    const variant = Number(key.split('|')[0]);
-    if (theme === 'desert') {
-      if (!shapes.has('cactus')) shapes.set('cactus', keep(cactus(new Kit())));
-      instance(shapes.get('cactus')!, solid, list, false);
-      continue;
+    const [variant, close] = key.split('|').map(Number);
+    groves.push({ kind: 'tree', variant: theme === 'desert' ? 0 : variant!, list, near: close === 1 });
+  }
+  const leafy = groves.filter((g) => !isCactus(g.kind, g.variant));
+  for (const g of leafy) shapeOf(g.kind, g.variant);
+  const keys = [...drawn.keys()];
+  if (keys.length > 0) {
+    const pictures = keep(drawTrees(renderer, [...drawn.values()], leaf.map!, LEAF_EDGE));
+    const flat = keep(decorate(new MeshLambertMaterial({ map: pictures.colour, alphaTest: 0.3, alphaToCoverage: true }), shared, {
+      ...lit, key: `far leaf${theme}`, uniforms: { uFacing: { value: pictures.facing } },
+      vertexHead: 'uniform float uTime; varying vec3 vRight; varying vec3 vTo;',
+      vertex: [['#include <begin_vertex>', `$&${WIND}
+        // Upright, turned to the camera. What the instance turns it by is taken off again.
+        vTo = normalize( vec3( cameraPosition.x - home.x, 0.0, cameraPosition.z - home.z ) );
+        vRight = vec3( vTo.z, 0.0, - vTo.x );
+        vec3 stands = vRight * position.x + vec3( 0.0, position.y, 0.0 ) + blown;
+        mat3 turned = mat3( instanceMatrix );
+        transformed = transpose( turned ) * stands / dot( turned[0], turned[0] );
+      `]],
+      fragmentHead: `${LEAF}\n${sunColour}\nuniform sampler2D uFacing; varying vec3 vRight; varying vec3 vTo;`,
+      fragment: [
+        ['#include <map_fragment>', `vec4 seen = texture2D( map, vMapUv );
+          vec2 texel = vMapUv * vec2( textureSize( map, 0 ) );
+          diffuseColor.a = min( 1.0, seen.a * ( 1.15 + 0.55 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );
+          // At its edges the picture is mixed with nothing.
+          diffuseColor.rgb *= seen.rgb * seen.rgb;`],
+        ['#include <normal_fragment_begin>', `vec3 faces = texture2D( uFacing, vMapUv ).xyz * 2.0 - 1.0;
+          vec3 normal = normalize( ( viewMatrix * vec4( vRight * faces.x + vec3( 0.0, faces.y, 0.0 ) + vTo * faces.z, 0.0 ) ).xyz );
+          vec3 nonPerturbedNormal = normal;`],
+        ['#include <lights_fragment_end>', THROUGH],
+      ],
+    }));
+    far.push(flat);
+    const cards = keys.map((_, i) => pictures.card(i));
+    for (const { kind, variant, list, near } of leafy) {
+      const away = instance(cards[keys.indexOf(`${kind}${variant}`)]!, flat, list, false, leafTint);
+      if (!near) continue;
+      const close = instance(shapeOf(kind, variant), leaf, list, true, leafTint);
+      // The picture's own sphere is that of a flat card.
+      const sphere = close.boundingSphere!;
+      away.boundingSphere = sphere.clone();
+      swaps.push({ near: close, far: away, centre: sphere.center.clone(), radius: sphere.radius });
     }
-    const shape = `tree${variant}false`;
-    if (!shapes.has(shape)) shapes.set(shape, keep(treeShape(theme, variant, false)));
-    instance(shapes.get(shape)!, leaf, list, false, leafTint);
+  }
+  const thorny = groves.filter((g) => isCactus(g.kind, g.variant));
+  if (thorny.length > 0) {
+    const shape = keep(cactus(new Kit()));
+    for (const { list, near } of thorny) instance(shape, solid, list, near);
   }
 
   // Buildings, ledges and the like, merged by neighbourhood.
