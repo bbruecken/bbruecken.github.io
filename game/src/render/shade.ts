@@ -25,6 +25,8 @@ export interface Shared {
   /** x0, z0, 1 / width, 1 / depth of what `uShade` covers. */
   uShadeRect: IUniform<Vector4>;
   uTime: IUniform<number>;
+  /** How fast the ground rushes by, 0 to a little over 1. */
+  uRush: IUniform<number>;
   uDetail: IUniform<Texture>;
   /** Where a fallen rider lies, and from 0 to 1 how far leaves in front open up for the view. */
   uClear: IUniform<Vector4>;
@@ -36,7 +38,7 @@ const unshaded = solidTexture(0, 0, 0, 0);
 export const createShared = (detail: Texture = unshaded): Shared => ({
   uSun: { value: new Vector3(0, 1, 0) }, uGlow: { value: new Color(1, 1, 1) },
   uShade: { value: unshaded }, uShadeRect: { value: new Vector4(0, 0, 0, 0) },
-  uTime: { value: 0 }, uDetail: { value: detail }, uClear: { value: new Vector4(0, 0, 0, 0) },
+  uTime: { value: 0 }, uRush: { value: 0 }, uDetail: { value: detail }, uClear: { value: new Vector4(0, 0, 0, 0) },
 });
 
 export function applyLook(shared: Shared, look: Look): void {

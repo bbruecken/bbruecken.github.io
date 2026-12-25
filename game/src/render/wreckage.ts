@@ -12,7 +12,7 @@ import type { MapDef, Prop } from '../contracts/map.ts';
 import { BOUGH, woodenFences } from '../maps/solids.ts';
 import { SHOVED, speedOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
 import { barrelColour, binColour, CLAY, WOOD } from './loose.ts';
-import { TEAM } from './props.ts';
+import { BALES, LOOSE_SETS, lookOf, STACKS, tyreColour } from './props.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { StandIns } from './stand-ins.ts';
@@ -252,7 +252,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         return true;
       }
       case 'bale': {
-        const high = (prop.variant ?? 0) % 3 === 2 ? 2 : 1;
+        const high = lookOf(prop, BALES) === 2 ? 2 : 1;
         for (let h = 0; h < high; h++)
           for (let i = 0; i < 6; i++)
             fling(bits, b, home, next, { size: [0.46, 0.12 + 0.05 * next(), 0.3 + 0.1 * next()], hex: 0xb5975a, at: [0, 0.23 + 0.46 * h, -0.5 + i * 0.2], far: 0.6, wide: 0.5, up: 0.6 });
@@ -261,10 +261,8 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         return true;
       }
       case 'tyres':
-        for (let i = 0; i < 4; i++) {
-          const plain = (i + (prop.variant ?? 0)) % 2 !== 0;
-          fling(tyres, b, home, next, { size: [1, 1, 1], hex: plain ? 0x1c1d1f : (prop.variant ?? 0) % 2 ? TEAM[(prop.variant ?? 0) % TEAM.length]! : 0xc9c6be, at: [0, 0.11 + i * 0.205, 0], far: 1.1, wide: 0.9, up: 1.2 });
-        }
+        for (let i = 0; i < 4; i++)
+          fling(tyres, b, home, next, { size: [1, 1, 1], hex: tyreColour(i, lookOf(prop, STACKS)), light: 0.85, at: [0, 0.11 + i * 0.205, 0], far: 1.1, wide: 0.9, up: 1.2 });
         return true;
       case 'crate':
         for (let i = 0; i < 9; i++)
@@ -277,12 +275,12 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         splinters(8, WOOD, 0.3);
         return true;
       case 'bin':
-        fling(bits, b, home, next, { size: [0.44, 0.06, 0.44], hex: binColour(prop.variant ?? 0), light: 0.7, at: [0, 0.92, 0], up: 2 });
+        fling(bits, b, home, next, { size: [0.44, 0.06, 0.44], hex: binColour(lookOf(prop, LOOSE_SETS)), light: 0.7, at: [0, 0.92, 0], up: 2 });
         for (let i = 0; i < 8; i++)
           fling(bits, b, home, next, { size: [0.08 + 0.1 * next(), 0.02 + 0.03 * next(), 0.1 + 0.1 * next()], hex: [0xe9e6dc, 0xb03a2c, 0x3f6fb0, 0x9b8a6a][i % 4]!, at: [0, 0.7, 0], up: 1.8, wide: 0.9 });
         return false;
       case 'barrel':
-        splinters(3, barrelColour(prop.variant ?? 0), 0.3, 0.08);
+        splinters(3, barrelColour(lookOf(prop, LOOSE_SETS)), 0.3, 0.08);
         return false;
       case 'pot':
         for (let i = 0; i < 10; i++)

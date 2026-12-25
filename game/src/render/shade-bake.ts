@@ -105,13 +105,13 @@ export function bakeShade(
   // Seen from above with -Z at the top, so rows run from +Z down: flip by a negative step.
   shared.uShade.value = target.texture;
   shared.uShadeRect.value = new Vector4(region.x0, region.z1, 1 / w, -1 / d);
-  const one = new Float32Array(target.width * target.height);
-  for (let i = 0; i < one.length; i++) one[i] = pixels[i * 4]! / 255;
+  const one = new Uint8Array(target.width * target.height);
+  for (let i = 0; i < one.length; i++) one[i] = pixels[i * 4]!;
   return {
     at(x, z) {
       if (x < region.x0 || x > region.x1 || z < region.z0 || z > region.z1) return 0;
       const u = Math.floor(((x - region.x0) / w) * target.width), v = Math.floor(((region.z1 - z) / d) * target.height);
-      return one[Math.min(target.height - 1, v) * target.width + Math.min(target.width - 1, u)] ?? 0;
+      return one[Math.min(target.height - 1, v) * target.width + Math.min(target.width - 1, u)]! / 255;
     },
     dispose: () => target.dispose(),
   };

@@ -50,6 +50,8 @@ const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
   'More grip, stronger brakes and sharper turns everywhere.',
+  'Speed feels faster: the camera moves in, opens up and leans with you. Choose Off, Normal or Strong under Graphics.',
+  'New graphics level Ultra, for strong graphics cards: soft shading, glow, sun rays and blur at speed. Auto never picks it.',
   'You hear the speed: wind that roars when you are fast, tyres on dirt, sand and concrete, and a whoosh when you pass something close.',
   'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',
   'What you broke stays broken when you restart. The Start button, a race or another map sets it all up again. A broken fence is no shortcut: nothing counts until you are back where you left the track.',

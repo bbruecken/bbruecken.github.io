@@ -1,13 +1,13 @@
 import '../src/ride/same-math.ts';
 import { Vector3 } from 'three';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import type { Surface } from '../src/contracts/bike.ts';
 import type { RiderPose } from '../src/contracts/sim.ts';
 import { riderState } from '../src/net/state.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
 import { BikeModel, type BikeParts } from '../src/render/bike.ts';
-import { createFeel } from '../src/render/feel.ts';
+import { createFeel, type Rush } from '../src/render/feel.ts';
 import { pastEdge, readGround, routeField, tiled } from '../src/render/ground-maps.ts';
 import { bendJoint } from '../src/render/ik.ts';
 import { Mud, type MudInput } from '../src/render/mud.ts';
@@ -318,28 +318,87 @@ test('auto notices every third frame being late, takes it in small steps, and co
   // Only pixels go at first: everything is still drawn.
   for (const q of AUTO.slice(0, PLAINER)) expect({ ...q, pixels: 0 }).toEqual({ ...QUALITY.high, pixels: 0 });
   AUTO.slice(1).forEach((q, i) => expect(q.pixels).toBeLessThanOrEqual(AUTO[i]!.pixels));
+  // Ultra is only ever chosen by hand: no step of Auto draws its extra passes or more plants, shade or distance than High.
+  for (const q of AUTO) {
+    expect(q.post).toBe(false);
+    for (const k of ['pixels', 'shadow', 'shade', 'flora', 'detail', 'particles'] as const) expect(q[k]).toBeLessThanOrEqual(QUALITY.high[k]);
+  }
+  expect(QUALITY.ultra.post).toBe(true);
 });
 
-test('the view widens a little with speed and dips on landing, unless turned off', () => {
-  const both = { widen: true, shake: true };
-  const feel = createFeel();
-  for (let i = 0; i < 600; i++) feel.update(30, 0, 1 / 60, both);
-  expect(feel.update(30, 0, 1 / 60, both).widen).toBeGreaterThan(4);
-  expect(feel.update(30, 0, 1 / 60, both).drop).toBeCloseTo(0, 9);
-  let most = 0;
-  feel.update(30, 1, 1 / 60, both);
-  for (let i = 0; i < 60; i++) most = Math.max(most, Math.abs(feel.update(30, 0, 1 / 60, both).drop));
-  expect(most).toBeGreaterThan(0.015);
-  expect(most).toBeLessThan(0.08);
-  expect(feel.update(30, 1, 1 / 60, { widen: false, shake: false })).toEqual({ widen: 0, drop: -0, tilt: 0 });
+describe('the feeling of speed', () => {
+  const DT60 = 1 / 60;
+  /** Rides on at `v` m/s for a while, turning left at `turn` rad/s and pushed along by `gas` g at the end. */
+  const after = (rush: Rush, v: number, { turn = 0, gas = 0, seconds = 4 } = {}) => {
+    const feel = createFeel();
+    let out = feel.update({ velocity: { x: 0, z: v }, grounded: true, landing: 0, rough: 0 }, DT60, { rush, shake: false });
+    for (let i = 1; i < seconds * 60; i++) {
+      const t = i * DT60, speed = v + gas * 9.81 * Math.max(0, t - seconds + 0.6);
+      out = feel.update({ velocity: { x: Math.sin(turn * t) * speed, z: Math.cos(turn * t) * speed }, grounded: true, landing: 0, rough: 0 }, DT60, { rush, shake: false });
+    }
+    return { ...out };
+  };
+
+  test('grows with speed: little at 25 km/h, much at 60, most at 90; stronger when asked, nothing when off', () => {
+    const [slow, fast, wild] = [25, 60, 90].map((kmh) => after('normal', kmh / 3.6));
+    expect(slow!.widen).toBeLessThan(1);
+    expect(fast!.widen).toBeGreaterThan(7);
+    expect(wild!.widen).toBeGreaterThan(fast!.widen + 6);
+    expect(wild!.back).toBeLessThan(-0.5);
+    expect(after('strong', 25).widen).toBeGreaterThan(wild!.widen + 5);
+    // Never a fisheye, however fast.
+    expect(after('strong', 60).widen).toBeLessThanOrEqual(27);
+    for (const x of Object.values(after('off', 25, { turn: 0.5, gas: 0.8 }))) expect(x).toBeCloseTo(0, 9);
+  });
+
+  test('banks and looks into a turn, the same both ways, and settles within half a second', () => {
+    const l = after('normal', 16, { turn: 0.6 }), r = after('normal', 16, { turn: -0.6 });
+    expect(l.bank).toBeGreaterThan(0.05);
+    expect(l.bank).toBeLessThan(0.16);
+    expect(l.swing).toBeGreaterThan(0.4);
+    expect(r.bank).toBeCloseTo(-l.bank, 6);
+    expect(r.swing).toBeCloseTo(-l.swing, 6);
+    const feel = createFeel(), go = (x: number, z: number) => feel.update({ velocity: { x, z }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'normal', shake: false });
+    for (let i = 0; i < 120; i++) go(Math.sin(i * 0.01) * 16, Math.cos(i * 0.01) * 16);
+    for (let i = 0; i < 30; i++) go(Math.sin(1.2) * 16, Math.cos(1.2) * 16);
+    expect(Math.abs(go(Math.sin(1.2) * 16, Math.cos(1.2) * 16).bank)).toBeLessThan(0.01);
+  });
+
+  test('gas lets the bike pull away, brakes bring it close, and a blow into a wall does not throw the view', () => {
+    const steady = after('normal', 14).back;
+    expect(after('normal', 14, { gas: 0.7 }).back).toBeGreaterThan(steady + 0.1);
+    expect(after('normal', 20, { gas: -0.9 }).back).toBeLessThan(after('normal', 15).back - 0.1);
+    const feel = createFeel();
+    for (let i = 0; i < 60; i++) feel.update({ velocity: { x: 0, z: 20 }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'strong', shake: true });
+    const hit = feel.update({ velocity: { x: 9, z: 0 }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'strong', shake: true });
+    expect(Math.abs(hit.bank)).toBeLessThan(0.21);
+    expect(Math.abs(hit.tilt)).toBeLessThan(0.04);
+  });
+
+  test('a landing has weight, unless the shake is off', () => {
+    const dip = (shake: boolean) => {
+      const feel = createFeel();
+      let most = 0;
+      for (let i = 0; i < 90; i++) most = Math.max(most, Math.abs(feel.update({ velocity: { x: 0, z: 10 }, grounded: true, landing: i === 10 ? 1 : 0, rough: 0 }, DT60, { rush: 'normal', shake }).drop));
+      return most;
+    };
+    expect(dip(true)).toBeGreaterThan(0.04);
+    expect(dip(true)).toBeLessThan(0.14);
+    expect(dip(false)).toBe(0);
+  });
 });
 
 test('graphics settings survive a reload, and bad or blocked storage is harmless', () => {
   const kept = new Map<string, string>();
   const store = () => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
-  saveGraphics({ quality: 'low', widen: false, shake: true }, store);
-  expect(loadGraphics(store)).toEqual({ quality: 'low', widen: false, shake: true });
-  kept.set(GRAPHICS_KEY, '{"quality":"toString","widen":3}');
+  saveGraphics({ quality: 'low', rush: 'strong', shake: true, blur: false }, store);
+  expect(loadGraphics(store)).toEqual({ quality: 'low', rush: 'strong', shake: true, blur: false });
+  saveGraphics({ ...DEFAULT_GRAPHICS, quality: 'ultra' }, store);
+  expect(loadGraphics(store).quality).toBe('ultra');
+  // Saved before there was a switch for the blur.
+  kept.set(GRAPHICS_KEY, '{"quality":"high","widen":false,"shake":true}');
+  expect(loadGraphics(store)).toEqual({ quality: 'high', rush: 'off', shake: true, blur: true });
+  kept.set(GRAPHICS_KEY, '{"quality":"toString","widen":3,"rush":"valueOf"}');
   expect(loadGraphics(store)).toEqual(DEFAULT_GRAPHICS);
   const blocked = () => { throw new Error('blocked'); };
   saveGraphics(DEFAULT_GRAPHICS, blocked);

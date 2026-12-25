@@ -1,19 +1,21 @@
 /** Draws a ride or a replay on a map. It only reads what it is given. */
-import { PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { Color, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
-import { createFeel } from '../render/feel.ts';
+import { createFeel, type Rush } from '../render/feel.ts';
 import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
 import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
+import { createPost, type Post } from '../render/post.ts';
 import { createRiders, soil } from '../render/riders.ts';
 import { createRoost } from '../render/roost-layer.ts';
 import { useTone } from '../render/tone.ts';
 import { createShared } from '../render/shade.ts';
+import { createStreaks } from '../render/streaks.ts';
 import { rotate } from '../sim/math.ts';
 import type { GraphicsSettings } from './graphics.ts';
 import { geometryOf, mixVec, placeBike } from './pose.ts';
@@ -45,7 +47,11 @@ export class RideScene {
   private remote: readonly RemoteRider[] = [];
   private contact = createContact();
   private feel = createFeel();
-  private options = { widen: true, shake: true };
+  private streaks = createStreaks(this.shared);
+  private options: { rush: Rush; shake: boolean; blur: boolean } = { rush: 'normal', shake: true, blur: true };
+  /** Only there on Ultra. */
+  private post: Post | null = null;
+  private built = 0;
   private rider: Partial<Livery> = {};
   private view: MapView;
   private quality: Quality = AUTO[START]!;
@@ -55,16 +61,24 @@ export class RideScene {
   private eye = new Vector3();
   private ahead = new Vector3();
   private hot = new Vector3();
+  private middle = new Vector3();
+  private rays = new Color();
 
   constructor(canvas: HTMLCanvasElement, private map: MapDef) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // An opaque canvas: the soft edges of leaves write how much they cover, and the page behind would shine through there.
+    const wish = { antialias: true, powerPreference: 'high-performance', depth: true, stencil: false } as const;
+    const context = canvas.getContext('webgl2', { ...wish, alpha: false });
+    this.renderer = new WebGLRenderer(context ? { canvas, context, ...wish } : { canvas, ...wish });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = useTone();
+    // Ultra draws in several passes: they are counted together.
+    this.renderer.info.autoReset = false;
     this.view = this.enter();
   }
 
   private enter(): MapView {
+    this.built = this.quality.shade;
     const view = createMapView(this.renderer, this.map, this.quality, this.shared);
     const { sun, scene, look } = view;
     sun.castShadow = true;
@@ -73,10 +87,12 @@ export class RideScene {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
     this.roost.use(look);
+    this.rays.setHex(look.indoors ? 0 : look.sun, 'srgb-linear').multiplyScalar(0.42);
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
     this.lost.forget(null);
-    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group);
+    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group, this.streaks.mesh);
+    this.streaks.colour.setHex(this.roost.tones.hardpack, 'srgb-linear').lerp(new Color(1, 0.97, 0.9), 0.55);
     if (this.bike) {
       scene.add(this.bike.root);
       this.bike.mud.use(this.roost.tones);
@@ -90,6 +106,10 @@ export class RideScene {
   setMap(map: MapDef): void {
     if (map === this.map) return;
     this.map = map;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
     this.view.dispose();
     this.renderer.renderLists.dispose();
     this.view = this.enter();
@@ -122,6 +142,13 @@ export class RideScene {
   private use(q: Quality): void {
     this.quality = q;
     this.roost.amount = q.particles;
+    if (q.post) this.post ??= createPost(this.renderer);
+    else {
+      this.post?.dispose();
+      this.post = null;
+    }
+    // The map's own shade is drawn finer on Ultra. Everywhere else what is there will do.
+    if (q.shade > this.built && q.post) this.rebuild();
     this.resize(this.size.width, this.size.height, this.size.ratio);
   }
 
@@ -177,23 +204,30 @@ export class RideScene {
     const { orientation, crashed } = session.sim.view;
     const velocity = fallen?.velocity ?? session.sim.view.velocity;
     const up = rotate(orientation, { x: 0, y: 1, z: 0 });
+    if (snap) {
+      this.roost.lift();
+      this.feel.reset();
+      this.post?.reset();
+    }
+    this.view.wreckage.update(session.world, blend);
+    this.effects(session, dt);
+    const { landing, poised } = this.roost.main;
+    const feel = this.feel.update({
+      velocity, grounded: !crashed && (b.frontGrounded || b.rearGrounded), landing: dt > 0 ? landing : 0, rough: bike.rough, poised,
+    }, dt, this.options);
+    this.shared.uRush.value = feel.rush;
+    this.streaks.update(velocity, Math.min(0.85, Math.max(0, feel.rush - 0.6) * 1.7));
     this.chase.update({
       position, velocity, forward: rotate(orientation, { x: 0, y: 0, z: 1 }),
       settled: !crashed && b.rearGrounded && up.y > 0.5,
-      bike: fallen ? machine : null,
+      bike: fallen ? machine : null, back: feel.back, rise: feel.rise, swing: feel.swing,
     }, ground, dt, snap);
     const { eye, target } = this.chase;
     this.shared.uClear.value.set(position.x, position.y + 0.2, position.z, fallen ? Math.min(1, fallen.time / 0.4) : 0);
 
-    if (snap) {
-      this.roost.lift();
-      this.feel.reset();
-    }
-    this.view.wreckage.update(session.world, blend);
-    this.effects(session, dt);
-    const feel = this.feel.update(Math.hypot(velocity.x, velocity.z), dt > 0 ? this.roost.main.landing : 0, dt, this.options, b.frontGrounded || b.rearGrounded ? bike.rough : 0);
     this.camera.position.set(eye.x, eye.y + feel.drop, eye.z);
     this.camera.lookAt(target.x, target.y, target.z);
+    if (feel.bank !== 0) this.camera.rotateZ(feel.bank);
     if (feel.tilt !== 0) this.camera.rotateX(feel.tilt);
     if (Math.abs(this.camera.fov - FOV - feel.widen) > 0.01) {
       this.camera.fov = FOV + feel.widen;
@@ -209,7 +243,7 @@ export class RideScene {
     this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail);
     this.roost.flush();
     this.view.update(this.eye, this.ahead, dt, this.quality);
-    const { sun, scene } = this.view;
+    const { sun } = this.view;
     // No wider than a bike can fill, or than reaches others close by: ground outside it skips the shadow's lookups.
     const lens = sun.shadow.camera;
     // Those who hover at the edge must not switch it to and fro.
@@ -234,7 +268,14 @@ export class RideScene {
     sun.target.position.set(position.x, position.y, position.z);
     sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
     this.view.wear.flush(this.renderer);
-    this.renderer.render(scene, this.camera);
+    this.draw(position, dt, this.options.blur);
+  }
+
+  private draw(rider: { x: number; y: number; z: number }, dt: number, blur: boolean): void {
+    const { scene, look } = this.view;
+    this.renderer.info.reset();
+    if (this.post) this.post.render(scene, this.camera, this.middle.set(rider.x, rider.y + 0.75, rider.z), dt, blur, look.indoors ? 0.75 : 0.5, { way: this.shared.uSun.value, rays: this.rays });
+    else this.renderer.render(scene, this.camera);
   }
 
   /** Spray, tracks and dirt for a frame's worth of riding. Draws nothing. */
@@ -266,13 +307,15 @@ export class RideScene {
     this.camera.lookAt(target);
     this.camera.getWorldDirection(this.ahead);
     this.view.update(eye, this.ahead, 0, this.quality);
-    this.renderer.render(this.view.scene, this.camera);
+    this.draw(target, 0, false);
   }
 
   /** Gives everything back; the scene is of no use afterwards. */
   dispose(): void {
     this.view.dispose();
+    this.post?.dispose();
     this.others.dispose();
+    this.streaks.dispose();
     this.contact.dispose();
     this.roost.dispose();
     this.lost.dispose();

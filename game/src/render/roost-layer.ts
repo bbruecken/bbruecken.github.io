@@ -11,6 +11,7 @@ import {
 import type { BikeSpec, BikeView, Ground, Quat, Surface, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
+import { TUNING } from '../sim/tuning.ts';
 import { createEmitter, shade, type Stream, type Tones, type WheelInput } from './roost.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
@@ -25,7 +26,15 @@ const MARK_LIFE = 40;
 const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0, concrete: 0.5 };
 
 /** Fine dust a rolling tyre lifts off dry ground at speed, puffs a second: a thin veil that hangs behind, never the thick spray of a slip. */
-const WAKE: Record<Surface, number> = { hardpack: 60, loam: 34, sand: 66, mud: 0, grass: 6, concrete: 0 };
+const WAKE: Record<Surface, number> = { hardpack: 70, loam: 42, sand: 80, mud: 0, grass: 8, concrete: 0 };
+
+/**
+ * What a tyre that holds tears out of the ground as it drives, brakes or turns the bike, at a full g: lumps and puffs a
+ * second. It flies against the push, so out of a corner to the outside.
+ */
+const DUG: Record<Surface, readonly [clods: number, dust: number]> = {
+  hardpack: [130, 70], loam: [270, 36], sand: [170, 90], mud: [210, 0], grass: [140, 10], concrete: [0, 9],
+};
 
 interface Tyre { load: number; loadShare: number; slipAngle: number }
 
@@ -53,6 +62,8 @@ export interface SprayBody {
   load: [number, number];
   grounded: [boolean, boolean];
   crashed: boolean;
+  /** How far the body hangs out to the left, -1 to 1. */
+  hang?: number;
 }
 
 /** Dust in the air is the ground's colour, washed out. */
@@ -315,8 +326,11 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     const rolled = [0, 1].map(() => ({ on: false, x: 0, z: 0 }));
     const shown = [0, 0];
     let aloft = 0, falling = 0;
-    let lifted = 0;
-    const veil: Stream = { rate: 0, back: 0, right: 0, up: 0.45, spread: 0.7, size: 0.6, grow: 0.8, life: 2.4, gravity: 0.03, drag: 1.5, alpha: 0.85, soft: 1, colour: 0, speck: 0 };
+    let lifted = 0, lumps = 0, puffs = 0;
+    /** Velocity in the last frame, and the push the bike is getting, m/s², smoothed. */
+    let vx = 0, vz = 0, px = 0, pz = 0, moving = false;
+    const torn: Stream = { rate: 0, back: 0, right: 0, up: 0, spread: 0.45, size: 0.08, grow: 0, life: 0.75, gravity: 9.8, drag: 0.5, alpha: 1, soft: 0, colour: 0, speck: 0 };
+    const veil: Stream = { rate: 0, back: 0, right: 0, up: 0.45, spread: 0.7, size: 0.6, grow: 0.8, life: 2.4, gravity: 0.03, drag: 1.5, alpha: 0.6, soft: 1, colour: 0, speck: 0 };
     const puff: Stream = { rate: 0, back: 0, right: 0, up: 0, spread: 0.6, size: 0.4, grow: 1, life: 1, gravity: 0.3, drag: 2.4, alpha: 0.4, soft: 1, colour: 0, speck: 0 };
 
     const source = {
@@ -326,7 +340,11 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       /** Strength of a landing this frame, 0 to 1. */
       landing: 0,
       speed: 0,
+      /** How well the body hangs into the turn the bike is in, 0 to 1. */
+      poised: 0,
       reset(): void {
+        moving = false;
+        px = pz = source.poised = 0;
         emitters.forEach((e) => e.reset());
         trail.forEach((t) => (t.on = false));
         rolled.forEach((t) => (t.on = false));
@@ -383,18 +401,43 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0) : 0,
             shade(colours[input.surface], 0.52), end ? 0.068 : 0.052, 1);
         }
-        const fast = Math.min(1, Math.max(0, (Math.abs(speed) - 6) / 14));
+        const fast = Math.min(1, Math.max(0, (Math.abs(speed) - 4) / 12));
         if (much > 0 && fast > 0 && source.grounded[1]) {
           const surface = source.surfaces[1], at = rotate(b.orientation, { x: 0, y: 0, z: -b.spec.wheelbase * b.spec.comForward });
           const x = b.origin.x + at.x, z = b.origin.z + at.z;
           for (lifted += WAKE[surface] * fast * dt * much * share; lifted >= 1; lifted--) {
             veil.colour = pale(colours[surface], 0.3);
             veil.speck = pale(colours[surface], 0.45);
+            veil.size = 0.35 + 0.6 * random();
             veil.back = -speed * 0.12;
             // To either side, so that it opens out and leaves the way ahead clear.
-            veil.right = (random() < 0.5 ? -1 : 1) * (0.5 + 1.1 * random());
+            veil.right = (random() < 0.5 ? -1 : 1) * (0.3 + 2.4 * random());
             spawn(veil, x, under(bare, b.origin.y + at.y).height(x, z), z, fx, fz, dt);
           }
+        }
+        const ease = 1 - Math.exp(-dt * 12), held = moving && !b.crashed;
+        px += ((held && b.grounded[1] ? (b.velocity.x - vx) / dt : 0) - px) * ease;
+        pz += ((held && b.grounded[1] ? (b.velocity.z - vz) / dt : 0) - pz) * ease;
+        vx = b.velocity.x;
+        vz = b.velocity.z;
+        moving = true;
+        // In g, along the bike and to its left.
+        const along = (px * fx + pz * fz) / 9.8, left = (px * fz - pz * fx) / 9.8, push = Math.hypot(along, left);
+        source.poised = Math.min(1, Math.max(0, (b.hang ?? 0) * Math.sign(left) * 1.25)) * Math.min(1, Math.max(0, (Math.abs(left) - 0.2) / 0.35));
+        const digs = Math.min(1, Math.max(0, (push - 0.3) / 0.9)) * Math.min(1, Math.max(0, (Math.abs(speed) - 2) / 6)) * (0.75 + 1.5 * source.poised);
+        if (much > 0 && digs > 0.02 && source.grounded[1]) {
+          const surface = source.surfaces[1], [clods, dust] = DUG[surface], tone = colours[surface];
+          const at = rotate(b.orientation, { x: 0, y: 0, z: -b.spec.wheelbase * b.spec.comForward });
+          const x = b.origin.x + at.x, z = b.origin.z + at.z, y = under(bare, b.origin.y + at.y).height(x, z);
+          const fly = (2.2 + 2.6 * digs) / Math.max(push, 0.3);
+          torn.back = along * fly;
+          torn.right = left * fly;
+          lumps += clods * digs * dt * much * share;
+          puffs += dust * digs * dt * much * share;
+          Object.assign(torn, { up: 1.2 + 1.5 * digs, size: surface === 'loam' || surface === 'mud' ? 0.105 : 0.07, grow: 0, life: 0.75, gravity: 9.8, drag: 0.5, alpha: 1, soft: 0, colour: shade(tone, 0.72), speck: shade(tone, 1.2) });
+          for (; lumps >= 1; lumps--) spawn(torn, x, y, z, fx, fz, dt);
+          Object.assign(torn, { up: 0.8, size: 0.45, grow: 0.9, life: 1.5, gravity: 0.2, drag: 2, alpha: 0.42, soft: 1, colour: pale(tone, 0.22), speck: pale(tone, 0.4) });
+          for (; puffs >= 1; puffs--) spawn(torn, x, y, z, fx, fz, dt);
         }
         const down = b.grounded[0] || b.grounded[1];
         if (!down) {
@@ -522,6 +565,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       body.grounded[0] = view.front.grounded;
       body.grounded[1] = view.rear.grounded;
       body.crashed = view.crashed;
+      body.hang = view.rider ? Math.max(-1, Math.min(1, view.rider.x / TUNING.rider.reachSide)) : 0;
       main.step(body, ground, dt, group.visible ? 1 : 0);
     },
     /** Sends new tracks to the graphics card: call once a frame, after every rider. */

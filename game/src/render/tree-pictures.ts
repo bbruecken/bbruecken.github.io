@@ -44,9 +44,8 @@ export function drawTrees(renderer: WebGLRenderer, shapes: readonly BufferGeomet
     scene.add(mesh);
     const before = { target: renderer.getRenderTarget(), colour: renderer.getClearColor(new Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
     renderer.setRenderTarget(target);
-    // What shows at the edges of leaves once it is small.
-    if (what === 'colour') renderer.setClearColor(new Color(0.3, 0.34, 0.24), 0.004);
-    else renderer.setClearColor(new Color(0.5, 0.8, 0.5), 0.004);
+    // Nothing at all, so that dividing by how much is covered gives back the leaf's own colour.
+    renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.autoClear = false;
     shapes.forEach((g, i) => {

@@ -10,6 +10,7 @@ import { bendJoint, face, hang } from './ik.ts';
 import { ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
+import { TUNING } from '../sim/tuning.ts';
 import { ARM, buildRider, LEG, R, REST } from './rider-mesh.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf } from './theme.ts';
@@ -387,6 +388,13 @@ export class BikeModel {
     chestMid.z += seated * (this.push > 0 ? 0.09 : 0.05) * this.push;
     chestMid.y -= seated * 0.05 * Math.abs(this.push);
     chestMid.x += seated * (0.03 * rest - 0.07 * this.corner);
+    // Out over the side the right stick asks for: hips off the seat, chest low on that side.
+    const slung = Math.max(-1, Math.min(1, moved.x / TUNING.rider.reachSide)) * seated, far = Math.abs(slung);
+    hipMid.x += 0.1 * slung + 0.05 * this.corner * far * seated;
+    hipMid.y -= 0.05 * far;
+    chestMid.x += 0.24 * slung + 0.07 * this.corner * far * seated;
+    chestMid.y -= 0.13 * far;
+    chestMid.z += 0.05 * far;
     // A spine does not stretch: the chest sits its own length from the hips.
     spine.copy(chestMid).sub(hipMid).normalize();
     chestMid.copy(hipMid).addScaledVector(spine, SPINE);
@@ -423,9 +431,17 @@ export class BikeModel {
     b.set(0, 1, 0).lerp(spine, 0.65).normalize().negate();
     hang(b, FRONT, B[R.hips]!.quaternion);
     B[R.hips]!.position.copy(hipMid);
-    q2.setFromAxisAngle(UP, steer * 0.3 * onBar + 0.1 * this.round * seated);
+    q2.setFromAxisAngle(UP, steer * 0.3 * onBar + 0.1 * this.round * seated + 0.22 * slung);
     B[R.chest]!.quaternion.copy(q2).multiply(qSpine);
-    B[R.chest]!.position.copy(hipMid).addScaledVector(spine, REST.chest[1] - REST.hips[1]);
+    const chestAt = B[R.chest]!.position.copy(hipMid).addScaledVector(spine, REST.chest[1] - REST.hips[1]);
+    // Now that the shoulders are turned: whatever an arm still lacks, the upper body gives.
+    for (let pass = 0; pass < 2; pass++)
+      for (const side of [0, 1] as const) {
+        a.set((side ? -1 : 1) * REST.shoulder[0], REST.shoulder[1] - REST.chest[1], 0).applyQuaternion(B[R.chest]!.quaternion).add(chestAt);
+        pull.copy(grips[side]).sub(a);
+        const lacks = pull.length() - (ARM[0] + ARM[1] + 0.04);
+        if (lacks > 0 && far > 0) chestAt.addScaledVector(pull.normalize(), lacks);
+      }
 
     // Head: on the neck, eyes ahead and level with the horizon as far as a neck allows.
     const chestQ = B[R.chest]!.quaternion;
@@ -462,6 +478,8 @@ export class BikeModel {
       hint.copy(J.knee);
       hint.x *= s;
       hint.addScaledVector(moved, FOLLOW.knee);
+      // The knee on that side opens out, the other holds on to the tank.
+      hint.x += Math.max(0, s * slung) * s * 0.3 - Math.max(0, -s * slung) * s * 0.06;
       if (legs[side]! > 0) hint.lerp(a.set(outKnee.x * s, outKnee.y, outKnee.z), legs[side]!);
       if (side === 0 && rest > 0) hint.lerp(restKnee, rest);
       a.set(s * REST.hip[0], REST.hip[1] - REST.hips[1], 0).applyQuaternion(B[R.hips]!.quaternion).add(hipMid);

@@ -32,6 +32,11 @@ const LEAF_LIGHT = 2.9;
 
 // ---- Shapes, at natural size, standing on the origin ----
 
+export const BALES = 3, STACKS = 4, LOOSE_SETS = 3;
+/** Which of `variants` looks a prop has: the map's choice, or one from where it stands. Its pieces must ask the same. */
+export const lookOf = (p: Prop, variants: number): number =>
+  (((p.variant ?? Math.floor(hash2(p.x * 10, p.z * 10) * variants)) % variants) + variants) % variants;
+
 function cone(): BufferGeometry {
   return new Kit().color(0x1d1e20).box([0.36, 0.035, 0.36], [0, 0.018, 0])
     .color(0xf4581a).bar([0, 0.03, 0], [0, 0.2, 0], 0.135, 0.098, 12, true)
@@ -77,10 +82,13 @@ function tyres(n: number): BufferGeometry {
   const k = new Kit();
   for (let i = 0; i < 4; i++) {
     const m = new Matrix4().makeRotationX(Math.PI / 2).setPosition(0.03 * Math.sin(i * 2.1 + n), 0.11 + i * 0.205, 0.03 * Math.cos(i * 1.7 + n));
-    k.color((i + n) % 2 ? 0x1c1d1f : n % 2 ? team(n) : 0xe9e6de, (i + n) % 2 ? 1 : 0.85).add(new TorusGeometry(0.25, 0.115, 7, 16), m);
+    k.color(tyreColour(i, n), (i + n) % 2 ? 1 : 0.85).add(new TorusGeometry(0.25, 0.115, 7, 16), m);
   }
   return k.build();
 }
+
+/** The colour of tyre `i` from below in a stack of look `n`. */
+export const tyreColour = (i: number, n: number): number => ((i + n) % 2 ? 0x1c1d1f : n % 2 ? team(n) : 0xe9e6de);
 
 /** One panel 2.5 m long, along the heading. */
 function fence(theme: Theme, n: number): BufferGeometry {
@@ -359,7 +367,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     const out = new Map<string, Prop[]>();
     for (const p of placed) {
       if (p.kind !== kind) continue;
-      const v = (((p.variant ?? Math.floor(hash2(p.x * 10, p.z * 10) * variants)) % variants) + variants) % variants;
+      const v = lookOf(p, variants);
       const key = patch === Infinity ? `${v}` : `${v}|${Math.floor(p.x / patch)}|${Math.floor(p.z / patch)}`;
       const list = out.get(key);
       if (list) list.push(p);
@@ -374,9 +382,9 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   simple('cone', 1, cone);
   simple('post', TEAM.length, post);
   simple('flag', TEAM.length, flag, cloth);
-  simple('bale', 3, bale);
-  simple('tyres', 4, tyres);
-  for (const kind of LOOSE_LOOKS) simple(kind, 3, (n) => looseShape(kind, n));
+  simple('bale', BALES, bale);
+  simple('tyres', STACKS, tyres);
+  for (const kind of LOOSE_LOOKS) simple(kind, LOOSE_SETS, (n) => looseShape(kind, n));
   simple('rock', 4, (n) => rock(n, theme));
   simple('light', 1, mast);
   simple('tent', TEAM.length, tent);
@@ -430,9 +438,11 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
         ['#include <map_fragment>', `vec4 seen = texture2D( map, vMapUv );
           vec2 texel = vMapUv * vec2( textureSize( map, 0 ) );
           diffuseColor.a = min( 1.0, seen.a * ( 1.15 + 0.55 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );
-          // At its edges the picture is mixed with nothing.
-          diffuseColor.rgb *= seen.rgb * seen.rgb * 1.25;`],
-        ['#include <normal_fragment_begin>', `vec3 faces = texture2D( uFacing, vMapUv ).xyz * 2.0 - 1.0;
+          // At its edges the picture is mixed with nothing: taken out again, or every far tree has a dark rim.
+          float whole = 1.0 / max( seen.a, 0.03 );
+          seen.rgb = min( seen.rgb * whole, 1.0 );
+          diffuseColor.rgb *= seen.rgb * seen.rgb * 1.05;`],
+        ['#include <normal_fragment_begin>', `vec3 faces = min( texture2D( uFacing, vMapUv ).xyz * whole, 1.0 ) * 2.0 - 1.0;
           vec3 normal = normalize( ( viewMatrix * vec4( vRight * faces.x + vec3( 0.0, faces.y, 0.0 ) + vTo * faces.z, 0.0 ) ).xyz );
           vec3 nonPerturbedNormal = normal;`],
         ['#include <lights_fragment_end>', THROUGH],

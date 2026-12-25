@@ -1,6 +1,8 @@
 import { performance } from 'node:perf_hooks';
+import { Points } from 'three';
 import { expect, test } from 'vitest';
-import type { Surface } from '../src/contracts/bike.ts';
+import type { Ground, Surface } from '../src/contracts/bike.ts';
+import { BIKES } from '../src/garage/bikes.ts';
 import { getMap } from '../src/maps/index.ts';
 import { createEmitter, slipIntensity, type Tones, type WheelInput } from '../src/render/roost.ts';
 import { createRoost } from '../src/render/roost-layer.ts';
@@ -148,4 +150,34 @@ test('a full burnout costs little', () => {
   expect(roost.state.alive).toBeGreaterThan(150);
   expect(roost.state.alive).toBeLessThan(700);
   expect(ms).toBeLessThan(2);
+});
+
+test('a tyre that holds digs in as it turns the bike, most with the body hung into the turn, and throws dirt to the outside', () => {
+  const spec = [...BIKES.values()][0]!;
+  const flat: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'loam' };
+  /** Turns left at one g for a second. */
+  const corner = (hang: number, turn = 0.65) => {
+    const roost = createRoost(), one = roost.join(), v = 15;
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * turn, omega = v / spec.rear.wheel.radius;
+      one.step({
+        spec, origin: { x: 0, y: 0, z: 0 }, orientation: { x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) }, velocity: { x: Math.sin(a) * v, y: 0, z: Math.cos(a) * v },
+        steer: 0, omega: [omega, omega], load: [1, 1], grounded: [true, true], crashed: false, hang,
+      }, flat, 1 / 60);
+    }
+    const points = roost.group.children.find((c) => c instanceof Points) as Points;
+    const look = points.geometry.getAttribute('look');
+    let lumps = 0;
+    for (let i = 0; i < look.count; i++) if (look.getX(i) > 0 && look.getZ(i) < 0.5) lumps++;
+    const poised = one.poised;
+    roost.dispose();
+    return { lumps, poised };
+  };
+  const right = corner(1), middle = corner(0), wrong = corner(-1), straight = corner(1, 0);
+  expect(right.poised).toBeGreaterThan(0.8);
+  expect(middle.poised + wrong.poised + straight.poised).toBe(0);
+  expect(right.lumps).toBeGreaterThan(middle.lumps * 1.7);
+  expect(wrong.lumps).toBe(middle.lumps);
+  expect(middle.lumps).toBeGreaterThan(20);
+  expect(straight.lumps).toBe(0);
 });

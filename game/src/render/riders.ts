@@ -262,6 +262,7 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
           body.grounded[0] = s.frontGrounded;
           body.grounded[1] = s.rearGrounded;
           body.crashed = s.crashed;
+          body.hang = Math.max(-1, Math.min(1, s.rider.x / TUNING.rider.reachSide));
           o.spray.step(body, ground, dt, !roost.on || away > SPRAY * detail ? 0 : away < 25 ? 0.5 : 0.25);
           soil(o.model, o.spray, dt);
           const near = away < SPRAY * detail;

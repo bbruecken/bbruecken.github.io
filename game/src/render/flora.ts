@@ -8,6 +8,7 @@ import {
   Mesh, MeshLambertMaterial, Vector2, type IUniform, type Vector3,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FLORA_MOST } from './quality.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { PlaceUniforms } from './terrain-material.ts';
@@ -77,7 +78,7 @@ const PLACE = `
 
 export interface Flora {
   group: Group;
-  /** Moves the patches to where the camera looks. `amount` 0 to 1 is how much of it to draw. */
+  /** Moves the patches to where the camera looks. `amount` is how much of it to draw: 1 on High, up to `FLORA_MOST`. */
   update(eye: Vector3, ahead: Vector3, amount: number): void;
   dispose(): void;
 }
@@ -90,9 +91,10 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
     geometry: InstancedBufferGeometry, count: number, patch: number, key: string, uniforms: Record<string, IUniform>,
     body: string, normal: string, most = 1,
   ) => {
-    const seed = seeds(count, key.length * 7, most);
+    // The first ones are the same however many more there are.
+    const seed = seeds(Math.round(count * FLORA_MOST), key.length * 7, most), full = seed.count / FLORA_MOST;
     geometry.setAttribute('seed', seed);
-    geometry.instanceCount = seed.count;
+    geometry.instanceCount = Math.round(full);
     const centre = new Vector2();
     const material = decorate(new MeshLambertMaterial({ side: key === 'stones' ? FrontSide : DoubleSide, flatShading: key === 'stones' }), shared, {
       key,
@@ -114,7 +116,7 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     group.add(mesh);
-    parts.push({ mesh, centre, patch, full: seed.count });
+    parts.push({ mesh, centre, patch, full });
   };
 
   if (look.grassAmount > 0) for (const plain of [false, true])
@@ -128,6 +130,8 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
       ${plain ? `// Only from where the full tufts thin out.
       float off = distance( spot, uFrom );
       grows *= smoothstep( 13.0, 24.0, off ) * ( 0.75 + 0.012 * off );` : ''}
+      // Rank along the edge of the track, where it whips past.
+      tall *= 1.0 + 0.75 * smoothstep( 0.95, 1.1, edge ) * ( 1.0 - smoothstep( 1.35, 1.7, edge ) ) * step( 0.45, fract( seed.w * 17.0 ) );
       vec3 transformed = vec3( turn * ( position.xz * ${plain ? '( 1.0 + off * 0.022 )' : '1.25'} ), 0.0 ).xzy;
       transformed.y = position.y * tall;
       float sway = position.y * position.y * ( 0.05 + 0.05 * sin( uTime * 1.9 + spot.x * 0.35 + spot.y * 0.22 ) * ( 0.7 + 0.9 * sin( uTime * 0.6 + spot.x * 0.04 + spot.y * 0.025 ) ) + 0.025 * sin( uTime * 4.3 + a ) );
@@ -173,7 +177,7 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
       for (const p of parts) {
         // Most of the patch goes in front of the camera, where it is seen.
         p.centre.set(eye.x + ahead.x * p.patch * 0.36, eye.z + ahead.z * p.patch * 0.36);
-        p.mesh.geometry.instanceCount = Math.round(p.full * amount);
+        p.mesh.geometry.instanceCount = Math.floor(p.full * amount);
         p.mesh.visible = amount > 0;
       }
     },

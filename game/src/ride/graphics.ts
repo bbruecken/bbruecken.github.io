@@ -1,28 +1,35 @@
 /** The graphics settings: what is kept, and the block for the menu. */
 import { el, setText } from '../lab/dom.ts';
 import type { KeyValueStore } from '../progression/save.ts';
+import type { Rush } from '../render/feel.ts';
 import { AUTO, PLAINER, type QualityName } from '../render/quality.ts';
 
 export interface GraphicsSettings {
   quality: QualityName;
-  /** The view opens up a little at speed. */
-  widen: boolean;
-  /** The camera takes a small knock on hard landings. */
+  /** How strongly the camera shows speed, turning, gas and brakes. */
+  rush: Rush;
+  /** The camera takes a knock on hard landings and hums over rough ground. */
   shake: boolean;
+  /** What rushes by is smeared a little. Only drawn on Ultra. */
+  blur: boolean;
 }
 
-export const DEFAULT_GRAPHICS: GraphicsSettings = { quality: 'auto', widen: true, shake: true };
+export const DEFAULT_GRAPHICS: GraphicsSettings = { quality: 'auto', rush: 'normal', shake: true, blur: true };
 export const GRAPHICS_KEY = 'moto.ride.graphics';
-const NAMES: Record<QualityName, string> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' };
+const NAMES: Record<QualityName, string> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+const RUSHES: Record<Rush, string> = { off: 'Off', normal: 'Normal', strong: 'Strong' };
 
 /** Anything missing, damaged or refused by the browser falls back to the default. */
 export function loadGraphics(open: () => KeyValueStore = () => window.localStorage): GraphicsSettings {
   const out = { ...DEFAULT_GRAPHICS };
   try {
-    const { quality, widen, shake } = JSON.parse(open().getItem(GRAPHICS_KEY) ?? '{}') as Record<string, unknown>;
+    const { quality, rush, widen, shake, blur } = JSON.parse(open().getItem(GRAPHICS_KEY) ?? '{}') as Record<string, unknown>;
     if (typeof quality === 'string' && Object.hasOwn(NAMES, quality)) out.quality = quality as QualityName;
-    if (typeof widen === 'boolean') out.widen = widen;
+    if (typeof rush === 'string' && Object.hasOwn(RUSHES, rush)) out.rush = rush as Rush;
+    // Until now there was only a switch.
+    else if (widen === false) out.rush = 'off';
     if (typeof shake === 'boolean') out.shake = shake;
+    if (typeof blur === 'boolean') out.blur = blur;
   } catch {
     // Blocked or unreadable: the defaults.
   }
@@ -40,13 +47,19 @@ export function saveGraphics(g: GraphicsSettings, open: () => KeyValueStore = ()
 /** Writes into `settings` and tells `onChange`. */
 export function graphicsPanel(settings: GraphicsSettings, onChange: () => void): { node: HTMLElement; show(drawn: { width: number; height: number; step: number }): void } {
   const quality = el('select', { 'data-test': 'quality' },
-    ...(['auto', 'low', 'medium', 'high'] as const).map((q) => el('option', { value: q }, NAMES[q])));
+    ...(['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => el('option', { value: q }, NAMES[q])));
   quality.value = settings.quality;
   quality.addEventListener('change', () => {
     settings.quality = quality.value as QualityName;
     onChange();
   });
-  const box = (label: string, key: 'widen' | 'shake') => {
+  const rush = el('select', { 'data-test': 'rush' }, ...(['off', 'normal', 'strong'] as const).map((r) => el('option', { value: r }, RUSHES[r])));
+  rush.value = settings.rush;
+  rush.addEventListener('change', () => {
+    settings.rush = rush.value as Rush;
+    onChange();
+  });
+  const box = (label: string, key: 'shake' | 'blur') => {
     const input = el('input', { type: 'checkbox', 'data-test': key });
     input.checked = settings[key];
     input.addEventListener('change', () => {
@@ -58,7 +71,8 @@ export function graphicsPanel(settings: GraphicsSettings, onChange: () => void):
   const inUse = el('p', { class: 'marking', 'data-test': 'graphics-in-use' });
   const node = el('div', { class: 'graphics' },
     el('label', { class: 'field' }, el('span', {}, 'Graphics'), quality), inUse,
-    box('Wider view at speed', 'widen'), box('Landing shake', 'shake'));
+    el('label', { class: 'field' }, el('span', {}, 'Feeling of speed'), rush), box('Camera shake', 'shake'), box('Motion blur (Ultra only)', 'blur'),
+    el('p', { class: 'marking' }, 'Ultra adds soft shading, glow and denser grass, and needs a strong graphics card. Auto never picks it.'));
   return {
     node,
     /** What is on screen right now: Auto may have turned things down. */

@@ -63,7 +63,7 @@ const HEAD = `
   uniform sampler2D uNormalTex; uniform sampler2D uRuts; uniform sampler2D uSurfaces; uniform sampler2D uRoute;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform float uLaps;
   uniform vec3 uDark[5]; uniform vec3 uLight[5]; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform vec3 uSunLight;
-  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw; uniform float uGusts;
+  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw; uniform float uGusts; uniform float uRush;
   varying float vHollow;
   // Worked out with the colour, used again for the slopes and the shine.
   float gWet; vec3 gSlope; float gDent; float gPool;
@@ -190,7 +190,10 @@ const ALBEDO = `
   soil *= 1.0 - 0.55 * gPool;
   diffuseColor.rgb = soil;
 
-  vec4 bump = texture2D( uNormalTex, at / 1.9 ) - 0.5;
+  // Far off the bumps average out to a flat face: nothing to look up.
+  float bumpy = 1.0 - smoothstep( 40.0, 60.0, far );
+  vec4 bump = vec4( 0.0 );
+  if ( bumpy > 0.0 ) bump = ( texture2D( uNormalTex, at / 1.9 ) - 0.5 ) * bumpy;
   vec4 bumpMid = texture2D( uNormalTex, vec2( at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8 ) / 9.7 ) - 0.5;
   // Turned back from the rotated lookup.
   bumpMid = vec4( bumpMid.x * 0.8 + bumpMid.y * 0.6, bumpMid.y * 0.8 - bumpMid.x * 0.6, bumpMid.z * 0.8 + bumpMid.w * 0.6, bumpMid.w * 0.8 - bumpMid.z * 0.6 );
@@ -208,6 +211,12 @@ const ALBEDO = `
     vec4 grainBump = texture2D( uNormalTex, grainAt ) - 0.5;
     tilt += ( grainBump.xy * loose + grainBump.zw * ( w[0] + w[2] * 0.6 ) ) * 0.95 * grainy;
     diffuseColor.rgb *= 1.0 + ( grain.r * 0.55 + grain.g * 0.35 - 0.4 ) * 0.75 * grainy;
+  }
+  // At speed the ground by the wheels draws out into lines. They lie still along the track, and only come out the faster one goes.
+  float lines = uRush * onTrack * ( 1.0 - smoothstep( 4.0, 15.0, far ) );
+  if ( lines > 0.01 ) {
+    float line = texture2D( uDetail, vec2( lateral / 1.3, route.y / 13.0 ), 0.6 ).r + texture2D( uDetail, vec2( lateral / 0.61 + 0.3, route.y / 9.0 ), 0.9 ).r - 1.0;
+    diffuseColor.rgb *= 1.0 + clamp( line * 0.95, -0.28, 0.36 ) * lines;
   }
   tilt *= ( 1.0 - gWet * 0.8 ) * ( 1.0 - gPool );
   gSlope = vec3( tilt.x, 0.0, tilt.y );
@@ -232,7 +241,8 @@ const PAVED = `
   float far = length( vWorld - cameraPosition );
   vec4 fine = texture2D( uDetail, at / 1.9 );
   vec4 mid = texture2D( uDetail, vec2( at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8 ) / 9.7 );
-  vec4 bump = texture2D( uNormalTex, at / 1.3 ) - 0.5;
+  vec4 bump = vec4( 0.0 );
+  if ( far < 40.0 ) bump = texture2D( uNormalTex, at / 1.3 ) - 0.5;
   vec2 mapAt = ( at - uSurfaceRect.xy ) * uSurfaceRect.zw;
   vec2 paving = texture2D( uPaving, mapAt ).rg;
   // Past the edge of the map lies open country.
@@ -318,6 +328,9 @@ const PAVED = `
       float worn = textureLod( uWear, vec2( route.x / ${WEAR_WIDTH.toFixed(1)} + 0.5, route.y / uWearLength ), 0.0 ).r;
       paved *= 1.0 - 0.4 * worn * ( 1.0 - smoothstep( 30.0, 60.0, far ) );
     }
+    // At speed the road draws out into lines, along the way everyone rides.
+    float lines = uRush * smoothstep( 1.0, 2.5, half_ ) * joined * ( 1.0 - smoothstep( 4.0, 15.0, far ) ) * step( 0.0, kerb );
+    if ( lines > 0.01 ) paved *= 1.0 + clamp( ( texture2D( uDetail, vec2( route.x / 1.1, route.y / 13.0 ), 0.8 ).r - 0.5 ) * 1.5, -0.3, 0.4 ) * lines;
     // Oil and old gum.
     paved *= 1.0 - 0.22 * smoothstep( 0.78, 1.0, mid.b * 0.6 + broad.r * 0.5 );
     diffuseColor.rgb = paved;

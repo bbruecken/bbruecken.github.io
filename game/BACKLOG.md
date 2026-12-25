@@ -10,4 +10,3 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - **Breaking things, more of it**: glass shop fronts, benches and planters in the city, branches higher up in the crowns, and
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.
-- **Glow and deeper shading** (bloom, ambient occlusion), once High has frame time to spare.

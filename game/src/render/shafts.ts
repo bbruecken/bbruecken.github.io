@@ -44,7 +44,7 @@ export function createShafts(look: Look, shared: Shared, route: Route, trees: re
         float towards = max( 0.0, dot( normalize( -toEye.xz ), normalize( uSun.xz ) ) );
         vStrength = smoothstep( 7.0, 18.0, away ) * ( 1.0 - smoothstep( 55.0, 95.0, away ) ) * ( 0.16 + 0.84 * towards * towards ) * ( 0.5 + 0.5 * fract( spot.w * 13.7 ) );
         vAt = position.xy; vSeed = spot.w;
-        gl_Position = vStrength < 0.01 ? vec4( 0.0, 0.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( at, 1.0 );
+        gl_Position = vStrength < 0.025 ? vec4( 0.0, 0.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( at, 1.0 );
       }`,
     fragmentShader: `
       varying vec2 vAt; varying float vStrength; varying float vSeed; uniform vec3 uColour; uniform float uTime; uniform sampler2D uDetail;

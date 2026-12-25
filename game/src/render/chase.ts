@@ -10,6 +10,10 @@ export interface ChaseSubject {
   settled: boolean;
   /** After a crash `position` is the rider's, off the bike, and this is where that is. */
   bike?: Vec3 | null;
+  /** From `feel.ts`: closer or lower, and how far to the left of the bike to look, m. */
+  back?: number;
+  rise?: number;
+  swing?: number;
 }
 
 /** What it does not look through. */
@@ -34,6 +38,8 @@ export class ChaseCamera {
   target: Vec3 = { x: 0, y: 1, z: 0 };
   private heading = 0;
   private distance = 5;
+  private nearer = 0;
+  private rise = 0;
   /** Height of the point being watched, smoothed to take the bumps out. */
   private level = 0;
   /** 0 to 1: how far it has gone over to watching a fallen rider, and the look towards the bike. */
@@ -61,12 +67,14 @@ export class ChaseCamera {
     this.distance += (4.8 + Math.min(speed, 35) * 0.07 + (fallen ? 0.7 : 0) - this.distance) * ease(2);
     this.level += (s.position.y - this.level) * ease(9);
 
+    this.nearer = s.back ?? 0;
+    this.rise = s.rise ?? 0;
     const x = Math.sin(this.heading);
     const z = Math.cos(this.heading);
     const p = s.position;
     // Looking ahead of the bike; or at a fallen rider, a little towards a bike that is near.
     this.fall += ((fallen ? 1 : 0) - this.fall) * ease(3);
-    const f = this.fall, ahead = 1.4 * (1 - f);
+    const f = this.fall, ahead = 1.4 * (1 - f), swing = (s.swing ?? 0) * (1 - f);
     let tx = 0, tz = 0;
     if (fallen) {
       const far = Math.hypot(fallen.x - p.x, fallen.z - p.z);
@@ -76,7 +84,7 @@ export class ChaseCamera {
     }
     const slow = ease(4);
     this.towards = { x: this.towards.x + (tx - this.towards.x) * slow, y: 0, z: this.towards.z + (tz - this.towards.z) * slow };
-    this.target = { x: p.x + x * ahead + this.towards.x, y: this.level + 0.25 + 0.15 * f, z: p.z + z * ahead + this.towards.z };
+    this.target = { x: p.x + x * ahead + z * swing + this.towards.x, y: this.level + 0.25 + 0.15 * f, z: p.z + z * ahead - x * swing + this.towards.z };
     if (fallen) {
       this.watch(p, fallen, ground, dt, snap);
     } else this.round = this.low = this.toRound = this.toLow = this.hidden = this.rest = 0;
@@ -99,9 +107,9 @@ export class ChaseCamera {
     this.eye = eye;
   }
   private seat(p: Vec3, round: number, low: number): Vec3 {
-    const way = this.heading + round;
+    const way = this.heading + round, off = this.distance + this.nearer * (1 - this.fall);
     return {
-      x: p.x - Math.sin(way) * this.distance, y: this.level + 1.45 + 0.75 * this.fall - 1.35 * low, z: p.z - Math.cos(way) * this.distance,
+      x: p.x - Math.sin(way) * off, y: this.level + 1.45 + this.rise * (1 - this.fall) + 0.75 * this.fall - 1.35 * low, z: p.z - Math.cos(way) * off,
     };
   }
 
