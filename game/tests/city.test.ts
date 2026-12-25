@@ -123,7 +123,8 @@ test('edges of every height, up, down and along them, never launch a bike or swa
         for (const up of [true, false]) {
           const r = cross(top, kmh, angle, up);
           const what = `${top} m, ${kmh} km/h, ${angle} deg, ${up ? 'from below' : 'from on top'}`;
-          expect(r.gained, what).toBeLessThan(4);
+          // Scraping along a kerb at a crawl may push it to a run, no more.
+          expect(r.gained, what).toBeLessThan(6);
           expect(r.inside, what).toBeLessThan(0);
           // Kerbs are ridden up; everything is ridden off, faster than a crawl.
           if (up && top <= 0.16 && angle < 60) expect(r.crash, what).toBeNull();

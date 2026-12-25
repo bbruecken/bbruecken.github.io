@@ -230,6 +230,8 @@ const START = {
     damping: 45,
     /** Strength for it, N·m: always enough. */
     strength: 12_000,
+    /** Throwing the bike over swings it about its tyres, not its middle: the most push that takes, G; less on one wheel. */
+    pivot: 3,
     /** Not so after a knock or a hit; and for `settle` seconds after a flight longer than `flight` a fall is still the landing's. */
     shaken: 3500,
     settle: 0.7,
@@ -285,7 +287,7 @@ const START = {
 
   /** Brake torque as a share of the bike's own; how fast a squeezed front bites, 1/s; and both stop
    * short of locking a wheel, at these shares of the grip, front and rear. (FEEL) */
-  brakes: { front: 1.45, rear: 1.3, build: 9, grip: [0.9, 0.7] },
+  brakes: { front: 1.75, rear: 1.4, build: 9, grip: [0.9, 0.7] },
 
   /**
    * Hard on the front brake. The rider's arms and legs keep the rear down, unless the weight is
@@ -295,7 +297,7 @@ const START = {
     /** Share of the weight on the rear given up before the rider has to work, and how hard they
      * then do, as a share of the weight: together that is how hard the bike brakes. */
     flat: 0.6,
-    arms: 0.6,
+    arms: 0.75,
     /** Rear up with the body all the way forward. */
     angle: 27 * DEG,
     body: [0.25, 0.6],

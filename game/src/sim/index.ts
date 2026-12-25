@@ -532,11 +532,15 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const hold = whole.z * quicken + dot(against, a.ahead);
     // The bike pivots on its tyres, not about its middle: that would kick them out sideways
     // and lift them off the ground whenever it is thrown over quickly.
+    const room = B.pivot * G * (front.grounded && rear.grounded ? 1 : 0.3);
     const pivot = (at: Vec3) => {
       const arm = sub(at, contact.point);
       const across = dot(arm, a.side);
       const up = arm.y;
-      return struck() || nudged > 0.05 ? ZERO : add(scale(a.side, quicken * up - rollRate ** 2 * across), vec(0, -quicken * across - rollRate ** 2 * up, 0));
+      if (struck() || nudged > 0.05) return ZERO;
+      const push = add(scale(a.side, quicken * up - rollRate ** 2 * across), vec(0, -quicken * across - rollRate ** 2 * up, 0));
+      // No more than tyres could give: a bike rocked by a kerb at a crawl is not shoved along it.
+      return scale(push, Math.min(1, room / Math.max(length(push), 1e-6)));
     };
     carried = [pivot(bikePosition), pivot(rider.position)];
     const strength = struck() ? B.shaken * mode('brace') : B.strength;
@@ -626,7 +630,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       bounce: number;
     }
     const touches: Touch[] = [];
-    const flying = !front.grounded && !rear.grounded;
+    const flying = airTime > TUNING.balance.flight;
     for (const part of BODY) {
       if (part.kind === 'down' && !crashed) continue;
       const isRider = part.kind === 'rider';

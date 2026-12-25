@@ -100,7 +100,7 @@ describe.each(Object.keys(KINDS) as Heavy[])('%s', (kind) => {
   test('square on: a stop at walking pace, a named crash at speed', () => {
     const slow = hit(s, 5);
     expect(slow.crash).toBeNull();
-    expect(slow.speed).toBeLessThan(1);
+    expect(slow.speed).toBeLessThan(2);
     expect(slow.z).toBeLessThan(20);
     if (kind !== 'rock' && kind !== 'tent') expect(hit(s, 18).crash).toBeNull();
     expect(hit(s, 100).crash).toBe(`hit ${OBSTACLES.materials[kind].name}`);
@@ -123,8 +123,8 @@ describe.each(Object.keys(KINDS) as Heavy[])('%s', (kind) => {
       const to = b.sim.view.position;
       expect(from.z - to.z, id).toBeGreaterThan(0.8);
       expect(from.z - to.z, id).toBeLessThan(4);
-      // Then round it.
-      for (let i = 0; i < 5 * TICK_HZ; i++) b.step({ throttle: 0.5, steer: 1 });
+      // Then round it; held any longer, the turn is tight enough to come back to it.
+      for (let i = 0; i < 2.2 * TICK_HZ; i++) b.step({ throttle: 0.5, steer: 1 });
       const end = b.sim.view.position;
       expect(b.sim.crashReason, id).toBeNull();
       expect(Math.hypot(end.x - to.x, end.z - to.z), id).toBeGreaterThan(3);

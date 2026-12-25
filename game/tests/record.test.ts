@@ -19,9 +19,9 @@ import { DT, quantise } from '../src/ride/rig.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig, SLIDER_DEFAULTS } from '../src/ride/setup.ts';
 import { FEEL_SLIDERS, readTuning, writeTuning } from '../src/sim/index.ts';
-import { createTestTrack } from '../src/sim/ground.ts';
 
-const ground = createTestTrack();
+// With what stands on it: a rider thrown off may well slide into something.
+const { ground } = getMap();
 const controller = () => ({ preset: 'body-stick' as const, tuning: structuredClone(DEFAULT_TUNING) });
 const meta = () => ({
   saved: '2026-01-01T00:00:00.000Z', browser: 'test', pad: 'pad', note: 'a note',

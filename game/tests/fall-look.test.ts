@@ -1,7 +1,7 @@
 import '../src/ride/same-math.ts';
 import { Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
-import type { Ground, RiderInput, Solid, Surface } from '../src/contracts/bike.ts';
+import type { Ground, Solid, Surface } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { BikeModel } from '../src/render/bike.ts';
 import { ChaseCamera } from '../src/render/chase.ts';
@@ -11,27 +11,21 @@ import { geometryOf } from '../src/ride/pose.ts';
 import { flatGround, groundFromHeight } from '../src/sim/index.ts';
 import { rotate } from '../src/sim/math.ts';
 import { distanceTo } from '../src/sim/obstacles.ts';
-import { bike } from './sim-rider.ts';
+import { bike, knockedDown, turnedInAir, type Bike } from './sim-rider.ts';
 
 const ID = 'bike-gas-250', spec = BIKES.get(ID)!;
 const flat = flatGround('hardpack');
-/** Rides until it goes wrong. */
-function crash(go: { up?: number; x?: number; z: number }, input: Partial<RiderInput>, ground: Ground = flat, assist = 0.25) {
-  const b = bike(assist, ground, ID);
-  b.sim.reset({ x: 0, y: go.up ?? 0, z: 0 }, 0);
-  b.sim.launch({ x: go.x ?? 0, y: 0, z: go.z });
-  for (let i = 0; i < 2400 && !b.sim.view.crashed; i++) b.step(input);
-  expect(b.sim.view.crashed).toBe(true);
-  return b;
-}
-const WAYS: [string, () => ReturnType<typeof crash>][] = [
-  ['low side', () => crash({ z: 17 }, { steer: 1, throttle: 0.4 })],
-  ['across', () => crash({ up: 4, x: 6, z: 11 }, { steer: -1 }, flat, 0)],
-  ['looped out', () => crash({ z: 7 }, { throttle: 1, leanForward: -1 })],
+const rider = (ground: Ground = flat) => bike(0.25, ground, ID);
+const WAYS: [string, () => Bike][] = [
+  ['low side', () => knockedDown(rider())],
+  ['across', () => turnedInAir(rider(), { x: 6, z: 11 }, [0, 8, 0], 2, { steer: -1 })],
+  ['looped out', () => turnedInAir(rider(), { x: 0, z: 9 }, [-12, 0, 0], 3, { leanForward: -1 })],
 ];
 
 test.each(WAYS)('%s: no limb is wrung or spins, and nothing is out of place', (_name, ride) => {
-  const b = ride(), m = new BikeModel(geometryOf(spec));
+  const b = ride();
+  expect(b.sim.view.crashed).toBe(true);
+  const m = new BikeModel(geometryOf(spec));
   const bones = m.mesh.skeleton.bones, q = new Quaternion(), before: Quaternion[] = [];
   /** Turn of a limb about its own length against what carries it, rad. */
   const twist = (from: number, to: number) => {
@@ -65,7 +59,7 @@ test.each(WAYS)('%s: no limb is wrung or spins, and nothing is out of place', (_
 /** What a slide on this ground throws up: most pieces at once, marks laid, dirt on the back of the rider. */
 function slide(surface: Surface) {
   const ground = groundFromHeight(() => 0, () => surface);
-  const b = crash({ z: 15 }, { steer: 1, throttle: 0.4 }, ground), roost = createRoost(), dust = roost.faller(), m = new BikeModel(geometryOf(spec));
+  const b = knockedDown(rider(ground)), roost = createRoost(), dust = roost.faller(), m = new BikeModel(geometryOf(spec));
   let most = 0;
   for (let i = 0; i < 90; i++) {
     const { position, orientation, fallen } = b.sim.view, down = rotate(orientation, { x: 0, y: -spec.comHeight, z: 0 });

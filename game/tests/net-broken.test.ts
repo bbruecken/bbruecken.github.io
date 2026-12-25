@@ -89,6 +89,8 @@ describe.skipIf(!python)('things broken, shared', () => {
     await until(() => c.online.shares);
     await run(300, a, b, c);
     expect(c.list()).toEqual(a.list());
+    // Back at the start first: still rolling, they would run something over again.
+    for (const p of [a, b, c]) p.session.startAt(null);
     a.online.mend();
     await run(400, a, b, c);
     for (const p of [a, b, c]) expect(p.list()).toEqual([]);
@@ -115,7 +117,7 @@ describe.skipIf(!python)('things broken, shared', () => {
     await until(() => last(a).list.length === 4);
     expect(last(a)).toMatchObject({ list: [5, 2, 20, 60] });
     // Nonsense is not passed on, and nobody is thrown out for it.
-    for (const list of [[1, 3, 0, 0], [1, 2, 256, 0], [1.5, 2, 0, 0], [true, 1, 0, 0], [1, 2, 3], 'x', [70_000, 1, 0, 0], new Array(400).fill(1)])
+    for (const list of [[1, 3, 0, 0], [1, 2, 256, 0], [1.5, 2, 0, 0], [true, 1, 0, 0], [1, 2, 3], 'x', [70_000, 1, 0, 0], Array.from({ length: 400 }, () => 1)])
       b.send({ t: 'broke', w, list });
     b.send({ t: 'broke', w: w - 1, list: [9, 2, 0, 0] });
     b.send({ t: 'mend' });

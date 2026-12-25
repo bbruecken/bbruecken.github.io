@@ -4,6 +4,7 @@ import { TICK_HZ, type SimStep } from '../src/contracts/sim.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
 import { LENGTH, locate, pointAt } from '../src/ride/track.ts';
 import { createAutoShift } from '../src/sim/autoshift.ts';
+import { UNIT } from '../src/sim/bump.ts';
 import { createBikeSim, createCorner, flatGround, groundFromHeight, type MotoSim } from '../src/sim/index.ts';
 import { createPowertrain } from '../src/sim/powertrain/index.ts';
 import { IDLE } from './sim-fixture.ts';
@@ -58,6 +59,24 @@ export function bike(assist: number, ground: Ground = flatGround(), id = 'bike-g
       return -Math.asin(clamp(2 * (q.w * q.x - q.y * q.z), -1, 1));
     },
   };
+}
+/** Another rider brings this one down. */
+export const knockDown = (b: Bike) => b.sim.step(IDLE, [0, 0, 0, 0, 0, 0, 2]);
+/** Riding through a turn to the left, brought down by another. */
+export function knockedDown(b: Bike, v = 17): Bike {
+  b.start(0, v);
+  for (let i = 0; i < 150; i++) b.step({ throttle: cruise(b, v), steer: i > 60 ? 1 : 0 });
+  knockDown(b);
+  return b;
+}
+/** Let go 4 m up at `v`, and given `spin` from outside, rad/s, on the way down `at` this height, so that it lands badly. */
+export function turnedInAir(b: Bike, v: { x: number; z: number }, spin: [number, number, number], at: number, input: Partial<RiderInput>): Bike {
+  b.sim.reset({ x: 0, y: 4, z: 0 }, 0);
+  b.sim.launch({ x: v.x, y: 0, z: v.z });
+  while (b.sim.view.position.y >= at) b.step(input);
+  b.sim.step(IDLE, [0, 0, 0, spin[0] / UNIT, spin[1] / UNIT, spin[2] / UNIT, 0]);
+  for (let i = 0; i < 480 && !b.sim.view.crashed; i++) b.step(input);
+  return b;
 }
 export const cruise = (b: Bike, v: number) => clamp((v - b.speed) * 0.6, 0, 1);
 export const flying = (s: SimStep | null) => s !== null && !s.telemetry.frontGrounded && !s.telemetry.rearGrounded;

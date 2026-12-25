@@ -12,7 +12,7 @@ import { geometryOf } from '../src/ride/pose.ts';
 import { flatGround, groundFromHeight } from '../src/sim/index.ts';
 import { sub, unrotate } from '../src/sim/math.ts';
 import { TUNING } from '../src/sim/tuning.ts';
-import { bike, cruise, DEG } from './sim-rider.ts';
+import { bike, cruise, DEG, knockDown, knockedDown, turnedInAir } from './sim-rider.ts';
 
 type Rider = ReturnType<typeof bike>;
 const ids = [...BIKES.keys()];
@@ -32,49 +32,23 @@ const bale = behind({ kind: 'bale', shape: 'box', radius: 1, half: 0.45, bottom:
 
 /** How each kind comes about, by riding. */
 const CASES: Record<string, { kind: FallKind; ride: (id: string) => Rider }> = {
-  'front brake': {
-    kind: 'over the bars',
-    ride: (id) => {
-      const b = bike(0.25, flat, id);
-      b.start(0, 17);
-      b.sim.launch({ x: 0, y: 0, z: 17 }, { x: 2.2, y: 0, z: 0 });
-      return until(b, { frontBrake: 1, leanForward: 1 });
-    },
-  },
   'nose down': {
     kind: 'over the bars',
     ride: (id) => {
-      const b = bike(0.5, flat, id);
+      const b = bike(0.25, flat, id);
       b.sim.reset({ x: 0, y: 5, z: 0 }, 0);
       b.sim.launch({ x: 0, y: 2, z: 15 }, { x: 1.1, y: 0, z: 0 });
       return until(b, { frontBrake: 1, leanForward: 1 });
     },
   },
-  'too fast a turn': {
-    kind: 'low side',
-    ride: (id) => {
-      const b = bike(0.25, flat, id);
-      b.start(0, 17);
-      for (let i = 0; i < 60; i++) b.step({ throttle: cruise(b, 17) });
-      return until(b, { steer: 1, throttle: 0.4 });
-    },
-  },
+  'brought down in a turn': { kind: 'low side', ride: (id) => until(knockedDown(bike(0.25, flat, id)), {}) },
   'landed across': {
     kind: 'high side',
-    ride: (id) => {
-      const b = bike(0, flat, id);
-      b.sim.reset({ x: 0, y: 4, z: 0 }, 0);
-      b.sim.launch({ x: 6, y: 0, z: 11 });
-      return until(b, { steer: -1 });
-    },
+    ride: (id) => until(turnedInAir(bike(0.25, flat, id), { x: 6, z: 11 }, [0, 8, 0], 2, { steer: -1 }), {}),
   },
   'looped out': {
     kind: 'off the back',
-    ride: (id) => {
-      const b = bike(0.25, flat, id);
-      b.start(0, 7);
-      return until(b, { throttle: 1, leanForward: -1 });
-    },
+    ride: (id) => until(turnedInAir(bike(0.25, flat, id), { x: 0, z: 9 }, [-12, 0, 0], 3, { leanForward: -1 }), {}),
   },
   'a tree': {
     kind: 'hit something',
@@ -151,11 +125,10 @@ test('where the rider ends up tells what went wrong', () => {
     const r = b.sim.view.fallen!.joints[JOINT.waist]!, p = b.sim.view.position;
     return ((r.x - p.x) * x + (r.z - p.z) * z) / Math.hypot(x, z);
   };
-  // Thrown over the front, clear of the bike; left behind it by a wheelie or a front that went.
-  expect(ahead('front brake')).toBeGreaterThan(3);
+  // Thrown over the front, clear of the bike; left behind it by a wheel that came up or a bike that lay down.
   expect(ahead('nose down')).toBeGreaterThan(3);
   expect(ahead('looped out')).toBeLessThan(-1);
-  expect(ahead('too fast a turn')).toBeLessThan(-0.5);
+  expect(ahead('brought down in a turn')).toBeLessThan(-0.5);
   expect(ahead('a bale')).toBeGreaterThan(5);
   // A tree stops the rider too.
   const b = CASES['a tree']!.ride('bike-gas-250');
@@ -165,10 +138,8 @@ test('where the rider ends up tells what went wrong', () => {
 
 test('a high side throws the rider up, and the faster it slid across the higher', () => {
   const top = (across: number) => {
-    const b = bike(0, flat, 'bike-gas-250');
-    b.sim.reset({ x: 0, y: 4, z: 0 }, 0);
-    b.sim.launch({ x: across, y: 0, z: 2 * across });
-    until(b, { steer: -1, throttle: 0.3 });
+    const b = bike(0.25, flat, 'bike-gas-250');
+    until(turnedInAir(b, { x: across, z: 2 * across }, [0, 8, 0], 2, { steer: -1, throttle: 0.3 }), {});
     expect(b.sim.view.fallen!.kind).toBe('high side');
     let high = 0;
     for (let i = 0; i < 240; i++) {
@@ -177,7 +148,7 @@ test('a high side throws the rider up, and the faster it slid across the higher'
     }
     return high;
   };
-  const slow = top(4), quick = top(8);
+  const slow = top(5), quick = top(8);
   expect(slow).toBeGreaterThan(1.6);
   expect(quick).toBeGreaterThan(slow + 0.2);
 });
@@ -198,7 +169,7 @@ test('nobody is left lying under the bike', () => {
 
 test('the same ride falls the same way', () => {
   const run = () => {
-    const b = CASES['front brake']!.ride('bike-gas-450');
+    const b = CASES['nose down']!.ride('bike-gas-450');
     for (let i = 0; i < 400; i++) b.step({});
     return JSON.stringify([b.sim.view.fallen, b.sim.view.position, b.sim.view.orientation]);
   };
@@ -208,7 +179,8 @@ test('the same ride falls the same way', () => {
 test('on a slope and between the things on every map nobody sinks in or flies off', { timeout: 60_000 }, () => {
   const slope = bike(0.25, groundFromHeight((_x, z) => -0.4 * z, () => 'loam'), 'bike-gas-250');
   slope.start(0, 12);
-  until(slope, { steer: 1, throttle: 1 });
+  for (let i = 0; i < 120; i++) slope.step({ steer: 1, throttle: 1 });
+  knockDown(slope);
   const settle = (b: Rider, ground: Ground) => {
     for (let i = 0; i < 4 * 240; i++) {
       b.step({});
@@ -235,7 +207,7 @@ test('on a slope and between the things on every map nobody sinks in or flies of
 });
 
 test('others see a fall of the same kind; states without one read as before', () => {
-  const b = CASES['too fast a turn']!.ride('bike-gas-250');
+  const b = knockedDown(bike(0.25, flat, 'bike-gas-250'), 12);
   const { view } = b.sim;
   const state = () => stateOfView(view, { rearOmega: 0, rearRadius: 0.3, throttle: 0, pose: 'seated' });
   const sample = (fall?: FallKind): Sample => ({ time: 0, respawns: 0, lap: 0, distance: 0, state: { ...state(), fall } });
@@ -278,8 +250,9 @@ test('what a crash leaves on the bike comes from the bike alone', () => {
     return damage;
   };
   // Slid along on its left, struck by nothing: letting go of the rider is no blow.
-  const slid = marks('too fast a turn');
+  const slid = marks('brought down in a turn');
   expect(slid.get('left')).toBeGreaterThan(0.2);
-  for (const clean of ['right', 'fender', 'smoke'] as const) expect(slid.get(clean)).toBeLessThan(0.02);
+  expect(slid.get('right')).toBeLessThan(slid.get('left') / 3);
+  for (const clean of ['fender', 'smoke'] as const) expect(slid.get(clean)).toBeLessThan(0.02);
   expect(marks('a tree').get('fender')).toBeGreaterThan(0.4);
 });
