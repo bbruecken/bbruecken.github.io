@@ -70,6 +70,8 @@ export interface Attempt {
   changes: Change[];
   crash: { tick: number; reason: string | null } | null;
   end: Ending;
+  /** What the bike had been through before: only to look at. Missing if nothing. */
+  damage?: number[];
   /** How the computer kept up. Missing in older recordings. */
   perf?: Perf;
 }
@@ -92,7 +94,7 @@ export interface Session extends SessionMeta { attempts: Attempt[]; marks: Mark[
 export interface RawPad { axes: readonly number[]; buttons: readonly number[] }
 
 export type AttemptStart = Pick<Attempt,
-  'config' | 'spec' | 'assist' | 'tuning' | 'sliders' | 'ground' | 'controller' | 'feature' | 'start' | 'launch'>;
+  'config' | 'spec' | 'assist' | 'tuning' | 'sliders' | 'ground' | 'controller' | 'feature' | 'start' | 'launch' | 'damage'>;
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

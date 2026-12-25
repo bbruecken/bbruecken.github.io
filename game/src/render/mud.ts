@@ -52,6 +52,9 @@ export class Mud {
   /** Per zone, 0 dry to 1 dripping. */
   readonly wet = new Float32Array(N);
 
+  /** Told when all of it is washed off. */
+  onWash: (() => void) | null = null;
+
   constructor(private tones: Record<Surface, number>) {}
 
   /** For a new place, whose dirt has its own colours. */
@@ -66,6 +69,7 @@ export class Mud {
   wash(): void {
     this.cover.fill(0);
     this.wet.fill(0);
+    this.onWash?.();
   }
 
   private put(share: Record<Zone, number>, surface: Surface, much: number): void {

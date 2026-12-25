@@ -229,10 +229,12 @@ const PAVED = `
   float lifts = seam( vWorld.y / 0.5, 0.02 );
   vec4 route = texture2D( uRoute, ( at - uRouteRect.xy ) * uRouteRect.zw );
   float half_ = length( route.zw ) * 16.0;
-  float middle = band( abs( route.x ), -1.0, 0.07 ) * band( fract( route.y / 8.0 ), 0.1, 0.48 );
+  float middle = band( abs( route.x ), -1.0, 0.07 ) * band( abs( fract( route.y / 8.0 + 0.21 ) - 0.5 ), -1.0, 0.19 );
   vec4 toCrossing = abs( route.y - uCrossings );
   float crossing = min( min( toCrossing.x, toCrossing.y ), min( toCrossing.z, toCrossing.w ) );
-  float zebra = band( crossing, -1.0, 1.6 ) * band( fract( route.x ), 0.25, 0.75 );
+  // Where the loop closes, its length runs back to nothing within one step of the map: no paint there.
+  float joined = step( length( vec2( dFdx( route.y ), dFdy( route.y ) ) ), 4.0 * ( length( dFdx( at ) ) + length( dFdy( at ) ) ) );
+  float zebra = joined * band( crossing, -1.0, 1.6 ) * band( abs( fract( route.x ) - 0.5 ), -1.0, 0.25 );
   if ( texture2D( uSurfaces, mapAt ).r * ( 1.0 - country ) > 0.5 ) {
     gWet = 0.0; gDent = 0.0; gPool = 0.0;
     vec4 broad = texture2D( uDetail, vec2( at.x * 0.6 + at.y * 0.8, at.y * 0.6 - at.x * 0.8 ) / 53.0 );
@@ -254,8 +256,8 @@ const PAVED = `
       paved *= 1.0 + ( fine.r - 0.5 ) * 0.42 * closeBy;
       // Raised in the middle of the road: a ramp to jump, in smooth concrete.
       float raised = smoothstep( 0.006, 0.012, slope );
-      paint = max( alongKerb, middle * step( 1.5, kerb ) * step( 2.0, half_ ) );
-      paint = max( paint * ( 1.0 - band( crossing, -1.0, 2.2 ) ), zebra * step( 0.6, kerb ) * step( 3.0, half_ ) );
+      paint = max( alongKerb, middle * joined * step( 1.5, kerb ) * step( 2.0, half_ ) );
+      paint = max( paint * ( 1.0 - joined * band( crossing, -1.0, 2.2 ) ), zebra * step( 0.6, kerb ) * step( 3.0, half_ ) );
       paved = mix( paved, stone * 0.62 * ( 1.0 + stained * 0.4 ), raised );
       paved *= 1.0 - 0.45 * lifts * raised;
     } else {

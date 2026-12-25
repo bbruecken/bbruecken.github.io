@@ -10,5 +10,5 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - **Bikes bump into each other** in multiplayer. Asked for; starts once the rider coming off the bike has landed.
 - **Engine sounds of other riders.**
 - **Glow and deeper shading** (bloom, ambient occlusion), once High has frame time to spare.
-- **Finer bike shapes and chain detail.**
+- **Smoke on other riders' bikes** after a heavy crash (their marks and bends show already).
 - **Wrong time gap after a reset** in multiplayer races: it can show about 40 s between riders side by side.

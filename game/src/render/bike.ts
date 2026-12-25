@@ -1,8 +1,9 @@
 /** A dirt bike and its rider as one skinned mesh: a single draw, however many parts move. */
 import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import type { RiderPose } from '../contracts/sim.ts';
-import { BONE, buildBike, type Engine, type Layout } from './bike-mesh.ts';
+import { BONE, buildBike, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
 import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
+import { Damage } from './damage.ts';
 import { decalSheet, type Livery } from './decals.ts';
 import { bendJoint, face, hang } from './ik.ts';
 import { ModelKit } from './model-kit.ts';
@@ -148,6 +149,9 @@ export class BikeModel {
   readonly mesh: SkinnedMesh;
   readonly mud: Mud;
   readonly uniforms: BikeUniforms;
+  /** Another player's marks are worked out here, from what is seen of their ride. The rider's own come from the session, tick by tick. */
+  private seen = new Damage();
+  private marks = this.seen;
   private bones: Bone[] = [];
   private layout: Layout;
   private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
@@ -165,6 +169,10 @@ export class BikeModel {
     this.mud = new Mud(tonesOf(LOOKS.training));
     const { material, uniforms } = bikeMaterial(this.mud, shared);
     this.uniforms = uniforms;
+    this.damage = this.seen;
+    // A clean bike is a mended one.
+    this.mud.onWash = () => this.seen.mend();
+    hingesOf(l).forEach((h, i) => uniforms.uHinges.value[i]!.copy(h));
 
     for (let i = 0; i < R.count; i++) this.bones.push(new Bone());
     const B = this.bones;
@@ -201,6 +209,19 @@ export class BikeModel {
     this.placeRider(0, ZERO);
   }
 
+  get damage(): Damage {
+    return this.marks;
+  }
+  set damage(d: Damage) {
+    this.marks = d;
+    this.uniforms.uHurt.value = d.values;
+  }
+
+  /** Where smoke comes from, in the world. */
+  hot(out: Vector3): Vector3 {
+    return out.set(0, 0.7, 0.2).applyQuaternion(this.root.quaternion).add(this.root.position);
+  }
+
   setLivery(l: Livery): void {
     this.livery = { ...l };
     paint(this.uniforms, l);
@@ -232,8 +253,12 @@ export class BikeModel {
    * and in the air; sitting with the inside leg out in a corner. Looks only: the
    * sim's own rider moves on top of it. Call before `animate`.
    */
-  carry(o: { x: number; y: number; z: number; w: number }, velocity: { x: number; z: number }, grounded: boolean, front: number, rear: number, dt: number): void {
+  carry(o: { x: number; y: number; z: number; w: number }, velocity: { x: number; y: number; z: number }, grounded: boolean, front: number, rear: number, dt: number): void {
     if (!(dt > 0)) return;
+    if (this.marks === this.seen) {
+      if (dt >= 1) this.seen.jump();
+      this.seen.step(o, velocity, grounded, dt);
+    }
     if (dt >= 1) this.stand = this.corner = this.bumpy = 0;
     const rate = (Math.abs(front - this.lastFront) + Math.abs(rear - this.lastRear)) / dt;
     this.lastFront = front;
@@ -257,6 +282,7 @@ export class BikeModel {
     this.frontWheel.rotation.x = p.frontSpin;
     const axle = this.rearWheel.position.set(0, g.rearRadius + p.rearTravel, g.rearZ);
     this.rearWheel.rotation.x = p.rearSpin;
+    this.uniforms.uChain.value = chainOffset(p.rearSpin);
     const arm = B[BONE.swingarm]!;
     arm.position.copy(l.pivot);
     a.copy(l.pivot).sub(axle);
@@ -278,7 +304,8 @@ export class BikeModel {
       this.joints[j].lerp(a, k);
     }
     lean.set(p.leanSide, p.leanUp, p.leanForward);
-    this.placeRider(p.steer, lean);
+    // Bent bars are held where they are.
+    this.placeRider(p.steer + this.marks.get('barTurn'), lean);
   }
 
   private placeRider(steer: number, moved: Vector3): void {

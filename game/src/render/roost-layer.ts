@@ -401,6 +401,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     return source;
   }
 
+  const fumes: Stream = { rate: 0, back: 0.05, right: 0.05, up: 0.7, spread: 0.7, size: 0.26, grow: 0.8, life: 1.7, gravity: -0.35, drag: 0.7, alpha: 0.3, soft: 1, colour: 0, speck: 0 };
+  let smoking = 0;
   const main = createSource();
   const others = new Set<ReturnType<typeof createSource>>();
   const body: SprayBody = {
@@ -451,6 +453,14 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     get tones() { return colours; },
     /** Distance from the camera to the rider's bike, so that dust in between can thin out. */
     set near(d: number) { material.uniforms.uNear!.value = d; },
+    /** Steam from a burst radiator, or the thin grey smoke of a battery; `much` from 0 to 1. */
+    smoke(at: Vec3, much: number, electric: boolean, dt: number): void {
+      if (!group.visible) return;
+      fumes.colour = electric ? 0x55585c : 0xd3d8da;
+      fumes.speck = electric ? 0x3a3c40 : 0xe6eaeb;
+      fumes.alpha = (electric ? 0.55 : 0.5) * (0.35 + 0.65 * much);
+      for (smoking += (8 + 24 * much) * share * dt; smoking >= 1; smoking--) spawn(fumes, at.x, at.y, at.z, 0, 1, dt);
+    },
     /** Another rider's spray, sharing the same pools. */
     join() {
       const s = createSource();

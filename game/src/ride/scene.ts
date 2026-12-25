@@ -17,7 +17,7 @@ import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
-export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns'> & { sim: { view: BikeView } };
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage'> & { sim: { view: BikeView } };
 
 const FOV = 62;
 /** Each bike's own plastics and trim. */
@@ -48,6 +48,7 @@ export class RideScene {
   private size = { width: 1, height: 1, ratio: 1 };
   private eye = new Vector3();
   private ahead = new Vector3();
+  private hot = new Vector3();
 
   constructor(canvas: HTMLCanvasElement, private map: MapDef) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -149,6 +150,7 @@ export class RideScene {
 
   render(session: Drawable, blend: number, dt: number): void {
     const bike = this.fit(session);
+    bike.damage = session.damage;
     const snap = session.respawns !== this.respawns;
     this.respawns = session.respawns;
     const { previous: a, current: b } = session;
@@ -217,7 +219,10 @@ export class RideScene {
   effects(session: Drawable, dt: number): void {
     if (!(dt > 0)) return;
     this.roost.update(session, this.map.ground, dt);
-    soil(this.fit(session), this.roost.main, dt);
+    const bike = this.fit(session);
+    soil(bike, this.roost.main, dt);
+    const smoke = session.damage.get('smoke');
+    if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }
 
   /** The time since the last frame, ms: lets Auto turn things down. */

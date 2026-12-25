@@ -49,6 +49,8 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'More grip in every mode and on every surface, most of all in corners: you can turn sharper at speed.',
   'The bike leans in quicker in Weekend and Pro, and leans further in Pro.',
+  'Bikes show what they have been through: scuffs, cracks, bent fenders, plate and levers where they were hit, and smoke after the worst. It is only looks. Restarts keep it; the Start button, a new bike or a new map clears it.',
+  'Finer bikes: a running chain, hoses, exhausts and plastics, and electric bikes look like electric bikes.',
 ];
 
 export function startRide(root: HTMLElement): void {

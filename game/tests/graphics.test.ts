@@ -203,7 +203,7 @@ test('the rider stands in the air and over bumps, and hangs the inside leg out i
     // Leaning left is a turn about +Z the negative way.
     const o = { x: 0, y: 0, z: Math.sin(-lean / 2), w: Math.cos(lean / 2) };
     for (let i = 0; i < 120; i++) {
-      model.carry(o, { x: 0, z: speed }, grounded, 0, 0, 1 / 60);
+      model.carry(o, { x: 0, y: 0, z: speed }, grounded, 0, 0, 1 / 60);
       model.animate(parts(), 1 / 60);
     }
     model.root.updateMatrixWorld(true);

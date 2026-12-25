@@ -1,7 +1,7 @@
 /** The bike's shape, bone by bone. Each piece is written in the space of the bone that carries it. */
 import { Matrix4, Vector3 } from 'three';
 import type { P3 } from './kit.ts';
-import { ModelKit, type Finish } from './model-kit.ts';
+import { ModelKit, PART, type Finish } from './model-kit.ts';
 
 export type Engine = 'two-stroke' | 'four-stroke' | 'electric';
 export const TYRE_SECTION = 0.05;
@@ -23,6 +23,33 @@ export interface Layout {
   shockTop: Vector3;
 }
 
+/** Sprocket radii and the length of one inner and one outer link, m. The rear sprocket holds a whole number of pairs. */
+const PAIRS = 24;
+export const CHAIN = { rear: 0.1, front: 0.036, pair: (Math.PI * 2 * 0.1) / PAIRS } as const;
+/** How far a chain has run on, within one pair of links: beyond that it looks the same again. */
+export function chainOffset(rearSpin: number): number {
+  const pairs = (rearSpin / (Math.PI * 2)) * PAIRS;
+  return (pairs - Math.floor(pairs)) * CHAIN.pair;
+}
+
+/** Where each `PART` is bolted on, in the space of its bone. The first is the way the steering turns. */
+export function hingesOf(l: Layout): Vector3[] {
+  const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
+  const out = Object.keys(PART).map(() => at(0, 0, 0));
+  out[0]!.copy(l.axis);
+  out[PART.fender]!.set(0, 0.885 - l.head.y, 0.42 - l.head.z);
+  out[PART.tail]!.set(0, 0.95, -0.56);
+  out[PART.plate]!.set(0, -0.08, 0.12);
+  out[PART.left]!.set(0.17, 0.8, 0.42);
+  out[PART.right]!.set(-0.17, 0.8, 0.42);
+  out[PART.tank]!.set(0, 0.89, 0.12);
+  out[PART.leverLeft]!.set(0.225, 0.158, -0.02);
+  out[PART.leverRight]!.set(-0.225, 0.158, -0.02);
+  out[PART.chainRear]!.set(0, 0, -l.rearAxle.distanceTo(l.pivot));
+  out[PART.chainFront]!.set(0, 0, 0.03);
+  return out;
+}
+
 const F = {
   plastic: { color: 0xffffff, rough: 0.36, tint: 'plastic' },
   trim: { color: 0xffffff, rough: 0.4, tint: 'trim' },
@@ -36,6 +63,10 @@ const F = {
   pipe: { color: 0xa39a8c, rough: 0.26, metal: 0.9 },
   gold: { color: 0xc9983a, rough: 0.28, metal: 0.85 },
   orange: { color: 0xff6a10, rough: 0.4 },
+  brass: { color: 0xd0a24e, rough: 0.3, metal: 0.8 },
+  hose: { color: 0x0c0d0e, rough: 0.6 },
+  red: { color: 0xc4201c, rough: 0.45 },
+  screen: { color: 0x0a1a24, rough: 0.08 },
   disc: { color: 0xa9adb2, rough: 0.3, metal: 0.9 },
 } as const satisfies Record<string, Finish>;
 
@@ -158,7 +189,7 @@ function flank(z: number, y: number): number {
 
 function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
   const round = fine ? 20 : 10;
-  k.dirt('under', 0.8);
+  k.dirt('under', 0.8).part('under');
   if (engine === 'electric') {
     // Motor low at the swingarm, battery filling the frame above and ahead of it.
     k.use(F.cast).turned([[-0.105, 0.02], [-0.105, 0.095], [-0.09, 0.108], [0.09, 0.108], [0.105, 0.095], [0.105, 0.02]], round, [0, 0.445, -0.03]);
@@ -174,6 +205,18 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     if (fine) for (let i = 0; i < 7; i++) for (const s of [-1, 1]) k.box([0.008, 0.24, 0.014], [s * 0.121, 0.6, 0.1 + i * 0.034], [0.09, 0, 0]);
     k.use(F.orange).pipe([[0.05, 0.44, 0.06], [0.085, 0.53, 0.05], [0.07, 0.62, 0.07]], 0.011, 6, 4).pipe([[-0.05, 0.44, 0.06], [-0.085, 0.53, 0.05], [-0.07, 0.62, 0.07]], 0.011, 6, 4);
     k.use(F.black).box([0.17, 0.1, 0.16], [0, 0.72, -0.05], [0.2, 0, 0]);
+    if (fine) {
+      // End cap of the motor with its ribs, the inverter's fins, and the plugs of the heavy cables.
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        k.use(F.alloy).bar([-0.108, 0.445 + Math.cos(a) * 0.03, -0.03 + Math.sin(a) * 0.03], [-0.108, 0.445 + Math.cos(a) * 0.09, -0.03 + Math.sin(a) * 0.09], 0.006, undefined, 4);
+      }
+      k.use(F.alloy).turned([[-0.105, 0.035], [-0.12, 0.033], [-0.122, 0.001]], round, [0, 0.445, -0.03]);
+      for (let i = 0; i < 6; i++) k.use(F.cast).box([0.18, 0.006, 0.15], [0, 0.685 + i * 0.016, -0.055], [0.2, 0, 0]);
+      for (const s of [-1, 1]) k.use(F.black).bar([s * 0.082, 0.525, 0.05], [s * 0.087, 0.555, 0.052], 0.0165, undefined, 10);
+      k.use(F.steel);
+      for (const s of [-1, 1]) for (const [y, z] of [[0.47, 0.1], [0.47, 0.29], [0.76, 0.1], [0.76, 0.33]] as const) k.bar([s * 0.117, y, z], [s * 0.125, y, z], 0.007, undefined, 6);
+    }
     return;
   }
   const big = engine === 'four-stroke' ? 1 : 0;
@@ -189,6 +232,16 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
       const a = (i / 8) * Math.PI * 2;
       k.use(F.steel).bar([-0.135, 0.45 + Math.cos(a) * 0.094, -0.05 + Math.sin(a) * 0.094], [-0.146, 0.45 + Math.cos(a) * 0.094, -0.05 + Math.sin(a) * 0.094], 0.006, undefined, 6);
     }
+  if (fine) {
+    // Bolts of the left cover, a starter lever on the two-stroke, an oil filter on the other.
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      k.bar([0.132, 0.45 + Math.cos(a) * 0.075, 0.06 + Math.sin(a) * 0.075], [0.141, 0.45 + Math.cos(a) * 0.075, 0.06 + Math.sin(a) * 0.075], 0.005, undefined, 6);
+    }
+    if (big) k.use(F.gold).turned([[-0.115, 0.032], [-0.142, 0.03], [-0.146, 0.022], [-0.146, 0.001]], 14, [0, 0.415, 0.115]);
+    else k.use(F.steel).pipe([[-0.14, 0.47, -0.12], [-0.158, 0.52, -0.15], [-0.158, 0.63, -0.17]], 0.008, 6, 3).box([0.045, 0.014, 0.02], [-0.172, 0.635, -0.17]);
+    k.use(F.cast).turned([[-0.12, 0.028], [-0.13, 0.028], [-0.133, 0.001]], 12, [0, 0.52, 0.1]);
+  }
   // Barrel and head, leaning forward.
   const up = new Vector3(0, 0.94, 0.34), at = (d: number): P3 => [0, 0.55 + up.y * d, 0.055 + up.z * d];
   const tall = 0.15 + 0.07 * big;
@@ -198,19 +251,47 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
   for (let i = 0; i < fins; i++) k.box([0.158, 0.007, 0.165], at(0.02 + (tall * i) / fins), [0.35, 0, 0]);
   k.use(big ? F.gold : F.alloy).box([0.13 + 0.03 * big, 0.055 + 0.03 * big, 0.14], at(tall + 0.03), [0.35, 0, 0]);
   k.use(F.black).bar(at(tall + 0.05), at(tall + 0.09), 0.011, 0.013, 6);
+  if (fine) {
+    const top = at(tall + 0.09);
+    k.use(F.hose).pipe([top, [0.03, top[1] + 0.02, top[2] - 0.05], [0.06, 0.82, 0.02]], 0.0045, 5, 4);
+    // Water from the head to both radiators and back.
+    for (const s of [-1, 1]) {
+      k.pipe([[s * 0.05, top[1] - 0.05, top[2] + 0.05], [s * 0.09, top[1], top[2] + 0.09], [s * 0.115, 0.88, 0.31]], 0.012, 7, 4);
+      k.pipe([[s * 0.115, 0.67, 0.29], [s * 0.1, 0.58, 0.25], [s * 0.085, 0.52, 0.17]], 0.012, 7, 4);
+      k.use(F.steel).bar([s * 0.115, 0.878, 0.305], [s * 0.115, 0.888, 0.312], 0.0145, undefined, 8).use(F.hose);
+    }
+    const bolt = (x: number, z: number) => k.use(F.steel).bar([x, at(tall + 0.055 + 0.015 * big)[1] + z * -0.36, at(tall + 0.055)[2] + z], [x, at(tall + 0.068 + 0.015 * big)[1] + z * -0.36, at(tall + 0.068)[2] + z], 0.007, undefined, 6);
+    for (const x of [-0.055, 0.055]) for (const z of [-0.05, 0.05]) bolt(x, z);
+  }
+  k.part('right');
   if (big) {
     // Slim header round the right side, and a fat silencer.
     k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.7, 0.2], [-0.03, 0.68, 0.3], [-0.1, 0.6, 0.31], [-0.135, 0.58, 0.18], [-0.125, 0.66, -0.02], [-0.12, 0.76, -0.2], [-0.13, 0.82, -0.36]], 0.021, fine ? 10 : 6, fine ? 6 : 3);
     k.dirt('rear', 0.5).use(F.alloy).pipe([[-0.135, 0.82, -0.36], [-0.14, 0.84, -0.42], [-0.142, 0.87, -0.7], [-0.142, 0.875, -0.74]], (t) => (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.052), fine ? 14 : 8, 6);
     k.use(F.black).bar([-0.142, 0.876, -0.735], [-0.142, 0.882, -0.79], 0.036, 0.026, fine ? 12 : 8);
+    if (fine) {
+      // Heat shield, the clamp that holds it, rivets and the mouth.
+      k.use(F.matt).bar([-0.1405, 0.848, -0.47], [-0.141, 0.853, -0.505], 0.0545, undefined, 16).bar([-0.142, 0.868, -0.665], [-0.142, 0.871, -0.69], 0.0545, undefined, 16);
+      k.use(F.steel).turned([[-0.004, 0.019], [0.004, 0.019]], 12, [-0.142, 0.8825, -0.791]);
+      k.use(F.matt).bar([-0.142, 0.882, -0.788], [-0.142, 0.8825, -0.7915], 0.019, undefined, 12);
+      k.use(F.steel).bar([-0.08, 0.875, -0.49], [-0.13, 0.85, -0.49], 0.007, undefined, 6);
+      k.use(F.pipe).pipe([[-0.06, 0.66, 0.31], [-0.11, 0.6, 0.285], [-0.13, 0.585, 0.21]], (t) => 0.021 + 0.018 * Math.sin(t * Math.PI), 10, 5);
+    }
   } else {
     // The two-stroke's swollen chamber sweeps out in front and back along the right side.
     k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.64, 0.17], [-0.02, 0.6, 0.27], [-0.07, 0.48, 0.32], [-0.125, 0.45, 0.22], [-0.135, 0.56, 0.08], [-0.12, 0.7, -0.06], [-0.12, 0.79, -0.24], [-0.125, 0.82, -0.38]],
       (t) => 0.02 + 0.046 * bump(0.08, 0.36, t) * (1 - bump(0.52, 0.86, t)), fine ? 14 : 7, fine ? 6 : 3);
     k.dirt('rear', 0.5).use(F.alloy).pipe([[-0.125, 0.82, -0.36], [-0.13, 0.83, -0.41], [-0.135, 0.865, -0.64], [-0.135, 0.868, -0.67]], (t) => (t < 0.12 ? 0.018 : t > 0.94 ? 0.02 : 0.034), fine ? 12 : 7, 6);
     k.use(F.black).bar([-0.135, 0.868, -0.665], [-0.135, 0.874, -0.72], 0.017, 0.014, 8);
+    if (fine) {
+      // Springs that hold the chamber to the barrel, brackets, and the bands of the silencer.
+      for (const s of [-1, 1]) k.use(F.steel).bar([s * 0.022, 0.65, 0.17], [s * 0.022 - 0.01, 0.625, 0.235], 0.004, undefined, 5);
+      k.use(F.steel).box([0.05, 0.004, 0.022], [-0.1, 0.53, 0.09], [0.3, 0, 0.5]).box([0.05, 0.02, 0.004], [-0.1, 0.8, -0.24]);
+      for (const z of [-0.45, -0.61]) k.use(F.matt).bar([-0.132, 0.836 - (z + 0.45) * 0.15, z], [-0.1325, 0.838 - (z + 0.45) * 0.15, z - 0.014], 0.0378, undefined, 14);
+    }
   }
   // Carburettor and boot.
+  k.part('none');
   k.use(F.matt).dirt('under', 0.5).pipe([[0, 0.66, -0.0], [0, 0.69, -0.09], [0, 0.74, -0.2]], 0.032, 8, 3);
 }
 
@@ -223,7 +304,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   // ---- Frame and what is bolted to it ----
   k.on(BONE.body).dirt('under', 0.55);
   engineOf(k, engine, fine);
-  k.use(F.frame).dirt('under', 0.6);
+  k.part('under').use(F.frame).dirt('under', 0.6);
   for (const s of [-1, 1]) {
     beam(k, [s * 0.028, head.y - 0.05, head.z - 0.03], [s * 0.112, 0.8, 0.12], 0.028, 0.085, 0.03, 0.07);
     beam(k, [s * 0.112, 0.81, 0.13], [s * 0.112, l.pivot.y + 0.1, l.pivot.z], 0.03, 0.07, 0.034, 0.08);
@@ -238,10 +319,11 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   }
   k.use(F.matt).box([0.21, 0.012, 0.36], [0, 0.318, 0.06]).box([0.17, 0.012, 0.14], [0, 0.352, 0.28], [-0.55, 0, 0]);
   k.use(F.frame).bar([0, head.y - 0.15, head.z + 0.004], [0, head.y + 0.03, head.z - 0.01], 0.034, undefined, n);
-  // Gear lever on the left, brake pedal on the right.
-  k.use(F.alloy).pipe([[0.15, 0.4, 0.0], [0.16, 0.385, 0.07], [0.165, 0.4, 0.14]], 0.008, 6, 3).bar([0.15, 0.4, 0.14], [0.2, 0.4, 0.14], 0.011, undefined, 6);
-  k.pipe([[-0.14, 0.38, -0.06], [-0.155, 0.37, 0.05], [-0.155, 0.39, 0.13]], 0.008, 6, 3).box([0.03, 0.01, 0.05], [-0.16, 0.398, 0.14]);
+  // Gear lever on the left, brake pedal on the right. An electric one has neither: both brakes are on the bars.
+  if (engine !== 'electric') k.use(F.alloy).pipe([[0.15, 0.4, 0.0], [0.16, 0.385, 0.07], [0.165, 0.4, 0.14]], 0.008, 6, 3).bar([0.15, 0.4, 0.14], [0.2, 0.4, 0.14], 0.011, undefined, 6)
+    .pipe([[-0.14, 0.38, -0.06], [-0.155, 0.37, 0.05], [-0.155, 0.39, 0.13]], 0.008, 6, 3).box([0.03, 0.01, 0.05], [-0.16, 0.398, 0.14]);
 
+  k.part('none');
   // Airbox, radiators.
   k.use(F.matt).dirt('rear', 0.5).loft([
     { at: [0, 0.78, -0.14], w: 0.08, d: 0.09, square: 5 }, { at: [0, 0.8, -0.36], w: 0.09, d: 0.1, square: 5 }, { at: [0, 0.87, -0.56], w: 0.07, d: 0.04, square: 5 },
@@ -252,11 +334,17 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       if (fine) for (let i = 0; i < 8; i++) k.use(F.black).box([0.07, 0.006, 0.034], [s * 0.115, 0.69 + i * 0.028, 0.32 - (i - 3.5) * 0.0055], [-0.2, s * 0.25, 0]);
     }
   // Tank between the knees, with its cap; the seat runs up onto it.
-  k.use(engine === 'electric' ? F.matt : F.trim).dirt('rear', 0.25).loft([
+  k.part('tank').use(F.trim).dirt('rear', 0.25).loft([
     { at: [0, 0.875, 0.33], w: 0.055, d: 0.05, square: 3 }, { at: [0, 0.885, 0.28], w: 0.105, d: 0.075, square: 3 },
     { at: [0, 0.89, 0.16], w: 0.112, d: 0.08, square: 3 }, { at: [0, 0.875, 0], w: 0.095, d: 0.07, square: 3 }, { at: [0, 0.87, -0.12], w: 0.08, d: 0.05, square: 3 },
   ], n, 'z');
-  k.use(F.black).bar([0, 0.955, 0.235], [0, 0.978, 0.24], 0.028, 0.026, n);
+  k.part('none');
+  // A filler cap and its breather, or a flap over the charging socket.
+  if (engine === 'electric') k.use(F.matt).box([0.07, 0.012, 0.075], [0, 0.965, 0.25], [0.12, 0, 0]).use(F.orange).box([0.022, 0.004, 0.05], [0, 0.9735, 0.251], [0.12, 0, 0]);
+  else {
+    k.use(F.black).bar([0, 0.955, 0.235], [0, 0.978, 0.24], 0.028, 0.026, n);
+    if (fine) k.use(F.hose).pipe([[0, 0.978, 0.24], [0, 1.02, 0.27], [0, 1.03, 0.33], [0.01, 0.98, 0.37]], 0.004, 5, 4);
+  }
   k.use({ color: 0x1b1c1f, rough: 0.8 }).dirt('rear', 0.35).loft([
     { at: [0, 0.95, 0.2], w: 0.035, d: 0.014, square: 2.6 }, { at: [0, 0.952, 0.14], w: 0.062, d: 0.026, square: 2.8 },
     { at: [0, 0.938, 0.0], w: 0.074, d: 0.034, square: 3 }, { at: [0, 0.926, -0.18], w: 0.085, d: 0.036, square: 3 },
@@ -270,19 +358,53 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     const t = (p.z - z0) / (z1 - z0);
     return [lerp(u0! + 0.004, u1! - 0.004, Math.min(1, Math.max(0, p.x > 0 ? 1 - t : t))), lerp(v0! + 0.004, v1! - 0.004, Math.min(1, Math.max(0, (p.y - y0) / (y1 - y0))))];
   };
+  const electric = engine === 'electric';
+  /** The two sides are separate pieces: each has its own marks. */
+  const both = (outline: readonly (readonly [number, number])[], out: number, thick?: number) => {
+    for (const s of [1, -1]) k.part(s > 0 ? 'left' : 'right').panel(outline, (z, y) => flank(z, y) + out, thick, [s]);
+  };
   k.use(F.plastic).dirt('front', (p) => 0.35 + 0.5 * bump(0.85, 0.6, p.y)).print(page(SHEET.shroud, -0.1, 0.46, 0.56, 1));
-  k.panel([[0.45, 0.93], [0.4, 0.76], [0.31, 0.6], [0.24, 0.585], [0.13, 0.72], [-0.02, 0.8], [-0.09, 0.9], [0.06, 0.93], [0.2, 0.965], [0.36, 0.975]], (z, y) => flank(z, y) + 0.012);
-  k.use(F.trim).dirt('rear', (p) => 0.4 + 0.5 * bump(0.9, 0.7, p.y)).print(null);
+  // Swept wings round the radiators, or one smooth fairing down over the battery.
+  both(electric
+    ? [[0.46, 0.94], [0.44, 0.8], [0.37, 0.64], [0.3, 0.555], [0.16, 0.56], [0.06, 0.66], [-0.03, 0.8], [-0.09, 0.9], [0.06, 0.93], [0.2, 0.965], [0.36, 0.975]]
+    : [[0.485, 0.945], [0.41, 0.76], [0.31, 0.6], [0.235, 0.565], [0.19, 0.64], [0.11, 0.73], [-0.02, 0.8], [-0.09, 0.9], [0.06, 0.93], [0.2, 0.965], [0.36, 0.975]], 0.012);
+  k.print(null);
+  if (fine) {
+    if (electric) {
+      // A dark inlay with a bright line in the fairing.
+      k.use(F.matt);
+      both([[0.35, 0.68], [0.3, 0.59], [0.18, 0.592], [0.115, 0.67], [0.2, 0.7]], 0.017, 0.005);
+      k.use(F.orange);
+      both([[0.335, 0.655], [0.328, 0.645], [0.17, 0.655], [0.177, 0.665]], 0.0205, 0.003);
+    } else {
+      // A second skin over the top of the wing, and slots that let the hot air out.
+      k.use(F.trim);
+      both([[0.475, 0.952], [0.44, 0.88], [0.27, 0.895], [0.1, 0.92], [0.2, 0.963], [0.36, 0.973]], 0.0175, 0.005);
+      k.use(F.matt);
+      for (let i = 0; i < 3; i++) both([[0.375 - i * 0.035, 0.79 - i * 0.05], [0.363 - i * 0.035, 0.77 - i * 0.05], [0.26 - i * 0.03, 0.775 - i * 0.05], [0.265 - i * 0.03, 0.79 - i * 0.05]], 0.0135, 0.004);
+    }
+  }
+  k.use(F.trim).dirt('rear', (p) => 0.4 + 0.5 * bump(0.9, 0.7, p.y));
   // Number side plates.
   k.print(page(SHEET.plate, -0.6, -0.1, 0.55, 1.0));
-  k.panel([[-0.08, 0.89], [-0.1, 0.78], [-0.24, 0.66], [-0.42, 0.7], [-0.55, 0.86], [-0.6, 0.93], [-0.36, 0.905]], (z, y) => flank(z, y) + 0.008);
+  both([[-0.08, 0.89], [-0.1, 0.78], [-0.24, 0.66], [-0.42, 0.7], [-0.55, 0.86], [-0.6, 0.93], [-0.36, 0.905]], 0.008);
   k.print(null);
-  k.use(F.plastic).dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
+  if (fine) {
+    // Bolts that hold it all on.
+    k.use(F.steel);
+    for (const s of [1, -1]) {
+      k.part(s > 0 ? 'left' : 'right');
+      for (const [z, y] of [[0.02, 0.895], [0.29, 0.945], [0.27, 0.62], [-0.15, 0.85], [-0.5, 0.885]] as const)
+        k.bar([s * (flank(z, y) + 0.005), y, z], [s * (flank(z, y) + 0.0225), y, z], 0.0075, 0.006, 6);
+    }
+  }
+  k.part('tail').use(F.plastic).dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
   k.shell([
-    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.62, y: 0.965, half: 0.108, droop: 0.06 }, { z: -0.78, y: 1.0, half: 0.108, droop: 0.045 },
-    { z: -0.94, y: 1.032, half: 0.1, droop: 0.032 }, { z: -1.05, y: 1.045, half: 0.085, droop: 0.022 }, { z: -1.09, y: 1.046, half: 0.055, droop: 0.012 },
-  ], fine ? 10 : 6);
+    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.62, y: 0.965, half: 0.112, droop: 0.062, ridge: 0.004 }, { z: -0.78, y: 1.0, half: 0.114, droop: 0.05, ridge: 0.011 },
+    { z: -0.94, y: 1.032, half: 0.104, droop: 0.036, ridge: 0.012 }, { z: -1.05, y: 1.045, half: 0.084, droop: 0.022, ridge: 0.008 }, { z: -1.09, y: 1.046, half: 0.05, droop: 0.01, ridge: 0.002 },
+  ], fine ? 16 : 6);
   k.use(F.matt).shell([{ z: -0.52, y: 0.88, half: 0.07, droop: 0.02 }, { z: -0.7, y: 0.945, half: 0.07, droop: 0.02 }, { z: -0.9, y: 0.99, half: 0.06, droop: 0.01 }], 4);
+  k.part('none');
 
   // ---- Bars and everything that turns with them, from the steering head ----
   k.on(BONE.steering).dirt('front', 0.35);
@@ -298,13 +420,24 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     k.use(F.gold).bar(along(s * 0.1, 0.075), along(s * 0.1, 0.09), 0.024, undefined, n);
     k.use(F.alloy).dirt('front', 0.2).bar(along(s * 0.035, 0.05), [s * 0.035, 0.115, 0.018], 0.014, undefined, 8);
   }
+  k.part('bars');
   const bend: P3[] = [[-0.4, 0.142, -0.062], [-0.24, 0.158, -0.035], [-0.13, 0.15, 0.012], [-0.06, 0.12, 0.022], [0.06, 0.12, 0.022], [0.13, 0.15, 0.012], [0.24, 0.158, -0.035], [0.4, 0.142, -0.062]];
   k.use(F.black).pipe(bend, 0.0135, fine ? 10 : 6, 4);
   k.use(F.plastic).loft([{ at: [0, 0.128, 0.02], w: 0.055, d: 0.024, square: 4 }, { at: [0, 0.185, 0.02], w: 0.075, d: 0.022, square: 4 }], 12);
   for (const s of [-1, 1]) {
     k.use(F.matt).bar([s * 0.265, 0.156, -0.04], [s * 0.4, 0.142, -0.063], 0.018, 0.017, n);
     k.bar([s * 0.262, 0.1565, -0.039], [s * 0.27, 0.156, -0.04], 0.027, undefined, n);
-    k.use(F.alloy).pipe([[s * 0.225, 0.158, -0.02], [s * 0.26, 0.152, 0.022], [s * 0.385, 0.134, 0.0]], 0.0065, 6, 4).box([0.035, 0.03, 0.035], [s * 0.225, 0.16, -0.022]);
+    k.part(s > 0 ? 'leverLeft' : 'leverRight').use(F.alloy).pipe([[s * 0.225, 0.158, -0.02], [s * 0.26, 0.152, 0.022], [s * 0.385, 0.134, 0.0]], (t) => 0.0065 + 0.0035 * bump(0.94, 1, t), fine ? 7 : 6, 4);
+    k.part('bars').use(F.black).box([0.035, 0.03, 0.035], [s * 0.225, 0.16, -0.022]);
+    if (fine) {
+      k.use(F.steel).bar([s * 0.232, 0.146, -0.004], [s * 0.232, 0.176, -0.004], 0.0055, undefined, 6);
+      // Ribs of the grip, the brake's little tank, a clutch's cable screw, the throttle's housing and a stop button.
+      for (let i = 0; i < 6; i++) k.use(F.rubber).bar([s * (0.288 + i * 0.018), 0.1532 - i * 0.0018, -0.0438 - i * 0.003], [s * (0.293 + i * 0.018), 0.1528 - i * 0.0018, -0.0446 - i * 0.003], 0.0196, undefined, 10);
+      if (s < 0 || electric) k.use(F.matt).box([0.045, 0.026, 0.036], [s * 0.19, 0.182, -0.004]).use(F.black).box([0.047, 0.006, 0.038], [s * 0.19, 0.198, -0.004]);
+      else k.use(F.brass).bar([0.205, 0.158, 0.004], [0.18, 0.156, 0.02], 0.006, undefined, 8);
+      if (s < 0) k.use(F.black).bar([-0.245, 0.158, -0.036], [-0.268, 0.1562, -0.0395], 0.024, undefined, 12);
+      else k.use(F.black).box([0.022, 0.026, 0.026], [0.165, 0.163, -0.008]).use(F.red).bar([0.165, 0.17, -0.02], [0.165, 0.172, -0.026], 0.006, undefined, 8);
+    }
     // Hand guards.
     k.use(F.plastic).dirt('front', 0.6).sheet(6, 3, (i, j) => {
       const t = i / 6;
@@ -316,8 +449,11 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     }, false, new Vector3(0, 0, -1));
     k.dirt('front', 0.2);
   }
+  if (electric && fine) k.use(F.black).box([0.085, 0.014, 0.05], [0, 0.205, 0.0], [0.5, 0, 0]).use(F.screen).box([0.074, 0.004, 0.04], [0, 0.2125, -0.004], [0.5, 0, 0]);
+  k.part('none');
   k.use(F.matt).pipe([[-0.2, 0.158, -0.01], [-0.1, 0.13, 0.09], [-0.05, 0.0, 0.1]], 0.005, 5, 4).pipe([[0.2, 0.158, -0.01], [0.12, 0.14, 0.09], [0.06, -0.05, 0.09]], 0.005, 5, 4);
   // Number plate.
+  k.part('plate');
   k.use(F.trim).dirt('front', 0.6).print((p) => [lerp(0.02, 0.48, (0.115 + p.x) / 0.23), lerp(0.52, 0.98, (p.y + 0.1) / 0.24)]);
   const plate = (i: number, j: number, back: number): P3 => {
     const v = j / 4, w = 0.115 * (0.72 + 0.5 * Math.sin((0.2 + v * 0.62) * Math.PI)) * 0.86, s = i / 6 * 2 - 1;
@@ -325,9 +461,10 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   };
   k.sheet(6, 4, (i, j) => plate(i, j, 0), false, new Vector3(0, 0, 1)).print(null).sheet(6, 4, (i, j) => plate(i, j, 0.006), false, new Vector3(0, 0, -1));
   // Front fender, under the lower clamp and clear of the wheel at full travel.
-  const f = (z: number, y: number, half: number, droop: number) => ({ z: z - head.z, y: y - head.y, half, droop });
-  k.use(F.plastic).dirt('front', (p) => 0.55 + 0.35 * bump(0.1, 0.6, p.z));
-  k.shell([f(0.3, 0.775, 0.05, 0.03), f(0.4, 0.86, 0.062, 0.035), f(0.55, 0.905, 0.072, 0.04), f(0.75, 0.922, 0.077, 0.04), f(0.95, 0.9, 0.073, 0.032), f(1.1, 0.855, 0.06, 0.022), f(1.17, 0.825, 0.036, 0.01)], fine ? 10 : 6);
+  const f = (z: number, y: number, half: number, droop: number, ridge = 0) => ({ z: z - head.z, y: y - head.y, half, droop, ridge });
+  k.part('fender').use(F.plastic).dirt('front', (p) => 0.55 + 0.35 * bump(0.1, 0.6, p.z));
+  k.shell([f(0.3, 0.775, 0.05, 0.03), f(0.4, 0.86, 0.066, 0.038), f(0.5, 0.893, 0.086, 0.044, 0.004), f(0.62, 0.914, 0.088, 0.046, 0.01), f(0.78, 0.92, 0.082, 0.042, 0.012), f(0.95, 0.9, 0.073, 0.034, 0.011), f(1.1, 0.855, 0.056, 0.022, 0.007), f(1.17, 0.825, 0.03, 0.008, 0.002)], fine ? 16 : 6);
+  k.part('none');
 
   // ---- Sliding part of the fork, from the axle ----
   k.on(BONE.fork).dirt('front', 0.75);
@@ -344,6 +481,17 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       }, false, new Vector3(0, 0.3 * dir, dir));
   }
   k.use(F.alloy).bar([-0.125, 0, 0], [0.13, 0, 0], 0.013, undefined, 8);
+  if (fine) {
+    k.use(F.steel).bar([0.128, 0, 0], [0.142, 0, 0], 0.016, undefined, 6).bar([-0.124, 0, 0], [-0.137, 0, 0], 0.016, undefined, 6);
+    for (const s of [-1, 1]) {
+      // Pinch bolts at the axle, wiper seals on the tubes.
+      for (const d of [-0.012, 0.014]) k.use(F.steel).bar(low(s * 0.1, d, 0.024), low(s * 0.1, d, 0.034), 0.0055, undefined, 6);
+      k.use(F.black).bar(low(s * 0.1, 0.51), low(s * 0.1, 0.527), 0.0275, undefined, 12);
+    }
+    // The brake's hose up the back of the left leg, and the pins of its caliper.
+    k.use(F.hose).pipe([low(0.082, 0.17, -0.09), low(0.1, 0.23, -0.055), low(0.112, 0.34, -0.035), low(0.108, 0.5, -0.03)], 0.0045, 5, 5);
+    for (const d of [0.115, 0.155]) k.use(F.steel).bar(low(0.104, d, -0.075), low(0.112, d, -0.075), 0.007, undefined, 6);
+  }
   k.use(F.black).loft([{ at: low(0.082, 0.1, -0.075), w: 0.024, d: 0.03, square: 4 }, { at: low(0.082, 0.17, -0.075), w: 0.024, d: 0.03, square: 4 }], 10);
 
   // ---- Swingarm, from its pivot straight back to the axle ----
@@ -357,14 +505,47 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   }
   k.box([0.18, 0.065, 0.09], [0, 0.008, -0.12]).use(F.steel).bar([-0.13, 0, -long], [0.13, 0, -long], 0.014, undefined, 8);
   k.use(F.black).loft([{ at: [-0.075, 0.02, -long + 0.1], w: 0.022, d: 0.035, square: 4 }, { at: [-0.075, 0.085, -long + 0.09], w: 0.022, d: 0.035, square: 4 }], 10);
-  // Chain: two runs of links between the sprockets, with a guide and slider.
+  if (fine) {
+    // Blocks that set the chain's tension, the axle's nut, a hose along the arm.
+    for (const s of [-1, 1]) k.use(F.steel).bar([s * 0.098, 0, -long - 0.02], [s * 0.098, 0, -long - 0.07], 0.005, undefined, 6).use(F.gold).box([0.034, 0.04, 0.012], [s * 0.098, 0, -long - 0.032]);
+    k.use(F.steel).bar([0.114, 0, -long], [0.132, 0, -long], 0.019, undefined, 6);
+    k.use(F.hose).pipe([[-0.08, 0.085, -long + 0.1], [-0.112, 0.055, -long * 0.6], [-0.112, 0.05, -long * 0.25], [-0.1, 0.06, 0]], 0.0045, 5, 4);
+  }
+  // Chain: links between the teeth of both sprockets and half way round each. The shader keeps them running.
   k.use(F.steel).dirt('under', 0.5);
-  const links = fine ? 26 : 6;
-  for (const s of [1, -1])
-    for (let i = 0; i < links; i++) {
-      const t = (i + 0.5) / links, y = s * lerp(0.036, 0.1, t);
-      k.box([i % 2 ? 0.014 : 0.009, 0.011, (long / links) * 0.8], [0.075, y, 0.03 - (long + 0.03) * t], [s * 0.115, 0, 0]);
+  const X = 0.075, link = CHAIN.pair / 2;
+  if (fine) {
+    const run = Math.floor(long / CHAIN.pair), slope = (CHAIN.rear - CHAIN.front) / (long + 0.03);
+    const one = (at: P3, turn: number, outer: boolean) => {
+      k.use(outer ? F.cast : F.steel);
+      for (const s of [-1, 1]) k.box([0.0022, 0.0125, link * (outer ? 1.32 : 1.12)], [X + s * (outer ? 0.0072 : 0.0045), at[1], at[2]], [turn, 0, 0]);
+      if (outer) k.box([0.0165, 0.0062, 0.0062], at, [turn, 0, 0]);
+    };
+    for (const s of [1, -1]) {
+      k.part(s > 0 ? 'chainTop' : 'chainLow');
+      // Pairs start where the round part ends, so that no gap opens as they run.
+      for (let i = 0; i < run * 2 + 3; i++) {
+        const z = -long - link + (i + 0.5) * link;
+        one([0, s * (CHAIN.rear + slope * Math.min(0, -long - z)), z], s * Math.atan(slope), i % 2 === 0);
+      }
     }
+    k.part('chainRear');
+    for (let i = 0; i < PAIRS; i++) {
+      const a = ((i + 0.5) / PAIRS) * Math.PI;
+      one([0, Math.cos(a) * CHAIN.rear, -long - Math.sin(a) * CHAIN.rear], a, i % 2 === 0);
+    }
+    k.part('chainFront');
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + 0.5) / 9) * Math.PI;
+      one([0, Math.cos(a) * CHAIN.front, 0.03 + Math.sin(a) * CHAIN.front], -a, i % 2 === 0);
+    }
+    k.part('none').use(F.cast).turned([[X - 0.004, 0.012], [X - 0.004, CHAIN.front - 0.003], [X + 0.004, CHAIN.front - 0.003], [X + 0.004, 0.012]], 16, [0, 0, 0.03]);
+  } else
+    for (const s of [1, -1])
+      for (let i = 0; i < 6; i++) {
+        const t = (i + 0.5) / 6;
+        k.box([i % 2 ? 0.014 : 0.009, 0.011, (long / 6) * 0.8], [X, s * lerp(CHAIN.front, CHAIN.rear, t), 0.03 - (long + 0.03) * t], [s * 0.115, 0, 0]);
+      }
   k.use(F.matt).box([0.03, 0.02, 0.2], [0.082, 0.052, -0.07], [0.12, 0, 0]).box([0.03, 0.06, 0.08], [0.075, -0.085, -long * 0.66]);
 
   // ---- Shock: from its lower eye along +Y, one unit long, stretched to fit ----

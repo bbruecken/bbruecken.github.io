@@ -9,6 +9,7 @@ import { createDecks } from '../sim/obstacles.ts';
 import { createAutoShift } from '../sim/autoshift.ts';
 import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
+import { Damage } from '../render/damage.ts';
 import { writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import type { Controller, Recorder } from './record.ts';
@@ -53,6 +54,8 @@ export class RideSession {
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;
+  /** Marks left on the bike, for the eye only. They outlast a restart; a new bike, a new map or a run from the start line begins with none. */
+  readonly damage = new Damage();
 
   constructor(
     public map: MapDef, config: RideConfig,
@@ -80,12 +83,14 @@ export class RideSession {
     const start = { x, y, z, heading };
     this.rig = new Rig(this.spec, this.map.ground, this.config.assist, start, launch);
     this.sim = this.rig.sim;
+    this.damage.jump();
+    const damage = this.damage.save();
     const controller = this.controller();
     if (this.recorder && controller) {
       this.recorder.begin({
         config: this.config, spec: this.spec, assist: this.config.assist, tuning: simTuning(),
         ground: { id: this.map.id, hash: mapHash(this.map) }, controller, feature: this.progress.pinned, start, launch,
-        sliders: changedSliders(),
+        sliders: changedSliders(), ...(damage.some((v) => v !== 0) ? { damage } : {}),
       });
     }
     this.auto = createAutoShift(this.spec);
@@ -113,6 +118,7 @@ export class RideSession {
   /** Goes to the start line of another map. */
   setMap(map: MapDef): void {
     this.recorder?.finalCheck(this.sim);
+    this.damage.mend();
     this.map = map;
     this.progress = new Progress(map);
     this.scorer = new RunScorer(this.scorer.carry);
@@ -134,6 +140,7 @@ export class RideSession {
 
   /** Practise one feature (resets return to it), or `null` for a run from the start line. */
   startAt(feature: FeatureId | null): void {
+    if (feature === null) this.damage.mend();
     this.scorer = new RunScorer(this.scorer.carry);
     this.progress.startAt(feature);
     this.lapTime = 0;
@@ -155,6 +162,7 @@ export class RideSession {
     const old = this.config;
     const rebuild = next.bike !== old.bike || next.assist !== old.assist || next.feel.mass !== old.feel.mass ||
       JSON.stringify(next.parts) !== JSON.stringify(old.parts);
+    if (next.bike !== old.bike) this.damage.mend();
     this.config = next;
     if (!rebuild) {
       applyFeel(this.spec, this.base, next.feel);
@@ -179,6 +187,7 @@ export class RideSession {
     this.previous = this.current;
     this.current = this.rig.snapshot(step.telemetry.pose);
     this.telemetry = step.telemetry;
+    this.damage.look(this.sim.view, DT);
     this.lapTime += DT;
 
     const out: RideEvent[] = [];

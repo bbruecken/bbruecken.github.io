@@ -12,6 +12,13 @@ export interface Finish {
   tint?: keyof typeof TINT;
 }
 
+/** Pieces that get marked and bent, as `damage.ts` has them, and those that move as the chain runs. The shader goes by these numbers. */
+export const PART = {
+  none: 0, fender: 1, tail: 2, plate: 3, left: 4, right: 5, bars: 6, under: 7, tank: 8, leverLeft: 9, leverRight: 10,
+  chainTop: 11, chainLow: 12, chainRear: 13, chainFront: 14,
+} as const;
+export type Part = keyof typeof PART;
+
 export type Weights = readonly (readonly [bone: number, weight: number])[];
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -26,6 +33,7 @@ export class ModelKit extends Kit {
   private weights: number[] = [];
   private finish: Finish = { color: 0xffffff, rough: 0.5 };
   private zone = 0;
+  private piece: Part = 'none';
   private catches: number | ((p: Vector3) => number) = 0.5;
   private bone: number | ((p: Vector3) => Weights) = 0;
   private picture: ((p: Vector3) => readonly [number, number] | null) | null = null;
@@ -37,6 +45,10 @@ export class ModelKit extends Kit {
   }
   on(bone: number | ((p: Vector3) => Weights)): this {
     this.bone = bone;
+    return this;
+  }
+  part(of: Part): this {
+    this.piece = of;
     return this;
   }
   /** How readily dirt sticks, 0 to 1. */
@@ -54,7 +66,7 @@ export class ModelKit extends Kit {
   protected override extra(x: number, y: number, z: number): void {
     const p = this.here.set(x, y, z);
     const { rough, metal = 0, tint = 'none' } = this.finish;
-    this.surf.push(rough, metal, TINT[tint], 0);
+    this.surf.push(rough, metal, TINT[tint], PART[this.piece]);
     this.grime.push(this.zone, typeof this.catches === 'number' ? this.catches : this.catches(p));
     const uv = this.picture?.(p);
     this.decal.push(uv ? uv[0] : -1, uv ? uv[1] : -1);
@@ -132,8 +144,8 @@ export class ModelKit extends Kit {
     return this;
   }
 
-  /** A bent plastic sheet, both sides: along a path in the y-z plane, `half` wide, edges drooping by `droop`. */
-  shell(path: readonly { y: number; z: number; half: number; droop: number }[], across = 6, thick = 0.006): this {
+  /** A bent plastic sheet, both sides: along a path in the y-z plane, `half` wide, edges drooping by `droop`, a `ridge` along the middle. */
+  shell(path: readonly { y: number; z: number; half: number; droop: number; ridge?: number }[], across = 6, thick = 0.006): this {
     const n = path.length;
     const out = path.map((_, j) => {
       const a = path[Math.max(0, j - 1)]!, b = path[Math.min(n - 1, j + 1)]!;
@@ -142,7 +154,7 @@ export class ModelKit extends Kit {
     });
     const point = (i: number, j: number, k: number): P3 => {
       const p = path[j]!, s = (i / across) * 2 - 1, u = out[j]!;
-      const drop = p.droop * Math.abs(s) ** 2.4 + k * thick;
+      const drop = p.droop * Math.abs(s) ** 2.4 + k * thick - (p.ridge ?? 0) * Math.exp(-((s * 3) ** 2));
       return [s * p.half, p.y - u.y * drop, p.z - u.z * drop];
     };
     const mid = out[n >> 1]!;
