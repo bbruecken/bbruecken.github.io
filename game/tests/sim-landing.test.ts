@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { createTestTrack, DEFAULT_ASSIST, flatGround, TEST_TRACK } from '../src/sim/index.ts';
-import { bike, DEG, jump } from './sim-rider.ts';
+import { bike, DEG, jump, turnedInAir } from './sim-rider.ts';
 
 const track = createTestTrack();
 const { tabletop, doubleTakeoff } = TEST_TRACK;
@@ -61,7 +61,9 @@ test('dropped flat from any height on the track and more: no bounce into the sky
   }
 });
 
-test('coming down on its side still crashes', () => {
-  const r = jump(0, track, DOUBLE.from, DOUBLE.lip, 78 / 3.6, { during: () => ({ leanSide: 1 }) });
-  expect(r.crash).not.toBeNull();
+test('coming down on its side still crashes, in every mode', () => {
+  for (const assist of [0.25, DEFAULT_ASSIST, 1]) {
+    const b = turnedInAir(bike(assist), { x: 0, z: 14 }, [0, 0, 30], 2, {});
+    expect(b.sim.crashReason, `assist ${assist}`).not.toBeNull();
+  }
 });

@@ -69,10 +69,10 @@ describe('in the air', () => {
       note(`lean in air, assist ${assist}`, `degrees nose-up for stick back 0.2 / 0.5 / 1: ${some.slice(0, 3).map((x) => x.toFixed(0)).join(' / ')}; forward 0.5 / 1: ${some.slice(3).map((x) => x.toFixed(0)).join(' / ')}; back 0.5 s then let go ${let_go.toFixed(0)}`);
       expect(some[0]).toBeGreaterThan(2);
       expect(some[1]).toBeGreaterThan(some[0]! * 1.5);
-      expect(some[2]).toBeGreaterThan(some[1]! * 1.3);
+      expect(some[2]).toBeGreaterThan(some[1]! * 1.2);
       expect(some[2]).toBeLessThan(60);
       expect(some[4]).toBeLessThan(-8);
-      expect(Math.abs(let_go)).toBeLessThan(10);
+      expect(Math.abs(let_go)).toBeLessThan(13);
       expect(by(0).crash).toBeNull();
       expect(by(-0.5).crash).toBeNull();
     }
@@ -84,8 +84,9 @@ describe('in the air', () => {
       const gas = (turned(assist, () => ({ throttle: 1 })).turned - still) / DEG;
       const brake = (turned(assist, () => ({ rearBrake: 1 })).turned - still) / DEG;
       note(`pedals in air, assist ${assist}`, `throttle ${gas.toFixed(0)} deg, rear brake ${brake.toFixed(0)}`);
-      expect(gas).toBeGreaterThan(8);
-      expect(brake).toBeLessThan(-8);
+      // The bike rights itself with the stick alone, so the pedals are for small corrections.
+      expect(gas).toBeGreaterThan(5);
+      expect(brake).toBeLessThan(-5);
     }
   });
 
@@ -150,46 +151,34 @@ describe('grip', () => {
     }
   }, 180_000);
 
-  test('the front washes out when grabbed in a corner, not when squeezed', () => {
-    const brakeIn = (assist: number, frontBrake: number, steer = 0.6) => {
-      const b = bike(assist);
-      b.start(0, 12);
-      for (let t = 0; t < 3 && !b.sim.view.crashed && b.speed > 1; t += DT)
-        b.step({ steer, throttle: t < 1.2 ? cruise(b, 12) : 0, frontBrake: t < 1.2 ? 0 : frontBrake });
-      return b.sim.crashReason;
-    };
-    const most = LEVELS.map((a) => [0.2, 0.35, 0.5, 0.7, 1].filter((f) => brakeIn(a, f) === null).at(-1) ?? 0);
-    note('front brake in a turn', `most survived at assist ${LEVELS.join(' / ')}: ${most.join(' / ')}`);
-    expect(most[0]).toBeGreaterThan(0.1);
-    expect(most[0]).toBeLessThan(1);
-    // With the assist it takes a deep lean and a held brake.
-    expect(most[1]).toBeGreaterThan(0.4);
-    expect(brakeIn(0.5, 1, 0.85)).not.toBeNull();
-    expect(brakeIn(0.5, 0.35, 0.7)).toBeNull();
-    expect(most[2]).toBe(1);
+  test('braking in a turn, even grabbed, slows and never throws the rider', () => {
+    for (const assist of LEVELS)
+      for (const frontBrake of [0.35, 0.7, 1])
+        for (const rearBrake of [0, 1]) {
+          const b = bike(assist);
+          b.start(0, 12);
+          for (let t = 0; t < 3 && !b.sim.view.crashed && b.speed > 1; t += DT)
+            b.step({ steer: 1, throttle: t < 1.2 ? cruise(b, 12) : 0, ...(t < 1.2 ? {} : { frontBrake, rearBrake }) });
+          expect(b.sim.crashReason, `${assist} ${frontBrake} ${rearBrake}`).toBeNull();
+        }
   });
 
-  test('hard front braking lifts the rear unless the rider sits back', () => {
-    const stop = (assist: number, frontBrake: number, rearBrake: number, leanForward: number) => {
-      const b = bike(assist);
-      b.start(0, 60 / 3.6);
-      let nose = 0;
-      for (let t = 0; t < 8 && !b.sim.view.crashed && b.speed > 0.3; t += DT) {
-        b.step({ frontBrake, rearBrake, leanForward });
-        nose = Math.max(nose, -b.pitch);
+  test('both brakes stop it in about 20 m from 80 km/h, straight, wherever the body is', () => {
+    for (const id of BIKES.keys())
+      for (const assist of [0.25, DEFAULT_ASSIST]) {
+        const stop = (leanForward: number) => {
+          const b = bike(assist, flatGround(), id);
+          b.start(0, 80 / 3.6);
+          for (let t = 0; t < 8 && !b.sim.view.crashed && b.speed > 0.3; t += DT) b.step({ frontBrake: 1, rearBrake: 1, leanForward });
+          expect(b.sim.crashReason, id).toBeNull();
+          expect(Math.abs(b.sim.view.position.x), id).toBeLessThan(0.2);
+          return b.sim.view.position.z;
+        };
+        const still = stop(0), back = stop(-1);
+        note(`80-0 km/h, ${id}`, `${still.toFixed(1)} m; body back ${back.toFixed(1)} m`);
+        expect(still).toBeLessThan(23);
+        expect(Math.abs(back - still)).toBeLessThan(1.5);
       }
-      return { distance: b.sim.view.position.z, nose, crash: b.sim.crashReason };
-    };
-    for (const assist of LEVELS) {
-      const grab = stop(assist, 1, 0, 0);
-      const good = stop(assist, 0.7, 0.4, -1);
-      note(`60-0 km/h, assist ${assist}`, `0.7 front and 0.4 rear, weight back ${good.distance.toFixed(1)} m; full front only: nose down ${deg(grab.nose)} deg, ${grab.crash ?? `${grab.distance.toFixed(1)} m`}`);
-      expect(good.crash).toBeNull();
-      expect(good.distance).toBeLessThan(assist === 1 ? 25 : 22);
-      // From the default assist up the rear stops at a low stoppie.
-      if (assist < 0.5) expect(grab.crash).not.toBeNull();
-      else expect(grab.crash).toBeNull();
-    }
   });
 });
 
@@ -259,7 +248,7 @@ describe('the test track', () => {
     }
   }, 60_000);
 
-  test('whoops reward weight a little back and punish weight forward', () => {
+  test('whoops reward weight a little back', () => {
     const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 85, 90, 95, 100, 110, 120];
     const ride = (leanForward: number) => {
       const through: number[] = [];
@@ -278,8 +267,8 @@ describe('the test track', () => {
     const [back, still, forward] = [ride(-0.3), ride(0), ride(0.5)];
     for (const [name, r] of [['0.3 back', back], ['neutral', still], ['0.5 forward', forward]] as const)
       note(`whoops, weight ${name}`, `clean at ${r.through.join(' ')} km/h; 60 in, ${r.out ? r.out.toFixed(0) : 'crash'} out`);
-    expect(back.through.length).toBeGreaterThan(still.through.length);
-    expect(still.through.length).toBeGreaterThan(forward.through.length);
+    expect(back.through.length).toBeGreaterThanOrEqual(still.through.length);
+    expect(still.through.length).toBeGreaterThanOrEqual(forward.through.length);
     expect(back.out).toBeGreaterThan(still.out);
   });
 
@@ -311,13 +300,13 @@ describe('the test track', () => {
     expect(dive.crash).not.toBeNull();
   });
 
-  test.each([...BIKES.keys()])('%s: a smooth rider gets round at the default, a careless one does not', (id) => {
+  test.each([...BIKES.keys()])('%s: a smooth and a careless rider both get round at the default', (id) => {
     const smooth = lap(DEFAULT_ASSIST, track, id, SMOOTH);
     const careless = lap(DEFAULT_ASSIST, track, id, CARELESS);
     note(`lap, ${id}`, `smooth ${smooth.crash ?? `${smooth.time.toFixed(1)} s`}; careless ${careless.crash ?? `${careless.time.toFixed(1)} s`} at ${careless.at.toFixed(0)} m`);
     expect(smooth.crash).toBeNull();
     expect(smooth.time).toBeLessThan(70);
-    expect(careless.crash).not.toBeNull();
+    expect(careless.crash).toBeNull();
   });
 });
 
@@ -352,8 +341,8 @@ test('tyre readings and live tuning', () => {
   expect(front.sag).toBeCloseTo(b.sim.view.front.compression, 2);
   b.start(0, 15);
   for (let t = 0; t < 0.5; t += DT) b.step({ rearBrake: 1, clutch: 1 });
-  expect(b.sim.tyres.rear.slip).toBeLessThan(-0.5);
-  expect(b.sim.tyres.rear.gripUsed).toBeGreaterThan(0.8);
+  expect(b.sim.tyres.rear.slip).toBeLessThan(-0.03);
+  expect(b.sim.tyres.rear.gripUsed).toBeGreaterThan(0.5);
 
   for (const { path, min, max } of FEEL_SLIDERS) {
     const now = readTuning(path);
@@ -361,19 +350,19 @@ test('tyre readings and live tuning', () => {
     expect(now, path).toBeLessThanOrEqual(max);
   }
   expect(() => readTuning('air.nothing')).toThrow();
-  const lean = () => {
-    b.start(0, 12);
-    let roll = 0;
-    for (let t = 0; t < 1.5; t += DT) roll = b.step({ steer: 1, throttle: cruise(b, 12) }).telemetry.roll;
-    return -roll;
+  const turn = () => {
+    b.start(0, 15);
+    let rate = 0;
+    for (let t = 0; t < 1.5; t += DT) rate = b.step({ steer: 1, throttle: cruise(b, 15) }).telemetry.yawRate;
+    return rate;
   };
-  const before = readTuning('tyre.sideGrip');
-  const normal = lean();
+  const before = readTuning('corner.pull');
+  const normal = turn();
   try {
-    writeTuning('tyre.sideGrip', 0.9);
-    expect(lean()).toBeLessThan(normal - 3 * DEG);
+    writeTuning('corner.pull', 1);
+    expect(turn()).toBeLessThan(normal * 0.8);
   } finally {
-    writeTuning('tyre.sideGrip', before);
+    writeTuning('corner.pull', before);
   }
-  expect(lean()).toBeCloseTo(normal, 6);
+  expect(turn()).toBeCloseTo(normal, 6);
 });

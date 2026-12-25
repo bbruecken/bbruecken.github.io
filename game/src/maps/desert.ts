@@ -80,7 +80,7 @@ export function desert(): BuiltMap {
   };
   const rollers = { at: from(5, 14), shape: lumpsInARow(3, 14, 0.9) };
   const whoops = { at: from(6, 10), shape: lumpsInARow(8, 5, 0.5) };
-  const finish = { at: from(8, 18), shape: leap({ height: 2.4, up: 21, deck: 14, slope: 0.27, out: 13, dip: 1, back: 20 }) };
+  const finish = { at: from(8, 18), shape: leap({ height: 2.1, up: 21, deck: 13, slope: 0.24, out: 13, dip: 1, back: 20 }) };
 
   const outside = (i: number, height: number) =>
     ({ from: bend(i).from, to: bend(i).to, side: -bend(i).turn as 1 | -1, height, ease: 14 });

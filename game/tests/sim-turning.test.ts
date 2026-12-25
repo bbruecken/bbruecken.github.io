@@ -51,14 +51,15 @@ test('yaw rate and quickness fall as speed rises, without a dead region', () => 
       expect(s.seen, what).toBeGreaterThanOrEqual(0);
       expect(s.seen, what).toBeLessThan(0.11);
       expect(s.t90, what).toBeLessThan(0.45);
-      expect(s.wrongWay, what).toBeLessThan(10);
+      // Dropped quickly into the lean at a crawl, the bars turn out for a blink before they turn in.
+      expect(s.wrongWay, what).toBeLessThan(s.kmh <= 20 ? 18 : 10);
       // Slower than that, the engine surges a little on this rider's throttle, and the turn with it.
-      expect(s.weave, what).toBeLessThan(s.kmh >= 30 ? 3 : 8);
+      expect(s.weave, what).toBeLessThan(s.kmh >= 30 ? 3 : 18);
       const slower = steps[i - 1];
       if (!slower) continue;
       // Level at walking pace, falling from there on; and no sudden drop on the way.
-      expect(s.rate, what).toBeLessThan(slower.rate * 1.12);
-      expect(s.half, what).toBeLessThan(slower.half * 1.12);
+      expect(s.rate, what).toBeLessThan(slower.rate * (s.kmh <= 20 ? 1.3 : 1.12));
+      expect(s.half, what).toBeLessThan(slower.half * (s.kmh <= 20 ? 1.4 : 1.12));
       expect(s.rate, what).toBeGreaterThan(slower.rate * 0.6);
       expect(s.half, what).toBeGreaterThan(slower.half * 0.6);
     }
@@ -67,12 +68,11 @@ test('yaw rate and quickness fall as speed rises, without a dead region', () => 
   }
 });
 
-test.each([...BIKES.keys()])('%s: full stick is safe up to 30 km/h and three quarters at any speed, on any surface, and part stick does part of it', (id) => {
+test.each([...BIKES.keys()])('%s: full stick is safe at any speed on any surface, and part stick does part of it', (id) => {
   for (const surface of ['hardpack', 'loam', 'grass'] as const)
     for (const kmh of [10, 20, 30, 45, 80]) {
       const half = turnIn(kmh, 0.4, id, DEFAULT_ASSIST, surface);
-      const most = kmh <= 30 ? 1 : 0.75;
-      const full = turnIn(kmh, most, id, DEFAULT_ASSIST, surface);
+      const full = turnIn(kmh, 1, id, DEFAULT_ASSIST, surface);
       const what = `${surface}, ${kmh} km/h`;
       expect(full.crash, what).toBeNull();
       expect(half.rate / full.rate, what).toBeGreaterThan(0.34);

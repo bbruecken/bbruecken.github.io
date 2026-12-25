@@ -48,7 +48,7 @@ const CASES: Record<string, { kind: FallKind; ride: (id: string) => Rider }> = {
   },
   'looped out': {
     kind: 'off the back',
-    ride: (id) => until(turnedInAir(bike(0.25, flat, id), { x: 0, z: 9 }, [-12, 0, 0], 3, { leanForward: -1 }), {}),
+    ride: (id) => until(turnedInAir(bike(0.25, flat, id), { x: 0, z: 9 }, [-13, 0, 0], 3, { leanForward: -1 }), {}),
   },
   'a tree': {
     kind: 'hit something',

@@ -41,12 +41,12 @@ export function supercross(): BuiltMap {
   const triple = {
     at: from(5, 19),
     // Shallow between the tops: coming up short costs speed, not the ride.
-    shape: together([0, mound(2.2, 13, 0.5, 11)], [13.5, profile([[0, 0], [1, 1.2], [4.5, 1.2], [8, 1.8], [9.5, 1.8], [15, 1.7], [16, 0]], 0.7)],
+    shape: together([0, mound(1.95, 13, 0.5, 11)], [13.5, profile([[0, 0], [1, 1.2], [4.5, 1.2], [8, 1.8], [9.5, 1.8], [15, 1.7], [16, 0]], 0.7)],
       [27, leap({ height: 1.7, up: 1, deck: 3, slope: 0.26, out: 6 })]),
   };
   const after = { at: from(5, 66), shape: together([0, mound(1.2, 9, 0.6, 6)], [10, leap({ height: 1.2, up: 8, deck: 3, slope: 0.22, out: 6, dip: 0.4, back: 6 })]) };
   const rollers = { at: from(6, 9), shape: lumpsInARow(3, 7, 0.7) };
-  const finish = { at: from(7, 13), shape: leap({ height: 1.6, up: 12, deck: 8, slope: 0.22, out: 8, dip: 0.3, back: 5 }) };
+  const finish = { at: from(7, 13), shape: leap({ height: 1.4, up: 12, deck: 8, slope: 0.22, out: 8, dip: 0.3, back: 5 }) };
 
   const bowl = (a: number, b: number) => ({
     from: bend(a).from, to: bend(b).to, side: -bend(a).turn as 1 | -1, height: 3.4, ease: 7,

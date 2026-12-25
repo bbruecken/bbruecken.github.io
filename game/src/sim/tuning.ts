@@ -141,6 +141,8 @@ const START = {
     calmBrake: 0.35,
     /** Stopping the nose from dropping in hops too long to be a bump and too short to be a jump, N·m. */
     catches: [125, 500, 500],
+    /** Bringing the nose in line with the landing by themselves, N·m. */
+    self: [450, 650, 800],
     /** Holding on to a landing that is not straight. */
     brace: [0.35, 0.9, 1],
     /** Landing hard (10 m/s down; twice this at 3) with the nose this far under or over the
@@ -151,7 +153,7 @@ const START = {
     crossed: [32 * DEG, 48 * DEG, 65 * DEG],
     /** Size of a whip, as a share. */
     whip: [1.4, 1, 0.8],
-  } as { calmBrake: number } & Record<'bodyGain' | 'bodyHelp' | 'calm' | 'catches' | 'brace' | 'noseLow' | 'noseHigh' | 'leaned' | 'crossed' | 'whip', [number, number, number]>,
+  } as { calmBrake: number } & Record<'bodyGain' | 'bodyHelp' | 'calm' | 'self' | 'catches' | 'brace' | 'noseLow' | 'noseHigh' | 'leaned' | 'crossed' | 'whip', [number, number, number]>,
 
   steering: {
     maxAngle: 42 * DEG,
@@ -180,6 +182,8 @@ const START = {
     braking: 0.12,
     /** And while on one wheel, what is left of it. */
     oneWheel: 0.35,
+    /** On the front wheel. */
+    onNose: 0.15,
     /** Tightest circle the bars alone turn, m, and the speeds between which turning goes over from bars to lean, m/s. */
     tightest: 1.4,
     slow: [3, 8],
@@ -214,10 +218,15 @@ const START = {
     trim: 5,
     trimMost: 0.6,
     /** 1/s: how firmly the bike is kept pointing along its line, the strength for that, N·m, and most the bars turn into a slide, rad. */
-    align: 9,
+    align: 14,
     yawGain: 22,
     yawTorque: 1800,
+    /** Leaned on by another rider it turns away with the push, and no more into them: forgets it at, 1/s; turning per m/s, 1/s; at most, G. */
+    yield: [4, 7, 0.8],
     counterSteer: 0.6,
+    /** Thrown over, the body swings out over wheels that run straight on: the share of that not taken for
+     * a slide. With all of it the bike first points the wrong way, with none it darts. */
+    swing: 0.5,
     /** How far ahead, in seconds, the rider allows for the ground tilting. */
     lookAhead: 0.25,
     /** Smoothing of the slope and of the weight the rider feels under them, 1/s. */
@@ -239,45 +248,50 @@ const START = {
     shaken: 3500,
     settle: 0.7,
     flight: 0.35,
+    /** With the stick left alone in the air, a nose this far off the slope is a rough landing, not a fall, rad. */
+    rough: 46 * DEG,
   },
 
   /** Learner help against fore-aft pitching over bumps: gain 1/s, limit N·m. */
   pitchCalm: { gain: 4, torque: [0, 350] },
 
   /**
-   * Wheelies: the help of a practised rider, in full from the default assist up and
-   * none at 0. Throttle (raw, learner) and body add up to an `ask`, and each `ask`
-   * has its `angle`. The help brings the bike there with limited torque, and slows
-   * the front on its way up. Without throttle it only brings the front down.
+   * Wheelies, the same in every mode: started by stick back and gas. From then on how far back the
+   * stick is sets the height, and the stick to the side curves the way; the bars only turn. (FEEL)
    */
   wheelie: {
-    fromThrottle: [0.12, 0.12],
-    fromBack: [0.75, 0.65],
-    fromForward: 0.7,
-    /** Weight forward also presses the front down this much harder, rad. */
+    /** Height with the stick all the way back: the balance point, rad. */
+    balance: 56 * DEG,
+    /** Gas that keeps one up. */
+    gas: [0.03, 0.2],
+    /** Stick forward presses the front down past level, rad. */
     forwardDrop: 0.35,
-    ask: [0.12, 0.28, 0.6, 0.8],
-    /** The last is the balance point: everything back and flat out holds it there. */
-    angle: [0, 22 * DEG, 42 * DEG, 50 * DEG],
-    stiffness: 30,
-    damping: 9,
-    /** Strongest push down, and up while on the gas with weight back, N·m. (FEEL) */
-    torque: 2200,
-    lift: 350,
+    /** With the bars turned this far in a corner the front is not meant to come up. */
+    corner: [0.25, 0.6],
+    /** Stick this far off its middle counts for nothing. */
+    slip: 0.1,
+    /** Turning with the stick all the way to the side, G, and how far the bars turn, rad. */
+    curve: 0.45,
+    bars: 30 * DEG,
+    /** It is one after so long on the rear wheel, s, with the nose this high, rad; and then takes over in so long, s. */
+    meant: [0.25, 8 * DEG],
+    over: 0.2,
+    /** 1/s towards the height, fastest rise, fall and fall with the stick forward, rad/s, and how sharply that is kept, 1/s. */
+    stiffness: 7,
+    rise: 1.5,
+    fall: 1.3,
+    drop: 2.4,
+    damping: 18,
+    /** The last of a fall is this much slower, as a share. */
+    gentle: 0.5,
+    /** Strength for it, N·m. */
+    torque: 2600,
     /** Fastest rise left alone near the ground, near the balance point, and from there on over, rad/s. (FEEL) */
-    rate: [1.1, 0.7, -0.1],
-    rateGain: 14,
-    /** On the gas, the angle held sinks no faster than this, rad/s. (FEEL) */
-    sink: 0.5,
+    rate: [1.5, 1, 0.1],
     easeBand: 14 * DEG,
     /** Fades in over this time on one wheel, s, and this nose angle. */
-    after: [0.08, 0.3],
-    from: [5 * DEG, 14 * DEG],
-    /** Throttle shut, the front comes down no faster than about this, rad/s, up to this torque, N·m. (FEEL) */
-    setDown: 1.6,
-    catch: 900,
-    /** The last of it slows to this share of that. */
-    gentle: 0.5,
+    after: [0.05, 0.2],
+    from: [3 * DEG, 10 * DEG],
     /** Front brake held in the meantime is let off to this. */
     brake: 0.027,
     /** Off the ground it goes on holding the front down through hops this short, s. */
@@ -302,18 +316,18 @@ const START = {
     flat: 0.6,
     arms: 0.75,
     /** Rear up with the body all the way forward. */
-    angle: 27 * DEG,
-    body: [0.25, 0.6],
-    /** And only below these speeds, m/s: faster, the weight forward just helps to brake. */
-    speed: [11, 15],
-    brake: [0.5, 0.85],
-    upright: [4 * DEG, 14 * DEG],
+    angle: 30 * DEG,
+    /** With the stick at rest: the fork is down 8 degrees by itself, so the rear just comes off the ground. */
+    light: 12 * DEG,
+    brake: [0.35, 0.65],
+    /** Leaned over further than this it stays down, rad. */
+    upright: [16 * DEG, 30 * DEG],
     /** Let down as the bike slows between these, m/s. */
     stop: [0.4, 1.8],
     /** The rear moves to its angle at this rate per rad of error, at most this fast up and down, rad/s. */
-    stiffness: 5,
-    rise: 1.1,
-    fall: 1.6,
+    stiffness: 10,
+    rise: 1.5,
+    fall: 1.5,
     damping: 30,
     /** Strength to hold it there, N·m. */
     torque: 3000,
@@ -436,6 +450,11 @@ const START = {
     levelTorque: [15, 450],
     levelStiffness: 22,
     levelDamping: 8.5,
+    /**
+     * With the stick within the first of `stick` the rider does it: strength in modes.self, full so many s
+     * after take-off; gas and brakes then move the nose only this share of what they can. (FEEL)
+     */
+    self: { stick: [0.15, 0.4], after: 0.05, pedals: 0.35 },
     /** Seconds before touchdown at which the bike starts matching the landing slope. */
     matchLanding: 0.9,
     /** Nose this much too high when the rider does nothing about it, at the default assist, rad. (FEEL) */

@@ -43,7 +43,7 @@ test('stopping, launching and coasting differ in the way each surface promises',
   expect(stop.hardpack).toBeLessThan(stop.grass);
   expect(stop.grass).toBeLessThan(stop.sand);
   expect(stop.sand).toBeLessThan(stop.mud);
-  expect(launch.loam).toBeLessThanOrEqual(launch.hardpack);
+  expect(launch.loam).toBeLessThan(launch.hardpack * 1.1);
   expect(launch.mud).toBeGreaterThan(launch.grass * 1.1);
   expect(coast.sand).toBeGreaterThan(coast.mud);
   expect(coast.mud).toBeGreaterThan(coast.loam);

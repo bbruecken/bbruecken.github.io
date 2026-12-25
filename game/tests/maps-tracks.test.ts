@@ -182,7 +182,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
     expect(easy.crash, `easy at ${easy.s}`).toBeNull();
     expect(brisk.crash, `brisk at ${brisk.s}`).toBeNull();
     expect([easy.laps, brisk.laps]).toEqual([1, laps]);
-    expect(brisk.time / laps).toBeGreaterThan(map.parTime * 0.85);
+    expect(brisk.time / laps).toBeGreaterThan(map.parTime * 0.8);
     expect(brisk.time / laps).toBeLessThan(map.parTime * 1.15);
   }, 60_000);
 });

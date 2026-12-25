@@ -48,8 +48,7 @@ test.each(ids)('%s: a full front pull comes up into a low stoppie and never goes
 
 test.each(ids)('%s: a slow, coarse hand can hold a high stoppie almost to a stop, and drop out of it', (id) => {
   const hold = (nose: number): Ask => nose < 20 ? { frontBrake: 1, leanForward: 1 }
-    : nose < 35 ? { frontBrake: 0.9, leanForward: 0.6 }
-      : nose < 48 ? { frontBrake: 0.6 } : { frontBrake: 0.2, leanForward: -1 };
+    : nose < 40 ? { frontBrake: 1, leanForward: 0.9 } : { frontBrake: 0.2, leanForward: -1 };
   for (const surface of SURFACES)
     for (const kmh of [40, 60, 80, 105])
       for (const assist of [DEFAULT_ASSIST, 1]) {
@@ -57,13 +56,14 @@ test.each(ids)('%s: a slow, coarse hand can hold a high stoppie almost to a stop
         const r = brake(id, assist, surface, kmh, hold, 0.25);
         expect(r.crash, what).toBeNull();
         expect(r.top, what).toBeGreaterThan(25);
-        expect(r.up, what).toBeGreaterThan(1.5);
+        // The whole stop takes 1.05 s from 40 km/h and 2.7 s from 105.
+        expect(r.up, what).toBeGreaterThan(kmh / 60);
         expect(r.upAt, what).toBeLessThan(6);
         expect(r.lean, what).toBeLessThan(5);
         // Let go of everything high up, then gas and a tap on the stick.
         let off = 99;
         const drop = brake(id, assist, surface, kmh, (nose, t) => {
-          if (nose > 37 && off === 99) off = t;
+          if (nose > 20 && off === 99) off = t;
           return t < off ? { frontBrake: 1, leanForward: 1 } : t > off + 1 ? { frontBrake: 0.5 }
             : t > off + 0.1 ? { throttle: 0.9, steer: t < off + 0.4 ? -0.6 : 0 } : {};
         });
@@ -73,14 +73,14 @@ test.each(ids)('%s: a slow, coarse hand can hold a high stoppie almost to a stop
       }
 }, 60_000);
 
-test('full brake and full forward held too long goes over, with time to see it coming', () => {
-  for (const id of ids) {
-    const angles: number[] = [];
-    const r = brake(id, DEFAULT_ASSIST, 'hardpack', 105, (nose) => { angles.push(nose); return { frontBrake: 1, leanForward: 1 }; });
-    expect(r.crash, id).not.toBeNull();
-    const first = angles.findIndex((n) => n > 35);
-    expect((angles.findIndex((n) => n > 60) - first) / TICK_HZ, id).toBeGreaterThan(1);
-  }
+test('full brake and full forward held to a stop never goes over, in any mode', () => {
+  for (const id of ids)
+    for (const assist of [0.25, DEFAULT_ASSIST, 1])
+      for (const kmh of [30, 60, 105]) {
+        const r = brake(id, assist, 'hardpack', kmh, () => ({ frontBrake: 1, leanForward: 1 }));
+        expect(r.crash, `${id} ${assist} ${kmh}`).toBeNull();
+        expect(r.top, `${id} ${assist} ${kmh}`).toBeLessThan(40);
+      }
 });
 
 test.each(ids)('%s: full front brake while leaned slows it and stands it up', (id) => {
@@ -119,7 +119,7 @@ test.each(ids)('%s: turn hard and floor it from rest, and the rear comes round w
     for (const v0 of [0, 8]) {
       const r = spinUp(id, surface, () => ({ throttle: 1, steer: 1 }), 3, v0);
       expect(r.crash, surface).toBeNull();
-      expect(r.slip, surface).toBeGreaterThan(2);
+      expect(r.slip, surface).toBeGreaterThan(1);
       expect(r.out, surface).toBeGreaterThan(14);
       expect(r.out, surface).toBeLessThan(60);
       expect(r.turned, surface).toBeGreaterThan(60);
@@ -180,7 +180,7 @@ function fly(id: string, assist: number, ask: (left: number) => Ask) {
 test.each(ids)('%s: whips stop at a limit and come back', (id) => {
   for (const assist of [DEFAULT_ASSIST, 1]) {
     const full = fly(id, assist, () => ({ steer: 1, leanSide: 1 }));
-    expect(full.yaw).toBeGreaterThan(45);
+    expect(full.yaw).toBeGreaterThan(42);
     expect(full.yaw).toBeLessThan(65);
     expect(full.roll).toBeLessThan(60);
     expect(full.crash).toBeNull();

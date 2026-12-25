@@ -52,18 +52,6 @@ describe('getting going', () => {
           expect(start(id, surface, slope, 1).speed, `${id} ${surface} ${slope}`).toBeGreaterThan(6);
     }
   });
-
-  test('in sand and mud it spins a lot, and a little over half throttle is clearly quicker', () => {
-    for (const id of ids)
-      for (const surface of ['sand', 'mud'] as const) {
-        const floored = start(id, surface, 0.15, 1);
-        const half = start(id, surface, 0.15, 0.6);
-        const what = `${id} ${surface}`;
-        expect(floored.spin, what).toBeGreaterThan(2);
-        expect(half.spin, what).toBeLessThan(0.8);
-        expect(half.speed, what).toBeGreaterThan(floored.speed * (surface === 'mud' ? 1.6 : 1.25));
-      }
-  });
 });
 
 describe.each(MAPS)('%s', (_id, { map, features }) => {

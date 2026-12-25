@@ -31,8 +31,8 @@ test.each([...BIKES.keys()])('%s: caught, held and dropped', (id) => {
   for (const assist of [DEFAULT_ASSIST, 1]) {
     const shut = lift(bike(assist, undefined, id), 45, {});
     const forward = lift(bike(assist, undefined, id), 45, { leanForward: 1 });
-    const brake = lift(bike(assist, undefined, id), 58, { rearBrake: 1 });
-    note(`${id}, assist ${assist}: front down after ${shut.down.toFixed(2)} s from 45 deg (max ${shut.max.toFixed(0)}), weight forward ${forward.down.toFixed(2)} s, rear brake from 58 deg ${brake.down.toFixed(2)} s; rises at ${shut.fastest.toFixed(0)} deg/s at most`);
+    const brake = lift(bike(assist, undefined, id), 48, { rearBrake: 1 });
+    note(`${id}, assist ${assist}: front down after ${shut.down.toFixed(2)} s from 45 deg (max ${shut.max.toFixed(0)}), weight forward ${forward.down.toFixed(2)} s, rear brake from 48 deg ${brake.down.toFixed(2)} s; rises at ${shut.fastest.toFixed(0)} deg/s at most`);
     for (const r of [shut, forward, brake]) {
       expect(r.crash).toBeNull();
       expect(r.reached).toBeGreaterThan(0);
@@ -71,25 +71,31 @@ test.each([...BIKES.keys()])('%s: a rider 0.25 s behind, with coarse inputs, hol
   }
 });
 
-test.each([...BIKES.keys()])('%s: letting go settles on two wheels, or past the balance point goes over; it never parks', (id) => {
-  // It once parked at 73 degrees.
-  for (const from of [50, 60, 70, 76]) {
+test.each([...BIKES.keys()])('%s: letting go settles on two wheels; it never parks', (id) => {
+  for (const from of [30, 40, 48]) {
     const r = lift(bike(DEFAULT_ASSIST, undefined, id), from, {});
-    if (from <= 60) expect(r.crash, `${from} deg`).toBeNull();
-    if (r.crash === null) expect(r.down, `${from} deg`).toBeGreaterThan(0);
+    expect(r.crash, `${from} deg`).toBeNull();
+    expect(r.down, `${from} deg`).toBeGreaterThan(0);
     expect(r.down, `${from} deg`).toBeLessThan(2);
   }
 });
 
-test.each([...BIKES.keys()])('%s: everything back and flat out still goes over, with time to see it coming', (id) => {
-  const b = bike(DEFAULT_ASSIST, undefined, id);
-  b.start(0, 20 / 3.6);
-  let warning = 0;
-  for (let t = 0; t < 6 && !b.sim.view.crashed; t += DT) {
-    b.step({ throttle: 1, leanForward: -1 });
-    if (b.pitch > 45 * DEG) warning += DT;
+test.each([...BIKES.keys()])('%s: everything back and flat out holds at the balance point, in every mode, and comes down after', (id) => {
+  for (const assist of [0.25, DEFAULT_ASSIST, 1]) {
+    const b = bike(assist, undefined, id);
+    b.start(0, 20 / 3.6);
+    let most = 0;
+    for (let t = 0; t < 8 && !b.sim.view.crashed; t += DT) {
+      b.step({ throttle: 1, leanForward: -1 });
+      most = Math.max(most, b.pitch / DEG);
+    }
+    note(`${id}, assist ${assist}: flat out holds ${most.toFixed(0)} deg at most`);
+    expect(b.sim.crashReason).toBeNull();
+    expect(most).toBeGreaterThan(40);
+    expect(most).toBeLessThan(75);
+    let down = false;
+    for (let t = 0; t < 2; t += DT) down = b.step({}).telemetry.frontGrounded;
+    expect(down).toBe(true);
+    expect(b.sim.crashReason).toBeNull();
   }
-  note(`${id}: over after ${warning.toFixed(1)} s above 45 deg`);
-  expect(b.sim.crashReason).toBe('loop-out');
-  expect(warning).toBeGreaterThan(0.6);
 });

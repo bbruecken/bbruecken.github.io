@@ -15,7 +15,7 @@ import { bike, cruise } from './sim-rider.ts';
 
 const DT = 1 / 60;
 const wheel = (over: Partial<WheelSample> = {}): WheelSample =>
-  ({ grounded: true, compression: 0.1, travel: 0.3, gripUsed: 0.2, slip: 0, slipAngle: 0, ...over });
+  ({ grounded: true, compression: 0.1, travel: 0.3, slip: 0, slipAngle: 0, ...over });
 const sample = (over: Partial<BikeSample> = {}): BikeSample => ({
   crashed: false, speed: 12, closing: 0, front: wheel(), rear: wheel(),
   engine: { kind: 'gas', rpm: 7000, limitRpm: 12000 }, throttle: 0.3, ...over,
@@ -32,7 +32,7 @@ const silent = (l: RumbleLevel[]) => peak(l, 'strong') === 0 && peak(l, 'weak') 
 describe('mixer', () => {
   test('steady riding is silent, and so is standing still', () => {
     expect(silent(feed(createMixer(), sample(), 2))).toBe(true);
-    const stopped = sample({ speed: 0, rear: wheel({ gripUsed: 1, slipAngle: 0.5 }) });
+    const stopped = sample({ speed: 0, rear: wheel({ slipAngle: 0.5 }) });
     expect(silent(feed(createMixer(), stopped, 1))).toBe(true);
   });
 
@@ -65,17 +65,18 @@ describe('mixer', () => {
     expect(silent(feed(m, sample(), 0.3))).toBe(true);
   });
 
-  test('grip warning rises before the slide, then a spin and a locked front differ', () => {
-    const weak = (rear: Partial<WheelSample>) => peak(feed(createMixer(), sample({ rear: wheel(rear) }), 0.5), 'weak');
-    const levels = [0.5, 0.75, 0.85, 0.97].map((gripUsed) => weak({ gripUsed }));
-    expect(levels[0]).toBe(0);
-    expect(levels[1]!).toBeGreaterThan(0);
-    expect(levels[2]!).toBeGreaterThan(levels[1]!);
-    expect(weak({ gripUsed: 1, slip: 0.8 })).toBeGreaterThan(levels[3]!);
-    expect(weak({ gripUsed: 1, slipAngle: 0.4 })).toBeGreaterThan(levels[3]!);
+  test('the right body hums gently, a slide drowns it, and a spin and a locked front differ', () => {
+    const weak = (over: Partial<BikeSample>) => peak(feed(createMixer(), sample(over), 0.5), 'weak');
+    expect(weak({ bodyRight: 0.2 })).toBe(0);
+    const [some, full] = [weak({ bodyRight: 0.6 }), weak({ bodyRight: 1 })];
+    expect(some).toBeGreaterThan(0);
+    expect(full).toBeGreaterThan(some);
+    expect(full).toBeLessThan(0.2);
+    expect(weak({ rear: wheel({ slip: 0.8 }) })).toBeGreaterThan(full);
+    expect(weak({ rear: wheel({ slipAngle: 0.4 }) })).toBeGreaterThan(full);
 
-    const spin = feed(createMixer(), sample({ rear: wheel({ slip: 1, gripUsed: 1 }) }), 1).slice(12);
-    const lock = feed(createMixer(), sample({ front: wheel({ slip: -1, gripUsed: 1 }) }), 1).slice(12);
+    const spin = feed(createMixer(), sample({ rear: wheel({ slip: 1 }) }), 1).slice(12);
+    const lock = feed(createMixer(), sample({ front: wheel({ slip: -1 }) }), 1).slice(12);
     expect(peak(spin, 'strong')).toBe(0);
     expect(Math.min(...spin.map((l) => l.weak))).toBeGreaterThan(0.5); // steady
     expect(Math.min(...lock.map((l) => l.weak))).toBe(0); // judders
@@ -125,7 +126,7 @@ describe('mixer', () => {
 
   test('levels stay within 0 to 1 on nonsense', () => {
     const bad = sample({
-      speed: NaN, closing: Infinity, front: wheel({ compression: NaN, travel: 0, gripUsed: NaN, slip: Infinity }),
+      speed: NaN, closing: Infinity, front: wheel({ compression: NaN, travel: 0, slip: Infinity }),
     });
     const m = createMixer({ engine: () => true });
     for (const s of [sample(), air(), bad, bad, sample()]) {
@@ -154,7 +155,7 @@ describe('mixer on the real sim', () => {
   const throttle = (v: number) => (speed: number) => ({ throttle: cruise({ speed } as never, v) });
   const mean = (l: RumbleLevel[], k: keyof RumbleLevel) => l.reduce((a, x) => a + x[k], 0) / l.length;
 
-  test('hands-off cruise, whoops, front lock and rear skid are each distinct', () => {
+  test('hands-off cruise, whoops, front brake and rear skid are each distinct', () => {
     const flat = ride(flatGround(), 0, 12, 3, throttle(12)).out;
     expect(silent(flat)).toBe(true);
 
@@ -162,17 +163,16 @@ describe('mixer on the real sim', () => {
     expect(peak(whoops, 'strong')).toBeGreaterThan(0.25);
     expect(mean(whoops, 'strong')).toBeGreaterThan(mean(whoops, 'weak'));
 
-    const skid = ride(flatGround(), 0, 15, 2, (_v, t) => ({ rearBrake: t > 0.3 ? 1 : 0 })).out.slice(60);
-    expect(peak(skid, 'strong')).toBe(0);
+    // A skid takes the stick over.
+    const skid = ride(flatGround(), 0, 15, 2, (_v, t) => ({ rearBrake: t > 0.3 ? 1 : 0, steer: 1 })).out.slice(60, 90);
+    expect(peak(skid, 'strong')).toBeLessThan(0.1);
     expect(Math.min(...skid.map((l) => l.weak))).toBeGreaterThan(0.2);
 
-    // Upright the assist keeps the front rolling; held on in a deep lean it lets go.
+    // Brakes never lock the front, also in a deep lean: no judder for it.
     const front = ride(flatGround(), 0, 12.5, 3, (v, t) => ({
       steer: 1, ...(t > 1.5 ? { frontBrake: 1 } : throttle(12.5)(v)),
     })).out.slice(90);
-    expect(peak(front, 'strong')).toBeGreaterThan(0.2);
-    expect(peak(front, 'weak')).toBeGreaterThan(0.6);
-    expect(front.filter((l) => l.weak === 0).length).toBeGreaterThan(10);
+    expect(peak(front, 'strong')).toBeLessThan(0.1);
   });
 
   test('reading for vibration does not change the ride', () => {
