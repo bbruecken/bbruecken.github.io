@@ -106,6 +106,8 @@ describe.skipIf(!python)('things broken, shared', () => {
   it('the host keeps the list: first come first served, all of it for those who come late, none after a new race', async () => {
     await sleep(150);
     const a = await joinRoom('A', { map: 'test-track' }), b = await joinRoom('B');
+    // Coming in with another map sets the world up again: let that go out first.
+    await sleep(150);
     const { w } = last(a);
     expect(w).toBeGreaterThan(0);
     a.send({ t: 'broke', w, list: [5, 1, 10, 40, 6, 2, 0, 0] });
@@ -127,10 +129,8 @@ describe.skipIf(!python)('things broken, shared', () => {
     a.send({ t: 'setup', mode: 'race', map: 'test-track', laps: 1 });
     a.send({ t: 'start' });
     await until(() => c.room!.phase !== 'lobby');
-    // Before anyone can ride, so that nobody races in yesterday's mess.
-    await until(() => last(c).w === w + 1);
-    expect(last(c)).toMatchObject({ w: w + 1, all: true, list: [] });
-    expect(['lobby', 'countdown']).toContain(last(c).phase);
+    // Before the countdown, so that nobody lines up in yesterday's mess.
+    expect(last(c)).toMatchObject({ w: w + 1, all: true, list: [], phase: 'lobby' });
     for (const p of [a, b, c]) p.send({ t: 'bye' });
     await sleep(100);
   });
