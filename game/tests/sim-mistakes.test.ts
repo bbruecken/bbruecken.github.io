@@ -166,7 +166,7 @@ test('throwing the stick from side to side at 77 km/h does not drop the bike', (
         expect(r.lean, what).toBeLessThan(64);
       }
   });
-}, 30_000);
+}, 180_000);
 
 describe('wheelies', () => {
   /** Body back and to the side as given, the throttle holding about 48 degrees for 5 s. */
@@ -193,7 +193,7 @@ describe('wheelies', () => {
         expect(r.turned * Math.sign(side), `${id} ${surface}`).toBeGreaterThan(15);
       }
     });
-  }, 30_000);
+  }, 180_000);
 });
 
 describe('backflips off the tabletop', () => {

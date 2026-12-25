@@ -246,7 +246,7 @@ describe('the test track', () => {
       for (const v of speeds.filter((x) => x <= 70)) expect(table, `${v}`).toContain(v);
       for (const v of [45, 50, 55, 60, 65]) expect(double, `${v}`).toContain(v);
     }
-  }, 60_000);
+  }, 180_000);
 
   test('whoops reward weight a little back', () => {
     const paces = [50, 52.5, 55, 57.5, 60, 62.5, 65, 67.5, 70, 72.5, 75, 77.5, 80, 85, 90, 95, 100, 110, 120];

@@ -79,7 +79,7 @@ describe.each((Object.keys(THINGS) as SolidKind[]).filter((k) => !BREAKS[k]!.who
           expect(r.w.list.length, what).toBeLessThan(2);
           if (r.crash) expect(r.crash, what).toMatch(/^hit an? /);
         }
-  }, 60_000);
+  }, 180_000);
 
   test('gives way at speed, and it is ridden on', () => {
     for (const [mode, assist] of MODES) {

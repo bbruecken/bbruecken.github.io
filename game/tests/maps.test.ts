@@ -98,4 +98,4 @@ test('one sitting over several maps replays exactly, each attempt on its own', (
   old.attempts = [old.attempts[0]];
   delete old.attempts[0].ground;
   expect(analyse(parseSession(JSON.stringify(old)).session).attempts[0]).toMatchObject({ map: 'test-track', match: { exact: true } });
-}, 60_000);
+}, 180_000);

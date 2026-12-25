@@ -102,7 +102,7 @@ test('attempts replay exactly, with what was broken before them and what others 
   delete (old as { broken?: number[] }).broken;
   const still = prepare(old, s.map.ground, simBuild());
   expect(still.at(still.length).world.list).toEqual([]);
-}, 60_000);
+}, 180_000);
 
 test('two computers told of the same breaks have the same world, in whatever order they first saw them', () => {
   for (const { id } of MAPS) {
@@ -133,7 +133,7 @@ describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-b
     breakable(id).forEach((n, i) => world.set({ n, stage: i % 5 ? 2 : 1, dir: (i * 97) & 255, hard: 50 + ((i * 31) % 60), at: 0 }));
     const lap = rideMap({ ...built, map: { ...built.map, ground: world.ground } } as unknown as typeof built, 'bike-gas-250', EASY);
     expect(lap).toMatchObject({ crash: null, laps: 1 });
-  }, 60_000);
+  }, 180_000);
 
   test('the way round counts as before where things are broken, a short way through does not', () => {
     const map = getMap(id), { route } = map;

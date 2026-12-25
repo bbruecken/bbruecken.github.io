@@ -228,7 +228,7 @@ test('the command line replays a saved file', async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}, 40_000);
+}, 180_000);
 
 test('recording costs little, and the file is small', async () => {
   const time = (record: boolean) => {

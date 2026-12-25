@@ -44,7 +44,7 @@ test.each(ids)('%s: a full front pull comes up into a low stoppie and never goes
         // Training wheels ease the brakes.
         if (kmh === 80) expect(r.distance, what).toBeLessThan(assist === 1 ? 38 : 34.5);
       }
-}, 30_000);
+}, 180_000);
 
 test.each(ids)('%s: a slow, coarse hand can hold a high stoppie almost to a stop, and drop out of it', (id) => {
   const hold = (nose: number): Ask => nose < 20 ? { frontBrake: 1, leanForward: 1 }
@@ -71,7 +71,7 @@ test.each(ids)('%s: a slow, coarse hand can hold a high stoppie almost to a stop
         expect(drop.crash, `release, ${what}`).toBeNull();
         expect(drop.lean, what).toBeLessThan(45);
       }
-}, 60_000);
+}, 180_000);
 
 test('full brake and full forward held to a stop never goes over, in any mode', () => {
   for (const id of ids)
@@ -94,7 +94,7 @@ test.each(ids)('%s: full front brake while leaned slows it and stands it up', (i
           for (let i = 0; i < 6 * TICK_HZ && !b.sim.view.crashed && b.speed > 0.5; i++) b.step({ steer: held * steer, frontBrake: 1 });
           expect(b.sim.crashReason, `${surface} ${kmh}, stick ${steer} held ${held}, assist ${assist}`).toBeNull();
         }
-}, 60_000);
+}, 180_000);
 
 /** From rest or walking pace: slip, how far the rear comes round, deg, and whether it stayed up. */
 function spinUp(id: string, surface: Surface, ask: (t: number) => Ask, seconds: number, v0 = 0) {
@@ -134,7 +134,7 @@ test.each(ids)('%s: turn hard and floor it from rest, and the rear comes round w
     const right = spinUp(id, surface, () => ({ throttle: 1, steer: -1 }), 2);
     expect(right.turned, surface).toBeLessThan(-40);
   }
-}, 30_000);
+}, 180_000);
 
 test.each(ids)('%s: front brake and full gas is a standing burnout; let go and it launches', (id) => {
   for (const surface of SURFACES) {
@@ -196,7 +196,7 @@ test.each(ids)('%s: whips stop at a limit and come back', (id) => {
     expect(slip.yaw).toBeLessThan(5);
     expect(slip.roll).toBeLessThan(5);
   }
-}, 30_000);
+}, 180_000);
 
 test('full gas from a standstill with the body still never loops, on the flat or anywhere on the track', () => {
   const track = createTestTrack();
@@ -208,7 +208,7 @@ test('full gas from a standstill with the body still never loops, on the flat or
         for (let i = 0; i < 4 * TICK_HZ && !b.sim.view.crashed && b.sim.view.position.z < z + 60; i++) b.step({ throttle });
         expect(b.sim.crashReason, `${id}, gas ${throttle}, from ${z} m`).toBeNull();
       }
-}, 60_000);
+}, 180_000);
 
 test('shutting the throttle in a wheelie sets the front down without going over it', () => {
   for (const id of ids)

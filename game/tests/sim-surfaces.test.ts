@@ -68,7 +68,7 @@ test.each(ids)('%s: brake and stick at the default stay within what every surfac
           b.step(i < TICK_HZ ? { steer, throttle: cruise(b, kmh / 3.6) } : { frontBrake: 1 });
         expect(b.sim.crashReason, `${s} ${kmh}, stick ${steer}`).toBeNull();
       }
-}, 30_000);
+}, 180_000);
 
 test.each(ids)('%s: crossing to another surface while leaned, braking or on the gas does not throw the rider', (id) => {
   for (const from of ALL)

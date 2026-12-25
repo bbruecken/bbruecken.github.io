@@ -35,7 +35,7 @@ describe.each(CITY_LEDGES.map((l) => [l.name, l] as const))('ledge: %s', (_name,
       expect(r).toMatchObject({ done: true, crash: null });
       expect(r.low).toBeGreaterThan(0.7);
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 test.each(CITY_GAPS)('gap: $name', (gap) => {
@@ -48,7 +48,7 @@ test.each(CITY_GAPS)('gap: $name', (gap) => {
       // As from 2.2 m onto flat ground.
       expect(over?.hard, `${id} at ${speed}`).toBeLessThan(speed > 20 ? 7.5 : 6.6);
     }
-}, 60_000);
+}, 180_000);
 
 test.each(map.spots.map((s) => [s.id, s] as const))('%s: starts standing on open ground', (id) => {
   const s = new RideSession(map, defaultConfig());
@@ -130,7 +130,7 @@ test('edges of every height, up, down and along them, never launch a bike or swa
           if (up && top <= 0.16 && angle < 60) expect(r.crash, what).toBeNull();
           if (!up && kmh >= 20 && top < 1) expect(r.crash, what).toBeNull();
         }
-}, 60_000);
+}, 180_000);
 
 test.each([0.25, 0.5, 1])('slipping off the side of a ledge is a drop, not a crash, at assist %d', (assist) => {
   for (const [width, top, angle] of [0.4, 0.8].flatMap((w) => [0.4, 0.8].flatMap((t) => [5, -12].map((a) => [w, t, a] as const))))

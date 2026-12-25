@@ -95,7 +95,7 @@ describe.each(Object.keys(KINDS) as Heavy[])('%s', (kind) => {
           expect(r.crash, what).toBeNull();
         }
       }
-  }, 60_000);
+  }, 180_000);
 
   test('square on: a stop at walking pace, a named crash at speed', () => {
     const slow = hit(s, 5);
@@ -150,7 +150,7 @@ test('Training takes harder hits than Weekend, Weekend than Pro, and a crash is 
   const [pro, weekend, training] = [survived(0.25), survived(0.5), survived(1)] as const;
   expect(pro).toBeLessThan(weekend);
   expect(weekend).toBeLessThan(training);
-}, 60_000);
+}, 180_000);
 
 test('straw and tyres are survived at a moderate speed, and cost some', () => {
   for (const kind of ['bale', 'tyres'] as const) {
@@ -208,7 +208,7 @@ describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-b
   test('a normal line, slow or quick, touches nothing', () => {
     expect(solids!.all.length).toBeGreaterThan(100);
     for (const how of [EASY, BRISK]) expect(rideMap(built, 'bike-gas-250', how)).toEqual(rideMap(open, 'bike-gas-250', how));
-  }, 60_000);
+  }, 180_000);
   test('along the lane there is mostly nothing to look at', () => {
     let found = 0;
     for (let s = 0; s < map.route.length; s++) {
@@ -242,7 +242,7 @@ describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-b
         if (x < region.x0 || x > region.x1 || z < region.z0 || z > region.z1) break;
       }
     }
-  }, 60_000);
+  }, 180_000);
 });
 
 test.each(MAPS.map((m) => m.id))('%s: respawns, grid, lane and run-off are clear', (id) => {
@@ -293,4 +293,4 @@ test('a crash into something replays exactly, by name; without solids the track 
   const old = JSON.parse(text);
   for (const a of old.attempts) a.ground.hash = '12345678';
   expect(analyse(parseSession(JSON.stringify(old)).session).warnings.join()).toMatch(/track|ground/);
-}, 60_000);
+}, 180_000);

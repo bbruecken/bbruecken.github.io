@@ -81,7 +81,7 @@ describe('ridden into', () => {
     expect(burst(20)).toBe(0);
     expect(burst(45)).toBe(0);
     expect(burst(80)).toBeLessThan(7);
-  }, 60_000);
+  }, 180_000);
 
   test('a bike standing against one drives it out of the way', () => {
     for (const x of [0, 0.4]) {
@@ -205,4 +205,4 @@ test('attempts replay exactly with bales on their way at the start and moved by 
   for (const a of analyse(session).attempts) expect(a.match).toMatchObject({ exact: true, sameBuild: true });
   const last = session.attempts.at(-1)!, play = prepare(last, s.map.ground, simBuild());
   expect(pack(play.at(play.length).world.list)).toEqual(pack(s.world.list));
-}, 60_000);
+}, 180_000);

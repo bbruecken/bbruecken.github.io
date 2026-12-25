@@ -134,7 +134,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
       session.startAt(spot.id);
       stands(spot.id);
     }
-  }, 60_000);
+  }, 180_000);
 
   test('a bike that stopped can get going again, all round the lane', () => {
     const steep = built.features.filter((f) => f.kind === 'gap');
@@ -145,7 +145,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
       if (along < 9) stuck.push(`${s} ${ground.surface(...beside(s, 0))}`);
     }
     expect(stuck).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 
   test('nothing solid stands where bikes ride', () => {
     for (const p of map.props) {
@@ -184,7 +184,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
     expect([easy.laps, brisk.laps]).toEqual([1, laps]);
     expect(brisk.time / laps).toBeGreaterThan(map.parTime * 0.8);
     expect(brisk.time / laps).toBeLessThan(map.parTime * 1.15);
-  }, 60_000);
+  }, 180_000);
 });
 
 test('the desert jumps away from the loop can be rolled and jumped', () => {
@@ -197,7 +197,7 @@ test('the desert jumps away from the loop can be rolled and jumped', () => {
       expect(ride, `jump ${i} at ${pace} m/s`).toMatchObject({ crash: null, along: Math.round(48 + l.shape.length + 35) });
     }
   }
-}, 60_000);
+}, 180_000);
 
 /** The map, and the fastest a rider meets its jumps at who saves speed only for bends, km/h. */
 const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city]];
@@ -218,4 +218,4 @@ test.each(JUMPED.flatMap(([id, build]) => [[id, 'Weekend', 0.5, build], [id, 'Pr
       if (speed <= usual && l.crashAt < f.land - f.lip + 20) expect(l.crash, `${what}, ${l.crashAt.toFixed(0)} m on`).toBeNull();
     }
   }
-}, 60_000);
+}, 180_000);

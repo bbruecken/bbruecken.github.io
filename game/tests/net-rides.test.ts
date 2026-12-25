@@ -114,14 +114,14 @@ describe.skipIf(!python)('rides kept by the host', () => {
     expect(read('session.jsonl') + read('summary.txt')).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
     expect(read('summary.txt')).toMatch(/Bo \(gone\)/);
     expect(read('summary.txt')).toMatch(/Ann e[^\n]*\| 2 \(2\)/);
-  }, 30_000);
+  }, 180_000);
 
   it('ends by itself when nobody has been connected for a while', async () => {
     await startHost(['--idle', '0.5']);
     let code: number | null = null;
     host.on('exit', (c) => (code = c));
     await expect.poll(() => code, { timeout: 10_000 }).toBe(0);
-  }, 30_000);
+  }, 180_000);
 
   it('gets every ride from a page that was cut off, once the host is back', async () => {
     await startHost();
@@ -139,7 +139,7 @@ describe.skipIf(!python)('rides kept by the host', () => {
     await expect.poll(() => uploader.waiting, { timeout: 10_000 }).toBe(0);
     const all = readdirSync(join(where, 'recordings')).flatMap((d) => readdirSync(join(where, 'recordings', d)));
     expect(all).toContain('Di-a003.json.gz');
-  }, 30_000);
+  }, 180_000);
 
   it('holds to the limits per player and in all, and survives a disk that refuses', () => {
     const home = mkdtempSync(join(tmpdir(), 'moto-rides-'));

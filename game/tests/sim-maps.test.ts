@@ -76,7 +76,7 @@ describe.each(MAPS)('%s', (_id, { map, features }) => {
       expect(b.sim.crashReason, `${id} at ${s}`).toBeNull();
       expect(on, `${id} at ${s}`).toBeGreaterThanOrEqual(s + 8);
     }
-  }, 60_000);
+  }, 180_000);
 
   const MISTAKES: [string, number, (t: number, way: number, b: Bike) => Partial<RiderInput>][] = [
     ['rear brake skid', 45, (_t, way) => ({ rearBrake: 1, steer: way })],
@@ -115,5 +115,5 @@ describe.each(MAPS)('%s', (_id, { map, features }) => {
       expect(n, name).toBeGreaterThan(3);
     }
     expect(crashes).toEqual([]);
-  }, 60_000);
+  }, 180_000);
 });

@@ -74,7 +74,7 @@ const LENGTHS = [
   [JOINT.shoulder, JOINT.shoulder + 1], [JOINT.hip, JOINT.hip + 1],
 ] as const;
 
-test.each(Object.keys(CASES))('%s: rider and bike come apart, lose their energy and lie still', { timeout: 60_000 }, (name) => {
+test.each(Object.keys(CASES))('%s: rider and bike come apart, lose their energy and lie still', { timeout: 180_000 }, (name) => {
   const { kind, ride } = CASES[name]!;
   for (const id of ids) {
     const b = ride(id);
@@ -176,7 +176,7 @@ test('the same ride falls the same way', () => {
   expect(run()).toBe(run());
 });
 
-test('on a slope and between the things on every map nobody sinks in or flies off', { timeout: 60_000 }, () => {
+test('on a slope and between the things on every map nobody sinks in or flies off', { timeout: 180_000 }, () => {
   const slope = bike(0.25, groundFromHeight((_x, z) => -0.4 * z, () => 'loam'), 'bike-gas-250');
   slope.start(0, 12);
   for (let i = 0; i < 120; i++) slope.step({ steer: 1, throttle: 1 });

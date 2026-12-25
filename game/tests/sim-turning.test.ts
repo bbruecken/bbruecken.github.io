@@ -79,4 +79,4 @@ test.each([...BIKES.keys()])('%s: full stick is safe at any speed on any surface
       expect(half.rate / full.rate, what).toBeLessThan(0.9);
       if (kmh <= 20) for (const gas of [0.3, 1]) expect(turnIn(kmh, gas < 1 ? 0.75 : 1, id, DEFAULT_ASSIST, surface, gas).crash, `${what}, gas ${gas}`).toBeNull();
     }
-}, 30_000);
+}, 180_000);

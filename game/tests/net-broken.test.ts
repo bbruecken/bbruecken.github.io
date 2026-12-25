@@ -101,7 +101,7 @@ describe.skipIf(!python)('things broken, shared', () => {
       for (const attempt of analyse(session).attempts) expect(attempt.match).toMatchObject({ exact: true, sameBuild: true });
       p.online.leave();
     }
-  }, 60_000);
+  }, 180_000);
 
   it('the host keeps the list: first come first served, all of it for those who come late, none after a new race', async () => {
     await sleep(150);

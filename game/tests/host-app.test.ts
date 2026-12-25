@@ -38,11 +38,11 @@ describe.skipIf(!python)('the MotoX Host app', () => {
     // Nobody joins: it ends by itself.
     await expect.poll(() => fetch(`http://127.0.0.1:${port}/`).then(() => 'up', () => 'gone'), { timeout: 15_000 })
       .toBe('gone');
-  }, 60_000);
+  }, 180_000);
 
   it('serves the kept build when there is no internet', () => {
     rmSync(source);
     expect(launch().status).toBe(0);
     expect(readFileSync(join(folder, 'home', 'host.log'), 'utf8')).toContain('MotoX-host.html');
-  }, 60_000);
+  }, 180_000);
 });

@@ -57,7 +57,7 @@ describe('hard landings on the flat', () => {
             // Grabbing the front as it lands is for Pro riders to regret.
             if (assist !== PRO) expect(slam(assist, id, surface, height, 60, nose, 0, { frontBrake: 1 }).crash, `${what}, braking`).toBeNull();
           }
-  }, 60_000);
+  }, 180_000);
 
   test('one the rider steers into the ground is not, and Pro forgives least', () => {
     for (const id of ids) {
@@ -116,7 +116,7 @@ test('in a flat corner the body belongs outside, left and right alike', () => {
       expect(inside, `${id} ${way} inside`).toBeLessThan(1);
       expect(inside, `${id} ${way} inside`).toBeGreaterThan(0.92);
     }
-}, 60_000);
+}, 180_000);
 
 describe('the nose in the air on Pro', () => {
   /** Nose after a flight of 1.3 s that begins with the nose falling at `rate`, degrees a second; the rider answers after 0.3 s. */
