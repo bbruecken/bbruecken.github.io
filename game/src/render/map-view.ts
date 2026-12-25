@@ -48,7 +48,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(map, look, shared, backdrop);
   const flora = createFlora(look, shared, place);
-  const sky = createSky(look, shared, backdrop.seaward);
+  const sky = createSky(renderer, look, shared, backdrop.seaward);
   const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
   if (shafts) scene.add(shafts.mesh);
   scene.add(terrain.group, backdrop.group, props.group, flora.group, sky.mesh);

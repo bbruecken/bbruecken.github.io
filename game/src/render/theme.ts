@@ -23,13 +23,15 @@ export interface Look {
   /** 0 clear to 1 overcast. */
   clouds: number;
   cloud: number;
+  /** Thin ice clouds high up, 0 to 1. */
+  wisps: number;
   /** 1 / metres: how quickly the distance goes pale. */
   haze: number;
   /** Far hills, nearest first, and how high they stand. */
   hills: readonly number[];
   hillHeight: number;
-  /** 0 smooth hills, 1 a jagged treeline, 2 flat-topped mesas. */
-  hillKind: 0 | 1 | 2;
+  /** 0 fields and woods, 1 forest, 2 flat-topped rock, 3 a town. */
+  hillKind: 0 | 1 | 2 | 3;
   soil: Record<Surface, Tone>;
   /** Grass blades: at the root and at the tip. */
   grass: readonly [number, number];
@@ -54,8 +56,8 @@ const SOIL: Record<Surface, Tone> = {
 
 const BASE: Look = {
   sunHeading: 208, sunHeight: 34, sun: 0xffdfb0, sunPower: 4.1, skyLight: 0xb0cffc, bounce: 0x8a7050, skyPower: 1.02,
-  exposure: 0.95, zenith: 0x3b78bd, horizon: 0xcfdfe6, glow: 0xfff0d0, clouds: 0.5, cloud: 0xffffff, haze: 0.0026,
-  hills: [0x5f7a52, 0x7d9a86, 0xa3bbbb], hillHeight: 0.075, hillKind: 0,
+  exposure: 1.0, zenith: 0x2468b8, horizon: 0xcfdfe6, glow: 0xfff0d0, clouds: 0.5, cloud: 0xfffdf8, wisps: 0.5, haze: 0.0026,
+  hills: [0x5f7a52, 0x7d9a86, 0xa3bbbb], hillHeight: 0.085, hillKind: 0,
   soil: SOIL, grass: [0x47571f, 0xa3ad58], grassAmount: 1, leaves: [0x4c6230, 0x5c7038, 0x707d42],
   shafts: 0, indoors: false, sea: false,
 };
@@ -65,7 +67,7 @@ export const LOOKS: Record<Theme, Look> = {
   forest: {
     ...BASE,
     sunHeading: 222, sunHeight: 34, sun: 0xffd89c, sunPower: 4.7, skyLight: 0xa8c8ee, bounce: 0x6e6844, skyPower: 1.2, shafts: 0.42,
-    zenith: 0x4a86c0, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0042,
+    zenith: 0x3576b8, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0042,
     hills: [0x33482f, 0x546d56, 0x8aa199], hillHeight: 0.1, hillKind: 1,
     soil: {
       hardpack: [0x6d4e35, 0xa27a55], loam: [0x533a29, 0x7c573c], sand: [0xa88a5c, 0xd0b685],
@@ -76,7 +78,7 @@ export const LOOKS: Record<Theme, Look> = {
   desert: {
     ...BASE,
     sunHeading: 236, sunHeight: 30, sun: 0xffd092, sunPower: 4.6, skyLight: 0xb0c8ea, bounce: 0xb07c50, skyPower: 0.92,
-    zenith: 0x2f6fb8, horizon: 0xf0d9b8, glow: 0xffe0a8, clouds: 0.22, haze: 0.0022,
+    zenith: 0x1f62b4, horizon: 0xf0d9b8, glow: 0xffe0a8, clouds: 0.22, wisps: 0.9, haze: 0.0022,
     hills: [0xa8623e, 0xc08a66, 0xd8b498], hillHeight: 0.09, hillKind: 2,
     soil: {
       hardpack: [0xa06a42, 0xd29a68], loam: [0x84502f, 0xb67a4c], sand: [0xc89a60, 0xecc792],
@@ -88,7 +90,7 @@ export const LOOKS: Record<Theme, Look> = {
     ...BASE,
     sunHeading: 215, sunHeight: 42, sun: 0xfff0d6, sunPower: 3.8, skyLight: 0xb0d8ff, bounce: 0xa89468, skyPower: 1.35,
     zenith: 0x2a78c8, horizon: 0xd2ecf4, glow: 0xfff4da, clouds: 0.42, haze: 0.0022,
-    hills: [0x5c8054, 0x86a894, 0xaccac8], hillHeight: 0.07, hillKind: 0, sea: true,
+    hills: [0x5c8054, 0x86a894, 0xaccac8], hillHeight: 0.08, hillKind: 0, sea: true,
     soil: {
       hardpack: [0x8a6c4c, 0xc2a27a], loam: [0x5e4229, 0x8e6642], sand: [0xc8ac76, 0xf0daa8],
       mud: [0x3c2c20, 0x66503a], grass: [0x546a2c, 0x8c9a4c], concrete: CONCRETE,
@@ -99,7 +101,7 @@ export const LOOKS: Record<Theme, Look> = {
     ...BASE,
     // Not a sun but the bank of floodlights that throws the clearest shadow.
     sunHeading: 215, sunHeight: 56, sun: 0xfff6ea, sunPower: 4.3, skyLight: 0xd4deff, bounce: 0x6e5a48, skyPower: 1.05,
-    exposure: 0.95, zenith: 0x0b0e15, horizon: 0x1c202b, glow: 0x2a3046, clouds: 0, cloud: 0x000000, haze: 0.0016,
+    exposure: 0.95, zenith: 0x0b0e15, horizon: 0x1c202b, glow: 0x2a3046, clouds: 0, cloud: 0x000000, wisps: 0, haze: 0.0016,
     hills: [], hillHeight: 0, indoors: true,
     soil: {
       hardpack: [0x7a5234, 0xb07c50], loam: [0x70452a, 0xac7047], sand: [0xb08c58, 0xdabc88],
@@ -110,8 +112,8 @@ export const LOOKS: Record<Theme, Look> = {
   city: {
     ...BASE,
     sunHeading: 226, sunHeight: 36, sun: 0xffe6c4, sunPower: 3.7, skyLight: 0xb8d0f0, bounce: 0x8a8680, skyPower: 1.3,
-    zenith: 0x4680be, horizon: 0xd6dcde, clouds: 0.45, haze: 0.0032,
-    hills: [0x767c86, 0x949ca6, 0xb4bcc4], hillHeight: 0.06, hillKind: 0,
+    zenith: 0x2f70bc, horizon: 0xd6dcde, clouds: 0.45, haze: 0.0032,
+    hills: [0x767c86, 0x949ca6, 0xb4bcc4], hillHeight: 0.07, hillKind: 3,
     // Its hard ground is paved.
     soil: { ...SOIL, hardpack: [0x6e6d69, 0x9e9b94] },
     grass: [0x466024, 0x9cac56], grassAmount: 0.6,

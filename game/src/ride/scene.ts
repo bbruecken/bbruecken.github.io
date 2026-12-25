@@ -1,5 +1,5 @@
 /** Draws a ride or a replay on a map. It only reads what it is given. */
-import { ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
@@ -10,6 +10,7 @@ import { createMapView, type MapView } from '../render/map-view.ts';
 import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createRiders, soil } from '../render/riders.ts';
 import { createRoost } from '../render/roost-layer.ts';
+import { useTone } from '../render/tone.ts';
 import { createShared } from '../render/shade.ts';
 import { rotate } from '../sim/math.ts';
 import type { GraphicsSettings } from './graphics.ts';
@@ -55,7 +56,7 @@ export class RideScene {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMapping = useTone();
     this.view = this.enter();
   }
 
