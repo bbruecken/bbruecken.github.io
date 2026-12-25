@@ -14,6 +14,7 @@ import { TICK_HZ } from '../contracts/sim.ts';
 import {
   add, addScaled, clamp, cross, dot, length, lerp, multiply, normalizeQuat, quatFromVector, rotate, scale, smoothstep, sub, unit, unrotate, vec,
 } from './math.ts';
+import { BODY, comeTo, frameOf, mirrored, POSED, POSES, type Pose } from './fall-pose.ts';
 import { distanceTo, OBSTACLES, outwards } from './obstacles.ts';
 import type { Breakage } from '../contracts/bike.ts';
 import { smash } from './breaks.ts';
@@ -39,15 +40,10 @@ const FOLLOW = [1.5, 1.15, 1.3, 1, 0.6, 0, 0.35, 0] as const;
 const MASS = [0.08, 0.2, 0.12, 0.12, 0.03, 0.02, 0.045, 0.025] as const;
 const RADIUS = [0.135, 0.11, 0.085, 0.1, 0.055, 0.05, 0.07, 0.08] as const;
 
-/** Lengths of the body, m; the same as those of the figure that is drawn. */
-export const BODY = { shoulder: 0.18, hip: 0.095, spine: 0.2, chest: 0.28, neck: 0.46, upperArm: 0.3, foreArm: 0.27, thigh: 0.435, shin: 0.425 } as const;
-
 /** Bones: from, to, length. */
 const BONES: (readonly [number, number, number])[] = [];
 /** No nearer and no further than this. */
 const RANGES: (readonly [number, number, number, number])[] = [];
-/** What the muscles pull towards: arms and legs in, chin and knees up. */
-const TUCK: (readonly [number, number, number])[] = [];
 {
   const L = BODY;
   BONES.push([J.shoulder, J.shoulder + 1, 2 * L.shoulder], [J.hip, J.hip + 1, 2 * L.hip]);
@@ -60,16 +56,15 @@ const TUCK: (readonly [number, number, number])[] = [];
       [J.hip + s, J.knee + s, L.thigh], [J.knee + s, J.foot + s, L.shin],
     );
     RANGES.push(
-      // The spine bends about 40 degrees and twists about 30.
-      [J.shoulder + s, J.hip + s, 0.42, 0.51], [J.shoulder + s, J.hip + o, 0.48, 0.575],
+      // The spine bends about 35 degrees and twists about 20.
+      [J.shoulder + s, J.hip + s, 0.43, 0.505], [J.shoulder + s, J.hip + o, 0.495, 0.565],
       [J.shoulder + s, J.hand + s, 0.17, 0.56], [J.hip + s, J.foot + s, 0.3, 0.85],
       [J.waist, J.elbow + s, 0.2, 9], [J.waist, J.hand + s, 0.17, 9], [J.head, J.hand + s, 0.19, 9], [J.head, J.elbow + s, 0.2, 9],
       [J.hand + s, J.hip + o, 0.14, 9], [J.hand + s, J.knee + o, 0.12, 9], [J.waist, J.knee + s, 0.3, 9],
       [J.elbow + s, J.hip + s, 0.14, 9], [J.foot + s, J.hip + o, 0.25, 9], [J.foot + s, J.knee + o, 0.15, 9],
     );
-    TUCK.push([J.shoulder + s, J.hand + s, 0.4], [J.hip + s, J.foot + s, 0.62], [J.waist, J.knee + s, 0.5], [J.waist, J.elbow + s, 0.32]);
   }
-  RANGES.push([J.head, J.waist, 0.38, 0.47], [J.knee, J.knee + 1, 0.15, 0.75], [J.foot, J.foot + 1, 0.16, 1.1],
+  RANGES.push([J.head, J.waist, 0.41, 0.47], [J.knee, J.knee + 1, 0.15, 0.62], [J.foot, J.foot + 1, 0.16, 0.8],
     [J.hand, J.hand + 1, 0.11, 9], [J.elbow, J.elbow + 1, 0.2, 9]);
 }
 
@@ -169,8 +164,21 @@ export class Fall {
   private crawling: Vec3 | null = null;
   /** Turning that bending the limbs back has given the whole, kg m2. */
   private readonly twist = new Float64Array(3);
+  /** What the muscles move each joint by in a tick, m. */
+  private readonly by = new Float64Array(3 * N);
   /** 0 while moving, towards 1 as the rider stops anywhere: the limbs go to rest too. */
   private spent = 0;
+  /** Seconds since anything of the rider touched the ground, and how fast the body turns, rad/s. */
+  private loose = 0;
+  private turns = 0;
+  /** The hardest the rider came down, m/s, and seconds since they lay still and came to. */
+  private worst = 0;
+  private awake = 0;
+  /** Left or right first, for this rider in this fall; and a little of their own in every pose, m. */
+  private readonly way: 1 | -1;
+  private readonly own: readonly number[];
+  /** Where the muscles hold the limbs now, seen from the body, m: a pose is gone over into, not jumped to. */
+  private readonly held = new Float64Array(3 * POSED.length);
   private readonly weight: number;
   /** Only the rider, for a bike that is moved by somebody else. */
   private readonly alone: boolean;
@@ -188,10 +196,13 @@ export class Fall {
     // or else to one that depends on the place, or both would balance on their noses.
     const lean = rotate(s.orientation, vec(1, 0, 0)).y;
     const side = Math.abs(lean) > 0.03 ? -Math.sign(lean) : Math.floor(10 * s.bikePosition.z + 7 * s.bikePosition.x) % 2 === 0 ? 1 : -1;
+    this.way = side > 0 ? 1 : -1;
+    // From the very numbers of the crash: the same fall is the same again, and no two are alike.
+    this.own = Array.from(this.held, (_, k) => 0.05 * Math.sin(91.7 * k + 37 * s.bikePosition.x + 53 * s.bikePosition.z + 11 * s.spin.z));
     const lurch = (roll: number, yaw: number) => rotate(s.orientation, vec(0, side * yaw, -side * roll));
     if (!alone) this.body.spin = add(s.spin, lurch(TUNING.fall.lurch[0]!, TUNING.fall.lurch[1]!));
     // Going down with the bike, a rider lets go and lies down on hip and shoulder.
-    const spin = add(scale(s.spin, s.kind === 'low side' ? TUNING.fall.layDown : 1), lurch(1.5 * TUNING.fall.lurch[0]!, 1.5 * TUNING.fall.lurch[1]!));
+    const turns = add(scale(s.spin, s.kind === 'low side' ? TUNING.fall.layDown : 1), lurch(1.5 * TUNING.fall.lurch[0]!, 1.5 * TUNING.fall.lurch[1]!));
     for (let k = 0, i = 0; k < STANCE.length; k++)
       for (let side = 0; side < (k < 2 ? 1 : 2); side++, i++) {
         const [x, y, z] = STANCE[k]!;
@@ -208,9 +219,18 @@ export class Fall {
       this.shape();
       this.comeOut();
     }
+    this.hold(1);
     // Turning as one with the bike, about the rider's own middle.
     const middle = this.middle(this.p);
     const thrown = this.letGo(s, side);
+    // Held back by the hands on the bars, a rider goes over them head first; with time to, on to the
+    // shoulders and into a roll, and in a short flight no further than hands and chest.
+    const across = rotate(s.orientation, vec(1, 0, 0));
+    const high = Math.max(0, middle.y - this.ground.height(middle.x, middle.z) - 0.4);
+    const flight = (thrown.y + Math.sqrt(thrown.y * thrown.y + 2 * G * high)) / G;
+    const O = TUNING.fall.over;
+    const over = s.kind === 'over the bars' ? smoothstep(3, 9, length(thrown)) * lerp(O.slow, clamp(O.turn / flight, O.slow, O.fast), smoothstep(0.4, 0.6, flight)) : 0;
+    const spin = addScaled(turns, across, Math.max(0, over - dot(turns, across)));
     for (let i = 0; i < N; i++) this.set(this.v, i, add(thrown, cross(spin, sub(this.get(this.p, i), middle))));
   }
 
@@ -290,7 +310,7 @@ export class Fall {
     const joints: Vec3[] = [];
     for (let i = 0; i < N; i++) joints.push(this.get(this.p, i));
     return {
-      kind: this.kind, joints, velocity: this.riderStill >= REST ? vec(0, 0, 0) : this.middle(this.v),
+      kind: this.kind, joints: this.awake > 0 ? comeTo(joints, this.awake, this.way, this.ground) : joints, awake: this.awake, velocity: this.riderStill >= REST ? vec(0, 0, 0) : this.middle(this.v),
       time: this.time, still: this.still, hits: this.hits, impact: this.impact,
     };
   }
@@ -314,6 +334,10 @@ export class Fall {
     if (!this.alone && !this.body.resting) hit = this.body.step(this.ground);
     this.crawl();
     if (this.riderStill < REST || this.bikeNear()) hit = Math.max(hit, this.move());
+    // They come to where they lie, later and slower after a hard one; pushed on by the bike they lie down again.
+    const W = TUNING.fall.wake, dazed = smoothstep(W.hard[0]!, W.hard[1]!, this.worst);
+    if (this.riderStill >= REST || (this.spent > 0.5 && this.loose === 0 && length(this.middle(this.v)) < 0.3)) this.awake += lerp(1, W.slow, dazed) * DT;
+    else this.awake = Math.max(0, this.awake - 3 * DT);
     if (hit > 2.2 && this.sinceHit > 0.1) {
       this.hits++;
       this.impact = hit;
@@ -397,10 +421,7 @@ export class Fall {
     for (let k = 0; k < 3 * N; k++) p[k]! += v[k]! * DT;
 
     const limp = smoothstep(0.15, F.limp, this.time);
-    const pull = lerp(0.0035, 0.00015, limp);
-    for (const [i, j, want] of TUCK) this.pull(i, j, want, pull);
-    // Then the legs stretch out and lie down.
-    if (limp > 0) for (const s of [0, 1]) this.pull(J.hip + s, J.foot + s, 0.82, 0.0015 * limp);
+    this.muscles();
     for (let pass = 0; pass < PASSES; pass++) {
       this.shape();
       this.keepOut();
@@ -410,7 +431,8 @@ export class Fall {
     for (let k = 0; k < 3 * N; k++) v[k] = (p[k]! - old[k]!) / DT;
     for (let i = 0; i < N; i++) this.clear[i]! -= 2 * DT * Math.hypot(v[3 * i]!, v[3 * i + 1]!, v[3 * i + 2]!);
     // Out before friction as well, or what it takes would be made up for.
-    this.bound(before);
+    const held0 = walls.length > 0;
+    this.bound(before + (held0 ? 0 : F.muscle.power * DT));
     let hardest = 0, load = 0;
     for (const c of walls) if (!c.bike) load += (m[c.i]! * c.pushed) / DT;
     for (const c of walls) {
@@ -421,11 +443,13 @@ export class Fall {
       this.rub(c, c.bike ? 1 : Math.min(1, (this.weight * (1.5 * Math.max(0, landing) + G * DT)) / load));
     }
     const held = walls.some((c) => c.pushed > 0);
+    this.loose = held ? 0 : this.loose + DT;
+    this.worst = Math.max(this.worst, hardest);
     this.settle(came);
-    this.calm(1 - Math.exp(-lerp(F.brace[0]!, F.brace[1]!, limp) * DT), held ? Math.exp(-F.tumble * DT) : 1);
+    this.calm(1 - Math.exp(-lerp(F.brace[0]!, F.brace[1]!, limp) * lerp(1, F.muscle.free, smoothstep(0.03, 0.15, this.loose)) * DT), held ? Math.exp(-F.tumble * DT) : 1);
 
     // Whatever the corrections put in comes out again.
-    const moving = this.bound(before);
+    const moving = this.bound(before + (held0 ? 0 : F.muscle.power * DT));
     const u = this.middle(v);
     const stopped = held && u.x * u.x + u.y * u.y + u.z * u.z < 0.4 && this.time > 0.6;
     this.spent = clamp(this.spent + (stopped ? 1.2 : -4) * DT, 0, 1);
@@ -436,6 +460,118 @@ export class Fall {
     this.riderStill = held && falling < 0.5 && moving < 0.5 * this.weight * slow * slow ? this.riderStill + DT : 0;
     if (this.riderStill >= REST) v.fill(0);
     return hardest;
+  }
+
+  // ---- Muscles ----
+
+  /** Goes over into the pose for what is happening, `share` of the way. */
+  private hold(share: number): void {
+    const { held, own, p } = this;
+    const c = this.middle(p), u = this.middle(this.v);
+    const { left, up, front } = frameOf((i) => this.get(p, i));
+    const n = this.ground.normal(c.x, c.z);
+    const high = Math.max(0, c.y - this.ground.height(c.x, c.z) - 0.3);
+    // Seconds until they are down.
+    const left_ = (u.y + Math.sqrt(u.y * u.y + 2 * G * high)) / G;
+    const air = smoothstep(0.02, 0.12, this.loose) * smoothstep(0.1, 0.35, high);
+    const far = smoothstep(0.3, 0.6, left_) * smoothstep(0.1, 0.3, this.time);
+    const speed = Math.sqrt(u.x * u.x + u.y * u.y + u.z * u.z);
+    const rolling = Math.max(smoothstep(2, 4.5, this.turns), 0.7 * (1 - smoothstep(0.12, 0.4, this.sinceHit))) * smoothstep(0.8, 2.5, speed);
+    const facing = dot(front, n), onBack = smoothstep(0.15, 0.6, facing), onFront = smoothstep(0.15, 0.6, -facing);
+    const onLeft = smoothstep(-0.3, 0.3, -dot(left, n));
+    const lies = (1 - air) * (1 - rolling), side = lies * (1 - onBack - onFront);
+    const mix: [Pose, number][] = [
+      [POSES.flail, air * far], [POSES.brace, air * (1 - far)], [POSES.curl, (1 - air) * rolling],
+      [this.way > 0 ? POSES.back : BACK, lies * onBack], [this.way > 0 ? POSES.front : FRONT, lies * onFront],
+      [POSES.side, side * onLeft], [SIDE, side * (1 - onLeft)],
+    ];
+    for (let k = 0; k < held.length; k++) {
+      let want = own[k]! * (k < 3 ? 0.3 : 1);
+      for (const [pose, w] of mix) if (w > 0) want += w * pose[(k / 3) | 0]![k % 3]!;
+      held[k]! += share * (want - held[k]!);
+    }
+    if (far * air > 0) {
+      // Arms go round and legs run, for as long as there is time to.
+      const t = 10 * this.time, w = share * air * far;
+      for (const [joint, phase, size] of FLAILS) {
+        held[3 * joint + 1]! += w * size * Math.sin(t + phase);
+        held[3 * joint + 2]! += w * size * Math.cos(t + phase);
+      }
+    }
+    // Sliding they work against it: push off, look for a hold, kick a little.
+    const busy = share * lies * smoothstep(1.5, 5, speed);
+    if (busy > 0)
+      for (const [joint, phase, size] of FLAILS) {
+        held[3 * joint + 1]! += busy * 0.7 * size * Math.sin(6 * this.time + phase);
+        held[3 * joint + 2]! += busy * 0.7 * size * Math.cos(4.3 * this.time + phase);
+      }
+    // Hands go to where the ground comes up, whichever way they face, and the head away from it.
+    const meet = share * air * (1 - far);
+    const to = unit(sub(scale(unit(u, UP), 0.5), n), UP);
+    const local = [dot(to, left), dot(to, up), dot(to, front)];
+    for (let s = 0; s < 2; s++) {
+      const way = s ? -1 : 1, near = 0.35 + 0.35 * smoothstep(-0.3, 0.5, way * local[0]!);
+      for (const [joint, reach] of [[1 + s, 0.27], [3 + s, 0.5]] as const) {
+        held[3 * joint]! += meet * near * (way * local[0]! * reach + 0.08 - held[3 * joint]!);
+        held[3 * joint + 1]! += meet * near * (local[1]! * reach - held[3 * joint + 1]!);
+        held[3 * joint + 2]! += meet * near * (Math.max(-0.1, local[2]! * reach) - held[3 * joint + 2]!);
+      }
+    }
+    // Heels go down to the ground however the back is bent.
+    for (let s = 0; s < 2 && lies * onBack > 0; s++) {
+      const foot = this.get(p, J.foot + s), sinks = share * lies * onBack * Math.max(0, foot.y - this.ground.height(foot.x, foot.z) - 0.1);
+      held[3 * (7 + s)]! -= sinks * (s ? -1 : 1) * dot(n, left);
+      held[3 * (7 + s) + 1]! -= sinks * dot(n, up);
+      held[3 * (7 + s) + 2]! -= sinks * dot(n, front);
+    }
+    const head = this.get(p, J.head), room = head.y - this.ground.height(head.x, head.z);
+    const off = share * 0.08 * (1 - smoothstep(0.16, 0.4, room)) * (1 - this.spent);
+    held[0]! += off * dot(n, left);
+    held[2]! += off * dot(n, front);
+  }
+
+  /** Pulls head, arms and legs towards the pose, without moving or turning the whole. */
+  private muscles(): void {
+    const { p, m, held } = this;
+    const M = TUNING.fall.muscle;
+    this.hold(1 - Math.exp(-M.quick * DT));
+    const { left, up, front, chest } = frameOf((i) => this.get(p, i));
+    // Tight until the first hits are over, easing then, and never gone: only at rest do they let be.
+    const tight = lerp(lerp(M.tight, M.easy, smoothstep(0.6, 1.8, this.time)), M.rest, this.spent);
+    const { by } = this;
+    by.fill(0);
+    let mx = 0, my = 0, mz = 0;
+    for (let k = 0; k < POSED.length; k++) {
+      const j = POSED[k]!, right = k > 0 && k % 2 === 0;
+      const from = k === 0 ? chest : this.get(p, (k < 5 ? J.shoulder : J.hip) + (right ? 1 : 0));
+      const x = (right ? -1 : 1) * held[3 * k]!, y = held[3 * k + 1]!, z = held[3 * k + 2]!;
+      const share = tight * (k === 0 ? 2 : 1);
+      const dx = share * (from.x + x * left.x + y * up.x + z * front.x - p[3 * j]!);
+      const dy = share * (from.y + x * left.y + y * up.y + z * front.y - p[3 * j + 1]!);
+      const dz = share * (from.z + x * left.z + y * up.z + z * front.z - p[3 * j + 2]!);
+      by[3 * j] = dx;
+      by[3 * j + 1] = dy;
+      by[3 * j + 2] = dz;
+      mx += m[j]! * dx;
+      my += m[j]! * dy;
+      mz += m[j]! * dz;
+    }
+    const all = this.weight, c = this.middle(p);
+    let lx = 0, ly = 0, lz = 0;
+    for (let i = 0; i < N; i++) {
+      const dx = (by[3 * i]! -= mx / all), dy = (by[3 * i + 1]! -= my / all), dz = (by[3 * i + 2]! -= mz / all);
+      const x = p[3 * i]! - c.x, y = p[3 * i + 1]! - c.y, z = p[3 * i + 2]! - c.z;
+      lx += m[i]! * (y * dz - z * dy);
+      ly += m[i]! * (z * dx - x * dz);
+      lz += m[i]! * (x * dy - y * dx);
+    }
+    const w = this.turning(c, lx, ly, lz);
+    for (let i = 0; i < 3 * N; i += 3) {
+      const x = p[i]! - c.x, y = p[i + 1]! - c.y, z = p[i + 2]! - c.z;
+      p[i]! += by[i]! - (w.y * z - w.z * y);
+      p[i + 1]! += by[i + 1]! - (w.z * x - w.x * z);
+      p[i + 2]! += by[i + 2]! - (w.x * y - w.y * x);
+    }
   }
 
   /** An arm folded the wrong way comes right quickly, not at once. */
@@ -481,8 +617,25 @@ export class Fall {
     for (let i = 0; i < N; i++) moving += 0.5 * m[i]! * (v[3 * i]! ** 2 + v[3 * i + 1]! ** 2 + v[3 * i + 2]! ** 2);
     const extra = this.riderEnergy() + this.body.energy - before;
     if (extra <= 0) return moving;
-    const keep = moving > 0 ? Math.sqrt(Math.max(0, 1 - extra / moving)) : 0;
-    for (let k = 0; k < 3 * N; k++) v[k]! *= keep;
+    // Out of the limbs' own movement first, then out of the tumbling: what muscles do must not slow the flight of the whole.
+    const { p } = this;
+    const c = this.middle(p), u = this.middle(v), w = this.tumbling(c, u);
+    const whole = 0.5 * this.weight * (u.x * u.x + u.y * u.y + u.z * u.z);
+    let turns = 0;
+    for (let i = 0; i < N; i++) {
+      const x = p[3 * i]! - c.x, y = p[3 * i + 1]! - c.y, z = p[3 * i + 2]! - c.z;
+      turns += 0.5 * m[i]! * ((w.y * z - w.z * y) ** 2 + (w.z * x - w.x * z) ** 2 + (w.x * y - w.y * x) ** 2);
+    }
+    const limbs = Math.max(0, moving - whole - turns);
+    const left = (had: number, less: number) => (had > 1e-9 ? Math.sqrt(clamp(1 - less / had, 0, 1)) : 0);
+    const quiet = left(limbs, extra), roll = left(turns, Math.max(0, extra - limbs)), keep = left(whole, Math.max(0, extra - limbs - turns));
+    for (let i = 0; i < 3 * N; i += 3) {
+      const x = p[i]! - c.x, y = p[i + 1]! - c.y, z = p[i + 2]! - c.z;
+      const a = w.y * z - w.z * y, b = w.z * x - w.x * z, d = w.x * y - w.y * x;
+      v[i] = keep * u.x + roll * a + quiet * (v[i]! - u.x - a);
+      v[i + 1] = keep * u.y + roll * b + quiet * (v[i + 1]! - u.y - b);
+      v[i + 2] = keep * u.z + roll * d + quiet * (v[i + 2]! - u.z - d);
+    }
     if (extra > moving) this.body.lose(extra - moving);
     return Math.max(0, moving - extra);
   }
@@ -509,10 +662,9 @@ export class Fall {
       (C * lx + (xy * xz - xx * yz) * ly + (xx * yy - xy * xy) * lz) / det);
   }
 
-  /** Slowed as by joints and flesh: towards moving all as one, which changes neither its flight nor, but for `roll`, its turning. */
-  private calm(share: number, roll: number): void {
+  /** How fast it turns as a whole about its middle, which moves at `u`. */
+  private tumbling(c: Vec3, u: Vec3): Vec3 {
     const { p, v, m } = this;
-    const c = this.middle(p), u = this.middle(v);
     let lx = 0, ly = 0, lz = 0;
     for (let i = 0; i < N; i++) {
       const x = p[3 * i]! - c.x, y = p[3 * i + 1]! - c.y, z = p[3 * i + 2]! - c.z, k = m[i]!;
@@ -521,7 +673,15 @@ export class Fall {
       ly += k * (z * a - x * d);
       lz += k * (x * b - y * a);
     }
-    const { x: wx, y: wy, z: wz } = this.turning(c, lx, ly, lz);
+    return this.turning(c, lx, ly, lz);
+  }
+
+  /** Slowed as by joints and flesh: towards moving all as one, which changes neither its flight nor, but for `roll`, its turning. */
+  private calm(share: number, roll: number): void {
+    const { p, v } = this;
+    const c = this.middle(p), u = this.middle(v);
+    const { x: wx, y: wy, z: wz } = this.tumbling(c, u);
+    this.turns = Math.sqrt(wx * wx + wy * wy + wz * wz);
     const less = 1 - roll;
     for (let i = 0; i < N; i++) {
       const x = p[3 * i]! - c.x, y = p[3 * i + 1]! - c.y, z = p[3 * i + 2]! - c.z;
@@ -861,6 +1021,9 @@ const SQUEEZE = 6000;
 
 /** Slower than this all over, m/s, for this long, s, is lying still. */
 const SLOW = 0.12;
+const BACK = mirrored(POSES.back), FRONT = mirrored(POSES.front), SIDE = mirrored(POSES.side);
+/** Places in a pose that go round in a long flight, when in the round, rad, and how far, m. */
+const FLAILS = [[1, 0, 0.05], [3, 0.4, 0.13], [2, 2.6, 0.05], [4, 3, 0.13], [5, 1, 0.05], [7, 0.2, 0.09], [6, 4.1, 0.05], [8, 3.3, 0.09]] as const;
 const REST = 0.25;
 
 /** Top, middle and end joint, which way the middle one bends (1 = forward), how far back the first bone goes, m, and the length of both. */

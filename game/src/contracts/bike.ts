@@ -259,6 +259,8 @@ export interface FallenView {
   time: number;
   /** Rider and bike have both come to rest, for so many seconds. */
   still: number;
+  /** Seconds since the rider, at rest, came to and began to move by themselves; 0 before. */
+  awake: number;
   /** Counts hard knocks of rider or bike, and how fast the last one was, m/s. */
   hits: number;
   impact: number;

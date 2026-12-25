@@ -89,8 +89,8 @@ test.each(Object.keys(CASES))('%s: rider and bike come apart, lose their energy 
       const q = view.orientation;
       b.step({});
       const now = view.fallen!;
-      // A centimetre up, out of something, is the most it gets.
-      expect(b.sim.energy, `${id} ${i}`).toBeLessThan(had + 1);
+      // A centimetre up, out of something, or an arm swung in the air is the most it gets.
+      expect(b.sim.energy, `${id} ${i}`).toBeLessThan(had + 1.2);
       had = b.sim.energy;
       const r = view.orientation;
       turned = Math.max(turned, 4 * Math.asin(Math.min(1, Math.hypot(q.x - r.x, q.y - r.y, q.z - r.z, q.w - r.w) / 2)) * 240);
@@ -102,7 +102,18 @@ test.each(Object.keys(CASES))('%s: rider and bike come apart, lose their energy 
     expect(still, id).toBeLessThan(4.6);
     // The old tumble went half round every 0.2 s, 900 degrees a second.
     expect(turned / DEG, id).toBeLessThan(560);
-    // At rest: not a hair.
+    // The rider comes to and props themselves up, unhurried and on the spot.
+    let last = view.fallen!.joints;
+    const lay = last[JOINT.waist]!;
+    for (let i = 0; i < 5 * 240; i++) {
+      b.step({});
+      const now = view.fallen!.joints;
+      now.forEach((j, k) => expect(dist(j, last[k]!) * 240, `${id} joint ${k}`).toBeLessThan(2.5));
+      last = now;
+    }
+    expect(dist(last[JOINT.waist]!, lay)).toBeLessThan(0.2);
+    expect(last[JOINT.head]!.y).toBeGreaterThan(0.25);
+    // Then: not a hair.
     const lies = JSON.stringify(view.fallen!.joints);
     for (let i = 0; i < 120; i++) b.step({});
     expect(JSON.stringify(view.fallen!.joints)).toBe(lies);
@@ -243,7 +254,7 @@ test('what a crash leaves on the bike comes from the bike alone', () => {
   const marks = (name: string) => {
     const b = CASES[name]!.ride('bike-gas-250');
     const damage = new Damage();
-    for (let i = 0; i < 3 * 240; i++) {
+    for (let i = 0; i < 5 * 240; i++) {
       damage.look(b.sim.view, 1 / 240);
       b.step({});
     }

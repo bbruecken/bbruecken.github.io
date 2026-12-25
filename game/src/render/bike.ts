@@ -134,7 +134,9 @@ const SPINE = REST.shoulder[1] - REST.hips[1];
 const ZERO = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0, 1);
 // Scratch, so that a frame makes no garbage.
 const hipMid = new Vector3(), chestMid = new Vector3(), lean = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
-const spine = new Vector3(), pull = new Vector3(), hint = new Vector3(), joint = new Vector3(), end = new Vector3();
+const spine = new Vector3(), pull = new Vector3(), look = new Vector3(), hint = new Vector3(), joint = new Vector3(), end = new Vector3();
+/** Which way the front of a bone looks that folds about the axis in `c`. */
+const facing = (from: Vector3, to: Vector3) => look.crossVectors(c, look.copy(to).sub(from));
 const qTwist = new Quaternion(), q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
 const ankles = [new Vector3(), new Vector3()] as const;
 const legs = [0, 0];
@@ -514,7 +516,7 @@ export class BikeModel {
       L[i]!.set(p.x + (n.x - p.x) * t, p.y + (n.y - p.y) * t, p.z + (n.z - p.z) * t).sub(this.root.position).applyQuaternion(inverse);
     }
     const time = from.time + (to.time - from.time) * t;
-    const still = Math.max(0, from.still + (to.still - from.still) * t);
+    const awake = Math.max(0, from.awake + (to.awake - from.awake) * t);
     // The first moments still have the hands and feet near where the drawn rider held on.
     const held = 1 - fade(0, LET_GO, time);
     if (held > 0) {
@@ -554,43 +556,45 @@ export class BikeModel {
     if (over > 0) hips.quaternion.multiply(q2.setFromAxisAngle(UP, Math.sign(twisted) * over * 0.6));
     head.position.set(0, REST.neck[1] - REST.chest[1] + 0.015, 0.012).applyQuaternion(chest.quaternion).add(waist);
     turn(L[JOINT.shoulder]!, L[JOINT.shoulder + 1]!, a.copy(L[JOINT.head]!).sub(head.position), head.quaternion);
-    if (still > 0.2) {
-      // Lying still: breathing, and the head comes up off the ground, whichever way that is, for a look round.
-      const wake = fade(0.2, 1, still);
-      c.copy(UP).applyQuaternion(inverse);
-      a.copy(UP).applyQuaternion(head.quaternion);
-      b.crossVectors(a, c);
-      if (b.lengthSq() > 1e-4) head.quaternion.premultiply(q2.setFromAxisAngle(b.normalize(), 0.32 * wake * Math.min(1, a.angleTo(c))));
-      head.quaternion.multiply(q2.setFromAxisAngle(UP, 0.3 * wake * Math.sin((still - 0.2) * 1.9)));
-      chest.quaternion.multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.022 * wake * Math.sin(still * 4.2)));
+    if (awake > 0) {
+      // Come to: breathing hard, and looking round to where the bike lies.
+      const wake = fade(0.1, 0.8, awake);
+      a.set(0, 0.5, 0).sub(head.position).normalize();
+      left.set(1, 0, 0).applyQuaternion(head.quaternion);
+      front.copy(FRONT).applyQuaternion(head.quaternion);
+      const to = Math.atan2(a.dot(left), a.dot(front));
+      head.quaternion.multiply(q2.setFromAxisAngle(UP, wake * (0.6 * Math.max(-1.2, Math.min(1.2, to)) + 0.12 * Math.sin(awake * 1.7))));
+      chest.quaternion.multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.025 * wake * Math.sin(awake * 5)));
     }
 
+    // A sleeve or leg wound up too far goes back at this rate, slowly in one who lies there.
+    const unwind = fresh ? Infinity : since * (awake > 0 ? 2 : 40);
     for (const side of [0, 1] as const) {
       const shoulder = L[JOINT.shoulder + side]!, elbow = L[JOINT.elbow + side]!, wrist = L[JOINT.hand + side]!;
       const hip = L[JOINT.hip + side]!, knee = L[JOINT.knee + side]!, ankle = L[JOINT.foot + side]!;
-      this.fold(side, shoulder, elbow, wrist, 1, chest.quaternion, fresh ? -1 : since);
-      this.roll(side, R.upperArm + side, chest.quaternion, shoulder, elbow, ARM[0]);
-      this.limb(R.foreArm + side, elbow, wrist, c, wrist.distanceTo(elbow) / ARM[1]);
+      this.fold(side, shoulder, elbow, wrist, 1, chest.quaternion, fresh ? -1 : since, unwind);
+      this.roll(side, R.upperArm + side, chest.quaternion, shoulder, elbow, ARM[0], unwind);
+      this.limb(R.foreArm + side, elbow, wrist, facing(elbow, wrist), wrist.distanceTo(elbow) / ARM[1]);
       const hand = B[R.hand + side]!;
       hand.position.copy(wrist);
-      face(b.copy(wrist).sub(elbow), high.copy(c).negate(), hand.quaternion);
-      this.fold(2 + side, hip, knee, ankle, -1, hips.quaternion, fresh ? -1 : since);
-      this.roll(2 + side, R.thigh + side, hips.quaternion, hip, knee, LEG[0]);
-      this.limb(R.shin + side, knee, ankle, c, ankle.distanceTo(knee) / LEG[1]);
+      face(b.copy(wrist).sub(elbow), high.crossVectors(b, c), hand.quaternion);
+      this.fold(2 + side, hip, knee, ankle, -1, hips.quaternion, fresh ? -1 : since, unwind);
+      this.roll(2 + side, R.thigh + side, hips.quaternion, hip, knee, LEG[0], unwind);
+      this.limb(R.shin + side, knee, ankle, facing(knee, ankle), ankle.distanceTo(knee) / LEG[1]);
       const foot = B[R.foot + side]!;
       foot.position.copy(ankle);
       // Feet move a little when the rider comes to.
-      const stir = still > 0.4 ? 0.12 * fade(0.4, 0.9, still) * Math.sin(still * 3.1 + side * 2) : 0;
+      const stir = 0.1 * fade(0.2, 0.9, awake) * Math.sin(awake * 2.6 + side * 2);
       foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.45 + stir));
     }
   }
 
   /**
-   * Leaves in `c` which way the front of a limb looks: by its bend, or when it is all but straight by the
+   * Leaves in `c` the axis a limb folds about, from which way its front looks: by its bend, or when it is all but straight by the
    * body that carries it. It comes round to that in the time since the last frame, so that a leg
    * that goes straight and bends again does not spin; `since` below 0 starts anew.
    */
-  private fold(limb: number, from: Vector3, middle: Vector3, to: Vector3, way: number, body: Quaternion, since: number): void {
+  private fold(limb: number, from: Vector3, middle: Vector3, to: Vector3, way: number, body: Quaternion, since: number, most: number): void {
     b.copy(middle).sub(from).normalize();
     // The body's front, swung with the limb.
     front.copy(FRONT).applyQuaternion(body);
@@ -608,22 +612,30 @@ export class BikeModel {
     if (since < 0) kept.copy(c).applyQuaternion(q2);
     else {
       a.copy(c).applyQuaternion(q2);
-      kept.addScaledVector(a.sub(kept), 1 - Math.exp(-since * (5 + 45 * bent * bent)));
-      if (kept.lengthSq() < 0.01) kept.copy(c).applyQuaternion(q2);
-      kept.normalize();
+      // Round the limb the shorter way, never through it in one go.
+      b.applyQuaternion(q2);
+      const off = kept.angleTo(a);
+      const round = front.crossVectors(kept, a).dot(b) < 0 ? -1 : 1;
+      if (off > 2.8) front.copy(b).multiplyScalar(round);
+      if (front.lengthSq() > 1e-12)
+        kept.applyAxisAngle(front.normalize(), Math.min(most, off * (1 - Math.exp(-since * (5 + 45 * bent * bent))))).normalize();
     }
+    // As the axis it folds about, which stays square to both halves.
     c.copy(kept).applyQuaternion(inverse);
+    b.copy(to).sub(from);
+    c.crossVectors(b, a.copy(c)).normalize();
   }
 
   /** The upper half of a limb takes half of the turn between body and lower half, so that no sleeve is wrung at one end. */
-  private roll(limb: number, bone: number, body: Quaternion, from: Vector3, to: Vector3, length: number): void {
-    this.limb(bone, from, to, c, from.distanceTo(to) / length);
+  private roll(limb: number, bone: number, body: Quaternion, from: Vector3, to: Vector3, length: number, most: number): void {
+    this.limb(bone, from, to, facing(from, to), from.distanceTo(to) / length);
     const o = this.bones[bone]!;
     // Past half way round it goes on the way it was turning, not back the other.
     const last = this.wound[limb]!;
     let t = twistOf(body, o.quaternion);
     if (Math.abs(last) > 2 && t * last < 0) t += Math.sign(last) * 2 * Math.PI;
     if (Math.abs(t) > 4.4) t -= Math.sign(t) * 2 * Math.PI;
+    t = last + Math.max(-most, Math.min(most, t - last));
     this.wound[limb] = t;
     o.quaternion.multiply(q2.setFromAxisAngle(UP, -0.5 * t));
   }

@@ -498,7 +498,7 @@ const START = {
      * Seconds until the ride goes on by itself: at most, and at least; in between as soon as
      * both have lain still for so long. A reset is always at once.
      */
-    wait: { most: 3, least: 1.8, still: 0.5 },
+    wait: { most: 3, least: 2, still: 0.9 },
     /** Clothing on each surface. */
     friction: { hardpack: 0.6, loam: 0.75, sand: 0.85, mud: 0.7, grass: 0.55, concrete: 0.6 },
     /** Bars, pegs and frame digging in, and what is left of that along a wheel that rolls. */
@@ -518,7 +518,7 @@ const START = {
     /** Most speed away from the ground a rider's middle gets by rolling over an arm or a leg, m/s. */
     vault: 0.5,
     /** How far sliding friction slows a rider as a whole instead of tripping them over what touches: low side, others. */
-    lie: [0.85, 0.3],
+    lie: [0.85, 0.12],
     /** The same share for a bike upside down over its rider. */
     plough: 0.13,
     /** A rider under the bike gets out: seconds after the crash from and until when, and how fast, m/s. */
@@ -532,9 +532,19 @@ const START = {
     layDown: 0.4,
     /** Roll and yaw, rad/s, with which even a straight fall goes to one side. */
     lurch: [0.7, 0.5],
-    /** 1/s: joints and muscles stop the limbs flailing, at first and once gone limp; and how long that takes, s. */
-    brace: [7, 2.5],
+    /** Over the bars a rider turns head first, rad/s, so as to have turned this far as they land, rad: past the head, on to the shoulders. */
+    over: { slow: 1, fast: 4, turn: 2.6 },
+    /** 1/s: joints and muscles stop the limbs flailing, at first and once the worst is over; and how long that takes, s. */
+    brace: [13, 8],
     limp: 1.3,
+    /**
+     * Muscles hold the rider in a pose, see fall-pose.ts: how quickly they change it, 1/s, and the share of the
+     * way there a limb is moved every tick, at first, once the main hits are over, and at rest. In the air
+     * arms and legs may move by their own strength, W, with the joints this much looser, as a share. (FEEL)
+     */
+    muscle: { quick: 11, tight: 0.024, easy: 0.008, rest: 0.0005, power: 260, free: 0.35 },
+    /** Once still a rider comes to and props themselves up, this much slower after hits this hard, m/s. */
+    wake: { hard: [5, 13], slow: 0.6 },
     /** Fastest rider or bike turn, rad/s: more is a blur that tells nothing. */
     spin: 9,
     /** Rider and bike each lose their tumbling this fast while something of them touches, 1/s. */

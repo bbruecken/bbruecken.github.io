@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: falls look human. The rider reaches for the ground, tucks and rolls, and props up to look around afterwards.',
   'NEW stoppie: brake hard with the right stick forward and the rear comes up at once, at any speed. How far forward sets how high.',
   'NEW wheelie: the right stick does it all. Back sets how high, sideways leans and steers. The left stick only turns the bars until the front is down again.',
   'NEW: in the air the bike lines itself up with the landing unless you move the right stick. A rough landing no longer throws you off by itself.',

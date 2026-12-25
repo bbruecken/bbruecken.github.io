@@ -19,7 +19,7 @@ const rider = (ground: Ground = flat) => bike(0.25, ground, ID);
 const WAYS: [string, () => Bike][] = [
   ['low side', () => knockedDown(rider())],
   ['across', () => turnedInAir(rider(), { x: 6, z: 11 }, [0, 8, 0], 2, { steer: -1 })],
-  ['looped out', () => turnedInAir(rider(), { x: 0, z: 9 }, [-12, 0, 0], 3, { leanForward: -1 })],
+  ['looped out', () => turnedInAir(rider(), { x: 0, z: 9 }, [-13, 0, 0], 3, { leanForward: -1 })],
 ];
 
 test.each(WAYS)('%s: no limb is wrung or spins, and nothing is out of place', (_name, ride) => {
@@ -45,8 +45,8 @@ test.each(WAYS)('%s: no limb is wrung or spins, and nothing is out of place', (_
       const { x, y, z, w } = bones[k]!.quaternion;
       expect(Number.isFinite(x + y + z + w + bones[k]!.position.lengthSq())).toBe(true);
       const now = m.root.quaternion.clone().multiply(bones[k]!.quaternion);
-      // Legs and body come to rest without a twitch.
-      if (fallen!.still > 0.05) expect(now.angleTo(before[k]!)).toBeLessThan(0.05);
+      // Legs and body come to rest, and the rider comes to, without a twitch; only hands and feet go quickly to where they prop.
+      if (fallen!.still > 0.05) expect(now.angleTo(before[k]!)).toBeLessThan(k > R.head ? 0.25 : 0.08);
       before[k] = now;
     }
     for (let k = 0; k < 4; k++) b.step({});
