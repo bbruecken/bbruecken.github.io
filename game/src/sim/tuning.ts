@@ -48,7 +48,7 @@ const START = {
     longStiffness: 12,
     latStiffness: 13,
     /** How much more a leaned, knobbly tyre holds sideways than along. (FEEL) */
-    sideGrip: 1.8,
+    sideGrip: 2,
     /** Distance rolled before grip builds up, m. */
     relaxation: 0.25,
     /** Radius of the tyre's rounded cross-section, m. */
@@ -194,6 +194,9 @@ const START = {
     /** 1/s: how fast that comes and goes; and the speeds between which it starts to count, m/s. */
     bodyRate: 16,
     bodyFrom: [6, 12],
+    /** Fast corners pay the most: this much more of modes.bodyGain between these speeds, m/s. (FEEL) */
+    bodyMore: 0.7,
+    bodyFast: [13, 21],
     /** Lost with the body all the way to the wrong side. */
     wrongSide: 0.04,
     /** Gained with the body forward while slowing down into a turn by `slowing`, m/s². */
@@ -547,6 +550,7 @@ export const FEEL_SLIDERS: readonly FeelSlider[] = [
   { path: 'corner.pull', name: 'Cornering force', min: 0.8, max: 2.2 },
   { path: 'modes.bodyGain.0', name: 'Body reward, Pro', min: 0, max: 0.8 },
   { path: 'modes.bodyGain.1', name: 'Body reward, Weekend', min: 0, max: 0.8 },
+  { path: 'corner.bodyMore', name: 'More of it in fast corners', min: 0, max: 1.5 },
   { path: 'corner.build', name: 'Turn-in speed', min: 3, max: 15 },
   { path: 'corner.scrub', name: 'Speed lost turning', min: 0, max: 0.3 },
   { path: 'drift.angle', name: 'Slide angle', min: 0.1, max: 0.8 },
@@ -559,7 +563,7 @@ export const FEEL_SLIDERS: readonly FeelSlider[] = [
   { path: 'rider.reachForward', name: 'Forward reach', min: 0.15, max: 0.35 },
   { path: 'rider.reachBack', name: 'Backward reach', min: 0.15, max: 0.35 },
   { path: 'steering.inputRate', name: 'Stick response', min: 8, max: 45 },
-  { path: 'tyre.latStiffness', name: 'Tyre sharpness', min: 7, max: 20 },
+  { path: 'tyre.latStiffness', name: 'Tire sharpness', min: 7, max: 20 },
 ];
 function place(path: string): [Record<string, number>, string] {
   const keys = path.split('.');

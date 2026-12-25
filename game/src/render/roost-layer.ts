@@ -12,7 +12,7 @@ import type { BikeSpec, BikeView, Ground, Quat, Surface, Vec3 } from '../contrac
 import { TICK_HZ } from '../contracts/sim.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
 import { TUNING } from '../sim/tuning.ts';
-import { createEmitter, shade, type Stream, type Tones, type WheelInput } from './roost.ts';
+import { createEmitter, shade, type Stream, type Tones, type WheelInput, skid } from './roost.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
 import { createTumbleDust, newTrail, type Trail } from './tumble-dust.ts';
@@ -23,7 +23,7 @@ const MARKS = 700;
 /** Seconds a tyre mark lasts. */
 const MARK_LIFE = 40;
 /** How dark a rolling tyre's own print is where the ground is soft, before any slip. */
-const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0, concrete: 0.5 };
+const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0, concrete: 0 };
 
 /** Fine dust a rolling tyre lifts off dry ground at speed, puffs a second: a thin veil that hangs behind, never the thick spray of a slip. */
 const WAKE: Record<Surface, number> = { hardpack: 70, loam: 42, sand: 80, mud: 0, grass: 8, concrete: 0 };
@@ -325,6 +325,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     /** Where each wheel last pressed into the ground. */
     const rolled = [0, 1].map(() => ({ on: false, x: 0, z: 0 }));
     const shown = [0, 0];
+    /** How much each wheel skids on concrete, smoothed. */
+    const rubbed = [0, 0];
     let aloft = 0, falling = 0;
     let lifted = 0, lumps = 0, puffs = 0;
     /** Velocity in the last frame, and the push the bike is getting, m/s², smoothed. */
@@ -349,7 +351,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         trail.forEach((t) => (t.on = false));
         rolled.forEach((t) => (t.on = false));
         owed.forEach((o) => o.fill(0));
-        shown[0] = shown[1] = aloft = falling = source.landing = 0;
+        shown[0] = shown[1] = rubbed[0] = rubbed[1] = aloft = falling = source.landing = 0;
       },
       retone(): void {
         emitters.forEach((e) => e.retone(colours));
@@ -384,7 +386,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           const last = rolled[end]!, moved = Math.hypot(x - last.x, cz - last.z);
           if (!input.grounded || !last.on || moved > 0.35) {
             // Spinning wheels dig; rolling ones only press.
-            if (input.grounded && last.on && moved < 4) api.onRoll?.(last.x, last.z, x, cz, (front ? 0.07 : 0.11) + 0.2 * Math.min(1, e.intensity));
+            if (input.grounded && last.on && moved < 4 && input.surface !== 'concrete') api.onRoll?.(last.x, last.z, x, cz, (front ? 0.07 : 0.11) + 0.2 * Math.min(1, e.intensity));
             last.on = input.grounded;
             last.x = x;
             last.z = cz;
@@ -398,7 +400,10 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
             owed[end]![k] = n;
           }
           const print = PRINT[input.surface] * Math.min(1, 0.4 + Math.abs(speed) / 6) * (Math.abs(speed) > 0.5 ? 1 : 0);
-          lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0) : 0,
+          const hard = input.surface === 'concrete', rub = hard ? skid(input) : 0;
+          rubbed[end] = input.grounded ? rubbed[end]! + (rub - rubbed[end]!) * (1 - Math.exp(-dt * 25)) : 0;
+          const slid = hard ? (rubbed[end]! > 0.15 ? 0.2 + 0.6 * rubbed[end]! : 0) : e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0;
+          lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, slid) : 0,
             shade(colours[input.surface], 0.52), end ? 0.068 : 0.052, 1);
         }
         const fast = Math.min(1, Math.max(0, (Math.abs(speed) - 4) / 12));

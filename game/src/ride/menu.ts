@@ -234,6 +234,7 @@ const SIM_NAMES: Record<string, string> = {
   'corner.pull': 'How hard it turns at full stick',
   'modes.bodyGain.0': 'Reward for body position in Pro',
   'modes.bodyGain.1': 'Reward for body position in Weekend',
+  'corner.bodyMore': 'Extra body reward in fast corners',
   'corner.build': 'How fast it tips into turns',
   'corner.scrub': 'Speed lost by turning hard',
   'drift.angle': 'How far a slide hangs out',
@@ -246,7 +247,7 @@ const SIM_NAMES: Record<string, string> = {
   'rider.reachForward': 'How far forward you move',
   'rider.reachBack': 'How far back you move',
   'steering.inputRate': 'Steering response',
-  'tyre.latStiffness': 'Sharpness of the tyres',
+  'tyre.latStiffness': 'Sharpness of the tires',
   'crash.stopSpeed.0': 'Hard landings survived (no assist)',
 };
 /** About 50 steps across a range, in round numbers. */

@@ -54,7 +54,7 @@ export function effects(item: Item): Effect[] {
 
 export const RARITY_NAMES = { common: 'Common', rare: 'Rare', epic: 'Epic' } as const;
 
-const SLOT_NAMES: Record<string, string> = { ecu: 'ECU', forks: 'Fork', tyres: 'Tyre' };
+const SLOT_NAMES: Record<string, string> = { ecu: 'ECU', forks: 'Fork', tyres: 'Tire' };
 
 /** Type and slot, for example "Part · Exhaust slot, gas bikes". */
 export function kind(item: Item): string {

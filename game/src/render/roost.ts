@@ -95,6 +95,16 @@ export function slipIntensity(w: WheelInput): number {
   return clamp(Math.max(along, side) * clamp(0.35 + 0.65 * w.load, 0, 1.15));
 }
 
+/**
+ * How dark a line a tyre draws on hard ground, 0 to 1. Rolling, cornering and driving off
+ * leave nothing: only a wheel braked hard, spun or slid sideways rubs off on it.
+ */
+export function skid(w: WheelInput): number {
+  if (!w.grounded) return 0;
+  const pace = Math.max(2, Math.abs(w.along)), slip = (w.omega * w.radius - w.along) / pace;
+  return Math.max(ramp(0.1, 0.24, -slip), ramp(0.3, 0.8, slip), ramp(0.3, 0.6, Math.abs(w.across) / Math.max(4, pace))) * clamp(0.4 + 0.6 * w.load, 0, 1);
+}
+
 const stream = (): Stream => ({
   rate: 0, back: 0, right: 0, up: 0, spread: 0.3, size: 0.1, grow: 0, life: 0.6, gravity: 9.8, drag: 0.5,
   alpha: 1, soft: 0, colour: 0, speck: 0,

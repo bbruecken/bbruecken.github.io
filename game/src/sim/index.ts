@@ -473,7 +473,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     body += (Math.max(right, right < 0 ? right + own : own) - body) * (1 - Math.exp(-C.bodyRate * DT));
     const fast = smoothstep(C.bodyFrom[0], C.bodyFrom[1], v);
     slowing += (clamp(-gaining / C.slowing, 0, 1) - slowing) * (1 - Math.exp(-C.bodyRate * DT));
-    const gain = 1 + fast * (body > 0 ? mode('bodyGain') * body : C.wrongSide * body) +
+    const reward = fast * mode('bodyGain') * (1 + C.bodyMore * smoothstep(C.bodyFast[0]!, C.bodyFast[1]!, v)) * Math.max(0, body);
+    const gain = 1 + reward + fast * C.wrongSide * Math.min(0, body) +
       C.entry * slowing * Math.max(0, input.leanForward);
 
     // One curve for all speeds: the bars set the tightest circle at walking pace, and the

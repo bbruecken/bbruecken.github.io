@@ -65,7 +65,7 @@ export function telemetryPanel() {
         `                  slide ${deg(t.yawOffset)}`,
         `fork  ${travel(v.front.compression, spec.front.suspension.travel, v.front.grounded)}`,
         `shock ${travel(v.rear.compression, spec.rear.suspension.travel, v.rear.grounded)}`,
-        'tyres      front    rear',
+        'tires      front    rear',
         ...tyreRows(session.tyres ?? (session.sim as RideSession['sim']).tyres),
       ].join('\n'));
     },

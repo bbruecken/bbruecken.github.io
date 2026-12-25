@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import type { Ground, Surface } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { getMap } from '../src/maps/index.ts';
-import { createEmitter, slipIntensity, type Tones, type WheelInput } from '../src/render/roost.ts';
+import { createEmitter, skid, slipIntensity, type Tones, type WheelInput } from '../src/render/roost.ts';
 import { createRoost } from '../src/render/roost-layer.ts';
 import { DT } from '../src/ride/rig.ts';
 import { RideSession } from '../src/ride/session.ts';
@@ -180,4 +180,18 @@ test('a tyre that holds digs in as it turns the bike, most with the body hung in
   expect(wrong.lumps).toBe(middle.lumps);
   expect(middle.lumps).toBeGreaterThan(20);
   expect(straight.lumps).toBe(0);
+});
+
+test('on concrete only a skid leaves a line: hard braking, a burnout, a slide', () => {
+  const on = (along: number, tread: number, across = 0) => skid(wheel(along, tread, { across, surface: 'concrete' }));
+  for (const v of [3, 14, 25]) {
+    expect(on(v, v)).toBe(0);
+    expect(on(v, v * 1.12), 'full gas').toBe(0);
+    expect(on(v, v * 0.94), 'gentle braking').toBe(0);
+    expect(on(v, v, v * 0.15), 'cornering').toBe(0);
+    expect(on(v, v * 0.8), 'hard braking').toBeGreaterThan(0.4);
+    expect(on(v, 0), 'locked').toBeGreaterThan(0.8);
+  }
+  expect(on(0, 14), 'burnout').toBeGreaterThan(0.8);
+  expect(on(14, 14, 10), 'sideways').toBeGreaterThan(0.8);
 });
