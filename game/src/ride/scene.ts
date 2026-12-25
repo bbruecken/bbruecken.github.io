@@ -10,6 +10,7 @@ import { createContact } from '../render/contact.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
+import { fineAtSlants } from '../render/textures.ts';
 import { stepsOf, AUTO, Governor, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createPost, type Post } from '../render/post.ts';
 import { createRiders, soil } from '../render/riders.ts';
@@ -33,7 +34,7 @@ const PLASTICS: Record<string, readonly [plastic: number, trim: number]> = {
 };
 
 export class RideScene {
-  private renderer: WebGLRenderer;
+  readonly renderer: WebGLRenderer;
   private camera = new PerspectiveCamera(FOV, 1, 0.12, 1600);
   readonly chase = new ChaseCamera();
   bike: BikeModel | null = null;
@@ -67,11 +68,14 @@ export class RideScene {
   private rays = new Color();
   private air = new Color();
 
-  constructor(canvas: HTMLCanvasElement, private map: MapDef) {
+  /** `opaque`: a canvas that cannot be seen through. Only to find out what that costs. */
+  constructor(canvas: HTMLCanvasElement, private map: MapDef, opaque = false) {
     // The soft edges of leaves write how much they cover, and what is behind the canvas shines through there: black adds nothing.
-    // An opaque canvas would do too, but some browsers can only imitate one, at a price.
+    // An opaque canvas would do too, but some browsers can only imitate one, which may have its price.
     canvas.style.background = '#000';
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const wish = { antialias: true, powerPreference: 'high-performance', depth: true, stencil: false } as const;
+    const context = opaque ? canvas.getContext('webgl2', { ...wish, alpha: false }) : null;
+    this.renderer = new WebGLRenderer(context ? { canvas, context, ...wish } : { canvas, ...wish });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = useTone();
@@ -311,6 +315,7 @@ export class RideScene {
       : part === 'props' ? things.filter((m) => !leaves.includes(m) && !people.includes(m)) : part === 'far' ? [view.backdrop]
       : part === 'sky' ? [view.sky] : part === 'bike' && this.bike ? [this.bike.root, this.contact.mesh]
       : part === 'dust' ? [this.roost.group, this.streaks.mesh, view.motes] : [];
+    if ((part === 'slant') !== (this.left === 'slant')) fineAtSlants(part !== 'slant');
     this.renderer.shadowMap.autoUpdate = part !== 'shadow';
     if (post) Object.assign(post.parts, { corners: part === 'corners' ? 0 : 1, small: part === 'corners' ? 0 : 1, glow: part === 'glow' ? 0 : 1, rays: part === 'rays' ? 0 : 1 });
     const fewer = part === 'pixels';

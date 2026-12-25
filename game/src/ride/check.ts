@@ -14,12 +14,16 @@ import { defaultConfig } from './setup.ts';
 export const PARTS = {
   ground: 'ground, plain colour instead', grass: 'grass and stones', leaves: 'leaves', edges: 'soft edges of leaves', props: 'things by the track',
   people: 'spectators', far: 'far country', sky: 'sky and clouds', bike: 'bike and rider', shadow: 'shadow of the bike, redrawing it', dust: 'dust, motes and streaks',
-  tracks: 'tracks pressed into the ground', pixels: 'half of all pixels', post: 'all of Ultra\'s finishing', corners: 'shade in corners', glow: 'glow', rays: 'rays of the sun', blur: 'blur at speed',
+  tracks: 'tracks pressed into the ground', rush: 'camera and lines at speed, calm camera instead', slant: 'fine ground at flat angles, 2 instead of 8 samples', pixels: 'half of all pixels', post: 'all of Ultra\'s finishing', corners: 'shade in corners', glow: 'glow', rays: 'rays of the sun', blur: 'blur at speed',
 } as const;
 export type Part = keyof typeof PARTS;
-export interface Case { level: 'high' | 'ultra'; without: Part | null }
+/** High and Ultra; High once more right after Ultra; and High on a canvas that cannot be seen through, as builds 809b1c3 to 2cec5d2 had it. */
+export type Level = 'high' | 'ultra' | 'after' | 'opaque';
+export const LEVELS: readonly Level[] = ['high', 'ultra', 'after', 'opaque'];
+const TITLES: Record<Level, string> = { high: 'HIGH', ultra: 'ULTRA', after: 'HIGH AGAIN, RIGHT AFTER ULTRA', opaque: 'HIGH ON AN OPAQUE CANVAS' };
+export interface Case { level: Level; without: Part | null }
 
-const HIGH: readonly Part[] = ['ground', 'grass', 'leaves', 'edges', 'props', 'people', 'far', 'sky', 'bike', 'shadow', 'dust', 'tracks', 'pixels'];
+const HIGH: readonly Part[] = ['ground', 'grass', 'leaves', 'edges', 'props', 'people', 'far', 'sky', 'bike', 'shadow', 'dust', 'tracks', 'rush', 'slant', 'pixels'];
 const ULTRA: readonly Part[] = ['post', 'corners', 'glow', 'rays', 'blur', 'grass', 'ground', 'pixels'];
 /** The full picture is timed again after so many, as a computer gets slower while it warms up. */
 const AGAIN = 3;
@@ -33,6 +37,7 @@ export function planned(): Case[] {
     });
     out.push({ level, without: null });
   }
+  for (const level of ['after', 'after', 'opaque', 'opaque'] as const) out.push({ level, without: null });
   return out;
 }
 
@@ -60,11 +65,11 @@ export function costs(list: readonly Timed[]): { level: Case['level']; part: Par
 export function checkText(list: readonly Timed[], build: string, browser: string, exact: boolean): string {
   const lines = [`Graphics check, build ${build}, ${browser}`,
     exact ? 'Time on the graphics chip per frame, one frame at a time.' : 'This browser does not tell the time on the graphics chip: time between frames instead.', ''];
-  for (const level of ['high', 'ultra'] as const) {
+  for (const level of LEVELS) {
     const full = list.filter((t) => t.level === level && !t.without);
     if (!full.length) continue;
     const { width, height, calls, triangles } = full[0]!;
-    lines.push(`${level.toUpperCase()} ${width}x${height}, ${calls} draws, ${Math.round(triangles / 1000)}k triangles`,
+    lines.push(`${TITLES[level]} ${width}x${height}, ${calls} draws, ${Math.round(triangles / 1000)}k triangles`,
       `  everything, from first to last: ${full.map((t) => `${t.ms.toFixed(2)} (95% ${t.slow.toFixed(1)})`).join('  ')} ms`);
     for (const c of costs(list).filter((c) => c.level === level).sort((a, b) => b.ms - a.ms))
       lines.push(`  ${c.ms.toFixed(2).padStart(7)} ms ${`${Math.round(c.share * 100)}%`.padStart(5)}  ${PARTS[c.part]}`);
@@ -81,8 +86,13 @@ const MAP = 'pine-ridge', FROM = 0.03, SPEED = 16;
 const RUN_UP = 2.6, FRAMES = 32, WARM = 7;
 /** A case takes no longer than this, ms, however slow the computer. */
 const LONGEST = 3500;
+/** Without a single time after this long, ms, there will be none: shaders are made ready in far less. */
+const STUCK = 40000;
 
-interface Timer { begin(): void; end(): void; results(): readonly number[]; readonly exact: boolean }
+export interface Timer { begin(): void; end(): void; results(): readonly number[]; readonly exact: boolean }
+
+/** Where the pictures are drawn, and what times them. */
+export interface Stage { scene: RideScene; timer: Timer; canvas: HTMLCanvasElement }
 
 export class GraphicsCheck {
   private session = new RideSession(getMap(MAP), defaultConfig());
@@ -96,7 +106,13 @@ export class GraphicsCheck {
   private done: Timed[] = [];
   private along = 0;
 
-  constructor(private scene: RideScene, private timer: Timer, private canvas: HTMLCanvasElement) {}
+  private spare: Stage | null = null;
+  private first: RideScene;
+
+  /** `opaque` makes a second one of what is given, on an opaque canvas over the first. */
+  constructor(private stage: Stage, private opaque: () => Stage) {
+    this.first = stage.scene;
+  }
 
   get progress(): string {
     return `Graphics check: ${Math.min(this.cases.length, this.index + 1)} of ${this.cases.length}. Esc stops it.`;
@@ -114,12 +130,12 @@ export class GraphicsCheck {
   }
 
   /** The next case, from the same spot, with the same riding. */
-  private begin(now: number): void {
-    const { scene, session } = this, c = this.cases[this.index]!;
-    if (this.cases[this.index - 1]?.level !== c.level) {
-      scene.setGraphics({ quality: c.level as QualityName, rush: 'normal', shake: true, blur: true });
-      scene.finish();
-    }
+  private begin(): void {
+    const { session } = this, c = this.cases[this.index]!;
+    if (c.level === 'opaque') this.stage = this.spare ??= this.opaque();
+    const { scene } = this.stage, quality: QualityName = c.level === 'ultra' ? 'ultra' : 'high';
+    scene.setGraphics({ quality, rush: c.without === 'rush' ? 'off' : 'normal', shake: true, blur: true });
+    scene.finish();
     scene.leave(c.without);
     const { route } = session.map, at = route.at(this.along = route.length * FROM);
     session.startAt(null);
@@ -135,12 +151,13 @@ export class GraphicsCheck {
     this.times = [];
     this.drawn = 0;
     this.waiting = false;
-    this.began = now;
+    // Not from `now`: building a scene and riding up to speed took a while.
+    this.began = performance.now();
   }
 
   /** Called for every frame of the screen. The list of times once all is done. */
   frame(now: number): Timed[] | null {
-    const { timer } = this, late = now - this.last;
+    const { timer } = this.stage, late = now - this.last;
     this.last = now;
     const got = timer.results();
     if (this.waiting) {
@@ -150,31 +167,37 @@ export class GraphicsCheck {
       if (ms !== undefined && this.drawn > WARM) this.times.push(ms);
       this.waiting = false;
     }
-    if (this.index < 0 || this.drawn >= FRAMES || (now - this.began > LONGEST && this.times.length > 2) || now - this.began > 3 * LONGEST) {
+    if (this.index < 0 || this.drawn >= FRAMES || (now - this.began > LONGEST && this.times.length > 2) || now - this.began > STUCK) {
       if (this.index >= 0) {
-        const sorted = Array.from(this.times).sort((a, b) => a - b), { calls, triangles } = this.scene.info;
+        const sorted = Array.from(this.times).sort((a, b) => a - b), { calls, triangles } = this.stage.scene.info;
         this.done.push({
           ...this.cases[this.index]!, ms: median(sorted), slow: sorted[Math.floor(sorted.length * 0.95)] ?? NaN,
-          calls, triangles, width: this.canvas.width, height: this.canvas.height,
+          calls, triangles, width: this.stage.canvas.width, height: this.stage.canvas.height,
         });
       }
       if (++this.index >= this.cases.length) return this.done;
-      this.begin(now);
+      this.begin();
       return null;
     }
     // Always the same step, however long the last frame took: every case draws the very same frames.
     for (let k = 0; k < 4; k++) this.ride();
     timer.begin();
-    this.scene.render(this.session, 1, 1 / 60);
+    this.stage.scene.render(this.session, 1, 1 / 60);
     timer.end();
     // The first one may have to wait for shaders: that is not held against it.
-    if (this.drawn++ < 2) this.began = now;
+    if (this.drawn++ <= WARM) this.began = now;
     this.waiting = true;
     return null;
   }
 
+  /** Gives back the second canvas; the first scene is as it was, but for its level. */
   stop(): void {
-    this.scene.unseen = false;
-    this.scene.leave(null);
+    if (this.spare) {
+      this.spare.scene.dispose();
+      this.spare.scene.renderer.forceContextLoss();
+      this.spare.canvas.remove();
+    }
+    this.first.unseen = false;
+    this.first.leave(null);
   }
 }

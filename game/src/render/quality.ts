@@ -20,14 +20,14 @@ export interface Quality {
   post: boolean;
 }
 
-export const FLORA_MOST = 2.4;
+export const FLORA_MOST = 1.5;
 
 export const QUALITY: Record<Exclude<QualityName, 'auto'>, Quality> = {
   low: { pixels: 1, shadow: 1024, shade: 1024, flora: 0.2, detail: 0.6, particles: 0.6, extras: false, post: false },
   medium: { pixels: 1.35, shadow: 1024, shade: 2048, flora: 0.6, detail: 0.85, particles: 0.85, extras: false, post: false },
   high: { pixels: 1.8, shadow: 2048, shade: 2048, flora: 1, detail: 1, particles: 1, extras: true, post: false },
   // For strong graphics cards. Only ever chosen by hand: Auto starts from High.
-  ultra: { pixels: 1.5, shadow: 4096, shade: 4096, flora: FLORA_MOST, detail: 1.5, particles: 1.25, extras: true, post: true },
+  ultra: { pixels: 1.5, shadow: 2048, shade: 4096, flora: FLORA_MOST, detail: 1.2, particles: 1.25, extras: true, post: true },
 };
 
 /**

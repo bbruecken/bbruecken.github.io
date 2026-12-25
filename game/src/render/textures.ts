@@ -126,3 +126,11 @@ export function dirtTextures(): DirtTextures {
     }
   return (made = { detail: finish(detail, n), normal: finish(normal, n), ruts: finish(ruts, n) });
 }
+
+/** Whether the ground is looked up with care where it is seen at a flat angle. Off only to find out what that costs. */
+export function fineAtSlants(on: boolean): void {
+  for (const t of Object.values(dirtTextures())) {
+    t.anisotropy = on ? 8 : 2;
+    t.needsUpdate = true;
+  }
+}

@@ -8,8 +8,8 @@ import {
 } from 'three';
 import type { Shared } from './shade.ts';
 
-/** Steps of the glow, each half the size of the one before. */
-const GLOWS = 5;
+/** Steps of the glow, from a quarter of the picture's size, each half the size of the one before. */
+const GLOWS = 4;
 /** Metres round a spot that can shade it. Most looks go close by, so that both a boot and a stand are grounded. */
 const REACH = 1.3;
 /** How far the sun's own shade is followed, m: for whatever has none in the map's picture of it. */
@@ -32,7 +32,7 @@ const CORNERS = `
   void main() {
     vec3 p = on( vUv );
     float z = - p.z;
-    if ( z > 90.0 ) { gl_FragColor = vec4( 1.0, z, 1.0, 1.0 ); return; }
+    if ( z > 60.0 ) { gl_FragColor = vec4( 1.0, z, 1.0, 1.0 ); return; }
     // The way the face looks, from whichever neighbours lie on it.
     vec3 l = p - on( vUv - vec2( uStep.x, 0.0 ) ), r = on( vUv + vec2( uStep.x, 0.0 ) ) - p;
     vec3 d = p - on( vUv - vec2( 0.0, uStep.y ) ), u = on( vUv + vec2( 0.0, uStep.y ) ) - p;
@@ -41,14 +41,14 @@ const CORNERS = `
     // Turned differently in each of four by four pixels, which the smoothing evens out again.
     vec2 cell = mod( floor( gl_FragCoord.xy ), 4.0 );
     float turn = ( cell.x + cell.y * 4.0 ) * 2.399963 + mod( cell.x + cell.y, 2.0 ) * 0.8, shut = 0.0;
-    for ( int i = 0; i < 12; i ++ ) {
-      float k = ( float( i ) + 0.5 + 0.08 * cell.x ) / 12.0, a = turn + float( i ) * 2.399963;
+    for ( int i = 0; i < 8; i ++ ) {
+      float k = ( float( i ) + 0.5 + 0.08 * cell.x ) / 8.0, a = turn + float( i ) * 2.399963;
       vec3 v = on( vUv + vec2( cos( a ), sin( a ) ) * wide * k * k ) - p;
       float far2 = dot( v, v ), off = 1.0 - far2 / ${(REACH * REACH).toFixed(4)};
       // A slope seen at a slant is not a corner.
       if ( off > 0.0 ) shut += off * max( 0.0, dot( v, n ) / sqrt( far2 + 1e-5 ) - 0.1 - 0.002 * z );
     }
-    float open = 1.0 - min( 0.82, shut * 0.42 ), sun = 1.0;
+    float open = 1.0 - min( 0.82, shut * 0.63 ), sun = 1.0;
     // Towards the sun, step by step: grass, stones, kerbs and posts throw shade on what is next to them.
     float facing = dot( n, uSunWay );
     vec3 world = ( uView * vec4( p, 1.0 ) ).xyz;
@@ -56,15 +56,15 @@ const CORNERS = `
     // The bike has a proper shadow of its own.
     bright *= smoothstep( 1.0, 2.0, distance( world, uKeep.xyz ) ) * ( 1.0 - smoothstep( 26.0, 40.0, z ) ) * smoothstep( 0.02, 0.2, facing );
     if ( bright > 0.02 ) {
-      for ( int i = 0; i < 10; i ++ ) {
-        float t = ( float( i ) + 0.3 + mod( cell.x + cell.y * 2.0, 4.0 ) * 0.2 ) / 10.0;
+      for ( int i = 0; i < 6; i ++ ) {
+        float t = ( float( i ) + 0.3 + mod( cell.x + cell.y * 2.0, 4.0 ) * 0.2 ) / 6.0;
         vec3 q = p + n * ( 0.01 + 0.0015 * z ) + uSunWay * t * t * ${THROW.toFixed(2)};
         vec2 at = ( q.xy / ( uLens * - q.z ) ) * 0.5 + 0.5;
         float behind = - q.z - away( ( floor( at * uFull + 0.25 ) + 0.5 ) / uFull );
         if ( behind > 0.012 + 0.002 * z && behind < 0.12 + 0.5 * t ) { sun = 1.0 - bright * ( 1.0 - 0.6 * t ); break; }
       }
     }
-    gl_FragColor = vec4( mix( open, 1.0, smoothstep( 40.0, 88.0, z ) ), z, sun, 1.0 );
+    gl_FragColor = vec4( mix( open, 1.0, smoothstep( 32.0, 58.0, z ) ), z, sun, 1.0 );
   }`;
 const SMOOTH = `
   varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uStep;
@@ -72,7 +72,7 @@ const SMOOTH = `
     vec3 here = texture2D( uFrom, vUv ).rgb;
     vec2 sum = here.rb;
     float all = 1.0;
-    for ( int i = - 3; i <= 3; i ++ ) {
+    for ( int i = - 2; i <= 2; i ++ ) {
       if ( i == 0 ) continue;
       vec3 there = texture2D( uFrom, vUv + uStep * float( i ) ).rgb;
       float w = max( 0.0, 1.0 - abs( there.g - here.g ) / ( 0.12 + 0.03 * here.g ) );
@@ -139,8 +139,8 @@ const FINISH = `
       way *= min( 1.0, 0.022 / max( long_, 1e-6 ) ) * ( 1.0 - kept( world ) );
       if ( dot( way, way ) > 1e-7 ) {
         float all = 1.0, dither = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5;
-        for ( int i = 0; i < 6; i ++ ) {
-          vec2 at = vUv + way * ( ( float( i ) + 0.5 + dither ) / 6.0 - 0.5 );
+        for ( int i = 0; i < 5; i ++ ) {
+          vec2 at = vUv + way * ( ( float( i ) + 0.5 + dither ) / 5.0 - 0.5 );
           float there = away( at );
           vec3 s = ( uView * vec4( ( at * 2.0 - 1.0 ) * uLens * there, - there, 1.0 ) ).xyz;
           // Nothing of the rider is smeared over what lies behind.
@@ -249,8 +249,8 @@ export function createPost(renderer: WebGLRenderer, shared: Shared): Post {
     for (const c of corners) c.setSize(w, h);
     small.set(1 / w, 1 / h);
     rays.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
-    downs.forEach((t, i) => t.setSize(Math.max(1, w >> i), Math.max(1, h >> i)));
-    ups.forEach((t, i) => t.setSize(Math.max(1, w >> i), Math.max(1, h >> i)));
+    downs.forEach((t, i) => t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)));
+    ups.forEach((t, i) => t.setSize(Math.max(1, w >> i + 1), Math.max(1, h >> i + 1)));
     known = false;
   };
 
@@ -279,7 +279,7 @@ export function createPost(renderer: WebGLRenderer, shared: Shared): Post {
         for (let i = 0; i < GLOWS; i++) {
           const from = i ? downs[i - 1]! : picture;
           shrink.uniforms.uFrom!.value = from.texture;
-          shrink.uniforms.uStep!.value.set(1 / from.width, 1 / from.height);
+          shrink.uniforms.uStep!.value.set((i ? 1 : 2) / from.width, (i ? 1 : 2) / from.height);
           shrink.uniforms.uFirst!.value = i ? 0 : 1;
           draw(shrink, downs[i]!);
         }

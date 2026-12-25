@@ -111,7 +111,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         gl_PointSize = min(220.0, look.x * scale / max(0.1, -p.z));
         gl_Position = projectionMatrix * p;
         // A puff is as deep as it is wide: held against the ground at its front, not cut off along its middle.
-        float ahead = uSoft * vSoft * min( 1.4, look.x * 1.2 );
+        float ahead = uSoft * vSoft * min( 0.8, look.x * 0.6 );
         if ( ahead > 0.0 && -p.z > ahead + 0.5 ) { vec4 q = projectionMatrix * ( p + vec4( 0.0, 0.0, ahead, 0.0 ) ); gl_Position.z = q.z / q.w * gl_Position.w; }
       }`,
     fragmentShader: `

@@ -70,7 +70,7 @@ export function graphicsPanel(settings: GraphicsSettings, onChange: () => void, 
   };
   const inUse = el('p', { class: 'marking', 'data-test': 'graphics-in-use' });
   const result = el('pre', { class: 'marking', hidden: '', 'data-test': 'check-result' });
-  const check = el('button', { type: 'button', 'data-test': 'graphics-check', click: onCheck }, 'Graphics check (45 s)');
+  const check = el('button', { type: 'button', 'data-test': 'graphics-check', click: onCheck }, 'Graphics check (1 minute)');
   const node = el('div', { class: 'graphics' },
     el('label', { class: 'field' }, el('span', {}, 'Graphics'), quality), inUse,
     el('label', { class: 'field' }, el('span', {}, 'Feeling of speed'), rush), box('Camera shake', 'shake'), box('Motion blur (Ultra only)', 'blur'),

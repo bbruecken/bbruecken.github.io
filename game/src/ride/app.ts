@@ -54,7 +54,8 @@ const CHANGES = [
   'NEW wheelie: the right stick does it all. Back sets how high, sideways leans and steers. The left stick only turns the bars until the front is down again.',
   'NEW: in the air the bike lines itself up with the landing unless you move the right stick. A rough landing no longer throws you off by itself.',
   'NEW: hay bales are heavy and soft. They get shoved, topple and tumble in one piece, with loose straw; only a very hard hit bursts one. Banners crumple and boxes squash.',
-  'NEW: Graphics check, under Graphics in the menu. It takes about 45 seconds and shows what costs your computer the most. High and Ultra now lower only the sharpness when they get too slow.',
+  'NEW: Graphics check, under Graphics in the menu. It takes about a minute and shows what costs your computer the most. High and Ultra now lower only the sharpness when they get too slow.',
+  'NEW: Ultra goes for depth instead of extra pixels: deeper ruts, shade under everything, hazier distance. High should run smoother again on Macs.',
   'NEW: leaning out pays more the faster the corner, most of all above 75 km/h. The camera is calmer.',
   'More grip, stronger brakes and sharper turns everywhere.',
   'On concrete the tires leave a mark only when they skid: in a burnout, a slide or under hard braking.',
@@ -463,7 +464,13 @@ export function startRide(root: HTMLElement): void {
   function startCheck(): void {
     if (check || replay.active || !paused) return;
     if (online.active) return graphicsBlock.say('Leave the room first: the check needs the computer to itself.');
-    check = new GraphicsCheck(scene, gpu, canvas);
+    check = new GraphicsCheck({ scene, timer: gpu, canvas }, () => {
+      const over = el('canvas', { role: 'img' });
+      canvas.after(over);
+      const second = new RideScene(over, getMap('pine-ridge'), true);
+      second.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+      return { scene: second, timer: gpuTimer(over.getContext('webgl2')), canvas: over };
+    });
     show(getMap('pine-ridge'));
     rumble.stop();
     menu.hidden = side.hidden = drive.hidden = true;

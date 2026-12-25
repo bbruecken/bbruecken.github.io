@@ -7,7 +7,7 @@ const timed = (without: Timed['without'], ms: number, level: Timed['level'] = 'h
 
 describe('graphics check', () => {
   it('times the full picture first, last and in between on each level', () => {
-    for (const level of ['high', 'ultra']) {
+    for (const level of ["high", "ultra"]) {
       const list = planned().filter((c) => c.level === level);
       expect(list[0]!.without).toBeNull();
       expect(list.at(-1)!.without).toBeNull();

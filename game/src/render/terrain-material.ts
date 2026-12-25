@@ -1,7 +1,7 @@
 /** Dirt: five surfaces blended by a map of the place, with ruts along the track. */
 import {
   ClampToEdgeWrapping, Color, DataTexture, DataUtils, FloatType, HalfFloatType, LinearFilter, MeshLambertMaterial,
-  RedFormat, RGBAFormat, RGFormat, UnsignedByteType, Vector4, type IUniform, type Texture, type TextureDataType,
+  RedFormat, RGBAFormat, RGFormat, UnsignedByteType, Vector2, Vector4, type IUniform, type Texture, type TextureDataType,
 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
@@ -64,7 +64,7 @@ const HEAD = `
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform float uLaps;
   uniform vec3 uDark[5]; uniform vec3 uLight[5]; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform vec3 uSunLight;
   uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw; uniform float uGusts; uniform float uRush;
-  varying float vHollow;
+  varying float vHollow; uniform vec2 uRutSize;
   // Worked out with the colour, used again for the slopes and the shine.
   float gWet; vec3 gSlope; float gDent; float gPool;
 `;
@@ -120,12 +120,14 @@ const ALBEDO = `
   #ifdef FINE
   // Looked along until the line of sight meets the ground: near walls hide what lies behind them.
   vec2 gx = dFdx( rutAt ), gy = dFdy( rutAt );
+  // On the way one plain lookup each will do: only the last, which is seen, is done with care.
+  float level = max( 0.0, 0.5 * log2( min( dot( gx * uRutSize, gx * uRutSize ), dot( gy * uRutSize, gy * uRutSize ) ) ) + 1.0 );
   float sink = slant * depth_ * 2.6 / 8.0, h = 0.0, before = 0.0, last = 0.0;
   vec2 from = rutAt + vec2( sink * 0.3, 0.0 );
-  for ( int i = 1; i <= 7; i ++ ) {
-    h = float( i ) / 7.0;
-    float there = textureGrad( uRuts, from - vec2( sink * h, 0.0 ), gx, gy ).r;
-    if ( there <= h ) { h = mix( h - 1.0 / 7.0, h, clamp( before / max( before + h - there, 1e-4 ), 0.0, 1.0 ) ); break; }
+  for ( int i = 1; i <= 5; i ++ ) {
+    h = float( i ) / 5.0;
+    float there = textureLod( uRuts, from - vec2( sink * h, 0.0 ), level ).r;
+    if ( there <= h ) { h = mix( h - 1.0 / 5.0, h, clamp( before / max( before + h - there, 1e-4 ), 0.0, 1.0 ) ); break; }
     before = there - h;
   }
   rutAt = from - vec2( sink * h, 0.0 );
@@ -137,10 +139,10 @@ const ALBEDO = `
   // The wall on the sun's side throws shade into it.
   float sunSlant = clamp( dot( uSun.xz, across ) / max( uSun.y, 0.2 ), -2.0, 2.0 );
   #ifdef FINE
-  float wall = textureGrad( uRuts, rutAt + vec2( sunSlant * 0.05 / 8.0, 0.0 ), gx, gy ).r;
-  for ( int i = 1; i <= 5; i ++ ) {
-    float up_ = float( i ) / 5.0;
-    last = max( last, rut.r * ( 1.0 - up_ ) - textureGrad( uRuts, rutAt + vec2( sunSlant * rut.r * up_ * 0.15 / 8.0, 0.0 ), gx, gy ).r );
+  float wall = textureLod( uRuts, rutAt + vec2( sunSlant * 0.05 / 8.0, 0.0 ), level ).r;
+  for ( int i = 1; i <= 3; i ++ ) {
+    float up_ = float( i ) / 3.0;
+    last = max( last, rut.r * ( 1.0 - up_ ) - textureLod( uRuts, rutAt + vec2( sunSlant * rut.r * up_ * 0.15 / 8.0, 0.0 ), level ).r );
   }
   gDent = clamp( max( last * 5.0, ( rut.r - wall ) * 3.0 * abs( sunSlant ) ), 0.0, 0.85 ) * rutted * near_;
   #else
@@ -425,7 +427,7 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
     uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
     uGusts: { value: map.theme === 'desert' ? 1 : 0 },
     uStraw: { value: look.grassAmount > 0.5 ? new Color(1.75, 1.32, 1.0) : new Color(1, 1, 1) },
-    uNormalTex: { value: normal }, uRuts: { value: ruts },
+    uNormalTex: { value: normal }, uRuts: { value: ruts }, uRutSize: { value: new Vector2(ruts.image.width, ruts.image.height) },
     // A whole number of repeats, so a closed track joins up.
     uLaps: { value: Math.max(1, Math.round(routeLength / 64)) / routeLength },
     uDark: { value: SURFACES.map((s) => linear(look.soil[s][0])) },
