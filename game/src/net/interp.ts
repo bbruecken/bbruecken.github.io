@@ -100,6 +100,19 @@ export class RemoteTrack {
     // A respawn is a jump: stay until its time comes, then be there.
     if (b.respawns !== a.respawns) return out(a.state, a);
     const span = b.time - a.time;
+    // Into a crash nothing is blended: a fall is worked out from the last moment still riding,
+    // and halfway between that and a stopped bike is neither. On as it was going until then.
+    if (b.state.crashed && !a.state.crashed && span < 500) {
+      const ahead = (time - a.time) / 1000;
+      const { position: p, velocity: v, orientation } = a.state;
+      const before = s[i - 1];
+      return out({
+        ...a.state,
+        position: { x: p.x + v.x * ahead, y: p.y + v.y * ahead, z: p.z + v.z * ahead },
+        orientation: before && a.time > before.time
+          ? mixQuat(before.state.orientation, orientation, 1 + (time - a.time) / (a.time - before.time)) : orientation,
+      }, a);
+    }
     const t = (time - a.time) / span;
     const from = a.state, to = b.state;
     const near = t < 0.5 ? from : to;

@@ -105,6 +105,8 @@ export interface Separation {
   seat: Vec3;
   front: WheelPlace;
   rear: WheelPlace;
+  /** For somebody else's fall, the side it was seen to go to, where their lean did not settle it: 1 left, -1 right. */
+  side?: number;
 }
 export interface WheelPlace { mount: Vec3; axis: Vec3; compression: number; radius: number; /** rad/s. */ omega: number }
 
@@ -209,7 +211,7 @@ export class Fall {
     // Nobody goes down perfectly straight: a little roll and twist, to the side it leans to
     // or else to one that depends on the place, or both would balance on their noses.
     const lean = rotate(s.orientation, vec(1, 0, 0)).y;
-    const side = Math.abs(lean) > 0.03 ? -Math.sign(lean) : Math.floor(10 * s.bikePosition.z + 7 * s.bikePosition.x) % 2 === 0 ? 1 : -1;
+    const side = Math.abs(lean) > 0.03 ? -Math.sign(lean) : s.side ? s.side : Math.floor(10 * s.bikePosition.z + 7 * s.bikePosition.x) % 2 === 0 ? 1 : -1;
     this.way = side > 0 ? 1 : -1;
     // From the very numbers of the crash: the same fall is the same again, and no two are alike.
     this.own = Array.from(this.held, (_, k) => 0.05 * Math.sin(91.7 * k + 37 * s.bikePosition.x + 53 * s.bikePosition.z + 11 * s.spin.z));
@@ -292,7 +294,8 @@ export class Fall {
     const push = add(scale(ahead, first * share), scale(left, out * side * share));
     const rise = up > 0 ? Math.max(from.y, lerp(from.y, lift, share)) : from.y;
     const rider = vec((from.x + push.x) * (1 - caught), rise, (from.z + push.z) * (1 - caught));
-    if (this.alone) return rider;
+    // For somebody else's rider the same sums are done, on a bike that is then put where theirs is:
+    // the throw is no more than their bike had to give either.
     const before = body.energy + 0.5 * riderMass * dot(from, from);
     const taken = riderMass / mass;
     body.velocity = sub(addScaled(body.velocity, push, -taken), scale(ahead, stop * share * flat));

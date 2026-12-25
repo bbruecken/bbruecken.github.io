@@ -10,3 +10,4 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - **Breaking things, more of it**: benches and planters in the city, branches higher up in the crowns, and
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.
+- Falls seen by other players: over a planter or nose-first above about 85 km/h they can still end up 1 to 10 m from where they really did. Closing that needs a crash message through the host (exact state at the moment of parting, then the hips a few times a second).

@@ -2,7 +2,7 @@
 import {
   CanvasTexture, CircleGeometry, Group, Mesh, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
-import type { BikeSpec, FallenView, Ground, Quat } from '../contracts/bike.ts';
+import type { BikeSpec, FallenView, Ground, Quat, Vec3 } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
 import type { RiderPose } from '../contracts/sim.ts';
 import { geometryOf } from '../ride/pose.ts';
@@ -103,13 +103,15 @@ interface Other {
 
 /**
  * Another player's rider after a crash. Only the bike comes over the network; the body is worked
- * out here, from how the bike moved as they came apart. Near enough: everyone sees a fall of the
- * same kind to the same side, not the same last bounce.
+ * out here, from how they were riding just before. Near enough: the same kind of fall and mostly
+ * to the same place, not the same last bounce.
  */
 export class Tumble {
   private fall: Fall | null = null;
   private left = 0;
   private last: Quat | null = null;
+  /** The last moment they were still on the bike, and how it was turning. */
+  private riding: { s: RiderState; spin: Vec3 } | null = null;
   view: FallenView | null = null;
 
   step(s: RiderState, spec: BikeSpec, ground: Ground, dt: number, jumped: boolean): void {
@@ -117,7 +119,7 @@ export class Tumble {
     this.last = q;
     if (!s.crashed || jumped) {
       this.fall = this.view = null;
-      if (!s.crashed) return;
+      if (jumped) this.riding = null;
     }
     let spin = { x: 0, y: 0, z: 0 };
     if (l && dt > 0) {
@@ -127,9 +129,26 @@ export class Tumble {
       const fast = Math.hypot(spin.x, spin.y, spin.z);
       if (fast > 9) spin = scale(spin, 9 / fast);
     }
-    const now = separationOf(spec, ground, s.fall ?? 'low side', { position: s.position, velocity: s.velocity, orientation: q, spin, rider: s.rider });
+    if (!s.crashed) {
+      this.riding = { s, spin };
+      return;
+    }
+    const kind = s.fall ?? 'low side';
+    const now = separationOf(spec, ground, kind, { position: s.position, velocity: s.velocity, orientation: q, spin, rider: s.rider });
     if (!this.fall) {
-      this.fall = new Fall(now, true);
+      // The fall starts from how they were riding, as it did for them: what is sent after
+      // is the bike already on its own, slowed or stopped by what threw them.
+      const was = this.riding;
+      let from = now;
+      if (was) {
+        const v = was.s.velocity;
+        from = separationOf(spec, ground, kind, { ...was.s, spin: was.spin });
+        // Throwing them one way pushes their bike the other: that says which way it was, when upright.
+        const across = ((s.velocity.x - v.x) * v.z - (s.velocity.z - v.z) * v.x) / (Math.hypot(v.x, v.z) || 1);
+        if (Math.abs(across) > 0.1) from.side = across < 0 ? 1 : -1;
+      }
+      this.fall = new Fall(from, true);
+      this.fall.follow(now);
       this.view = this.fall.view;
       this.left = 0;
       return;
