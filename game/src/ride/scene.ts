@@ -185,7 +185,7 @@ export class RideScene {
     }
     this.view.wreckage.update(session.world, blend);
     this.effects(session, dt);
-    const feel = this.feel.update(Math.hypot(velocity.x, velocity.z), dt > 0 ? this.roost.main.landing : 0, dt, this.options);
+    const feel = this.feel.update(Math.hypot(velocity.x, velocity.z), dt > 0 ? this.roost.main.landing : 0, dt, this.options, b.frontGrounded || b.rearGrounded ? bike.rough : 0);
     this.camera.position.set(eye.x, eye.y + feel.drop, eye.z);
     this.camera.lookAt(target.x, target.y, target.z);
     if (feel.tilt !== 0) this.camera.rotateX(feel.tilt);

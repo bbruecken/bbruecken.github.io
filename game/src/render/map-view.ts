@@ -4,6 +4,7 @@ import type { MapDef } from '../contracts/map.ts';
 import { createBackdrop } from './backdrop.ts';
 import { createFlora } from './flora.ts';
 import { readGround } from './ground-maps.ts';
+import { createMotes } from './motes.ts';
 import { createProps } from './props.ts';
 import type { Quality } from './quality.ts';
 import { bakeShade } from './shade-bake.ts';
@@ -57,6 +58,8 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
   const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree'), backdrop.height);
   if (shafts) scene.add(shafts.mesh);
+  const motes = createMotes(map.theme, shared);
+  scene.add(motes.mesh);
   scene.add(terrain.group, backdrop.group, props.group, wreckage.group, flora.group, sky.mesh);
 
   const extras = backdrop.group.children.filter((o) => o.userData.extra);
@@ -80,6 +83,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       props.view(eye, q.detail);
       flora.update(eye, ahead, q.flora);
       if (shafts) shafts.mesh.visible = q.extras;
+      motes.mesh.visible = q.extras;
       for (const o of extras) o.visible = q.extras;
     },
     finish: sky.finish,
@@ -93,6 +97,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       wreckage.dispose();
       flora.dispose();
       shafts?.dispose();
+      motes.dispose();
       sky.dispose();
       shade.dispose();
       environment.dispose();

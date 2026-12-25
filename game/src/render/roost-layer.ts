@@ -24,6 +24,9 @@ const MARK_LIFE = 40;
 /** How dark a rolling tyre's own print is where the ground is soft, before any slip. */
 const PRINT: Record<Surface, number> = { hardpack: 0, loam: 0.3, sand: 0.34, mud: 0.42, grass: 0, concrete: 0.5 };
 
+/** Fine dust a rolling tyre lifts off dry ground at speed, puffs a second: a thin veil that hangs behind, never the thick spray of a slip. */
+const WAKE: Record<Surface, number> = { hardpack: 60, loam: 34, sand: 66, mud: 0, grass: 6, concrete: 0 };
+
 interface Tyre { load: number; loadShare: number; slipAngle: number }
 
 /** What it needs to see of a ride, or of a replay. */
@@ -51,6 +54,9 @@ export interface SprayBody {
   grounded: [boolean, boolean];
   crashed: boolean;
 }
+
+/** Dust in the air is the ground's colour, washed out. */
+const pale = (hex: number, by: number) => [16, 8, 0].reduce((sum, at) => sum | (Math.round(((hex >> at) & 255) * (1 - by) + 228 * by) << at), 0);
 
 const attribute = (n: number, size: number) => new BufferAttribute(new Float32Array(n * size), size).setUsage(DynamicDrawUsage);
 
@@ -309,6 +315,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     const rolled = [0, 1].map(() => ({ on: false, x: 0, z: 0 }));
     const shown = [0, 0];
     let aloft = 0, falling = 0;
+    let lifted = 0;
+    const veil: Stream = { rate: 0, back: 0, right: 0, up: 0.45, spread: 0.7, size: 0.6, grow: 0.8, life: 2.4, gravity: 0.03, drag: 1.5, alpha: 0.85, soft: 1, colour: 0, speck: 0 };
     const puff: Stream = { rate: 0, back: 0, right: 0, up: 0, spread: 0.6, size: 0.4, grow: 1, life: 1, gravity: 0.3, drag: 2.4, alpha: 0.4, soft: 1, colour: 0, speck: 0 };
 
     const source = {
@@ -374,6 +382,19 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           const print = PRINT[input.surface] * Math.min(1, 0.4 + Math.abs(speed) / 6) * (Math.abs(speed) > 0.5 ? 1 : 0);
           lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0) : 0,
             shade(colours[input.surface], 0.52), end ? 0.068 : 0.052, 1);
+        }
+        const fast = Math.min(1, Math.max(0, (Math.abs(speed) - 6) / 14));
+        if (much > 0 && fast > 0 && source.grounded[1]) {
+          const surface = source.surfaces[1], at = rotate(b.orientation, { x: 0, y: 0, z: -b.spec.wheelbase * b.spec.comForward });
+          const x = b.origin.x + at.x, z = b.origin.z + at.z;
+          for (lifted += WAKE[surface] * fast * dt * much * share; lifted >= 1; lifted--) {
+            veil.colour = pale(colours[surface], 0.3);
+            veil.speck = pale(colours[surface], 0.45);
+            veil.back = -speed * 0.12;
+            // To either side, so that it opens out and leaves the way ahead clear.
+            veil.right = (random() < 0.5 ? -1 : 1) * (0.5 + 1.1 * random());
+            spawn(veil, x, under(bare, b.origin.y + at.y).height(x, z), z, fx, fz, dt);
+          }
         }
         const down = b.grounded[0] || b.grounded[1];
         if (!down) {

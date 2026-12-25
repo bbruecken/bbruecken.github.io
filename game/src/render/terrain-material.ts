@@ -63,7 +63,7 @@ const HEAD = `
   uniform sampler2D uNormalTex; uniform sampler2D uRuts; uniform sampler2D uSurfaces; uniform sampler2D uRoute;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform float uLaps;
   uniform vec3 uDark[5]; uniform vec3 uLight[5]; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform vec3 uSunLight;
-  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw;
+  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw; uniform float uGusts;
   varying float vHollow;
   // Worked out with the colour, used again for the slopes and the shine.
   float gWet; vec3 gSlope; float gDent; float gPool;
@@ -145,6 +145,12 @@ const ALBEDO = `
   soil += w[1] * mix( uDark[1], uLight[1], clamp( ( tone0 - 0.5 ) * 1.2 + 0.2 + fine.g * 0.55 + mid.g * 0.25, 0.0, 1.0 ) );
   float ripple = w[2] <= 0.0 ? 0.0 : sin( ( at.x * 0.8 + at.y * 0.6 + ( mid.b - 0.5 ) * 0.55 + ( broad.r - 0.5 ) * 0.9 ) * 23.0 ) * ( 1.0 - smoothstep( 10.0, 34.0, far ) );
   soil += w[2] * mix( uDark[2], uLight[2], clamp( ( tone0 - 0.5 ) * 0.9 + 0.6 + ripple * 0.09, 0.0, 1.0 ) );
+  if ( w[2] > 0.0 && uGusts > 0.0 ) {
+    // Sand smoking along the ground on the wind.
+    vec2 blown = vec2( at.x * 0.93 + at.y * 0.37, at.y * 0.93 - at.x * 0.37 );
+    float streak = texture2D( uDetail, vec2( blown.x / 26.0 - uTime * 0.2, blown.y / 3.1 + 0.12 * sin( blown.x * 0.13 ) ) ).b * texture2D( uDetail, vec2( blown.x / 61.0 - uTime * 0.12, blown.y / 17.0 ) ).b;
+    soil += w[2] * uGusts * uLight[2] * smoothstep( 0.3, 0.6, streak ) * 0.34;
+  }
   soil += w[3] * mix( uDark[3], uLight[3], clamp( ( tone0 - 0.5 ) * 1.4 + 0.35 + mid.g * 0.3, 0.0, 1.0 ) );
   if ( w[4] > 0.0 ) {
     // A meadow is never one green: dry straw on the rises, clover in drifts, and tufts that catch the light far off.
@@ -374,6 +380,7 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
   const uniforms: Record<string, IUniform> = {
     ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
     uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
+    uGusts: { value: map.theme === 'desert' ? 1 : 0 },
     uStraw: { value: look.grassAmount > 0.5 ? new Color(1.75, 1.32, 1.0) : new Color(1, 1, 1) },
     uNormalTex: { value: normal }, uRuts: { value: ruts },
     // A whole number of repeats, so a closed track joins up.

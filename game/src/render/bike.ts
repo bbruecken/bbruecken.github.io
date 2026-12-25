@@ -234,6 +234,11 @@ export class BikeModel {
     this.placeRider(0, ZERO);
   }
 
+  /** How hard the ground is shaking the wheels, 0 to 1. */
+  get rough(): number {
+    return this.bumpy;
+  }
+
   get damage(): Damage {
     return this.marks;
   }
