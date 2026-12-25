@@ -5,6 +5,7 @@ import { getMap } from '../src/maps/index.ts';
 import { BikeModel, PLACEHOLDER } from '../src/render/bike.ts';
 import { chainOffset, CHAIN } from '../src/render/bike-mesh.ts';
 import { Damage, HURTS, LOOSENS } from '../src/render/damage.ts';
+import { LooseShade } from '../src/render/loose-shade.ts';
 import { LostParts } from '../src/render/lost-parts.ts';
 import { createShared } from '../src/render/shade.ts';
 import { flatGround } from '../src/sim/index.ts';
@@ -143,7 +144,7 @@ test('parts come off in a hard blow on their side, stay off, and come back with 
 });
 
 test('a lost part flies from the bike, comes to rest on the ground, and goes when the bike is mended', () => {
-  const model = new BikeModel(PLACEHOLDER), parts = new LostParts(createShared()), ground = flatGround('loam');
+  const model = new BikeModel(PLACEHOLDER), parts = new LostParts(createShared(), new LooseShade()), ground = flatGround('loam');
   parts.watch(model, { x: 0, y: 0, z: 12 }, ground, false);
   expect(parts.lying).toBe(0);
   model.damage = new Damage();

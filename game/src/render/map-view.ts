@@ -5,6 +5,7 @@ import { SAPLING } from '../maps/solids.ts';
 import { createBackdrop } from './backdrop.ts';
 import { createFlora } from './flora.ts';
 import { readGround } from './ground-maps.ts';
+import type { LooseShade } from './loose-shade.ts';
 import { createMotes } from './motes.ts';
 import { createProps } from './props.ts';
 import type { Quality } from './quality.ts';
@@ -43,7 +44,7 @@ export interface MapView {
   dispose(): void;
 }
 
-export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Quality, shared: Shared): MapView {
+export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Quality, shared: Shared, under: LooseShade): MapView {
   const look = LOOKS[map.theme] ?? LOOKS.training;
   applyLook(shared, look);
   const scene = new Scene();
@@ -61,7 +62,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(renderer, map, look, shared, backdrop);
-  const wreckage = createWreckage(map, look, shared, props.standIns);
+  const wreckage = createWreckage(map, look, shared, props.standIns, under);
   const flora = createFlora(look, shared, place);
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
   const shafts = createShafts(look, shared, map.route, map.props.filter((p) => p.kind === 'tree' && (p.scale ?? 1) > SAPLING), backdrop.height);

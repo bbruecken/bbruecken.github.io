@@ -9,6 +9,7 @@ import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
+import { LooseShade } from '../render/loose-shade.ts';
 import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
 import { fineAtSlants } from '../render/textures.ts';
@@ -45,7 +46,8 @@ export class RideScene {
   private shared = createShared();
   readonly roost = createRoost(undefined, this.shared);
   private scrapes = this.roost.faller();
-  readonly lost = new LostParts(this.shared);
+  readonly under = new LooseShade();
+  readonly lost = new LostParts(this.shared, this.under);
   private others = createRiders(this.shared, this.roost, this.lost);
   private remote: readonly RemoteRider[] = [];
   private contact = createContact();
@@ -88,7 +90,7 @@ export class RideScene {
   private enter(): MapView {
     this.built = this.quality;
     makeFine(this.quality.post);
-    const view = createMapView(this.renderer, this.map, this.quality, this.shared);
+    const view = createMapView(this.renderer, this.map, this.quality, this.shared, this.under);
     const { sun, scene, look } = view;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(this.quality.shadow);
@@ -101,7 +103,7 @@ export class RideScene {
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
     this.lost.forget(null);
-    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group, this.streaks.mesh);
+    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group, this.under.mesh, this.streaks.mesh);
     this.streaks.colour.setHex(this.roost.tones.hardpack, 'srgb-linear').lerp(new Color(1, 0.97, 0.9), 0.55);
     if (this.bike) {
       scene.add(this.bike.root);
@@ -383,6 +385,7 @@ export class RideScene {
     this.contact.dispose();
     this.roost.dispose();
     this.lost.dispose();
+    this.under.dispose();
     this.bike?.dispose();
     this.renderer.dispose();
   }

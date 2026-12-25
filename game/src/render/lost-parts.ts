@@ -4,6 +4,7 @@ import type { Ground, Vec3 } from '../contracts/bike.ts';
 import { BONE } from './bike-mesh.ts';
 import type { BikeModel } from './bike.ts';
 import { LOOSENS } from './damage.ts';
+import type { LooseShade } from './loose-shade.ts';
 import { PART } from './model-kit.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -22,6 +23,9 @@ interface Part {
   start: Quaternion;
   end: Quaternion;
   axis: Vector3;
+  /** Half its sides, and what it falls on. */
+  half: Vector3;
+  ground: Ground;
   spin: number;
   up: number;
   age: number;
@@ -67,7 +71,7 @@ export class LostParts {
   private material: MeshLambertMaterial;
   private count = 0;
 
-  constructor(shared: Shared) {
+  constructor(shared: Shared, private under: LooseShade) {
     this.material = decorate(new MeshLambertMaterial({ vertexColors: true }), shared, { key: 'lost' });
   }
 
@@ -91,6 +95,8 @@ export class LostParts {
     bone.updateWorldMatrix(true, false);
     const mesh = new Mesh(made.geometry, this.material);
     mesh.castShadow = mesh.receiveShadow = true;
+    // After the soft shade.
+    mesh.renderOrder = 2;
     const from = made.middle.applyMatrix4(bone.matrixWorld), start = bone.getWorldQuaternion(new Quaternion());
     const speed = Math.hypot(velocity.x, velocity.z), time = 0.9 + 0.5 * next(), side = (next() - 0.5) * 2;
     const far = 0.35 * Math.min(16, speed) * time, wide = side * (0.6 + 0.06 * speed), by = 1 / Math.max(0.5, speed);
@@ -102,6 +108,7 @@ export class LostParts {
     const end = new Quaternion().setFromUnitVectors(UP, new Vector3(n.x, n.y, n.z))
       .multiply(new Quaternion().setFromAxisAngle(UP, next() * 7)).multiply(new Quaternion().setFromUnitVectors(flat, UP));
     this.parts.push({
+      half: size.clone().multiplyScalar(0.5), ground,
       model, bit, mesh, from, start, end, time, age: 0, to: new Vector3(x, ground.height(x, z) + least / 2, z), up: 1.4 + 2.2 * next(),
       axis: new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).normalize(), spin: (next() < 0.5 ? -1 : 1) * (5 + 9 * next()),
     });
@@ -117,12 +124,14 @@ export class LostParts {
       p.mesh.position.y = s < 1 ? heightAt(p.from.y, p.to.y, p.up, p.age) : p.to.y;
       // From how it sat to how it lies, tumbling less and less.
       p.mesh.quaternion.setFromAxisAngle(p.axis, p.spin * ease * (1 - ease)).multiply(turn.copy(p.start).slerp(p.end, ease));
+      this.under.put(p, p.mesh.position, p.mesh.quaternion, p.half, p.ground);
     }
   }
 
   private drop(which: (p: Part) => boolean): void {
     this.parts = this.parts.filter((p) => {
       if (!which(p)) return true;
+      this.under.remove(p);
       p.mesh.removeFromParent();
       p.mesh.geometry.dispose();
       return false;

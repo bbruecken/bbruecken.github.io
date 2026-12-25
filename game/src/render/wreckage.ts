@@ -6,13 +6,14 @@
 import {
   BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, MeshPhongMaterial, Quaternion, TorusGeometry, Vector3,
 } from 'three';
-import type { Break, Solid, Vec3 } from '../contracts/bike.ts';
+import type { Break, Ground, Solid, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { BOUGH, woodenFences } from '../maps/solids.ts';
 import { flightOf, rollsOf, SHOVED, slewOf, speedOf, thingOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
 import { binColour, CLAY, WOOD } from './loose.ts';
 import { GLASS, holeShape, splinterShape } from './glass.ts';
+import type { LooseShade } from './loose-shade.ts';
 import { LOOSE_SETS, lookOf, STACKS, tyreColour } from './props.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -44,6 +45,12 @@ const FALLS: Partial<Record<Prop['kind'], Fall>> = {
   bush: { middle: 0.35, lies: 0.1, squash: 0.5, hop: 0.2, over: 0.6 },
   tree: { middle: 1.8, lies: 0.24, hop: 0 },
   bough: { middle: 1.28, lies: 0.12, out: BOUGH.reach / 2 + 0.1, level: true, hop: 0.3 },
+};
+/** Half the sides of what goes over or is shoved in one piece, for the soft shade under it. */
+const HALVES: Partial<Record<Prop['kind'], readonly [number, number, number]>> = {
+  cone: [0.17, 0.18, 0.17], post: [0.05, 0.65, 0.05], flag: [0.04, 1.45, 0.3], banner: [0.04, 0.45, 1.4], sign: [0.8, 1.2, 0.05], arrow: [0.6, 0.65, 0.05],
+  fence: [0.06, 0.55, 1.25], bin: [0.27, 0.45, 0.27], barrel: [0.29, 0.45, 0.29], carton: [0.25, 0.22, 0.3], roadsign: [0.2, 1.25, 0.04], bush: [0.5, 0.35, 0.5],
+  bough: [0.4, 0.1, 1.1], crate: [0.32, 0.3, 0.32], pallet: [0.5, 0.07, 0.6], tyres: [0.36, 0.41, 0.36], pot: [0.28, 0.3, 0.28],
 };
 /** Of leaves. */
 const SAPLINGS: Fall = { middle: 4.5, lies: 1.1, hop: 0 };
@@ -100,7 +107,8 @@ class Pieces {
   private count = 0;
   private spare: number;
 
-  constructor(mesh: InstancedMesh, most: number) {
+  /** `shades`: a soft shade under each that is no mere splinter, given half its sides at size one. */
+  constructor(mesh: InstancedMesh, most: number, private shades?: { under: LooseShade; ground: Ground; half: readonly [number, number, number] }) {
     this.mesh = mesh;
     this.spare = Math.min(SPARE, most / 6);
     this.all = Array.from({ length: most }, () => new Piece());
@@ -108,6 +116,8 @@ class Pieces {
     mesh.visible = false;
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
+    // After the soft shade.
+    mesh.renderOrder = 2;
     mesh.setColorAt(0, colour.setHex(0xffffff));
   }
 
@@ -128,7 +138,10 @@ class Pieces {
   }
 
   clear(): void {
-    for (const p of this.all) p.live = false;
+    for (const p of this.all) {
+      if (p.live) this.shades?.under.remove(p);
+      p.live = false;
+    }
     this.used = this.count = this.mesh.count = 0;
     this.mesh.visible = false;
   }
@@ -156,6 +169,13 @@ class Pieces {
       }
       q.setFromAxisAngle(p.axis, p.spin * (1 - ease)).multiply(p.end);
       mesh.setMatrixAt(i, m.compose(v, q, one.copy(p.size).multiplyScalar(bare)));
+      if (this.shades) {
+        const { under, ground, half } = this.shades;
+        one.set(half[0], half[1], half[2]).multiply(p.size).multiplyScalar(bare);
+        const longest = Math.max(one.x, one.y, one.z), least = Math.min(one.x, one.y, one.z), middle = one.x + one.y + one.z - longest - least;
+        if (longest > 0.125 && middle > 0.04) under.put(p, v, q, one, ground);
+        else under.remove(p);
+      }
       if (s >= 1) p.still = true;
       changed = true;
     }
@@ -187,17 +207,17 @@ export interface Wreckage {
   dispose(): void;
 }
 
-export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns: StandIns): Wreckage {
+export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns: StandIns, under: LooseShade): Wreckage {
   const { ground, theme } = map;
   const group = new Group();
   const material = decorate(new MeshLambertMaterial(), shared, { key: 'bits' });
   const box = new BoxGeometry(1, 1, 1), ring = new TorusGeometry(0.25, 0.115, 7, 14);
-  const bits = new Pieces(new InstancedMesh(box, material, PIECES), PIECES);
-  const tyres = new Pieces(new InstancedMesh(ring, material, TYRES), TYRES);
+  const bits = new Pieces(new InstancedMesh(box, material, PIECES), PIECES, { under, ground, half: [0.5, 0.5, 0.5] });
+  const tyres = new Pieces(new InstancedMesh(ring, material, TYRES), TYRES, { under, ground, half: [0.365, 0.365, 0.115] });
   // These two are only drawn once a bale has been hit.
   const straw = decorate(strawMaterial(), shared, { key: 'loose straw' });
   const flake = flakeShape(), stalk = scatterShape();
-  const flakes = new Pieces(new InstancedMesh(flake, straw, FLAKES), FLAKES);
+  const flakes = new Pieces(new InstancedMesh(flake, straw, FLAKES), FLAKES, { under, ground, half: [FLAKE[0] / 2, FLAKE[1] / 2, FLAKE[2] / 2] });
   const scatters = new Pieces(new InstancedMesh(stalk, straw, SCATTERS), SCATTERS);
   scatters.mesh.castShadow = false;
   // And these once a shop window is broken.
@@ -485,6 +505,21 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     return t > Math.max(time, 1.2);
   }
 
+  /** The soft shade under what `pose` has just put into `m`. */
+  function darken({ b, prop }: Moving): void {
+    const half = HALVES[prop.kind];
+    if (!half || (b.stage === 1 && prop.kind === 'bough')) return;
+    m.decompose(v, q, one);
+    // What is only bent still stands on its foot.
+    const stands = b.stage === 1 && !SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'crate');
+    if (stands) {
+      under.put(prop, v, q.identity(), one.set(0.06, 0, 0.06), ground);
+      return;
+    }
+    v2.set(0, half[1], 0).multiply(one).applyQuaternion(q);
+    under.put(prop, v.add(v2), q, one.multiply(v2.set(half[0], half[1], half[2])), ground);
+  }
+
   /** A bough: yields and swings back, or comes off and falls. */
   function drops({ b, prop, start, end }: Moving, t: number, f: Fall): boolean {
     const way = wayOf(b), h = prop.heading, high = BOUGH.heights[(prop.variant ?? 0) % 3]!, out = f.out!;
@@ -515,6 +550,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     start.z += part.reduce((sum, s) => sum + s.z, 0) / part.length - prop.z;
     const old = moving.findIndex((o) => o.prop === prop);
     if (old >= 0) moving.splice(old, 1);
+    under.remove(prop);
     const straw = prop.kind === 'bale';
     // Of a bale each move is a break of its own.
     const was = straw ? before(b) : drawn.get(b.n);
@@ -549,7 +585,9 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   function clear(): void {
     for (const n of drawn.keys()) {
       const prop = map.props[thingOf({ n })];
-      if (prop) standIns.restore(prop);
+      if (!prop) continue;
+      under.remove(prop);
+      standIns.restore(prop);
     }
     drawn.clear();
     moving = [];
@@ -584,11 +622,13 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
           const over = pose(o, Math.max(0, (tick - o.b.at) / TICK_HZ));
           if (o.prop.kind === 'bale') standIns.put(o.prop, m, shade);
           else standIns.put(o.prop, m, null, o.prop.kind === 'banner' ? Math.min(1, Math.max(0, (tick - o.b.at) / TICK_HZ) / 0.5) : 0);
+          if (o.prop.kind !== 'bale') darken(o);
           return !over;
         });
       for (const h of heaps) if (h.mesh.visible) h.draw(tick);
     },
     dispose() {
+      clear();
       box.dispose();
       ring.dispose();
       flake.dispose();
