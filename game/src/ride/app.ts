@@ -47,6 +47,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'You hear the speed: wind that roars when you are fast, tyres on dirt, sand and concrete, and a whoosh when you pass something close.',
   'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',
   'What you broke stays broken when you restart. The Start button, a race or another map sets it all up again. A broken fence is no shortcut: nothing counts until you are back where you left the track.',
   'More to hit: low branches that bend and snap, young trees, bushes and small cactuses, and crates, pallets, barrels, bins, boxes, plant pots and street signs. Trunks stay solid; a hard hit shakes their leaves down.',

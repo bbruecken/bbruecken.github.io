@@ -12,6 +12,21 @@ const FAST = 0.008;
 /** Nothing comes out louder than this. */
 const CEILING = 0.95;
 
+/** Single ticks scattered at random, `TICKS` a second, for stones under a tyre. */
+const TICKS = 40;
+function tickBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 54321;
+  const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 0xffffffff;
+  for (let i = 0; i < 2 * TICKS; i++) {
+    const at = Math.floor(rand() * (data.length - 64));
+    const loud = 0.3 + 0.7 * rand();
+    for (let j = 0; j < 64; j++) data[at + j] = loud * (rand() * 2 - 1) * Math.exp(-j / 12);
+  }
+  return buffer;
+}
+
 /** Seeded, so renders can be repeated. */
 function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
   const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -139,16 +154,37 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
   whine.connect(whineOut);
 
   // ---- Noises ----
-  const band = (q: number, rate: number, type: BiquadFilterType = 'bandpass') => {
-    const level = gain(0, mix);
+  /** Wind and ground, which make way for a moment when something is hit. */
+  const bed = gain(1, mix);
+  const band = (q: number, rate: number, type: BiquadFilterType = 'bandpass', to: AudioNode = mix) => {
+    const level = gain(0, to);
     const f = filter(type, 500, q, level);
     loop(rate).connect(f);
     return { level, f };
   };
   const chain = band(4, 0.9);
-  const tyre = band(0.8, 1.1);
+  const tyre = band(0.8, 1.1, 'bandpass', bed);
   const skid = band(2.5, 1.3);
-  const wind = band(0.5, 0.7, 'lowpass');
+  // Stones: the same ticks, run faster the faster the wheel turns.
+  const pebblesOut = gain(0, bed);
+  const pebbles = ctx.createBufferSource();
+  pebbles.buffer = tickBuffer(ctx);
+  pebbles.loop = true;
+  pebbles.connect(filter('bandpass', 2600, 0.6, pebblesOut));
+  pebbles.start();
+  const humOut = gain(0, bed);
+  const hum = osc('triangle', 100);
+  hum.connect(humOut);
+  // Wind goes to one side or the other, and buffets a little.
+  const windSide = ctx.createStereoPanner();
+  windSide.connect(bed);
+  const windLevel = gain(0, windSide);
+  const windTone = filter('lowpass', 500, 0.8, windLevel);
+  loop(0.7).connect(windTone);
+  const buffet = gain(0, windLevel.gain);
+  loop(0.31).connect(filter('lowpass', 7, 0.7, gain(30, buffet)));
+  /** How much the bike's own chest rings, before the throttle adds to it. */
+  let chestBase = 4;
 
   let wave = '';
   const to = (p: AudioParam, v: number, when: number, tau = EASE) => p.setTargetAtTime(v, when, tau);
@@ -194,6 +230,26 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
     last.stop(end + 0.05);
   }
 
+  /** Air shoved aside by something going by. */
+  function whoosh(strength: number, pan: number, when: number): void {
+    const side = ctx.createStereoPanner(), level = gain(0, side);
+    side.pan.value = pan;
+    side.connect(mix);
+    const f = filter('bandpass', 500, 1.2, level);
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.connect(f);
+    f.frequency.setValueAtTime(500, when);
+    f.frequency.linearRampToValueAtTime(1500, when + 0.07);
+    f.frequency.linearRampToValueAtTime(350, when + 0.22);
+    level.gain.setValueAtTime(0, when);
+    level.gain.linearRampToValueAtTime(strength * 1.5, when + 0.07);
+    level.gain.linearRampToValueAtTime(0, when + 0.22);
+    src.start(when, Math.random());
+    src.stop(when + 0.25);
+    src.onended = () => side.disconnect();
+  }
+
   return {
     /** Choose the sound of a bike. */
     setVoice(voice: Voice): void {
@@ -203,7 +259,7 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       wave = key;
       pulse.setPeriodicWave(pulseWave(ctx, voice.strokes === 2 ? 0.74 : 0.6));
       chest.frequency.setTargetAtTime(voice.chestHz, ctx.currentTime, EASE);
-      chest.gain.setTargetAtTime(voice.strokes === 2 ? 2.5 : 4, ctx.currentTime, EASE);
+      chestBase = voice.strokes === 2 ? 2.5 : 4;
       body.frequency.setTargetAtTime(voice.bodyHz, ctx.currentTime, EASE);
       body.Q.setTargetAtTime(voice.strokes === 2 ? 2.5 : 1.1, ctx.currentTime, EASE);
     },
@@ -216,6 +272,8 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       to(lumpDepth.gain, e.uneven, when);
       to(chop.gain, 1 - 0.08 * e.limiter, when);
       to(chopDepth.gain, 0.08 * e.limiter, when);
+      // Under load the low end swells.
+      to(chest.gain, chestBase + 3.5 * e.full, when, 0.05);
       to(motor.frequency, p.motor.hz, when, PITCH_EASE.electric);
       // An exact octave: detuned, it beats.
       to(motorTwo.frequency, p.motor.hz * 2, when, PITCH_EASE.electric);
@@ -223,12 +281,25 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       to(whine.frequency, p.whine.hz, when, PITCH_EASE.electric);
       to(whineOut.gain, p.whine.gain, when);
       layer(chain, p.chain, 2, when);
-      layer(tyre, p.tyre, 1.2, when);
+      layer(tyre, p.tyre, 1.7, when);
       layer(skid, p.skid, 1.5, when);
-      layer(wind, p.wind, 1.5, when);
+      to(pebblesOut.gain, p.pebbles.gain * 1.5, when);
+      to(pebbles.playbackRate, p.pebbles.hz / TICKS, when, 0.05);
+      to(humOut.gain, p.hum.gain, when);
+      to(hum.frequency, p.hum.hz, when, 0.05);
+      // The panner gives each ear 0.7 of it in the middle.
+      to(windLevel.gain, p.wind.gain * 2.2, when, 0.08);
+      to(buffet.gain, p.wind.gain * 0.35, when, 0.08);
+      to(windTone.frequency, p.wind.hz, when, 0.08);
+      to(windSide.pan, p.wind.pan, when, 0.15);
     },
     /** A landing, a crash or something breaking: a short burst of its own. */
     hit(h: Hit, when = ctx.currentTime): void {
+      if (h.kind === 'whoosh') return whoosh(h.strength, h.pan ?? 0, when);
+      if (h.strength > 0.2) {
+        to(bed.gain, 0.45, when, 0.01);
+        to(bed.gain, 1, when + 0.3, 0.15);
+      }
       if (h.kind !== 'landing' && h.kind !== 'crash') return breaking(NOISES[h.kind], h.strength, when);
       const crash = h.kind === 'crash';
       const level = gain(0, mix);
@@ -244,6 +315,18 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       src.start(when, crash ? 0.5 : 0.1);
       src.stop(when + length * 1.6);
       src.onended = () => level.disconnect();
+      // Weight: a low thud under a landing, falling as the suspension takes it.
+      if (crash) return;
+      const thud = ctx.createOscillator(), weight = gain(0, mix);
+      thud.frequency.setValueAtTime(95, when);
+      thud.frequency.exponentialRampToValueAtTime(38, when + 0.25);
+      thud.connect(weight);
+      weight.gain.setValueAtTime(0, when);
+      weight.gain.linearRampToValueAtTime(h.strength * 0.6, when + 0.008);
+      weight.gain.setTargetAtTime(0, when + 0.008, 0.08);
+      thud.start(when);
+      thud.stop(when + 0.45);
+      thud.onended = () => weight.disconnect();
     },
     /** Fade everything that carries on; `open` lets it back. */
     gate(open: boolean, when = ctx.currentTime): void {

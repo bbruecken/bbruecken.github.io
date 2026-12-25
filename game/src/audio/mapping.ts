@@ -43,6 +43,9 @@ export interface SoundState {
   slipAngle: number;
   surface: Surface;
   crashed: boolean;
+  /** Turn rate, rad/s, + = left; lean, rad, + = right. */
+  yawRate?: number;
+  roll?: number;
   /** Knocks of rider and bike after a crash: how many so far, and the last one's speed, m/s. */
   hits?: number;
   impact?: number;
@@ -57,30 +60,40 @@ export interface SoundState {
 export interface Layer { gain: number; hz: number }
 
 export interface SoundParams {
-  /** Exhaust: `hz` is the firing rate; `cutoff` opens with load. */
-  engine: Layer & { cutoff: number; grit: number; uneven: number; limiter: number };
+  /** Exhaust: `hz` is the firing rate; `cutoff` opens with load, `full` thickens the low end. */
+  engine: Layer & { cutoff: number; grit: number; uneven: number; limiter: number; full: number };
   motor: Layer;
   whine: Layer;
   chain: Layer;
+  /** Rush or hiss of the ground under the tyres. */
   tyre: Layer;
+  /** Stones ticking: `hz` is how many a second. */
+  pebbles: Layer;
+  /** A road tyre's tone on hard paving. */
+  hum: Layer;
   skid: Layer;
-  wind: Layer;
+  /** `pan` is -1 (left) to 1 (right). */
+  wind: Layer & { pan: number };
 }
 
-export interface Hit { kind: 'landing' | 'crash' | Stuff; strength: number }
+export interface Hit { kind: 'landing' | 'crash' | 'whoosh' | Stuff; strength: number; /** -1 left to 1 right. */ pan?: number }
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, Number.isFinite(v) ? v : 0));
 
 const off = (): Layer => ({ gain: 0, hz: 100 });
 export const silent = (): SoundParams => ({
-  engine: { gain: 0, hz: 30, cutoff: 800, grit: 0, uneven: 0, limiter: 0 },
-  motor: off(), whine: off(), chain: off(), tyre: off(), skid: off(), wind: off(),
+  engine: { gain: 0, hz: 30, cutoff: 800, grit: 0, uneven: 0, limiter: 0, full: 0 },
+  motor: off(), whine: off(), chain: off(), tyre: off(), pebbles: off(), hum: off(), skid: off(), wind: { ...off(), pan: 0 },
 });
 
-/** How each surface sounds under a tyre: centre of its noise, and loudness. */
-const SURFACE: Record<Surface, readonly [number, number]> = {
-  hardpack: [900, 0.8], loam: [500, 1], sand: [2200, 1.1], mud: [300, 1.2], grass: [1600, 0.6], concrete: [1250, 0.7],
+/** How each surface sounds under a tyre: centre and loudness of its noise, stones, and hum. */
+const SURFACE: Record<Surface, readonly [hz: number, loud: number, stones: number, hum: number]> = {
+  hardpack: [900, 0.8, 1, 0], loam: [500, 1, 0.5, 0], sand: [2800, 1.1, 0.25, 0], mud: [300, 1.2, 0.1, 0],
+  grass: [1600, 0.6, 0.1, 0], concrete: [1250, 0.45, 0.2, 1],
 };
+/** Wind begins to tell here and roars by the second, m/s (some 30 and 90 km/h). */
+const WIND_FROM = 8;
+const WIND_FULL = 25;
 
 /** No drive noise for this long after a gear change, s: the sim's own ignition cut. */
 export const SHIFT_CUT = 0.06;
@@ -92,8 +105,13 @@ const LIMITER_BAND = 100;
 /** How fast the oscillators follow the revs, s: eases jitter, still quick on a blip. */
 export const PITCH_EASE = { gas: 0.025, electric: 0.025 } as const;
 
-/** `sinceShift` is the time since the last gear change, s. */
-export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): SoundParams {
+/**
+ * `sinceShift` is the time since the last gear change, s. `air` is how far into
+ * a jump it is, 0 to 1: the ground falls quiet and the engine steps back.
+ */
+export function mapSound(
+  voice: Voice, s: SoundState, sinceShift = Infinity, air = s.frontGrounded || s.rearGrounded ? 0 : 1,
+): SoundParams {
   const out = silent();
   const speed = clamp(Math.abs(s.speed), 0, 45);
   const throttle = clamp(s.throttle);
@@ -101,6 +119,7 @@ export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): So
   // A rear wheel in the air takes no work to turn: the motor revs without bark.
   const load = throttle * (s.rearGrounded ? 1 : 0.35);
   const rpm = clamp(s.rpm, 0, voice.limitRpm * 1.05);
+  const light = 1 - 0.3 * clamp(air);
 
   if (alive && voice.kind === 'gas' && !s.stalled && rpm > 0) {
     const rev = clamp((rpm - voice.idleRpm) / (voice.limitRpm - voice.idleRpm));
@@ -108,7 +127,8 @@ export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): So
     const overrun = (1 - clamp(throttle * 5)) * rev;
     Object.assign(out.engine, {
       hz: (rpm / 60) * (voice.strokes === 2 ? 1 : 0.5),
-      gain: clamp(voice.level * (0.22 + 0.12 * rev + 0.3 * throttle + 0.2 * load) * cut),
+      gain: clamp(voice.level * (0.22 + 0.12 * rev + 0.3 * throttle + 0.2 * load) * cut * light),
+      full: load * cut,
       cutoff: voice.bodyHz * (0.9 + 1.2 * rev + 3.5 * load),
       grit: clamp(0.15 + 0.5 * load + 0.25 * overrun),
       // A little lumpy at idle and popping on a shut throttle.
@@ -120,19 +140,35 @@ export function mapSound(voice: Voice, s: SoundState, sinceShift = Infinity): So
     const spin = clamp(rpm / 1500);
     const rev = clamp(rpm / voice.limitRpm);
     const turns = rpm / 60;
-    out.motor = { hz: Math.max(20, turns * voice.polePairs), gain: clamp(voice.level * spin * (0.1 + 0.08 * rev + 0.25 * load)) };
-    out.whine = { hz: Math.max(40, turns * voice.teeth), gain: clamp(voice.level * spin * (0.03 + 0.05 * rev + 0.1 * load)) };
+    out.motor = { hz: Math.max(20, turns * voice.polePairs), gain: clamp(voice.level * spin * (0.1 + 0.08 * rev + 0.25 * load) * light) };
+    out.whine = {
+      hz: Math.max(40, turns * voice.teeth),
+      gain: clamp(voice.level * spin * (0.03 + 0.05 * rev + 0.1 * load + 0.07 * clamp(speed / WIND_FULL)) * light),
+    };
   }
 
-  const rolling = clamp(speed / 3);
+  const rolling = clamp(speed / 3) * (1 - clamp(air));
   // Chain: louder where nothing else covers it.
   out.chain = { hz: 80 + speed * 22, gain: alive ? rolling * (voice.kind === 'electric' ? 0.12 : 0.04) * (0.4 + 0.6 * throttle) : 0 };
   const grounded = s.frontGrounded || s.rearGrounded;
-  const [hz, loud] = SURFACE[s.surface];
-  out.tyre = { hz: hz * (1 + speed / 60), gain: grounded ? clamp(loud * 0.2 * rolling * (0.3 + speed / 25)) : 0 };
+  const [hz, loud, stones, hum] = SURFACE[s.surface];
+  const pace = grounded ? rolling : 0;
+  out.tyre = { hz: hz * (1 + speed / 50), gain: clamp(loud * 0.24 * pace * (0.2 + speed / 18)) };
+  out.pebbles = { hz: clamp(speed * 4, 4, 140), gain: clamp(stones * 0.3 * pace * (0.4 + speed / 30)) };
+  out.hum = { hz: 55 + speed * 7, gain: clamp(hum * 0.14 * pace * (speed / 20)) };
   const sliding = clamp(Math.max(Math.abs(s.slip) - 0.1, Math.abs(s.slipAngle) - 0.12) * 2);
   out.skid = { hz: hz * 1.7, gain: s.rearGrounded && speed + Math.abs(s.slip) > 1 ? loud * 0.25 * sliding : 0 };
-  out.wind = { hz: 250 + speed * 30, gain: clamp((speed / 30) ** 2 * 0.3) };
+
+  // Wind: a breath below town speed, then climbing fast.
+  const rush = clamp((speed - WIND_FROM) / (WIND_FULL - WIND_FROM), 0, 1.25);
+  const yaw = clamp(s.yawRate ?? 0, -3, 3);
+  // To the outside of a hard turn; in the air also with the lean of the bike.
+  const side = (yaw * speed) / 18 + clamp(air) * (clamp(s.roll ?? 0, -1.5, 1.5) * 0.7 + yaw * 0.3);
+  out.wind = {
+    hz: 220 + speed * 44,
+    gain: clamp((0.025 * clamp(speed / WIND_FROM) + 0.5 * rush ** 1.3) * (1 + 0.15 * clamp(air))),
+    pan: clamp(side, -1, 1) * 0.7 * clamp(speed / 10),
+  };
   return out;
 }
 
@@ -168,7 +204,8 @@ export function createListener() {
       if (last && !s.crashed && (s.knocks ?? 0) > (last.knocks ?? 0)) hits.push({ kind: 'landing', strength: clamp(s.knock ?? 0.5) });
       if (s.blows) hits.push(...s.blows);
       last = s;
-      return { params: mapSound(voice, s, sinceShift), hits };
+      // Skipping over bumps is not a jump.
+      return { params: mapSound(voice, s, sinceShift, airborne ? clamp((airTime - 0.08) / 0.2) : 0), hits };
     },
   };
 }

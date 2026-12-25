@@ -7,6 +7,7 @@ import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.t
 import type { World } from '../sim/breaks.ts';
 import { createEars, type Blow } from '../sim/stuff.ts';
 import { createListener, voiceFor, type SoundState, type Voice } from './mapping.ts';
+import { createPasser } from './passing.ts';
 import { createSynth, type Synth } from './synth.ts';
 
 export interface SoundSettings { volume: number; muted: boolean }
@@ -17,7 +18,7 @@ export interface SoundSource {
   spec: BikeSpec;
   sim: { view: BikeView; tyres?: { rear: { slip: number; slipAngle: number } } };
   tyres?: { rear: { slip: number; slipAngle: number } };
-  telemetry: { speed: number } | null;
+  telemetry: { speed: number; yawRate?: number; roll?: number } | null;
   input: RiderInput | null;
   /** Things break in it. */
   world?: World;
@@ -41,6 +42,7 @@ export function stateOf(src: SoundSource, ground: Ground, blows: readonly Blow[]
     frontGrounded: v.front.grounded, rearGrounded: v.rear.grounded,
     slip: tyre?.slip ?? 0, slipAngle: tyre?.slipAngle ?? 0,
     surface: ground.surface(v.position.x, v.position.z), crashed: v.crashed,
+    ...(src.telemetry ? { yawRate: src.telemetry.yawRate ?? 0, roll: src.telemetry.roll ?? 0 } : {}),
     ...(blows.length ? {
       blows: blows.map((b) => ({ kind: b.stuff, strength: b.strength * Math.max(0, 1 - Math.hypot(b.x - v.position.x, b.z - v.position.z) / EARSHOT) ** 2 }))
         .filter((h) => h.strength > 0.02).sort((a, b) => b.strength - a.strength).slice(0, VOICES),
@@ -56,6 +58,7 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
   let synth: Synth | null = null;
   const listener = createListener();
   const ears = createEars();
+  const passing = createPasser();
   let voice: Voice | null = null;
   let spec: BikeSpec | null = null;
   let respawns = NaN;
@@ -132,6 +135,10 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
       const { params, hits } = listener.update(voice!, stateOf(src, ground, src.world && ears(src.world)), dt);
       synth.apply(params);
       for (const h of hits) synth.hit(h);
+      const view = src.sim.view;
+      const near = view.crashed ? undefined : src.world?.ground.solids?.near(view.position.x, view.position.z);
+      const by = near?.length ? passing(near, view.position, view.velocity, dt) : null;
+      if (by) synth.hit(by);
     },
   };
 }

@@ -1,6 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { createListener, mapSound, SHIFT_CUT, silent, voiceFor, type SoundState } from '../src/audio/mapping.ts';
-import { DEFAULT_SOUND } from '../src/audio/sound.ts';
+import { createSound, DEFAULT_SOUND, type SoundSource } from '../src/audio/sound.ts';
+import { createPasser } from '../src/audio/passing.ts';
+import type { Ground, Solid } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { loadSound, saveSound, SOUND_KEY } from '../src/ride/settings.ts';
 
@@ -56,7 +58,8 @@ test('idle, limiter, shift cut, stall and crash', () => {
 
 test('electric follows motor speed, is louder under load and silent at rest', () => {
   const rest = at('bike-electric-mx', { rpm: 0, speed: 0, throttle: 0 });
-  expect([rest.engine.gain, rest.motor.gain, rest.whine.gain, rest.chain.gain, rest.tyre.gain, rest.wind.gain]).toEqual([0, 0, 0, 0, 0, 0]);
+  expect([rest.engine.gain, rest.motor.gain, rest.whine.gain, rest.chain.gain, rest.tyre.gain, rest.wind.gain,
+    rest.pebbles.gain, rest.hum.gain]).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   const slow = at('bike-electric-mx', { rpm: 3000 });
   const fast = at('bike-electric-mx', { rpm: 9000 });
   expect(fast.motor.hz).toBeCloseTo(slow.motor.hz * 3);
@@ -113,4 +116,101 @@ test('sound settings are remembered, and older saves get the defaults', () => {
   expect(loadSound(store)).toEqual(DEFAULT_SOUND);
   kept[SOUND_KEY] = 'junk';
   expect(loadSound(store)).toEqual(DEFAULT_SOUND);
+});
+
+const kmh = (v: number) => v / 3.6;
+
+test('everything that tells speed rises with it and stays in bounds', () => {
+  for (const surface of ['hardpack', 'loam', 'sand', 'mud', 'grass', 'concrete'] as const) {
+    let last = at('bike-gas-250', { surface, speed: 0 });
+    for (let v = 1; v <= 45; v++) {
+      const now = at('bike-gas-250', { surface, speed: v });
+      for (const key of ['wind', 'tyre', 'pebbles', 'hum'] as const) {
+        expect(now[key].gain).toBeGreaterThanOrEqual(last[key].gain);
+        expect(now[key].hz).toBeGreaterThanOrEqual(last[key].hz);
+        expect(now[key].gain).toBeLessThanOrEqual(1);
+      }
+      last = now;
+    }
+  }
+  const wind = (v: number) => at('bike-gas-250', { speed: kmh(v) }).wind.gain;
+  expect(wind(15)).toBeLessThan(0.03);
+  expect(wind(60)).toBeGreaterThan(wind(35) * 3);
+  expect(wind(90)).toBeGreaterThan(0.45);
+  expect(at('bike-gas-250', { surface: 'concrete' }).hum.gain).toBeGreaterThan(0);
+  expect(at('bike-gas-250').hum.gain).toBe(0);
+  const whine = (v: number) => at('bike-electric-mx', { speed: v }).whine.gain;
+  expect(whine(25)).toBeGreaterThan(whine(5));
+});
+
+test('in the air the ground falls quiet under the wind, which leans to a side', () => {
+  const air = at('bike-gas-250', { speed: 20, frontGrounded: false, rearGrounded: false, surface: 'concrete' });
+  expect([air.tyre.gain, air.pebbles.gain, air.hum.gain, air.chain.gain, air.skid.gain]).toEqual([0, 0, 0, 0, 0]);
+  expect(air.wind.gain).toBeGreaterThanOrEqual(at('bike-gas-250', { speed: 20 }).wind.gain);
+  expect(at('bike-gas-250', { speed: 20 }).wind.pan).toBe(0);
+  const left = at('bike-gas-250', { speed: 20, yawRate: 1 }).wind.pan;
+  expect(left).toBeGreaterThan(0.3);
+  expect(at('bike-gas-250', { speed: 20, yawRate: -9 }).wind.pan).toBeGreaterThanOrEqual(-1);
+  expect(at('bike-gas-250', { speed: 20, roll: 0.8, frontGrounded: false, rearGrounded: false }).wind.pan).toBeGreaterThan(0.2);
+});
+
+test('something solid going by close at speed whooshes once', () => {
+  const post = (x: number, z: number): Solid => ({ kind: 'post', shape: 'round', x, z, heading: 0, radius: 0.1, half: 0, bottom: 0, top: 1.2 });
+  const run = (s: Solid, speed: number) => {
+    const pass = createPasser();
+    const out = [];
+    for (let z = -5; z < 5; z += speed / 60) {
+      const h = pass([s], { x: 0, y: 0.6, z }, { x: 0, y: 0, z: speed }, 1 / 60);
+      if (h) out.push(h);
+    }
+    return out;
+  };
+  expect(run(post(1, 0), 20)).toEqual([{ kind: 'whoosh', strength: expect.any(Number), pan: -0.7 }]);
+  expect(run(post(-1, 0), 20)[0]!.pan).toBe(0.7);
+  expect(run(post(1, 0), 20)[0]!.strength).toBeLessThanOrEqual(1);
+  expect(run(post(1, 0), 5)).toEqual([]);
+  expect(run(post(4, 0), 20)).toEqual([]);
+});
+
+test('paused, the sound is shut off', () => {
+  // The least of a page and of Web Audio; the second gain made is the gate.
+  const gains: { target: number }[] = [];
+  const param = () => ({ value: 0, target: 0, setTargetAtTime(v: number) { this.target = v; } });
+  const node = () => {
+    const made: Record<string, unknown> = {};
+    return new Proxy(made, {
+      get: (_, k: string) => made[k] ??= ['connect', 'start', 'stop', 'setPeriodicWave', 'disconnect'].includes(k) ? () => {} : param(),
+    });
+  };
+  class Ctx {
+    state = 'running'; sampleRate = 8000; currentTime = 0; destination = {};
+    createBuffer = (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
+    createPeriodicWave = () => ({});
+    createGain() {
+      const g = node();
+      gains.push((g as { gain: { target: number } }).gain);
+      return g;
+    }
+    createBiquadFilter = node; createBufferSource = node; createOscillator = node;
+    createStereoPanner = node; createWaveShaper = node; createDynamicsCompressor = node;
+  }
+  vi.stubGlobal('window', { addEventListener: () => {} });
+  vi.stubGlobal('document', { addEventListener: () => {} });
+  vi.stubGlobal('AudioContext', Ctx);
+  const sound = createSound({ surface: () => 'hardpack' } as unknown as Ground);
+  sound.set({});
+  const src = {
+    spec: BIKES.get('bike-gas-250')!,
+    sim: { view: { powertrain: { rpm: 8000, gear: 3, stalled: false }, velocity: { x: 0, y: 0, z: 25 }, position: { x: 0, y: 0, z: 0 },
+      front: { grounded: true }, rear: { grounded: true }, crashed: false } },
+    telemetry: null, input: null,
+  } as unknown as SoundSource;
+  sound.frame(src, 0, 1 / 60);
+  sound.frame(src, 0, 1 / 60);
+  expect(gains[1]!.target).toBe(1);
+  sound.frame(null, 0, 1 / 60);
+  expect(gains[1]!.target).toBe(0);
+  sound.set({ muted: true });
+  expect(gains[0]!.target).toBe(0);
+  vi.unstubAllGlobals();
 });
