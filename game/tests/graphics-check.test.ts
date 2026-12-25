@@ -35,13 +35,13 @@ describe('a level chosen by hand', () => {
       });
   });
   it('holds at over 50 a second, and gives way only after seconds below it', () => {
-    const make = () => new Governor(0, stepsOf('ultra').length, true);
+    const make = () => new Governor(0, stepsOf('ultra'), true);
     expect(run(make(), 18.5, 2000)).toBe(0);
     expect(run(make(), 25, 80)).toBe(0);
     expect(run(make(), 25, 125)).toBeGreaterThan(0);
   });
   it('climbs back once there is time to spare', () => {
-    const g = new Governor(0, 6, true);
+    const g = new Governor(0, stepsOf('high'), true);
     run(g, 25, 125);
     expect(run(g, 16.7, 60 * 20)).toBe(0);
   });

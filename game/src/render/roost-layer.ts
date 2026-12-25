@@ -109,7 +109,10 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         // it must never hide the bike or the way ahead.
         vAlpha = look.y * smoothstep(1.6, 4.0, -p.z) * mix(1.0, smoothstep(uNear * 0.45, uNear + 0.2, -p.z) * 0.6 + 0.4, look.z);
         gl_PointSize = min(220.0, look.x * scale / max(0.1, -p.z));
+        // A puff that would cover much of the view is mostly air, and one that is not seen at all is not drawn.
+        vAlpha *= mix( 1.0, 1.0 - 0.75 * smoothstep( 0.12, 0.4, look.x / max( 0.1, -p.z ) ), look.z );
         gl_Position = projectionMatrix * p;
+        if ( vAlpha < 0.012 ) { gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 ); gl_PointSize = 1.0; return; }
         // A puff is as deep as it is wide: held against the ground at its front, not cut off along its middle.
         float ahead = uSoft * vSoft * min( 0.8, look.x * 0.6 );
         if ( ahead > 0.0 && -p.z > ahead + 0.5 ) { vec4 q = projectionMatrix * ( p + vec4( 0.0, 0.0, ahead, 0.0 ) ); gl_Position.z = q.z / q.w * gl_Position.w; }

@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: Auto keeps the picture sharp: short stutters no longer lower it, and it recovers within seconds. Leaves, grass and dust right in front of the camera thin out.',
   'NEW: falls look human. The rider reaches for the ground, tucks and rolls, and props up to look around afterwards.',
   'NEW stoppie: brake hard with the right stick forward and the rear comes up at once, at any speed. How far forward sets how high.',
   'NEW wheelie: the right stick does it all. Back sets how high, sideways leans and steers, tight if you push it all the way. The left stick only turns the bars until the front is down again.',
@@ -486,6 +487,9 @@ export function startRide(root: HTMLElement): void {
     go.focus();
   }
 
+  /** What the graphics chip took for frames it has finished since the last one, ms. */
+  const NONE: readonly number[] = [];
+  let drew = NONE;
   function frame(now: number): void {
     if (check) {
       last = now;
@@ -507,7 +511,9 @@ export function startRide(root: HTMLElement): void {
     const began = performance.now();
     const interval = now - last;
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-    if (!paused || replay.active) scene.paced(now - last);
+    if (!paused || replay.active) scene.paced(now - last, drew);
+    // During a replay nothing is timed.
+    drew = NONE;
     last = now;
     const device = input.device;
     input.poll();
@@ -584,7 +590,7 @@ export function startRide(root: HTMLElement): void {
     const { calls, triangles, step } = scene.info;
     if (paused) graphicsBlock.show({ width: canvas.width, height: canvas.height, step });
     const drawn = { width: canvas.width, height: canvas.height, graphics: `${graphics.quality}${graphics.quality === 'auto' ? ` step ${step}` : ''}`, calls, triangles };
-    const drew = gpu.results();
+    drew = gpu.results();
     const cpu = performance.now() - began;
     if (!paused) recorder.worked(interval, cpu, drew, drawn);
     meter.frame(now, interval, cpu, drew, drawn);

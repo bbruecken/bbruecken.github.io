@@ -126,6 +126,8 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
       float cover = max( 0.0, 1.0 - four.r - four.g - four.b - four.a );
       float patchy = textureLod( uDetail, spot / 23.0, 0.0 ).b;
       float grows = inside * reach * step( seed.w, cover * uAmount * ( 0.35 + patchy * 1.1 ) ) * smoothstep( 0.7, 0.95, cover );
+      // Nor right in front of the lens, once the camera has come down to a fallen rider.
+      grows *= smoothstep( 0.7, 1.5, distance( vec3( spot.x, floor_ + 0.2, spot.y ), cameraPosition ) );
       float tall = ( 0.13 + 0.2 * fract( seed.w * 37.0 ) + 0.26 * step( 0.93, fract( seed.w * 91.0 ) ) ) * ( 0.55 + 0.8 * patchy );
       ${plain ? `// Only from where the full tufts thin out.
       float off = distance( spot, uFrom );

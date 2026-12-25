@@ -60,26 +60,39 @@ const FASTEST = 16.6, SLOWEST = 20.5;
 const WINDOW = 40;
 /** The time between frames at 50 a second, ms. */
 const TOO_SLOW = 20;
-/** Seconds of good frames before trying a step up again; doubles each time that fails. */
-const PATIENCE = 12;
+/** Windows in a row that must be slow: a burst of dust or leaves is over before that. */
+const STEADY = 3;
+/** Seconds of good frames before trying a step up again; doubles each time that fails soon after, up to the most. */
+const PATIENCE = 3, UNTIMED = 12, MOST = 60;
+/** What drawing may take of a frame after a step up, and before one down, as shares of the time there is. */
+const ROOM = 0.75, FULL = 0.92;
+/** How much dearer a step up is that adds things rather than pixels. A guess on the safe side. */
+const RICHER = 1.4;
 
+/**
+ * Watches how frames come, and picks one of `steps`. Where the graphics chip tells how long it draws, that decides:
+ * frames late for another reason would not come any sooner with fewer pixels.
+ */
 export class Governor {
   private times = new Float32Array(WINDOW);
   private count = 0;
+  private drawn = new Float32Array(WINDOW);
+  private timed = 0;
+  private slow = 0;
   private good = 0;
-  private patience = PATIENCE;
-  private rose = false;
+  private patience = 0;
+  /** Seconds since the last step up. */
+  private since = Infinity;
   private screen = SLOWEST;
 
-  private slow = 0;
+  /** `patient`: only acts on frames that come at under 50 a second. */
+  constructor(public step = START, private steps: readonly Quality[] = AUTO, private patient = false) {}
 
-  /** `patient`: only acts on frames that have come at under 50 a second for a few seconds. */
-  constructor(public step = START, private steps = AUTO.length, private patient = false) {}
-
-  /** Takes the time between two frames, ms. True when `step` has changed. */
-  frame(ms: number): boolean {
+  /** Takes the time between two frames and what the chip took for those it has finished, ms. True when `step` has changed. */
+  frame(ms: number, gpu: readonly number[] = []): boolean {
     // Loading, or a hidden tab: says nothing about drawing speed.
     if (!(ms > 0) || ms > 250) return false;
+    for (let i = 0; i < gpu.length && this.timed < WINDOW; i++) this.drawn[this.timed++] = gpu[i]!;
     this.times[this.count++] = ms;
     if (this.count < WINDOW) return false;
     this.count = 0;
@@ -90,29 +103,46 @@ export class Governor {
       sum += this.times[i]!;
       if (this.times[i]! > this.screen * LATE) late++;
     }
-    const mean = sum / WINDOW;
-    this.slow = mean > TOO_SLOW ? this.slow + 1 : 0;
-    // One long frame is something else getting in the way.
-    if (this.patient ? this.slow >= 3 : late > WINDOW * 0.08) {
-      this.slow = 0;
-      if (this.rose) this.patience = Math.min(300, this.patience * 2);
-      this.rose = false;
-      this.good = 0;
-      if (this.step >= this.steps - 1) return false;
+    const mean = sum / WINDOW, seconds = sum / 1000;
+    this.since += seconds;
+    // What four in five frames stay within; NaN where the browser does not tell.
+    let busy = NaN;
+    if (this.timed >= WINDOW / 4) {
+      const known = this.drawn.subarray(0, this.timed).sort();
+      busy = known[Math.floor(known.length * 0.8)]!;
+    }
+    this.timed = 0;
+
+    const behind = this.patient ? mean > TOO_SLOW && !(busy < this.screen * FULL)
+      : Number.isNaN(busy) ? late > WINDOW * 0.15 : busy > this.screen * FULL && mean > FASTEST * 1.12;
+    this.slow = behind ? this.slow + 1 : 0;
+    if (this.slow >= STEADY) {
+      this.slow = this.good = 0;
+      // That last step up was one too many.
+      if (this.since < 12) this.patience = Math.min(MOST, 2 * Math.max(this.patience, this.timer(busy)));
+      if (this.step >= this.steps.length - 1) return false;
       // Far too slow: do not creep there.
-      const share = late / WINDOW;
-      this.step = Math.min(this.steps - 1, this.step + (sum / WINDOW > 40 ? 4 : share > 0.6 ? 2 : 1));
+      this.step = Math.min(this.steps.length - 1, this.step + (mean > 40 ? 4 : mean > 25 ? 2 : 1));
       return true;
     }
-    if (this.patient && late > WINDOW * 0.08) {
+    if (this.since > 60) this.patience = 0;
+    if (this.step === 0) return false;
+    const next = this.steps[this.step - 1]!, now = this.steps[this.step]!;
+    const dearer = next.pixels > now.pixels ? (next.pixels / now.pixels) ** 2 : RICHER;
+    // Untimed, only frames that all came in time say that there may be room.
+    const room = Number.isNaN(busy) ? late <= WINDOW * 0.08 : busy * dearer < this.screen * ROOM;
+    if (!room) {
       this.good = 0;
       return false;
     }
-    this.good += sum / 1000;
-    if (this.step === 0 || this.good < this.patience) return false;
-    this.good = 0;
-    this.rose = true;
+    this.good += seconds;
+    if (this.good < Math.max(this.patience, this.timer(busy))) return false;
+    this.good = this.since = 0;
     this.step--;
     return true;
+  }
+
+  private timer(busy: number): number {
+    return Number.isNaN(busy) ? UNTIMED : PATIENCE;
   }
 }

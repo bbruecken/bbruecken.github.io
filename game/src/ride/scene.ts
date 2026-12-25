@@ -145,7 +145,7 @@ export class RideScene {
     if (g.quality === this.wanted) return;
     this.wanted = g.quality;
     this.steps = stepsOf(g.quality);
-    this.governor = g.quality === 'auto' ? new Governor() : new Governor(0, this.steps.length, true);
+    this.governor = g.quality === 'auto' ? new Governor() : new Governor(0, this.steps, true);
     this.use(this.steps[this.governor.step]!);
   }
 
@@ -348,9 +348,9 @@ export class RideScene {
     if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }
 
-  /** The time since the last frame, ms: lets Auto turn things down. A level chosen by hand only gives up pixels, and only when far too slow. */
-  paced(ms: number): void {
-    if (this.governor.frame(ms)) this.use(this.steps[this.governor.step]!);
+  /** The time since the last frame and what the chip took for finished ones, ms: lets Auto turn things down. A level chosen by hand only gives up pixels, and only when far too slow. */
+  paced(ms: number, gpu: readonly number[]): void {
+    if (this.governor.frame(ms, gpu)) this.use(this.steps[this.governor.step]!);
   }
 
   /** Whatever a new map still paints bit by bit, all at once: for pictures. */

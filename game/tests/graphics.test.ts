@@ -320,17 +320,19 @@ test('auto steps down when frames run late, comes back when they do not, and ign
   expect(g.step).toBe(0);
   run(50, 60);
   expect(g.step).toBe(AUTO.length - 1);
-  run(16.7, 26);
+  run(16.7, 13);
   expect(g.step).toBe(AUTO.length - 2);
   // A step up that proves too much is not tried again at once.
-  run(33.4, 1.5);
+  run(33.4, 5.5);
   expect(g.step).toBe(AUTO.length - 1);
-  run(16.7, 26);
+  run(16.7, 20);
   expect(g.step).toBe(AUTO.length - 1);
 });
 
 test('auto notices every third frame being late, takes it in small steps, and copes with a slower screen', () => {
   const g = new Governor(0);
+  for (let i = 0; i < 80; i++) g.frame(i % 3 ? 16.7 : 33.3);
+  expect(g.step).toBe(0);
   for (let i = 0; i < 40; i++) g.frame(i % 3 ? 16.7 : 33.3);
   expect(g.step).toBe(1);
   // A single stumble is not a trend.
@@ -348,6 +350,35 @@ test('auto notices every third frame being late, takes it in small steps, and co
     for (const k of ['pixels', 'shadow', 'shade', 'flora', 'detail', 'particles'] as const) expect(q[k]).toBeLessThanOrEqual(QUALITY.high[k]);
   }
   expect(QUALITY.ultra.post).toBe(true);
+});
+
+test('auto goes by the time the graphics chip takes, where it is told', () => {
+  const run = (g: Governor, seconds: number, ms: (i: number) => number, gpu: (i: number) => number) => {
+    let most = g.step;
+    for (let i = 0, t = 0; t < seconds * 1000; i++, t += ms(i)) {
+      g.frame(ms(i), [gpu(i)]);
+      most = Math.max(most, g.step);
+    }
+    return most;
+  };
+  const burst = (i: number) => i % 600 >= 540;
+  // The owner's city: 5 ms a frame, and now and then a second that takes 35 to 45.
+  const city = new Governor(0);
+  expect(run(city, 480, (i) => (burst(i) ? 33.3 : 16.7), (i) => (burst(i) ? 40 : 5))).toBe(0);
+  // Late for another reason, with the chip idle: fewer pixels would not help.
+  const busy = new Governor(0);
+  expect(run(busy, 30, () => 33.3, () => 5)).toBe(0);
+  // Too much, steadily.
+  const steep = new Governor(0);
+  expect(run(steep, 3, () => 22, () => 21)).toBeGreaterThan(0);
+  // Clearly room: from four steps down all the way up within a quarter of a minute.
+  const back = new Governor(4);
+  run(back, 16, () => 16.7, () => 5);
+  expect(back.step).toBe(0);
+  // Just enough as it is: stays where it is, and does not swing.
+  const even = new Governor(3);
+  run(even, 120, () => 16.7, () => 12);
+  expect(even.step).toBe(3);
 });
 
 describe('the feeling of speed', () => {

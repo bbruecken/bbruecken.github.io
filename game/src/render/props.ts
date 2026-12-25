@@ -4,7 +4,7 @@ import {
   Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material, type WebGLRenderer,
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
-import { foliageTexture } from './foliage-texture.ts';
+import { BARK, foliageTexture } from './foliage-texture.ts';
 import { boughShape } from './bough.ts';
 import { builtShape, SkinKit } from './built.ts';
 import { skinMaterial } from './city-skins.ts';
@@ -300,11 +300,19 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const leaf = keep(decorate(new MeshLambertMaterial({
     vertexColors: true, map: foliageTexture(), alphaTest: LEAF_EDGE, alphaToCoverage: true, side: DoubleSide,
   }), shared, {
-    ...lit, key: `leaf${theme}`, vertexHead: 'uniform float uTime;',
-    vertex: [['#include <begin_vertex>', `$&${WIND}
+    ...lit, key: `leaf${theme}`, vertexHead: 'uniform float uTime; varying float vNear;',
+    vertex: [
+      ['#include <project_vertex>', `$&
+      // Leaves right by the camera would fill the screen many times over: they thin out, and the nearest are not drawn at all.
+      // Trunks share their mesh, and stay.
+      float close_ = uv.x > ${(BARK[0] - 0.01).toFixed(3)} ? 99.0 : length( mvPosition.xyz );
+      vNear = smoothstep( 1.4, 3.6, close_ );
+      // With one corner at the very origin a triangle has no area left.
+      if ( close_ < 1.4 ) gl_Position = vec4( 0.0 );`], ['#include <begin_vertex>', `$&${WIND}
       transformed += blown + gust * 0.03 * length( position.xz ) * sin( uTime * vec3( 4.1, 5.3, 4.7 ) + position.zxy * 3.1 + home.z );`]],
     fragment: [
-      ['#include <map_fragment>', `if ( uClear.w > 0.0 ) {
+      ['#include <map_fragment>', `if ( vNear < 0.05 ) discard;
+      if ( uClear.w > 0.0 ) {
         // A hole in the leaves between the camera and a rider lying behind them.
         vec3 to = uClear.xyz - cameraPosition, from = vWorld - cameraPosition;
         float t = clamp( dot( from, to ) / dot( to, to ), 0.0, 1.0 );
@@ -313,12 +321,14 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
       $&
       // Small versions of the picture are thinner than the leaves were: made up for, or trees go bald with distance.
       vec2 texel = vMapUv * vec2( 1024.0, 512.0 );
-      diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + 0.3 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );`],
+      diffuseColor.a = min( 1.0, diffuseColor.a * ( 1.0 + 0.3 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );
+      // From their edges inwards.
+      diffuseColor.a *= vNear;`],
       // Shaded from the shape of the crown, never from the card's back.
       ['#include <normal_fragment_begin>', '$&\nnormal = normalize( vNormal );'],
       ['#include <lights_fragment_end>', THROUGH],
     ],
-    fragmentHead: `${LEAF}\n${sunColour}`,
+    fragmentHead: `varying float vNear;\n${LEAF}\n${sunColour}`,
   }));
   /** Their pictures, for far off. */
   const drawn = new Map<string, BufferGeometry>();
