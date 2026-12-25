@@ -45,8 +45,10 @@ export function trunk(theme: Theme, variant: number): { radius: number; height: 
 
 /** Gate legs stand this far outside the lane, m. */
 export const GATE_LEG = 0.9;
+/** Height of one bale of straw. */
+export const BALE = 0.46;
 /** Rows of straw, one or two high. */
-export const baleHeight = (variant: number) => (variant % 3 === 2 ? 0.92 : 0.46);
+export const baleHeight = (variant: number) => (variant % 3 === 2 ? 2 * BALE : BALE);
 
 /** What a built thing is to a bike. */
 const BUILT: Record<BuiltKind, SolidKind> = {
@@ -94,7 +96,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
     case 'arrow':
       return [round('sign', 0.05, 1.3, -0.92), round('sign', 0.05, 1.3, 0.92), box('sign', 2.28, 0.06, 1.34, 0.71)];
     case 'bale':
-      return [box('bale', 0.52, 1.16, baleHeight(variant))];
+      return [box('bale', 0.52, 1.16, (prop.lift ?? 0) + baleHeight(variant), prop.lift ?? 0)];
     case 'tyres':
       return [round('tyres', 0.36, 0.84)];
     case 'cone':
@@ -162,8 +164,18 @@ export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground
   return solidsFrom(all);
 }
 
+/** Bales stacked two high are two things, so that the upper one can come off: the lower ones keep their places in the list. */
+function singly(props: readonly Prop[]): Prop[] {
+  const stacked = props.filter((p) => p.kind === 'bale' && baleHeight(p.variant ?? 0) > BALE);
+  return [
+    ...props.map((p) => (stacked.includes(p) ? { ...p, variant: 0 } : p)),
+    ...stacked.map((p, i) => ({ ...p, lift: BALE, variant: 1, heading: p.heading + ((i % 3) - 1) * 0.14 })),
+  ];
+}
+
 /** The map with its props made solid, and loose things put out to ride into. */
-export function withSolids(bare: MapDef, more = true): MapDef {
+export function withSolids(plain: MapDef, more = true): MapDef {
+  const bare = more ? { ...plain, props: singly(plain.props) } : plain;
   const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare))] } : bare;
   const ground: Ground = { ...map.ground, solids: solidsOf(map) };
   return { ...map, ground };

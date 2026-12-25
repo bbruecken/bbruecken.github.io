@@ -342,6 +342,29 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
   let explains = 0;
   /** Litter under a wheel is felt once, until the wheel has left it. */
   const over: { front: Litter | null; rear: Litter | null } = { front: null, rear: null };
+  /** What something soft still takes from the bike or the rider: a push a tick, N·s, for so many ticks. `arm` in bike axes. */
+  let shoves: { isRider: boolean; arm: Vec3; normal: Vec3; push: number; ticks: number }[] = [];
+
+  /** Soft and heavy things slow a bike over a moment, not at a blow; never more than they were met with. */
+  function shoved(body: Moving, rider: RiderBody, q: Quat): void {
+    for (const s of shoves) {
+      s.ticks--;
+      if (s.isRider) {
+        const into = -dot(rider.velocity, s.normal);
+        if (into > 0) rider.velocity = addScaled(rider.velocity, s.normal, Math.min(into, s.push / riderMass));
+        continue;
+      }
+      const arm = rotate(q, s.arm);
+      const into = -dot(add(body.velocity, cross(rotate(q, body.spin), arm)), s.normal);
+      if (into <= 0) continue;
+      const turn = unrotate(q, cross(arm, s.normal));
+      const by = vec(turn.x / inertia.x, turn.y / inertia.y, turn.z / inertia.z);
+      const push = Math.min(s.push, into / (1 / mass + dot(turn, by)));
+      body.velocity = addScaled(body.velocity, s.normal, push / mass);
+      body.spin = add(body.spin, scale(by, push));
+    }
+    shoves = shoves.filter((s) => s.ticks > 0);
+  }
 
   /** A wheel rolling over a piece on the ground: a light jolt, paid for with speed. */
   function rolls(body: Moving, rider: RiderBody, q: Quat): boolean {
@@ -354,6 +377,14 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
       const piece = lying.find((l) => Math.hypot(at.x - l.x, at.z - l.z) < l.radius && at.y - w.radius < l.y + l.height + 0.05 && at.y > l.y) ?? null;
       const had = over[end];
       over[end] = piece;
+      if (piece?.soft) {
+        const v = body.velocity, level = Math.hypot(v.x, v.z);
+        const slower = 1 - Math.min(1, (BREAKING.straw * DT) / Math.max(level, 0.3)) * Math.min(1, level / 2);
+        body.velocity = vec(v.x * slower, v.y, v.z * slower);
+        rider.velocity = vec(rider.velocity.x * slower, rider.velocity.y, rider.velocity.z * slower);
+        changed = true;
+        continue;
+      }
       if (!piece || had === piece) continue;
       const O = BREAKING.over;
       const speed = Math.hypot(body.velocity.x, body.velocity.z);
@@ -388,6 +419,7 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
       met = null;
       explains = 0;
       over.front = over.rear = null;
+      shoves = [];
     },
 
     /** What a fall right now comes from, if it is something just run into. */
@@ -399,7 +431,9 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
       crash: (why: HitReason) => void,
     ): boolean {
       explains -= DT;
-      const jolted = breakage !== undefined && !crashed && rolls(body, rider, q);
+      const slowed = shoves.length > 0;
+      if (slowed) shoved(body, rider, q);
+      const jolted = (breakage !== undefined && !crashed && rolls(body, rider, q)) || slowed;
       const { x, y, z } = body.position;
       let close = solids.near(x, z);
       if (close.length > 0) {
@@ -499,31 +533,44 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
           if (gone) continue;
           const v = speedAt(t);
           const closing = -dot(v, t.normal);
-          if (closing <= 0.3) continue;
+          if (closing <= 0.3) {
+            // Leant on, a bale gives and then slides on a little.
+            const { deep, by } = BREAKING.lean;
+            if (s.whole && t.depth > deep) breakage.hit(thing, 1, vec(-t.normal.x, 0, -t.normal.z), by, add(t.ball.part === 'rider' ? rider.position : body.position, t.arm));
+            continue;
+          }
           const isRider = t.ball.part === 'rider';
           const energy = (closing * closing) / (2 * response(t, t.normal));
-          const need = s.energy * setup.strength * (stage === 1 ? BREAKING.bent : 1);
+          const need = (s.whole ? breakage.holds!(thing) : s.energy * (stage === 1 ? BREAKING.bent : 1)) * setup.strength;
           const breaks = energy >= need;
-          if (!breaks && (stage === 1 || !s.first || energy < s.first * setup.strength)) continue;
+          if (!breaks && ((stage === 1 && !s.whole) || !s.first || energy < s.first * setup.strength)) continue;
+          const level = Math.hypot(v.x, v.z), way = level > 0.5 ? v : vec(-t.normal.x, 0, -t.normal.z);
+          if (s.whole) {
+            const from = add(isRider ? rider.position : body.position, t.arm);
+            // Moved as often as it can be, it only gives.
+            if (!breakage.hit(thing, breaks ? 2 : 1, way, Math.max(closing, 0.7 * level), from)) continue;
+          }
           // Felt mostly in the middle: how much it turns the bike is a matter of help.
           const felt: Touch = isRider ? t : { ...t, arm: scale(t.arm, setup.upset) };
           const into = -dot(speedAt(felt), t.normal);
           const r = response(felt, t.normal);
           if (into > 0) {
-            const spent = breaks ? need : energy * 0.5;
+            const spent = s.whole ? Math.min(breaks ? s.whole.takes : 120, energy * 0.15) : breaks ? need : energy * 0.5;
             // First what it takes to break it, then what it takes to bring it to the same speed.
             const left = Math.sqrt(Math.max(0, into * into - 2 * r * spent));
-            const push = (into - left) / r + (breaks ? left / (r + 1 / s.mass) : 0);
-            kick(felt, scale(t.normal, push * setup.loss));
+            const push = ((into - left) / r + (breaks || s.whole ? left / (r + 1 / s.mass) : 0)) * setup.loss;
+            if (s.whole) {
+              const ticks = Math.round(BREAKING.shove * TICK_HZ);
+              shoves.push({ isRider, arm: unrotate(q, felt.arm), normal: t.normal, push: push / ticks, ticks });
+            } else kick(felt, scale(t.normal, push));
           }
           if (closing > OBSTACLES.blame.speed) {
             met = `hit ${OBSTACLES.materials[kind].name}` as HitReason;
             explains = OBSTACLES.blame.time;
           }
-          const level = Math.hypot(v.x, v.z);
-          breakage.hit(thing, breaks ? 2 : 1, level > 0.5 ? v : vec(-t.normal.x, 0, -t.normal.z), Math.max(closing, 0.7 * level));
+          if (!s.whole) breakage.hit(thing, breaks ? 2 : 1, way, Math.max(closing, 0.7 * level));
           const hurts = BREAKING.rider.speed * setup.forgiving / Math.sqrt(Math.max(0.2, 1 + (s.mass / 10 - 1) * BREAKING.rider.mass));
-          if (breaks && isRider && closing > hurts) crash(`hit ${OBSTACLES.materials[kind].name}` as HitReason);
+          if (breaks && isRider && closing > hurts * (s.whole ? 1.5 : 1)) crash(`hit ${OBSTACLES.materials[kind].name}` as HitReason);
         }
         // Gone, or moved out of the way.
         for (let i = touches.length - 1; i >= 0; i--) {
@@ -593,7 +640,8 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
       for (let pass = 0; pass < 6; pass++)
         for (const t of touches) {
           const material = OBSTACLES.materials[t.solid.kind];
-          const most = (material.hold + material.harder * deepest.get(t.solid)!.depth) * DT;
+          const free = breakage && t.solid.thing !== undefined && BREAKS[t.solid.kind]?.whole;
+          const most = ((free ? BREAKING.lean.hold : material.hold) + material.harder * deepest.get(t.solid)!.depth) * DT;
           const used = (spent.get(t.solid) ?? 0) - t.push;
           const vn = dot(speedAt(t), t.normal);
           const total = clamp(t.push + (-t.room - vn) / response(t, t.normal), 0, Math.max(0, most - used));

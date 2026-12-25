@@ -109,6 +109,7 @@ export class RideSession {
   /** Stands the bike at a point, at rest or already moving, on a fresh sim. */
   private place(x: number, z: number, heading: number, launch: Vec3 | null = null, above = 0): void {
     const { ground } = this.world;
+    this.world.settle();
     // On a roof or a ledge, if it is over one.
     const y = (above && ground.solids ? createDecks(ground, ground.solids)(above) : ground).height(x, z);
     const start = { x, y, z, heading };

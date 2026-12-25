@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: hay bales are heavy and soft. They get shoved, topple and tumble in one piece, with loose straw; only a very hard hit bursts one. Banners crumple and boxes squash.',
   'NEW: Graphics check, under Graphics in the menu. It takes about 45 seconds and shows what costs your computer the most. High and Ultra now lower only the sharpness when they get too slow.',
   'NEW: leaning out pays more the faster the corner, most of all above 75 km/h. The camera is calmer.',
   'More grip, stronger brakes and sharper turns everywhere.',

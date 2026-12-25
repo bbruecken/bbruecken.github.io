@@ -14,6 +14,7 @@ import { looseShape, LOOSE_LOOKS } from './loose.ts';
 import { hash2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import { StandIns } from './stand-ins.ts';
+import { baleShape, strawMaterial } from './straw.ts';
 import type { Look } from './theme.ts';
 import { drawTrees } from './tree-pictures.ts';
 import { bushShape, cactus, treeShape } from './trees.ts';
@@ -60,21 +61,6 @@ function flag(n: number): BufferGeometry {
     k.quad([0.01, y0, 0], [0.01, y0, -width(a)], [0.01, y1, -width(b)], [0.01, y1, 0]);
     k.quad([-0.01, y0, -width(a)], [-0.01, y0, 0], [-0.01, y1, 0], [-0.01, y1, -width(b)]);
   }
-  return k.build();
-}
-
-function bale(n: number): BufferGeometry {
-  const k = new Kit();
-  const next = seeded(n + 3);
-  const one = (y: number, z: number, turn: number) => {
-    k.color(0xb5975a, 0.92 + 0.16 * next()).box([0.52, 0.46, 1.16], [0, y, z], [0, turn, 0]);
-    k.color(0x7a5a24).box([0.53, 0.47, 0.025], [0, y, z + 0.3], [0, turn, 0]).box([0.53, 0.47, 0.025], [0, y, z - 0.3], [0, turn, 0]);
-    k.color(0xc9b075);
-    for (let i = 0; i < 16; i++) // stray straw
-      k.box([0.012, 0.012, 0.2], [(next() < 0.5 ? -1 : 1) * 0.262, y - 0.2 + 0.4 * next(), z - 0.5 + next()], [next() * 2, next(), next()]);
-  };
-  one(0.23, 0, (next() - 0.5) * 0.1);
-  if (n % 3 === 2) one(0.69, 0.1, (next() - 0.5) * 0.3);
   return k.build();
 }
 
@@ -344,7 +330,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     return g;
   };
   const at = (p: Prop, m = new Matrix4()) => m.compose(
-    new Vector3(p.x, scenery.height(p.x, p.z), p.z),
+    new Vector3(p.x, scenery.height(p.x, p.z) + (p.kind === 'bale' ? p.lift ?? 0 : 0), p.z),
     new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.heading),
     new Vector3(1, 1, 1).multiplyScalar(p.scale ?? 1));
 
@@ -387,7 +373,8 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   simple('cone', 1, cone);
   simple('post', TEAM.length, post);
   simple('flag', TEAM.length, flag, cloth);
-  simple('bale', BALES, bale);
+  const straw = keep(decorate(strawMaterial(), shared, { ...lit, key: 'straw' }));
+  simple('bale', BALES, baleShape, straw);
   simple('tyres', STACKS, tyres);
   for (const kind of LOOSE_LOOKS) simple(kind, LOOSE_SETS, (n) => looseShape(kind, n));
   simple('rock', 4, (n) => rock(n, theme));
@@ -532,8 +519,16 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
         // Along the heading, on short legs.
         f.color(0x33373c);
         for (const z of [-1.4, 0, 1.4]) f.box([0.05, 0.95, 0.05], [0, 0.42, z]);
-        t.quad([0.03, 0.12, 1.5], [0.03, 0.12, -1.5], [0.03, 0.9, -1.5], [0.03, 0.9, 1.5], uv);
-        t.quad([-0.03, 0.12, -1.5], [-0.03, 0.12, 1.5], [-0.03, 0.9, 1.5], [-0.03, 0.9, -1.5], uv);
+        // In strips, so that the cloth can crumple.
+        const [u0, v0, u1, v1] = uv, STRIPS = 10;
+        for (let i = 0; i < STRIPS; i++)
+          for (const [y0, y1] of [[0, 0.5], [0.5, 1]] as const) {
+            const a = i / STRIPS, b = (i + 1) / STRIPS;
+            const part = [u0 + (u1 - u0) * a, v0 + (v1 - v0) * y0, u0 + (u1 - u0) * b, v0 + (v1 - v0) * y1] as const;
+            for (const x of [1, -1])
+              t.quad([0.03 * x, 0.12 + 0.78 * y0, x * (1.5 - 3 * a)], [0.03 * x, 0.12 + 0.78 * y0, x * (1.5 - 3 * b)],
+                [0.03 * x, 0.12 + 0.78 * y1, x * (1.5 - 3 * b)], [0.03 * x, 0.12 + 0.78 * y1, x * (1.5 - 3 * a)], part);
+          }
       } else {
         const { s } = map.route.locate(p.x, p.z);
         const half = map.route.halfWidth(s) + 0.9, top = 5.6, c = team(p.variant ?? 0);
@@ -588,7 +583,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     tree: [1.5, 1.5], bush: [0.95, 0.95], rock: [1.05, 0.9], bale: [0.62, 0.95], tyres: [0.62, 0.62], cone: [0.3, 0.3], fence: [0.35, 1.45],
     tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], crate: [0.5, 0.5], pallet: [0.7, 0.8], bin: [0.42, 0.42], carton: [0.4, 0.48], barrel: [0.45, 0.45], roadsign: [0.16, 0.16], pot: [0.45, 0.45], post: [0.2, 0.2], banner: [0.25, 1.6],
   };
-  const resting = placed.filter((p) => ROUND[p.kind]);
+  const resting = placed.filter((p) => ROUND[p.kind] && !(p.kind === 'bale' && p.lift));
   if (resting.length > 0) {
     const flat = keep(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
     const dark = keep(new ShaderMaterial({

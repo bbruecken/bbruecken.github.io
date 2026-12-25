@@ -37,7 +37,7 @@ export const THINGS: Partial<Record<SolidKind, Solid[]>> = {
 export const world = (parts: readonly Solid[]): World => new World({ ...flatGround('loam'), solids: solidsFrom(parts) } as Ground);
 const MODES = [['Pro', 0.25], ['Weekend', 0.5], ['Training', 1]] as const;
 
-function ride(parts: readonly Solid[], kmh: number, assist = 0.5, id = 'bike-gas-250', seconds = 3, throttle = 0) {
+export function ride(parts: readonly Solid[], kmh: number, assist = 0.5, id = 'bike-gas-250', seconds = 3, throttle = 0) {
   const w = world(parts);
   const b = bike(assist, w.ground, id);
   b.start(20 - 3 - (kmh / 3.6) * 0.3, kmh / 3.6);
@@ -61,7 +61,8 @@ test('all kinds that can break are tried here', () => {
   expect(Object.keys(THINGS).sort()).toEqual(Object.keys(BREAKS).sort());
 });
 
-describe.each(Object.keys(THINGS) as SolidKind[])('%s', (kind) => {
+/** `bales.test.ts` has those: they are not broken once and gone. */
+describe.each((Object.keys(THINGS) as SolidKind[]).filter((k) => !BREAKS[k]!.whole))('%s', (kind) => {
   const parts = THINGS[kind]!;
   test('at any speed, in every mode: finite, no energy for free, and nothing breaks twice', () => {
     const bikes = ['bike-gas-125', 'bike-gas-450', 'bike-electric-mx'];

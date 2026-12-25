@@ -223,6 +223,22 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       o.stop(when + n.ringTime * 1.5);
       end = Math.max(end, when + n.ringTime * 1.5);
     }
+    if (n.rustle) {
+      const level = gain(0, out), src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.connect(filter('bandpass', 3400, 0.5, level));
+      level.gain.setValueAtTime(0, when);
+      // Three brushes, each softer than the last.
+      for (let i = 0; i < 3; i++) {
+        const at = when + 0.03 + i * 0.12;
+        level.gain.setTargetAtTime(strength * n.rustle * 0.6 ** i, at, 0.025);
+        level.gain.setTargetAtTime(strength * n.rustle * 0.1, at + 0.06, 0.03);
+      }
+      level.gain.setTargetAtTime(0, when + 0.42, 0.06);
+      src.start(when, Math.random());
+      src.stop(when + 0.7);
+      end = Math.max(end, when + 0.7);
+    }
     // Everything hangs on this; it goes when the last has ended.
     const last = ctx.createConstantSource();
     last.onended = () => out.disconnect();
@@ -356,12 +372,15 @@ interface Noise {
   ringTime: number;
   /** Pitch at the end, as a share of that at the start. */
   sinks: number;
+  /** Stalks sliding over each other afterwards: soft, high and slow. */
+  rustle?: number;
 }
 const NOISES: Record<Stuff, Noise> = {
   wood: { cracks: 4, apart: 0.035, attack: 0.001, time: 0.06, type: 'bandpass', hz: 1500, q: 1.2, gain: 2.4, rings: [[210, 0.5], [470, 0.25]], ringTime: 0.12, sinks: 0.7 },
   plastic: { cracks: 2, apart: 0.07, attack: 0.002, time: 0.07, type: 'bandpass', hz: 700, q: 1.6, gain: 2, rings: [[165, 0.5], [390, 0.3]], ringTime: 0.16, sinks: 0.75 },
   metal: { cracks: 3, apart: 0.06, attack: 0.001, time: 0.08, type: 'highpass', hz: 2200, q: 0.7, gain: 0.7, rings: [[430, 0.22], [1130, 0.16], [1870, 0.1], [2960, 0.05]], ringTime: 0.7, sinks: 0.985 },
-  straw: { cracks: 2, apart: 0.05, attack: 0.012, time: 0.22, type: 'lowpass', hz: 900, q: 0.6, gain: 1.4, rings: [[85, 0.7]], ringTime: 0.16, sinks: 0.6 },
+  // A dull thump, and the rustle after it.
+  straw: { cracks: 1, apart: 0, attack: 0.018, time: 0.2, type: 'lowpass', hz: 380, q: 0.4, gain: 2, rings: [[72, 0.8]], ringTime: 0.13, sinks: 0.55, rustle: 0.5 },
   rubber: { cracks: 2, apart: 0.09, attack: 0.004, time: 0.12, type: 'lowpass', hz: 420, q: 0.9, gain: 1.6, rings: [[105, 0.8], [150, 0.4]], ringTime: 0.2, sinks: 0.7 },
   leaves: { cracks: 3, apart: 0.07, attack: 0.03, time: 0.25, type: 'highpass', hz: 2800, q: 0.5, gain: 0.55, rings: [], ringTime: 0, sinks: 1 },
   clay: { cracks: 6, apart: 0.03, attack: 0.001, time: 0.045, type: 'bandpass', hz: 3000, q: 1.8, gain: 1.8, rings: [[820, 0.15], [1500, 0.1]], ringTime: 0.09, sinks: 0.9 },

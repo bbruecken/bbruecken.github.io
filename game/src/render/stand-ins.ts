@@ -40,12 +40,13 @@ export class StandIns {
     return this.homes.get(prop);
   }
 
-  /** Puts it somewhere else; `null` hides it. */
-  put(prop: Prop, at: Matrix4 | null): void {
+  /** Puts it somewhere else; `null` hides it. Its soft shade goes to `shade`, if anywhere. `crumple`, 0 to 1, is for cloth. */
+  put(prop: Prop, at: Matrix4 | null, shade: Matrix4 | null = null, crumple = 0): void {
     for (const s of this.slots.get(prop) ?? []) {
       if ('mesh' in s) {
-        s.mesh.setMatrixAt(s.i, s.shadow || !at ? GONE : at);
-        this.changed(s, at);
+        const to = s.shadow ? shade : at;
+        s.mesh.setMatrixAt(s.i, to ?? GONE);
+        this.changed(s, to);
         continue;
       }
       const position = s.geometry.getAttribute('position') as BufferAttribute;
@@ -53,11 +54,28 @@ export class StandIns {
       s.whole ??= Float32Array.from([
         ...position.array.slice(s.from * 3, (s.from + s.count) * 3), ...normal.array.slice(s.from * 3, (s.from + s.count) * 3)]);
       m.multiplyMatrices(at ?? GONE, s.back);
+      // Folds rise off the ground, on whichever side is up.
+      const up = at?.elements[1] ?? 0, heap = crumple * up;
       for (let i = 0; i < s.count; i++) {
-        p.fromArray(s.whole, i * 3).applyMatrix4(m);
+        p.fromArray(s.whole, i * 3);
+        let fold = 0;
+        if (crumple > 0) {
+          p.applyMatrix4(s.back);
+          const wave = p.z * 4.6 + p.y * 5;
+          p.x += heap * 0.1 * (Math.sin(wave) + 0.5 * Math.sin(p.z * 9.7 - p.y * 8) + 1.5);
+          fold = -heap * 0.5 * Math.cos(wave);
+          p.y *= 1 - 0.3 * crumple * (0.6 + 0.4 * Math.sin(p.z * 3.1));
+          p.z *= 1 - 0.13 * crumple;
+          p.applyMatrix4(at ?? GONE);
+        } else p.applyMatrix4(m);
         position.setXYZ(s.from + i, p.x, p.y, p.z);
         if (!at) continue;
-        p.fromArray(s.whole, (s.count + i) * 3).transformDirection(m);
+        p.fromArray(s.whole, (s.count + i) * 3);
+        if (fold !== 0) {
+          p.transformDirection(s.back);
+          p.z += fold * Math.sign(p.x);
+          p.normalize().transformDirection(at);
+        } else p.transformDirection(m);
         normal.setXYZ(s.from + i, p.x, p.y, p.z);
       }
       this.sent(s);

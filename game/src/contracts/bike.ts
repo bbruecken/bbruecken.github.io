@@ -64,14 +64,16 @@ export interface Break {
 }
 
 /** A piece on the ground big enough for a wheel to feel. */
-export interface Litter { x: number; y: number; z: number; radius: number; height: number }
+export interface Litter { x: number; y: number; z: number; radius: number; height: number; /** Straw: drags instead of kicking. */ soft?: boolean }
 
 /** What can break in a world, and what has. Kept through restarts, unlike the bike. */
 export interface Breakage {
-  /** 0 whole, 1, 2 gone. */
+  /** 0 whole, 1, 2 gone, or just now on its way through the air. */
   stage(thing: number): 0 | 1 | 2;
-  /** Breaks a thing further; false if it is that far gone already. `way` is where it is knocked, seen from above. */
-  hit(thing: number, stage: 1 | 2, way: { x: number; z: number }, speed: number): boolean;
+  /** Breaks a thing further; false if it is that far gone already. `way` is where it is knocked, seen from above, `at` where it was met. */
+  hit(thing: number, stage: 1 | 2, way: { x: number; z: number }, speed: number, at?: Vec3): boolean;
+  /** For what stays whole when hit: the energy that bursts it, J. */
+  holds?(thing: number): number;
   /** Something was hit and stood. Only to see and hear. */
   thud(solid: Solid, speed: number, at: Vec3): void;
   litter(x: number, z: number): readonly Litter[];

@@ -10,16 +10,17 @@ import type { Break, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { BOUGH, woodenFences } from '../maps/solids.ts';
-import { SHOVED, speedOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
-import { barrelColour, binColour, CLAY, WOOD } from './loose.ts';
-import { BALES, LOOSE_SETS, lookOf, STACKS, tyreColour } from './props.ts';
+import { flightOf, rollsOf, SHOVED, slewOf, speedOf, thingOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
+import { binColour, CLAY, WOOD } from './loose.ts';
+import { LOOSE_SETS, lookOf, STACKS, tyreColour } from './props.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { StandIns } from './stand-ins.ts';
+import { BALE_SIZE, FLAKE, flakeShape, scatterShape, STALK, strawMaterial } from './straw.ts';
 import type { Look } from './theme.ts';
 
 /** Pieces at once; past this the oldest go. */
-export const PIECES = 420, TYRES = 48;
+export const PIECES = 420, TYRES = 48, FLAKES = 24, SCATTERS = 32;
 /** The last of them shrink away over so many seconds before their place is needed. */
 const SPARE = 40;
 const G = 9.81;
@@ -37,7 +38,7 @@ const FALLS: Partial<Record<Prop['kind'], Fall>> = {
   fence: { middle: 0.55, lies: 0.12, thin: 'across', hop: 0.4 },
   bin: { middle: 0.45, lies: 0.26, turns: 0, rolls: 0.27 },
   barrel: { middle: 0.45, lies: 0.28, turns: 0, rolls: 0.28, hop: 0.7 },
-  carton: { middle: 0.22, lies: 0.1, turns: 0.1, most: 2, squash: 0.45, hop: 1.3 },
+  carton: { middle: 0.22, lies: 0.1, turns: 0.1, most: 2, squash: 0.45, over: Math.PI, hop: 1.3 },
   roadsign: { middle: 1.25, lies: 0.06, hop: 0.5 },
   bush: { middle: 0.35, lies: 0.1, squash: 0.5, hop: 0.2, over: 0.6 },
   tree: { middle: 1.8, lies: 0.24, hop: 0 },
@@ -63,6 +64,8 @@ class Piece {
   end = new Quaternion();
   axis = new Vector3();
   spin = 0;
+  /** Spreads out where it lies instead of flying there. */
+  grows = false;
   /** Lies still and need not be looked at again. */
   still = false;
 }
@@ -92,9 +95,11 @@ class Pieces {
   private all: Piece[];
   private used = 0;
   private count = 0;
+  private spare: number;
 
   constructor(mesh: InstancedMesh, most: number) {
     this.mesh = mesh;
+    this.spare = Math.min(SPARE, most / 6);
     this.all = Array.from({ length: most }, () => new Piece());
     mesh.count = 0;
     mesh.visible = false;
@@ -109,7 +114,7 @@ class Pieces {
     const p = this.all[i]!;
     p.order = ++this.used;
     p.live = true;
-    p.still = p.sail = false;
+    p.still = p.sail = p.grows = false;
     this.count = Math.max(this.count, i + 1);
     this.mesh.setColorAt(i, colour.setHex(hex).multiplyScalar(light));
     this.mesh.instanceColor!.needsUpdate = true;
@@ -129,12 +134,12 @@ class Pieces {
     let changed = false;
     for (let i = 0; i < this.count; i++) {
       const p = all[i]!;
-      const leaves = this.used - p.order - (all.length - SPARE);
+      const leaves = this.used - p.order - (all.length - this.spare);
       if (p.still && leaves <= 0) continue;
       const t = Math.max(0, (tick - p.at) / TICK_HZ);
       const s = Math.min(1, t / p.time);
       const ease = 1 - (1 - s) * (1 - s);
-      const bare = leaves > 0 ? Math.max(0, 1 - leaves / SPARE) : 1;
+      const bare = (leaves > 0 ? Math.max(0, 1 - leaves / this.spare) : 1) * (p.grows ? Math.max(0.01, s) : 1);
       v.lerpVectors(p.from, p.to, p.sail ? s : ease);
       if (p.sail) {
         v.y = p.from.y + (p.to.y - p.from.y) * s + hop(p.up, t);
@@ -164,7 +169,8 @@ interface Moving {
   /** Where its foot was when hit. */
   start: Vector3;
   end: Vector3;
-  shown: boolean;
+  /** How a bale lay before, but for the slope. */
+  lay: Quaternion;
 }
 
 export interface Wreckage {
@@ -183,7 +189,14 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   const box = new BoxGeometry(1, 1, 1), ring = new TorusGeometry(0.25, 0.115, 7, 14);
   const bits = new Pieces(new InstancedMesh(box, material, PIECES), PIECES);
   const tyres = new Pieces(new InstancedMesh(ring, material, TYRES), TYRES);
-  group.add(bits.mesh, tyres.mesh);
+  // These two are only drawn once a bale has been hit.
+  const straw = decorate(strawMaterial(), shared, { key: 'loose straw' });
+  const flake = flakeShape(), stalk = scatterShape();
+  const flakes = new Pieces(new InstancedMesh(flake, straw, FLAKES), FLAKES);
+  const scatters = new Pieces(new InstancedMesh(stalk, straw, SCATTERS), SCATTERS);
+  scatters.mesh.castShadow = false;
+  const heaps = [bits, tyres, flakes, scatters];
+  group.add(...heaps.map((h) => h.mesh));
 
   let world: World | null = null, epoch = -1, restored = -1, thudded = 0;
   const drawn = new Map<number, Break>();
@@ -195,9 +208,9 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     return out.setFromUnitVectors(UP, v2.set(n.x, n.y, n.z)).multiply(q2.setFromAxisAngle(UP, turn));
   };
 
-  interface Throw { size: readonly [number, number, number]; hex: number; light?: number; /** In the prop's own axes. */ at: readonly [number, number, number]; /** Share of the way to where it comes to rest, spread round it, m. */ far?: number; wide?: number; up?: number; sail?: boolean }
+  interface Throw { size: readonly [number, number, number]; hex: number; light?: number; /** In the prop's own axes. */ at: readonly [number, number, number]; /** Share of the way to where it comes to rest, spread round it, m. */ far?: number; wide?: number; up?: number; sail?: boolean; /** Times the whirling. */ spin?: number }
   /** Lets fly one piece of a thing. The thinnest way of a box is its height. */
-  function fling(from: Pieces, b: Break, home: Matrix4, next: () => number, t: Throw): void {
+  function fling(from: Pieces, b: Break, home: Matrix4, next: () => number, t: Throw): Piece {
     const p = from.take(t.hex, (t.light ?? 1) * (0.86 + 0.28 * next()));
     const speed = speedOf(b), way = wayOf(b);
     p.at = b.at;
@@ -205,7 +218,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     const far = (t.far ?? 1) * Math.min(6, 0.2 * speed + 0.3) * (0.4 + 0.9 * next()), wide = (t.wide ?? 0.6) * (0.5 + 0.06 * speed);
     const x = p.from.x + way.x * far + (next() - 0.5) * 2 * wide, z = p.from.z + way.z * far + (next() - 0.5) * 2 * wide;
     p.size.set(...t.size);
-    p.to.set(x, ground.height(x, z) + 0.5 * (from === tyres ? 0.23 : t.size[1]), z);
+    p.to.set(x, ground.height(x, z) + 0.5 * (from === tyres ? 0.23 : from === flakes ? 0.92 * FLAKE[1] * t.size[1] : t.size[1]), z);
     lie(x, z, next() * 7, p.end);
     if (from === tyres) p.end.multiply(q2.setFromAxisAngle(v2.set(1, 0, 0), Math.PI / 2));
     p.up = (t.up ?? 1) * (0.5 + 0.12 * Math.min(18, speed)) * (0.5 + next());
@@ -213,7 +226,8 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     p.time = p.sail ? 1.6 + 1.8 * next() : 0.7 + 0.05 * Math.min(18, speed) + 0.5 * next();
     if (p.sail) p.up = 0.6 * p.up;
     p.axis.set(next() - 0.5, (next() - 0.5) * 0.5, next() - 0.5).normalize();
-    p.spin = (next() < 0.5 ? -1 : 1) * (2 + 0.5 * Math.min(18, speed) * next()) * (from === tyres ? 0.5 : 1);
+    p.spin = (next() < 0.5 ? -1 : 1) * (2 + 0.5 * Math.min(18, speed) * next()) * (t.spin ?? (from === tyres ? 0.5 : 1));
+    return p;
   }
 
   const leafColour = (next: () => number) => look.leaves[Math.floor(next() * look.leaves.length)]!;
@@ -223,6 +237,36 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         size: [0.05 + 0.06 * next(), 0.006, 0.04 + 0.04 * next()], hex: leafColour(next), light: 1.3,
         at: [(next() - 0.5) * wide, low + (high - low) * next(), (next() - 0.5) * wide], far: 0.35, wide: 0.7, sail: true,
       });
+  }
+
+  /** What comes off a bale that is hit: stalks and chaff that drift down, and a flat scatter where it was. */
+  function chaff(b: Break, home: Matrix4, next: () => number, count: number, mats: number, under: readonly Vector3[] = []): void {
+    const wide = () => (next() - 0.5) * BALE_SIZE[0], long = () => (next() - 0.5) * BALE_SIZE[2];
+    for (let i = 0; i < count; i++)
+      fling(bits, b, home, next, {
+        size: [0.01, 0.006, 0.08 + 0.12 * next()], hex: STALK, light: 1.15, at: [wide(), 0.1 + 0.4 * next(), long()],
+        far: 0.5, wide: 0.7, up: 0.9, sail: i % 4 !== 0,
+      });
+    // Chaff is fine and hangs about.
+    for (let i = 0; i < count * 0.8; i++)
+      fling(bits, b, home, next, {
+        size: [0.014 + 0.014 * next(), 0.004, 0.014 + 0.016 * next()], hex: 0xd9c491, light: 1.1, at: [wide(), 0.2 + 0.4 * next(), long()],
+        far: 0.35, wide: 0.8, up: 1.1, sail: true,
+      });
+    const way = wayOf(b), from = new Vector3(0, 0, 0).applyMatrix4(home);
+    for (let i = 0; i < mats; i++) {
+      const p = scatters.take(0xffffff, 0.9 + 0.2 * next()), along = i * (0.35 + 0.02 * speedOf(b)), side = (next() - 0.5) * 0.8 * Math.min(1, i);
+      const x = under[i]?.x ?? from.x + way.x * along - way.z * side, z = under[i]?.z ?? from.z + way.z * along + way.x * side, size = (mats > 1 ? 1.05 : 0.7) * (0.8 + 0.4 * next());
+      p.at = b.at + (0.12 + 0.1 * i) * TICK_HZ;
+      p.grows = true;
+      p.to.set(x, ground.height(x, z) + 0.004, z);
+      p.from.copy(p.to);
+      p.size.set(size, 1, size);
+      lie(x, z, next() * 7, p.end);
+      p.up = p.spin = 0;
+      p.axis.copy(UP);
+      p.time = 0.7;
+    }
   }
 
   /** The bits that fly off. True if nothing of the thing itself is left. */
@@ -252,12 +296,15 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         return true;
       }
       case 'bale': {
-        const high = lookOf(prop, BALES) === 2 ? 2 : 1;
-        for (let h = 0; h < high; h++)
-          for (let i = 0; i < 6; i++)
-            fling(bits, b, home, next, { size: [0.46, 0.12 + 0.05 * next(), 0.3 + 0.1 * next()], hex: 0xb5975a, at: [0, 0.23 + 0.46 * h, -0.5 + i * 0.2], far: 0.6, wide: 0.5, up: 0.6 });
-        for (let i = 0; i < 24 * high; i++)
-          fling(bits, b, home, next, { size: [0.03 + 0.05 * next(), 0.012, 0.16 + 0.16 * next()], hex: 0xcdb47a, at: [(next() - 0.5) * 0.5, 0.46 * high * next(), (next() - 0.5) * 1.1], wide: 1.1, up: 1.6 });
+        // The strings snap and it slumps apart: a few thick flakes, one way or the other.
+        const count = 2 + Math.floor(next() * 2.99), long = BALE_SIZE[2] / count;
+        const under: Vector3[] = [];
+        for (let i = 0; i < count; i++)
+          under.push(fling(flakes, b, home, next, {
+            size: [0.95 + 0.25 * next(), (0.75 * long) / FLAKE[1] / (count === 2 ? 1.5 : 1.15), 0.95 + 0.2 * next()], hex: 0xffffff, light: 1.12,
+            at: [0, 0.23, -BALE_SIZE[2] / 2 + (i + 0.5) * long], far: 0.4, wide: 0.3, up: 0.45, spin: 0.35,
+          }).to);
+        chaff(b, home, next, 34, count + 1, under);
         return true;
       }
       case 'tyres':
@@ -278,9 +325,6 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         fling(bits, b, home, next, { size: [0.44, 0.06, 0.44], hex: binColour(lookOf(prop, LOOSE_SETS)), light: 0.7, at: [0, 0.92, 0], up: 2 });
         for (let i = 0; i < 8; i++)
           fling(bits, b, home, next, { size: [0.08 + 0.1 * next(), 0.02 + 0.03 * next(), 0.1 + 0.1 * next()], hex: [0xe9e6dc, 0xb03a2c, 0x3f6fb0, 0x9b8a6a][i % 4]!, at: [0, 0.7, 0], up: 1.8, wide: 0.9 });
-        return false;
-      case 'barrel':
-        splinters(3, barrelColour(lookOf(prop, LOOSE_SETS)), 0.3, 0.08);
         return false;
       case 'pot':
         for (let i = 0; i < 10; i++)
@@ -313,9 +357,43 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     }
   }
 
+  /** What to add to the height of a box about its middle so that it stands on the ground, turned as `turned`. */
+  const support = (turned: Quaternion): number => {
+    let sum = 0;
+    for (let i = 0; i < 3; i++) sum += Math.abs(v2.set(+(i === 0), +(i === 1), +(i === 2)).applyQuaternion(turned).y) * BALE_SIZE[i]! / 2;
+    return sum;
+  };
+  /** How a bale lies in the end, but for the slope. */
+  const lain = (b: Break, lay: Quaternion, much: number, out: Quaternion): Quaternion => {
+    const way = wayOf(b);
+    return out.setFromAxisAngle(UP, slewOf(b) * much).multiply(q2.setFromAxisAngle(v2.set(way.z, 0, -way.x), Math.PI * rollsOf(b) * much)).multiply(lay);
+  };
+  const shade = new Matrix4();
+  /** A bale goes over as one, heavily. Also leaves where its soft shade lies in `shade`. */
+  function tumble({ b, start, end, lay }: Moving, t: number): boolean {
+    const speed = speedOf(b), way = wayOf(b), time = flightOf(b), s = Math.min(1, t / time), ease = 1 - (1 - s) * (1 - s);
+    v.lerpVectors(start, end, ease);
+    const foot = ground.height(v.x, v.z), lift = start.y - ground.height(start.x, start.z);
+    lain(b, lay, ease, q);
+    // It gives and rocks a little.
+    const rock = 0.11 * Math.min(1, speed / 6) * Math.exp(-t * 6) * Math.sin(t * 17);
+    q.premultiply(q2.setFromAxisAngle(v2.set(way.z, 0, -way.x), rock));
+    const up = support(q) + Math.max(0, lift - 0.5 * G * t * t) + hop(Math.min(1.7, 0.085 * speed), t);
+    const n = ground.normal(v.x, v.z), slope = q2.setFromUnitVectors(UP, v2.set(n.x, n.y, n.z));
+    q.premultiply(slope);
+    v.y = foot;
+    shade.compose(v2.copy(v).setY(foot + 0.025), slope.clone().multiply(new Quaternion().setFromAxisAngle(UP, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)))),
+      one.set(0.62, 1, 0.95).multiplyScalar(Math.max(0.01, 1 - 2 * Math.max(0, up - 0.26))));
+    v.set(v.x + n.x * up, foot + n.y * up, v.z + n.z * up);
+    const pressed = 0.12 * Math.min(1, speed / 9) * Math.exp(-t * 9) * Math.min(1, t * 40);
+    m.compose(v, q, one.set(1 + pressed * 0.5, 1 - pressed, 1 + pressed * 0.3)).multiply(m2.makeTranslation(0, -BALE_SIZE[1] / 2, 0));
+    return t > time + 0.7;
+  }
+
   /** Where a thing is at `t` s after the break; the matrix is in `m`. */
   function pose(o: Moving, t: number): boolean {
     const { b, prop, home, start, end } = o;
+    if (prop.kind === 'bale') return tumble(o, t);
     const speed = speedOf(b), way = wayOf(b), size = prop.scale ?? 1;
     if (b.stage === 1 && prop.kind === 'bough') {
       // About the trunk.
@@ -325,7 +403,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       return t > 1.6;
     }
     if (b.stage === 1) {
-      const pushed = SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'bale');
+      const pushed = SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'crate');
       const s = Math.min(1, t / 0.45), ease = 1 - (1 - s) * (1 - s);
       const ring = t < 1.6 ? Math.exp(-t * 4) * Math.sin(t * 19) : 0;
       const tilt = pushed ? 0.12 * ring : Math.min(0.55, 0.1 + 0.05 * speed) * ease + 0.16 * ring;
@@ -360,7 +438,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     q.multiply(q2.setFromAxisAngle(v2.set(fz, 0, -fx), angle));
     const middle = f.middle * size, lies = f.lies * size;
     v.lerpVectors(start, end, ease);
-    v.y = ground.height(v.x, v.z) + (over < 1 ? Math.max(lies, Math.abs(Math.cos(angle)) * middle + Math.abs(Math.sin(angle)) * lies) : lies) +
+    v.y = ground.height(v.x, v.z) + (over < 1 ? Math.max(lies, Math.abs(Math.cos(angle)) * middle * (f.squash ? 1 - (1 - f.squash) * over : 1) + Math.abs(Math.sin(angle)) * lies) : lies) +
       hop((f.hop ?? 1) * Math.min(4, 0.16 * speed), t);
     one.setScalar(size);
     if (f.squash) one.y *= 1 - (1 - f.squash) * over;
@@ -382,44 +460,60 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     return t > 1.4;
   }
 
+  /** How each bale that was moved lies. */
+  const lying = new Map<number, Quaternion>();
   function begin(b: Break, from: World): void {
-    const prop = map.props[b.n];
+    const thing = thingOf(b), prop = map.props[thing];
     const home = prop && standIns.home(prop);
     if (!prop || !home) return;
-    const part = from.partsOf(b.n);
+    const part = from.partsOf(thing);
     if (!part.length) return;
     const start = new Vector3().setFromMatrixPosition(home);
     // From the middle of what stands there.
     start.x += part.reduce((sum, s) => sum + s.x, 0) / part.length - prop.x;
     start.z += part.reduce((sum, s) => sum + s.z, 0) / part.length - prop.z;
-    const old = moving.findIndex((o) => o.b.n === b.n);
+    const old = moving.findIndex((o) => o.prop === prop);
     if (old >= 0) moving.splice(old, 1);
-    const was = drawn.get(b.n);
-    if (was && SHOVED.has(part[0]!.kind)) {
+    const straw = prop.kind === 'bale';
+    // Of a bale each move is a break of its own.
+    const was = straw ? before(b) : drawn.get(b.n);
+    if (was && (straw || SHOVED.has(part[0]!.kind))) {
       const at = from.rest(was);
       start.set(at.x, ground.height(at.x, at.z), at.z);
     }
     drawn.set(b.n, b);
     const at = from.rest(b);
     // What only bends stays where it stands.
-    const end = b.stage === 1 && !SHOVED.has(part[0]!.kind) ? start.clone() : new Vector3(at.x, ground.height(at.x, at.z), at.z);
+    const end = b.stage === 1 && !straw && !SHOVED.has(part[0]!.kind) ? start.clone() : new Vector3(at.x, ground.height(at.x, at.z), at.z);
+    const lay = (was && lying.get(thing)) || new Quaternion().setFromAxisAngle(UP, prop.heading);
     if (b.stage === 2) {
       m2.copy(home);
-      if (was) m2.setPosition(start);
+      if (was && straw) m2.compose(v.copy(start).setY(start.y + support(lay)), lay, one.setScalar(1)).multiply(new Matrix4().makeTranslation(0, -BALE_SIZE[1] / 2, 0));
+      else if (was) m2.setPosition(start);
       if (shatter(b, prop, m2.clone()) || !FALLS[prop.kind]) return standIns.put(prop, null);
+    } else if (straw) {
+      lying.set(thing, lain(b, lay, 1, new Quaternion()));
+      const next = seeded(b.n * 5 + b.hard), speed = speedOf(b);
+      chaff(b, new Matrix4().makeTranslation(start.x, start.y, start.z), next, Math.round(4 + Math.min(14, 1.1 * speed)), speed > 4 ? 1 : 0);
     }
-    moving.push({ b, prop, home, start, end, shown: false });
+    moving.push({ b, prop, home, start, end, lay });
+  }
+  /** The move a bale made before this one. */
+  function before(b: Break): Break | undefined {
+    let last: Break | undefined;
+    for (const o of drawn.values()) if (thingOf(o) === thingOf(b) && o.n < b.n && (!last || o.n > last.n)) last = o;
+    return last;
   }
 
   function clear(): void {
     for (const n of drawn.keys()) {
-      const prop = map.props[n];
+      const prop = map.props[thingOf({ n })];
       if (prop) standIns.restore(prop);
     }
     drawn.clear();
     moving = [];
-    bits.clear();
-    tyres.clear();
+    lying.clear();
+    for (const h of heaps) h.clear();
   }
 
   return {
@@ -428,7 +522,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     update(now, blend) {
       if (now !== world || now.restored !== restored) {
         if (drawn.size) clear();
-        else if (bits.mesh.visible) bits.clear();
+        else for (const h of heaps) if (h.mesh.visible) h.clear();
         world = now;
         restored = now.restored;
         epoch = -1;
@@ -447,18 +541,20 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       if (moving.length)
         moving = moving.filter((o) => {
           const over = pose(o, Math.max(0, (tick - o.b.at) / TICK_HZ));
-          standIns.put(o.prop, m);
+          if (o.prop.kind === 'bale') standIns.put(o.prop, m, shade);
+          else standIns.put(o.prop, m, null, o.prop.kind === 'banner' ? Math.min(1, Math.max(0, (tick - o.b.at) / TICK_HZ) / 0.5) : 0);
           return !over;
         });
-      if (bits.mesh.visible) bits.draw(tick);
-      if (tyres.mesh.visible) tyres.draw(tick);
+      for (const h of heaps) if (h.mesh.visible) h.draw(tick);
     },
     dispose() {
       box.dispose();
       ring.dispose();
+      flake.dispose();
+      stalk.dispose();
       material.dispose();
-      bits.mesh.dispose();
-      tyres.mesh.dispose();
+      straw.dispose();
+      for (const h of heaps) h.mesh.dispose();
     },
   };
 
