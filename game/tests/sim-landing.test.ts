@@ -2,6 +2,7 @@
 import { afterAll, describe, expect, test } from 'vitest';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
+import { getMap } from '../src/maps/index.ts';
 import { createTestTrack, DEFAULT_ASSIST, flatGround, TEST_TRACK } from '../src/sim/index.ts';
 import { bike, DEG, jump, turnedInAir } from './sim-rider.ts';
 
@@ -65,5 +66,22 @@ test('coming down on its side still crashes, in every mode', () => {
   for (const assist of [0.25, DEFAULT_ASSIST, 1]) {
     const b = turnedInAir(bike(assist), { x: 0, z: 14 }, [0, 0, 30], 2, {});
     expect(b.sim.crashReason, `assist ${assist}`).not.toBeNull();
+  }
+});
+
+test('leaning right into a turn on landing, body to the outside, is no fall while both wheels are down', () => {
+  const { ground, route } = getMap('dust-bowl');
+  // Places on the slopes where the bars or the rider brush the ground.
+  for (const [id, assist, s, kmh, height, turn] of [
+    ['bike-electric-pro', 0.5, 135, 105, 1.5, -1], ['bike-electric-pro', 0.5, 645, 105, 3, -1], ['bike-electric-pro', 0.5, 765, 85, 3, 1],
+    ['bike-gas-450', 0.25, 135, 85, 1.5, -1], ['bike-gas-450', 0.25, 225, 105, 1.5, -1],
+  ] as const) {
+    const { x, z, heading } = route.at(s), v = kmh / 3.6, b = bike(assist, ground, id);
+    b.sim.reset({ x, y: ground.height(x, z) + 0.87 + height, z }, heading);
+    b.sim.launch({ x: Math.sin(heading) * v, y: 0, z: Math.cos(heading) * v });
+    for (let i = 0; i < 2 * TICK_HZ; i++) {
+      b.step(i > 0.15 * TICK_HZ ? { steer: turn, leanSide: -turn, throttle: 1 } : { throttle: 1 });
+      expect(['bars', 'rider'], `${id} at ${s} m`).not.toContain(b.sim.crashReason);
+    }
   }
 });

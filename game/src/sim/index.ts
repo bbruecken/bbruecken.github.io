@@ -702,7 +702,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       if (t.depth > deepest.depth) deepest = t;
       const closing = -dot(speedAt(t), t.normal);
       if (t.part === 'rider' || t.part === 'bars') {
-        if (shaken() || flying) crash(t.part);
+        // On both wheels it is only a turn leaned right down, also just after a landing.
+        if (flying || (shaken() && !(front.grounded && rear.grounded))) crash(t.part);
       }
       // The skid plate slapping down under a bike on its wheels is only a hard landing.
       else if (t.part === 'frame' && noseAngle(attitude(), t.normal) > 75 * DEG) crash('loop-out');

@@ -51,6 +51,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'Leaning hard into a turn right after a landing no longer makes you fall while both tires are down.',
   'On the page from the MotoX Host, Ride now takes you straight into the room with the others.',
   'NEW: race your best lap. A see-through rider replays your fastest lap on each map and bike, and you see how far ahead or behind you are. Switch it off in the menu.',
   'Crashes should stutter less: broken glass, straw, pieces and parts are now made ready while the map opens.',
