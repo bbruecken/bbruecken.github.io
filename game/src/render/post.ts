@@ -240,7 +240,7 @@ export function createPost(renderer: WebGLRenderer, shared: Shared): Post {
     renderer.render(flat, eye);
   };
 
-  let known = false;
+  let known = false, shone = false;
   const fit = () => {
     renderer.getDrawingBufferSize(size);
     if (picture.width === size.x && picture.height === size.y) return;
@@ -300,7 +300,10 @@ export function createPost(renderer: WebGLRenderer, shared: Shared): Post {
       const out = Math.max(Math.abs(sunAt.x), Math.abs(sunAt.y));
       const strength = ahead > 0.05 ? Math.min(1, Math.max(0, (2.2 - out) / 1.1)) : 0;
       f.uRayColour!.value.copy(sun.rays);
-      if (parts.rays * strength * (sun.rays.r + sun.rays.g + sun.rays.b) > 0) {
+      // The first time in any case, to have it ready.
+      const first = !shone;
+      shone = true;
+      if (first || parts.rays * strength * (sun.rays.r + sun.rays.g + sun.rays.b) > 0) {
         shine.uniforms.uSunAt!.value.set(sunAt.x * 0.5 + 0.5, sunAt.y * 0.5 + 0.5, strength);
         shine.uniforms.uWide!.value = size.x / size.y;
         draw(shine, rays);

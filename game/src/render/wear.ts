@@ -94,7 +94,8 @@ export class Wear {
     this.wait = 0;
     const target = renderer.getRenderTarget(), { autoClear } = renderer;
     renderer.setRenderTarget(this.target);
-    if (this.clear) {
+    const first = this.clear;
+    if (first) {
       renderer.getClearColor(this.before);
       const alpha = renderer.getClearAlpha();
       renderer.setClearColor(0x000000, 1);
@@ -102,9 +103,10 @@ export class Wear {
       renderer.setClearColor(this.before, alpha);
       this.clear = false;
     }
-    if (this.count > 0) {
-      this.uniforms.uWorn.value = 1;
-      this.geometry.setDrawRange(0, this.count * 6);
+    // The first time even with nothing to press, to have the shader ready.
+    if (this.count > 0 || first) {
+      if (this.count > 0) this.uniforms.uWorn.value = 1;
+      this.geometry.setDrawRange(0, Math.max(1, this.count) * 6);
       this.at.needsUpdate = true;
       renderer.autoClear = false;
       renderer.render(this.scene, this.camera);

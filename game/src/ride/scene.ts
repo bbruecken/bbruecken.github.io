@@ -8,6 +8,7 @@ import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
+import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { LooseShade } from '../render/loose-shade.ts';
 import { LostParts } from '../render/lost-parts.ts';
@@ -59,6 +60,7 @@ export class RideScene {
   private built: Quality | null = null;
   private steps: readonly Quality[] = AUTO;
   private rider: Partial<Livery> = {};
+  private early: Early;
   private view: MapView;
   private quality: Quality = AUTO[START]!;
   private wanted: QualityName = 'auto';
@@ -84,6 +86,7 @@ export class RideScene {
     this.renderer.toneMapping = useTone();
     // Ultra draws in several passes: they are counted together.
     this.renderer.info.autoReset = false;
+    this.early = new Early(this.renderer);
     this.view = this.enter();
   }
 
@@ -111,6 +114,7 @@ export class RideScene {
     }
     this.wash();
     this.respawns = -1;
+    this.early.start();
     return view;
   }
 
@@ -337,10 +341,12 @@ export class RideScene {
     const { scene, look } = this.view, { hidden } = this;
     for (const o of hidden) o.traverse((x) => x.layers.disable(0));
     this.renderer.info.reset();
+    this.early.before();
     if (this.post && this.left !== 'post') this.post.render(scene, this.camera, this.middle.set(rider.x, rider.y + 0.75, rider.z), dt, blur && this.left !== 'blur', look.indoors ? 0.75 : 0.5, {
         way: this.shared.uSun.value, rays: this.rays, air: this.air, glow: this.shared.uGlow.value, thick: look.haze * 0.9,
       });
     else this.renderer.render(scene, this.camera);
+    this.early.after(scene);
     for (const o of hidden) o.traverse((x) => x.layers.enable(0));
   }
 

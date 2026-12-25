@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'Crashes should stutter less: broken glass, straw, pieces and parts are now made ready while the map opens.',
   'In multiplayer, a rider who falls ends up in much the same place on every screen.',
   'NEW: broken and loose things sit firmly on the ground, with a soft shadow under them.',
   'NEW: shop windows in the city shatter when you hit them at speed.',

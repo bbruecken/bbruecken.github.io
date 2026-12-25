@@ -70,9 +70,17 @@ export class LostParts {
   private had = new WeakMap<BikeModel, number>();
   private material: MeshLambertMaterial;
   private count = 0;
+  private first: Mesh;
 
   constructor(shared: Shared, private under: LooseShade) {
     this.material = decorate(new MeshLambertMaterial({ vertexColors: true }), shared, { key: 'lost' });
+    // Never seen: it is there for `Early` to get the paint ready before anything comes off.
+    const none = new BufferGeometry();
+    for (const k of ['position', 'normal', 'color']) none.setAttribute(k, new BufferAttribute(new Float32Array(9), 3));
+    const first = this.first = new Mesh(none.setIndex([0, 1, 2]), this.material);
+    first.castShadow = first.receiveShadow = true;
+    first.visible = false;
+    this.group.add(first);
   }
 
   /** Once a frame for each bike, after it is placed. `jumped`: it was put here, so nothing came off just now. */
@@ -147,6 +155,7 @@ export class LostParts {
 
   dispose(): void {
     this.forget(null);
+    this.first.geometry.dispose();
     this.material.dispose();
   }
 }
