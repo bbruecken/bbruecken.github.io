@@ -2,6 +2,7 @@
 import type { Ground, Solid, SolidKind, Solids } from '../contracts/bike.ts';
 import type { BuiltKind, LooseKind, MapDef, Prop, Theme } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
+import { panesOf, SHOPS } from '../sim/panes.ts';
 import { solidsFrom } from '../sim/cells.ts';
 import { furnish } from './loose.ts';
 
@@ -144,6 +145,8 @@ const SUNK = 0.5;
 export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground'>): Solids {
   const { route, ground } = map;
   const all: Solid[] = [];
+  // Panes are numbered after everything that stands.
+  let panes = map.props.length;
   map.props.forEach((p, i) => {
     const lane = p.kind === 'gate' ? route.halfWidth(route.locate(p.x, p.z).s) : 0;
     const size = p.scale ?? 1;
@@ -151,15 +154,19 @@ export function solidsOf(map: Pick<MapDef, 'props' | 'theme' | 'route' | 'ground
     const s = Math.sin(p.heading);
     // Drawn on the ground at its middle, whatever the slope.
     const foot = ground.height(p.x, p.z);
-    for (const part of partsOf(p, map.theme, lane))
-      all.push({
+    for (const part of partsOf(p, map.theme, lane)) {
+      const made: Solid = {
         kind: part.kind, shape: part.shape, heading: p.heading,
         x: p.x + size * (part.x * c + part.z * s), z: p.z + size * (part.z * c - part.x * s),
         radius: part.radius * size, half: part.half * size,
         ...(part.rise ? { rise: part.rise * size } : {}), ...(part.deck ? { deck: true } : {}),
         bottom: foot + (part.bottom > 0 ? part.bottom * size : part.bottom * size - SUNK), top: foot + part.top * size,
         ...(BREAKS[part.kind] ? { thing: i } : {}),
-      });
+        ...(p.kind === 'building' && (p.size?.high ?? 0) >= SHOPS.from && !p.lift ? { glass: panes } : {}),
+      };
+      all.push(made);
+      panes += panesOf(made).length;
+    }
   });
   return solidsFrom(all);
 }

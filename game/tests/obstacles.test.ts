@@ -29,7 +29,7 @@ const WALL = Math.PI / 2;
 const solid = (kind: SolidKind, o: Partial<Solid>): Solid =>
   ({ kind, shape: 'round', x: 0, z: 20, heading: 0, radius: 0.3, half: 0, bottom: -0.5, top: 3, ...o });
 /** Things that hardly hold a bike: `wreck.test.ts` has those. */
-type Light = 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
+type Light = 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot' | 'glass';
 type Heavy = Exclude<SolidKind, Light>;
 /** One of each, square across the way at z = 20. Nothing breaks here. */
 const KINDS: Record<Heavy, Solid> = {

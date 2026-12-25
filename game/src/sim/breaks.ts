@@ -8,6 +8,7 @@ import type { Break, Breakage, Ground, Litter, Solid, SolidKind, Solids, Vec3 } 
 import { TICK_HZ } from '../contracts/sim.ts';
 import { cellsOf, solidsFrom } from './cells.ts';
 import { clamp } from './math.ts';
+import { panesOf } from './panes.ts';
 
 export interface Strength {
   /** What it takes to break it, J, and to only bend or shove it, if that comes first. */
@@ -72,6 +73,9 @@ export const BREAKING = {
   tired: 0.93,
   pressed: [0.8, 1.9],
 };
+
+/** Into a shop window from about 25 km/h, m/s. */
+const GLASS_FROM = 6.5;
 
 /** Did not exist for bikes in recordings from before things broke. */
 const NEW: ReadonlySet<SolidKind> = new Set<SolidKind>(
@@ -202,6 +206,7 @@ export class World implements Breakage {
     };
     this.base = base;
     this.ground = { ...whole, solids };
+    if (breaks) for (const s of base.all) for (const pane of panesOf(s)) this.parts.set(pane.thing!, [pane]);
     for (const [thing, [s]] of this.parts) {
       if (!BREAKS[s!.kind]?.whole || s!.bottom < whole.height(s!.x, s!.z) + 0.2) continue;
       const under = base.near(s!.x, s!.z).find((o) => o.kind === s!.kind && o.bottom < s!.bottom - 0.2 && Math.hypot(o.x - s!.x, o.z - s!.z) < 0.4);
@@ -232,7 +237,7 @@ export class World implements Breakage {
 
   private moves(thing: number): boolean {
     const s = this.parts.get(thing)?.[0];
-    return s !== undefined && BREAKS[s.kind]!.whole !== undefined;
+    return s !== undefined && BREAKS[s.kind]?.whole !== undefined;
   }
 
   private lastMove(thing: number): Break | undefined {
@@ -287,6 +292,19 @@ export class World implements Breakage {
     return true;
   }
 
+  shatter(house: Solid, at: Vec3, speed: number): void {
+    if (speed < GLASS_FROM || house.glass === undefined) return;
+    for (let n = house.glass; ; n++) {
+      const p = this.parts.get(n)?.[0];
+      if (p?.kind !== 'glass') return;
+      const dx = at.x - p.x, dz = at.z - p.z, out = { x: Math.sin(p.heading), z: Math.cos(p.heading) };
+      // A wheel meets the wall under the glass, and what leans over it does the rest.
+      if (at.y > p.top || Math.abs(dx * out.x + dz * out.z) > 0.4 || Math.abs(dx * out.z - dz * out.x) > p.radius) continue;
+      this.hit(n, 2, out, speed);
+      return;
+    }
+  }
+
   thud(solid: Solid, speed: number, at: Vec3): void {
     this.thuds.push({ solid, speed, at, tick: this.tick });
     if (this.thuds.length > 16) this.thuds.shift();
@@ -303,6 +321,15 @@ export class World implements Breakage {
     const old = this.stages.get(b.n);
     if (!parts || !this.base || (b.n !== thing && !moves)) return false;
     if (old && (replace ? old.stage > b.stage || (old.stage === b.stage && old.dir === b.dir && old.hard === b.hard) : old.stage >= b.stage)) return false;
+    if (parts[0]!.kind === 'glass') {
+      if (b.stage !== 2) return false;
+      // Only to see and hear: nothing that stands is any different.
+      this.list = this.list.filter((o) => o !== old);
+      this.stages.set(b.n, b);
+      this.list.push(b);
+      this.epoch++;
+      return true;
+    }
     const had = this.left.get(thing);
     const flew = this.flying.delete(thing);
     this.swap(flew ? [] : had ? had.stands : parts, []);

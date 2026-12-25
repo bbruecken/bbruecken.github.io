@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: shop windows in the city shatter when you hit them at speed.',
   'NEW: in multiplayer you hear the engines of riders near you, gas and electric, from the side they are on.',
   'NEW: in a wheelie you can ride up and over low things: planters, benches, crates, low walls, even cars if the front wheel is high enough.',
   'NEW: hit something solid and the bike falls over once instead of tumbling on the spot. Over something low, the rider flies on.',

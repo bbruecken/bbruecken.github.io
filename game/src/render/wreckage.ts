@@ -4,14 +4,15 @@
  * out from the break and its age, so a replay can stand still or jump about.
  */
 import {
-  BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, TorusGeometry, Vector3,
+  BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, MeshPhongMaterial, Quaternion, TorusGeometry, Vector3,
 } from 'three';
-import type { Break, Vec3 } from '../contracts/bike.ts';
+import type { Break, Solid, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { BOUGH, woodenFences } from '../maps/solids.ts';
 import { flightOf, rollsOf, SHOVED, slewOf, speedOf, thingOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
 import { binColour, CLAY, WOOD } from './loose.ts';
+import { GLASS, holeShape, splinterShape } from './glass.ts';
 import { LOOSE_SETS, lookOf, STACKS, tyreColour } from './props.ts';
 import { seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -20,7 +21,7 @@ import { BALE_SIZE, FLAKE, flakeShape, scatterShape, STALK, strawMaterial } from
 import type { Look } from './theme.ts';
 
 /** Pieces at once; past this the oldest go. */
-export const PIECES = 420, TYRES = 48, FLAKES = 24, SCATTERS = 32;
+export const PIECES = 420, TYRES = 48, FLAKES = 24, SCATTERS = 32, SPLINTERS = 480, HOLES = 40;
 /** The last of them shrink away over so many seconds before their place is needed. */
 const SPARE = 40;
 const G = 9.81;
@@ -66,6 +67,8 @@ class Piece {
   spin = 0;
   /** Spreads out where it lies instead of flying there. */
   grows = false;
+  /** Seconds until it has gone, for small stuff that thins out. */
+  life = Infinity;
   /** Lies still and need not be looked at again. */
   still = false;
 }
@@ -115,6 +118,7 @@ class Pieces {
     p.order = ++this.used;
     p.live = true;
     p.still = p.sail = p.grows = false;
+    p.life = Infinity;
     this.count = Math.max(this.count, i + 1);
     this.mesh.setColorAt(i, colour.setHex(hex).multiplyScalar(light));
     this.mesh.instanceColor!.needsUpdate = true;
@@ -135,11 +139,12 @@ class Pieces {
     for (let i = 0; i < this.count; i++) {
       const p = all[i]!;
       const leaves = this.used - p.order - (all.length - this.spare);
-      if (p.still && leaves <= 0) continue;
       const t = Math.max(0, (tick - p.at) / TICK_HZ);
+      if (p.still && leaves <= 0 && t < p.life) continue;
       const s = Math.min(1, t / p.time);
       const ease = 1 - (1 - s) * (1 - s);
-      const bare = (leaves > 0 ? Math.max(0, 1 - leaves / this.spare) : 1) * (p.grows ? Math.max(0.01, s) : 1);
+      const bare = (leaves > 0 ? Math.max(0, 1 - leaves / this.spare) : 1) * (p.grows ? Math.max(0.01, s) : 1) * (t < p.life ? 1 : Math.max(0, 1 - 1.5 * (t - p.life)));
+      if (bare === 0) p.life = Infinity;
       v.lerpVectors(p.from, p.to, p.sail ? s : ease);
       if (p.sail) {
         v.y = p.from.y + (p.to.y - p.from.y) * s + hop(p.up, t);
@@ -195,7 +200,15 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   const flakes = new Pieces(new InstancedMesh(flake, straw, FLAKES), FLAKES);
   const scatters = new Pieces(new InstancedMesh(stalk, straw, SCATTERS), SCATTERS);
   scatters.mesh.castShadow = false;
-  const heaps = [bits, tyres, flakes, scatters];
+  // And these once a shop window is broken.
+  const lit = { sunlight: 'float sunlit = 1.0;' };
+  const shiny = decorate(new MeshPhongMaterial({ vertexColors: true, specular: 0xffffff, shininess: 40 }), shared, { ...lit, key: 'glass' });
+  const dim = decorate(new MeshLambertMaterial({ vertexColors: true }), shared, { ...lit, key: 'hole' });
+  const splinter = splinterShape(), hole = holeShape();
+  const splinters_ = new Pieces(new InstancedMesh(splinter, shiny, SPLINTERS), SPLINTERS);
+  const holes = new Pieces(new InstancedMesh(hole, dim, HOLES), HOLES);
+  splinters_.mesh.castShadow = holes.mesh.castShadow = holes.mesh.receiveShadow = false;
+  const heaps = [bits, tyres, flakes, scatters, splinters_, holes];
   group.add(...heaps.map((h) => h.mesh));
 
   let world: World | null = null, epoch = -1, restored = -1, thudded = 0;
@@ -357,6 +370,32 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
     }
   }
 
+  /** A shop window falls out of its frame: `pane` is where it was. */
+  function window_(b: Break, pane: Solid): void {
+    const next = seeded(b.n * 5 + b.hard), high = pane.top - pane.bottom, wide = 2 * pane.radius;
+    const home = new Matrix4().makeRotationY(pane.heading).setPosition(pane.x, pane.bottom, pane.z);
+    const p = holes.take(0xffffff);
+    p.at = b.at;
+    p.from.set(0, 0, 0.02).applyMatrix4(home);
+    p.to.copy(p.from);
+    p.size.set(wide, high, 1);
+    p.end.setFromAxisAngle(UP, pane.heading);
+    p.axis.copy(UP);
+    p.up = p.spin = 0;
+    p.time = 0.001;
+    drawn.set(b.n, b);
+    for (let i = 0; i < 120; i++) {
+      const size = i % 5 ? 0.035 + 0.06 * next() : 0.12 + 0.17 * next();
+      const s = fling(splinters_, b, home, next, {
+        size: [size, 1, size * (0.6 + 0.6 * next())], hex: GLASS, light: 1.1,
+        at: [(next() - 0.5) * wide, high * (0.05 + 0.95 * next()), 0.04], far: 0.75 * next() + 0.12, wide: 0.3, up: 0.35, spin: 1.8,
+      });
+      s.to.y += 0.012 - 0.5;
+      // Most of the small ones are soon gone.
+      if (i % 4) s.life = 3.5 + 7 * next();
+    }
+  }
+
   /** What to add to the height of a box about its middle so that it stands on the ground, turned as `turned`. */
   const support = (turned: Quaternion): number => {
     let sum = 0;
@@ -464,6 +503,8 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   const lying = new Map<number, Quaternion>();
   function begin(b: Break, from: World): void {
     const thing = thingOf(b), prop = map.props[thing];
+    const [pane] = from.partsOf(thing);
+    if (pane?.kind === 'glass') return window_(b, pane);
     const home = prop && standIns.home(prop);
     if (!prop || !home) return;
     const part = from.partsOf(thing);
@@ -554,6 +595,10 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       stalk.dispose();
       material.dispose();
       straw.dispose();
+      splinter.dispose();
+      hole.dispose();
+      shiny.dispose();
+      dim.dispose();
       for (const h of heaps) h.mesh.dispose();
     },
   };

@@ -115,7 +115,7 @@ export interface Mixer {
 const SMASH: Record<Stuff, { strong: number; weak: number; time: number }> = {
   wood: { strong: 0.7, weak: 1, time: 0.13 }, plastic: { strong: 0.35, weak: 0.8, time: 0.1 }, metal: { strong: 0.7, weak: 1, time: 0.24 },
   straw: { strong: 0.9, weak: 0.2, time: 0.2 }, rubber: { strong: 0.8, weak: 0.3, time: 0.18 }, leaves: { strong: 0.1, weak: 0.55, time: 0.22 },
-  clay: { strong: 0.4, weak: 1, time: 0.12 }, paper: { strong: 0.2, weak: 0.4, time: 0.09 },
+  glass: { strong: 0.3, weak: 1, time: 0.16 }, clay: { strong: 0.4, weak: 1, time: 0.12 }, paper: { strong: 0.2, weak: 0.4, time: 0.09 },
 };
 
 export function createMixer(options: MixerOptions = {}): Mixer {

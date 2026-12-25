@@ -7,6 +7,6 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - **Better bumps**: a fallen *rider* cannot be ridden into yet (only the fallen bike), and nobody's fall is
   pushed by a bike riding into it. Feel and knock-down speeds (`BUMP` in `src/sim/bump.ts`) want real riders.
 - **Engine sounds of other riders.**
-- **Breaking things, more of it**: glass shop fronts, benches and planters in the city, branches higher up in the crowns, and
+- **Breaking things, more of it**: benches and planters in the city, branches higher up in the crowns, and
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.

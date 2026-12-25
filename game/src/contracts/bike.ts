@@ -23,7 +23,9 @@ export interface Ground {
 /** What a solid thing is, which decides how hard it is and what a crash into it is called. */
 export type SolidKind = 'tree' | 'rock' | 'pole' | 'gate' | 'stand' | 'tent' | 'fence' | 'sign' | 'bale' | 'tyres'
   | 'building' | 'wall' | 'car' | 'container' | 'barrier' | 'bench' | 'planter' | 'skip' | 'plank' | 'rail'
-  | 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot';
+  | 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot'
+  /** Only a pane in a wall: it breaks, but stands in nobody's way. */
+  | 'glass';
 
 /** Something that never moves, standing upright: a cylinder, a box, or a ball half in the ground. */
 export interface Solid {
@@ -47,6 +49,8 @@ export interface Solid {
   deck?: boolean;
   /** Can be broken: the number of the thing this is a part of, the same on every computer. */
   thing?: number;
+  /** A house with shop windows: the number of its first pane, a thing like any other. */
+  glass?: number;
 }
 
 /**
@@ -77,6 +81,8 @@ export interface Breakage {
   /** Something was hit and stood. Only to see and hear. */
   thud(solid: Solid, speed: number, at: Vec3): void;
   litter(x: number, z: number): readonly Litter[];
+  /** A house was hit at a point, so fast into the wall: the window there may break. Changes nothing for whoever hit it. */
+  shatter?(house: Solid, at: Vec3, speed: number): void;
 }
 
 export interface Solids {

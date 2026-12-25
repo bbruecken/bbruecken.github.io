@@ -930,6 +930,7 @@ export class Fall {
         const at = this.get(p, i), way = this.get(v, i);
         const hit = sweep(s, at, way, r[i]!);
         if (!hit) continue;
+        if (s.glass !== undefined && hit.normal.y < 0.5) solids.breakage?.shatter?.(s, at, -dot(way, hit.normal));
         if (this.time < 0.4 && s.top < this.overTop + 0.1 && hit.normal.y < 0.7) {
           const climb = Math.min(s.top + r[i]! - at.y, TUNING.fall.hit.climb * DT);
           if (climb > 0) this.wall(i, UP, at.y + climb, 0.1, Infinity);
@@ -1360,6 +1361,7 @@ export class BikeBody {
         const hit = sweep(s, p, v, pt.radius);
         if (!hit) continue;
         const m = OBSTACLES.materials[s.kind];
+        if (s.glass !== undefined && hit.normal.y < 0.5) solids!.breakage?.shatter?.(s, p, -dot(v, hit.normal));
         if (s.thing !== undefined && solids!.breakage) {
           if (solids!.breakage.stage(s.thing) === 2) continue;
           const lost = smash(solids!.breakage, s, v, hit.normal, 0.7 * this.mass);

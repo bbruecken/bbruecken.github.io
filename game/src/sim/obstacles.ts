@@ -77,6 +77,8 @@ export const OBSTACLES = {
     carton: light('a box', 30),
     barrel: light('a barrel', 300),
     pot: light('a plant pot', 500),
+    // The wall round it is what is hit.
+    glass: light('a shop window', 0),
   } satisfies Record<SolidKind, Material> as Record<SolidKind, Material>,
   /** A wheel turns with what it rubs on, so it grips that much less. */
   wheelFriction: 0.25,
@@ -625,6 +627,7 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
         const closing = -dot(speedAt(t), t.normal);
         const { part } = t.ball;
         const name = `hit ${material.name}` as HitReason;
+        if (t.solid.glass !== undefined && t.normal.y < 0.5) breakage?.shatter?.(t.solid, add(t.ball.part === 'rider' ? rider.position : body.position, t.arm), closing);
         // Coming down on top of something is a landing.
         if (breakage && closing > OBSTACLES.blame.speed && explains <= 0 && t.normal.y < 0.7) {
           const arm = add(t.ball.part === 'rider' ? rider.position : body.position, t.arm);

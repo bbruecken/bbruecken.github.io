@@ -4,11 +4,11 @@ import { TICK_HZ } from '../contracts/sim.ts';
 import { BREAKS, speedOf, wayOf, type World } from './breaks.ts';
 import { clamp, unrotate } from './math.ts';
 
-export type Stuff = 'wood' | 'plastic' | 'metal' | 'straw' | 'rubber' | 'leaves' | 'clay' | 'paper';
+export type Stuff = 'wood' | 'plastic' | 'metal' | 'straw' | 'rubber' | 'leaves' | 'clay' | 'paper' | 'glass';
 export const STUFF: Partial<Record<SolidKind, Stuff>> = {
   cone: 'plastic', post: 'wood', flag: 'plastic', banner: 'wood', sign: 'metal', fence: 'wood', barrier: 'metal', bale: 'straw',
   tyres: 'rubber', bench: 'wood', cactus: 'leaves', bush: 'leaves', branch: 'wood', crate: 'wood', pallet: 'wood', bin: 'plastic',
-  carton: 'paper', barrel: 'plastic', pot: 'clay', tree: 'leaves',
+  carton: 'paper', barrel: 'plastic', pot: 'clay', tree: 'leaves', glass: 'glass',
 };
 /** Gives before it hurts anything. */
 const SOFT: ReadonlySet<Stuff> = new Set<Stuff>(['straw', 'rubber', 'leaves', 'paper']);

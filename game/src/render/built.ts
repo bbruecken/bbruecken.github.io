@@ -2,6 +2,7 @@
 import { BufferAttribute, type BufferGeometry, type Matrix4 } from 'three';
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { REPEAT, SKIN, type Skin } from './city-skins.ts';
+import { baysOf, SHOPS } from '../sim/panes.ts';
 import { Kit, type P3 } from './kit.ts';
 import { hash2 } from './rand.ts';
 
@@ -98,14 +99,14 @@ function sides(k: SkinKit, w: Body, skin: Skin, colour: number, edge: number, pa
 
 function building(k: SkinKit, w: Body, high: number, v: number): void {
   const { x, z, base } = w;
-  const low = high < 6;
+  const low = high < SHOPS.from;
   const brick = v % 2 === 0;
   // Decks for cars, sheds, then houses and offices.
   const upper: Skin = v === 4 ? 'garageBay' : low ? 'shutterBay' : v === 2 ? 'officeBay' : brick ? 'brickBay' : 'plasterBay';
   const tint = v === 4 ? 0xc9c5bb : (brick ? BRICK : PLASTER)[(v + Math.round(Math.abs(high))) % 4]!;
   const band = low ? 0.28 : 0.5;
   // The lowest floor is a little taller. Below the ground it just carries on.
-  const floors = Math.max(1, Math.round((high - band) / 3.2)), first = low ? high - band : Math.min(3.6, high - band), above = high - band - first;
+  const floors = Math.max(1, Math.round((high - band) / 3.2)), first = low ? high - band : Math.min(SHOPS.floor, high - band), above = high - band - first;
   const walls: readonly (readonly [P3, P3, number])[] = [
     [[x, 0, -z], [-x, 0, -z], 2 * x], [[-x, 0, z], [x, 0, z], 2 * x], [[x, 0, z], [x, 0, -z], 2 * z], [[-x, 0, -z], [-x, 0, z], 2 * z],
   ];
@@ -114,7 +115,7 @@ function building(k: SkinKit, w: Body, high: number, v: number): void {
     k.skin('concrete').color(0x8d8a83);
     strip(base, 0);
     k.skin(low ? upper : 'shopBay').color(tint);
-    strip(0, first, [Math.max(1, Math.round(long / (low ? 4 : 4.4))), 1]);
+    strip(0, first, [low ? Math.max(1, Math.round(long / 4)) : baysOf(long), 1]);
     if (above > 0.5) {
       k.skin(upper).color(tint);
       strip(first, first + above, [Math.max(1, Math.round(long / 3)), Math.max(1, floors - 1)]);

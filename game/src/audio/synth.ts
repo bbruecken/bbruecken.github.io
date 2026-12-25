@@ -442,6 +442,8 @@ const NOISES: Record<Stuff, Noise> = {
   rubber: { cracks: 2, apart: 0.09, attack: 0.004, time: 0.12, type: 'lowpass', hz: 420, q: 0.9, gain: 1.6, rings: [[105, 0.8], [150, 0.4]], ringTime: 0.2, sinks: 0.7 },
   leaves: { cracks: 3, apart: 0.07, attack: 0.03, time: 0.25, type: 'highpass', hz: 2800, q: 0.5, gain: 0.55, rings: [], ringTime: 0, sinks: 1 },
   clay: { cracks: 6, apart: 0.03, attack: 0.001, time: 0.045, type: 'bandpass', hz: 3000, q: 1.8, gain: 1.8, rings: [[820, 0.15], [1500, 0.1]], ringTime: 0.09, sinks: 0.9 },
+  // A bright burst, and splinters ringing on the ground after it.
+  glass: { cracks: 9, apart: 0.045, attack: 0.001, time: 0.07, type: 'highpass', hz: 4200, q: 0.8, gain: 1.3, rings: [[2640, 0.12], [3710, 0.1], [5230, 0.08], [6870, 0.05]], ringTime: 0.42, sinks: 0.99 },
   paper: { cracks: 3, apart: 0.04, attack: 0.006, time: 0.09, type: 'bandpass', hz: 1000, q: 0.7, gain: 1.1, rings: [[130, 0.4]], ringTime: 0.1, sinks: 0.7 },
 };
 export type Synth = ReturnType<typeof createSynth>;
