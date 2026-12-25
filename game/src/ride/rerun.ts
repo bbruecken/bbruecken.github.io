@@ -3,7 +3,7 @@ import type { Push } from '../sim/bump.ts';
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
-import { createBikeSim, DEFAULT_ASSIST, writeTuning } from '../sim/index.ts';
+import { createBikeSim, DEFAULT_ASSIST, FEEL_SLIDERS, writeTuning } from '../sim/index.ts';
 import { PACKED, unpack, World } from '../sim/breaks.ts';
 import { createTestTrack } from '../sim/ground.ts';
 import { OBSTACLES } from '../sim/obstacles.ts';
@@ -141,7 +141,7 @@ export function rerun(
   const exact = sameBuild && !bike;
   const restore = useTuning(exact ? attempt.tuning : simTuning());
   try {
-    if (!exact) for (const [path, value] of Object.entries(attempt.sliders ?? {})) tryTuning(path, value);
+    if (!exact) for (const [path, value] of Object.entries(attempt.sliders ?? {})) tryTuning(path, value, sameBuild);
     const own = fresh(bike?.start ?? (sameBuild ? attempt.spec : buildSpec(attempt.config).spec));
     // A recording from before things broke is ridden in a world where nothing does.
     const world = new World(ground, attempt.broken !== undefined);
@@ -160,7 +160,7 @@ export function rerun(
         const made = attempt.changes[change]!;
         const s = bike ? bike.after(made) : sameBuild ? made.spec : made.config && buildSpec(made.config).spec;
         if (s) assignSpec(own, fresh(s));
-        for (const [path, value] of Object.entries(made.tuning ?? {})) tryTuning(path, value);
+        for (const [path, value] of Object.entries(made.tuning ?? {})) tryTuning(path, value, sameBuild);
       }
       // What other riders did to this bike is part of what it was given.
       const bumps = attempt.bumps;
@@ -187,8 +187,10 @@ export function rerun(
   }
 }
 
-/** A slider this build no longer has is simply not applied. */
-function tryTuning(path: string, value: number): void {
+/** A slider this build no longer has, or whose numbers mean something else by now, is simply not applied. */
+function tryTuning(path: string, value: number, sameBuild: boolean): void {
+  const slider = FEEL_SLIDERS.find((s) => s.path === path);
+  if (!sameBuild && slider && (value < slider.min || value > slider.max)) return;
   try {
     writeTuning(path, value);
   } catch {

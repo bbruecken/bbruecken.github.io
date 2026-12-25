@@ -47,6 +47,9 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
+  'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'More grip, stronger brakes and sharper turns everywhere.',
   'You hear the speed: wind that roars when you are fast, tyres on dirt, sand and concrete, and a whoosh when you pass something close.',
   'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',
   'What you broke stays broken when you restart. The Start button, a race or another map sets it all up again. A broken fence is no shortcut: nothing counts until you are back where you left the track.',
@@ -90,7 +93,7 @@ export function startRide(root: HTMLElement): void {
     if (input.device !== 'gamepad') return rumble.stop();
     if (seconds > 0)
       rumble.play(mixer.update({
-        ...sampleBike(session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0),
+        ...sampleBike(session.sim.view, session.sim.tyres, session.spec, ground, session.input?.throttle ?? 0, session.sim.bodyRight),
         knocks: session.knocks, knock: session.knock, smashes: session.smashes, smash: session.smash,
       }, seconds));
   }

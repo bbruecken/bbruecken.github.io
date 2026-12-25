@@ -51,10 +51,10 @@ function ridden() {
   };
   run(2, 40);
   s.configure({ ...s.config, feel: { ...s.config.feel, frontSpring: 1.3, power: 1.15 } });
-  s.setTuning('tyre.sideGrip', 1.3); // a sim slider, moved while riding
+  s.setTuning('tyre.sideGrip', 2.1); // a sim slider, moved while riding
   run(1, 40);
   s.setTuning('rider.limbs.y.stiffness', 7000);
-  s.setTuning('tyre.sideGrip', 0.95);
+  s.setTuning('tyre.sideGrip', 1.5);
   run(1, 40);
   recorder.mark('bad');
   s.startAt('tabletop');
@@ -160,15 +160,15 @@ test('damaged, foreign and other-version files are refused or partly read, with 
 test('slider changes are recorded with their tick, restored for a replay and put back after', () => {
   const { session } = parseSession(text);
   const changes = session.attempts[0]!.changes.filter((c) => c.tuning);
-  expect(changes.map((c) => c.tuning)).toEqual([{ 'tyre.sideGrip': 1.3 }, { 'rider.limbs.y.stiffness': 7000, 'tyre.sideGrip': 0.95 }]);
+  expect(changes.map((c) => c.tuning)).toEqual([{ 'tyre.sideGrip': 2.1 }, { 'rider.limbs.y.stiffness': 7000, 'tyre.sideGrip': 1.5 }]);
   expect(changes[0]!.tick).toBeLessThan(changes[1]!.tick);
-  writeTuning('tyre.sideGrip', 1.2); // where the rider has it now
+  writeTuning('tyre.sideGrip', 1.7); // where the rider has it now
   try {
     expect(rerun(session.attempts[0]!, ground, () => {}, session.build.sim).mismatch).toBeNull();
     // A later attempt began with the sliders already moved.
-    expect(session.attempts.at(-1)!.sliders).toEqual({ 'tyre.sideGrip': 0.95, 'rider.limbs.y.stiffness': 7000 });
+    expect(session.attempts.at(-1)!.sliders).toEqual({ 'tyre.sideGrip': 1.5, 'rider.limbs.y.stiffness': 7000 });
     expect(rerun(session.attempts.at(-1)!, ground, () => {}, session.build.sim).mismatch).toBeNull();
-    expect(readTuning('tyre.sideGrip')).toBe(1.2);
+    expect(readTuning('tyre.sideGrip')).toBe(1.7);
     expect(readTuning('rider.limbs.y.stiffness')).toBe(SLIDER_DEFAULTS.get('rider.limbs.y.stiffness'));
   } finally {
     writeTuning('tyre.sideGrip', SLIDER_DEFAULTS.get('tyre.sideGrip')!);

@@ -42,73 +42,36 @@ const START = {
   },
 
   tyre: {
-    /** All grip, everywhere, times this; and the loss when loose, times this. (FEEL) */
-    overall: 1,
-    looseLoss: 1,
+    /** All grip, everywhere, times this. More than the corners ask for, so that no tyre lets go by itself. (FEEL) */
+    overall: 1.45,
     /** Grip gained per unit of slip at first; it then flattens towards the limit. (FEEL) */
     longStiffness: 12,
     latStiffness: 13,
     /** How much more a leaned, knobbly tyre holds sideways than along. (FEEL) */
-    sideGrip: 1.35,
-    /** Share of that at the front and at the rear: which end lets go first in a neutral corner. (FEEL) */
-    ends: [0.95, 1.06],
-    /** A locked front wheel takes this long (1/s) to start wandering, by this share
-     * of its load. That is the time a rider has to let go of the lever. (FEEL) */
-    lockRate: 4,
-    lockWander: 0.12,
+    sideGrip: 1.8,
     /** Distance rolled before grip builds up, m. */
     relaxation: 0.25,
     /** Radius of the tyre's rounded cross-section, m. */
     crossSection: 0.05,
     /**
      * Character of each surface. `sharp` scales how fast grip builds with slip:
-     * low is vague but gives warning. `slideLoss` is the share of grip lost once
-     * broken loose, see `loosen`. `rolling` is drag as a share of
-     * load, growing by `sink` for each extra resting load pressed on it. `plough`
-     * is the dirt a sideways tyre pushes ahead of it, as a share of load when fully
-     * sideways: it is what lets a slide settle at an angle. `dig` is the further
-     * share lost when the wheel spins several times faster than the ground: the
-     * knobs throw loose dirt away instead of biting into it.
+     * low is vague. `rolling` is drag as a share of load, growing by `sink` for each extra
+     * resting load pressed on it. `plough` is the dirt a sideways tyre pushes ahead of it, as
+     * a share of load when fully sideways. `drift` is how far the rear comes out in a slide
+     * asked for, as a share of `drift.angle`.
      *
-     * Peak grip per surface is in data/bikes.json. Published figures, all for car
-     * tyres: earth road 0.68 peak and 0.65 sliding when dry, 0.55 and 0.4 to 0.5
-     * wet; rolling 0.05 on unpaved road, 0.1 to 0.35 on a field, 0.3 on sand (Wong;
-     * Bosch); grass 0.68 to 0.80 dragged slowly, 0.21 to 0.38 locked (Cenek et al.).
-     * Knobs bite deeper, so ours are higher; loam, sand and mud are estimates. (FEEL)
+     * Peak grip per surface is in data/bikes.json; it sets how hard the bike turns there, see
+     * `corner.surface`. Rolling: 0.05 on unpaved road, 0.1 to 0.35 on a field, 0.3 on sand
+     * (Wong; Bosch). (FEEL)
      */
     surfaces: {
-      hardpack: { sharp: 1.3, slideLoss: 0.38, rolling: 0.018, sink: 0.4, plough: 0.06, dig: 0 },
-      loam: { sharp: 0.85, slideLoss: 0.3, rolling: 0.04, sink: 0.7, plough: 0.3, dig: 0.25 },
-      sand: { sharp: 0.5, slideLoss: 0.2, rolling: 0.12, sink: 0.9, plough: 0.45, dig: 0.13 },
-      mud: { sharp: 0.6, slideLoss: 0.28, rolling: 0.08, sink: 0.7, plough: 0.25, dig: 0.1 },
-      grass: { sharp: 1, slideLoss: 0.38, rolling: 0.035, sink: 0.5, plough: 0.1, dig: 0.05 },
-      concrete: { sharp: 0.95, slideLoss: 0.42, rolling: 0.014, sink: 0.15, plough: 0.02, dig: 0 },
+      hardpack: { sharp: 1.3, rolling: 0.018, sink: 0.4, plough: 0.06, drift: 0.9 },
+      loam: { sharp: 0.95, rolling: 0.035, sink: 0.7, plough: 0.2, drift: 1 },
+      sand: { sharp: 0.8, rolling: 0.09, sink: 0.9, plough: 0.3, drift: 1.05 },
+      mud: { sharp: 0.8, rolling: 0.07, sink: 0.7, plough: 0.2, drift: 1.15 },
+      grass: { sharp: 1, rolling: 0.03, sink: 0.5, plough: 0.1, drift: 1.2 },
+      concrete: { sharp: 1.2, rolling: 0.014, sink: 0.15, plough: 0.02, drift: 0.7 },
     } satisfies Record<Surface, SurfaceFeel>,
-    /**
-     * Sideways grip gained with the bike leaned `full` further than the line from the
-     * tyres to the common centre of mass (body to the outside of the turn), and lost with it as much
-     * more upright (body inside); on a bank, a little lost and a little gained the other way.
-     * It fades in between these leans and speeds, m/s, and changes over between these banks. (FEEL)
-     */
-    edge: {
-      outside: 0.24, inside: 0.2, bermOutside: 0.08, bermInside: 0.06,
-      /** Grip gained with the body forward, and lost with it back, slowing by `slowing`, m/s², in a turn. */
-      entry: 0.35, slowing: 2.5,
-      full: 6 * DEG, lean: [8 * DEG, 24 * DEG], speed: [6, 10], bank: [7 * DEG, 20 * DEG], rate: 8,
-    },
-    /**
-     * Grip changes with the share of the weight a wheel carries, against its share at
-     * rest: this power of it, within this range, following at this rate, 1/s. The load
-     * itself counts on top of that. (FEEL)
-     */
-    weight: { power: 0.2, range: [0.8, 1.12], rate: 12 },
-    /**
-     * How a tyre lets go and catches again. Slip is in units of the slip of most grip:
-     * it goes between the first pair and, once loose, stays so down to the second. Gas or
-     * brake has to keep it there with `torque`, as a share of what the grip can hold;
-     * without, only the share `coasting` of the loss is left. Rates are 1/s: letting go, biting, and fading
-     * in the air. (FEEL)
-     */
     /**
      * A slam. Landing hard, the ground pushes back with many times the weight for a few
      * hundredths of a second. Grip follows the load up to `from` times the weight on the
@@ -116,21 +79,6 @@ const START = {
      * extra load would push it. Otherwise a flat landing would stop the bike dead. (FEEL)
      */
     slam: { from: 3, share: 0.3, sink: 5 },
-    /** High-sides: roll thrown at the bike as the rear bites, rad/s, per m/s it was still
-     * going sideways over the first; only from a slide of about these angles. (FEEL) */
-    highSide: { from: 2.5, angle: [12 * DEG, 26 * DEG], gain: 0.7 },
-    loosen: {
-      go: [1, 1.8],
-      stay: [0.5, 1.1],
-      torque: [0.05, 0.2],
-      coasting: 0.25,
-      crawl: 3,
-      lets: 25,
-      bites: 18,
-      air: 6,
-    },
-    /** Wheel spin over ground speed at which digging starts and is complete. */
-    digging: [0.5, 2],
     /** Crossing to another surface, the tyre takes about this far to change over, m. */
     crossing: 0.5,
   },
@@ -180,166 +128,112 @@ const START = {
   },
 
   /**
-   * What a rider's reflexes do for the player, in Pro, Weekend and Training (see
-   * RIDE_MODES), as a share of the help described further on, unless said otherwise.
-   * One bike and one physics: only the help differs. (FEEL)
+   * What sets Pro, Weekend and Training apart (see RIDE_MODES), in that order. One bike, one
+   * physics, and none of them falls over by itself. (FEEL)
    */
   modes: {
-    /** Fastest the bike is leaned over, rad/s, and how sharply the stick is followed, as a share. */
-    tipRate: [2, 1.8, 1.5],
-    inputRate: [1.4, 1, 0.85],
-    /** Cornering force asked for at full stick, as a share of the grip there is, and how
-     * much of the wait before a held stick means more than the grip. */
-    overAsk: [1.2, 1.1, 0.68],
-    wait: [0.5, 0.6, 1],
-    /** Most the bike is leaned from the ground on purpose, rad. */
-    lean: [69 * DEG, 68 * DEG, 62 * DEG],
-    /** Slowing the fall past the limit, heaving a bike up that leans too far while a tyre slides, sitting it up
-     * when the rear steps out, and credit for easing, body or brake in a slide. */
-    slowFall: [0.75, 0.8, 1],
-    heave: [0.25, 0.85, 1],
-    sitUp: [0.35, 1.35, 1],
-    react: [0.8, 1, 1],
-    /** Sideways grip a rider gets out of the same tyre: what Pro pays back for its edge. (FEEL) */
-    corner: [1.12, 1, 1],
-    /** On Pro too, below these speeds, m/s, pushing over the limit takes a while and can be caught:
-     * slowFall and heave there. A rear that has stepped out still snaps back. */
-    readable: { speed: [14, 16.5], slowFall: 1.4, heave: 1.5 },
-    /** Steadying a rear that bites and whips back. */
-    snap: [0.08, 0.55, 1],
-    /** And how hard that throws the bike: a practised rider goes loose and lets it move. */
-    thrown: [1, 0.6, 0.1],
-    /** Bracing against a hard landing that is not straight. */
+    /** Extra turn with the body just right: the reward for riding with both thumbs. */
+    bodyGain: [0.45, 0.4, 0.36],
+    /** How much of that the rider does by themselves. */
+    bodyHelp: [0, 0, 0.45],
+    /** Gas eased, as a share, with the stick far over at speed; and `calmBrake`, the rear brake that goes with all of it. */
+    calm: [0, 0, 0.7],
+    calmBrake: 0.35,
+    /** Stopping the nose from dropping in hops too long to be a bump and too short to be a jump, N·m. */
+    catches: [125, 500, 500],
+    /** Holding on to a landing that is not straight. */
     brace: [0.35, 0.9, 1],
-    /** Backing off as the front comes up, and holding the rear down on the front brake. */
-    loopOut: [0.2, 1, 1],
-    endo: [0.25, 1, 1],
-    /** Keeping a squeezed front brake below what the tyre holds, leaned over; upright it is all there from Weekend up. */
-    brakeFeel: [0, 0.75, 1],
-    /** Easing the gas as the rear comes round, and holding back drive in a turn. */
-    ease: [0.3, 0.9, 1],
-    drive: [0.25, 1, 1],
     /** Landing hard (10 m/s down; twice this at 3) with the nose this far under or over the
-     * slope, or the bike this far across the way it goes, throws the rider, rad. */
+     * slope, the bike this far over to one side, or this far across the way it goes, throws the rider, rad. */
     noseLow: [27 * DEG, 38 * DEG, 60 * DEG],
     noseHigh: [42 * DEG, 52 * DEG, 80 * DEG],
+    leaned: [38 * DEG, 45 * DEG, 55 * DEG],
     crossed: [32 * DEG, 48 * DEG, 65 * DEG],
     /** Size of a whip, as a share. */
     whip: [1.4, 1, 0.8],
-    /** Most drive on the gas alone, as a share of the weight on top of what the slope takes, and most of the brakes given. */
-    push: [2, 0.5, 0.32],
-    brake: [1, 1, 0.75],
-  } as { readable: { speed: number[]; slowFall: number; heave: number } } & Record<'corner' | 'tipRate' | 'inputRate' | 'overAsk' | 'wait' | 'lean' | 'slowFall' | 'heave' | 'sitUp' | 'react' | 'snap' | 'thrown' |
-    'brace' | 'loopOut' | 'endo' | 'brakeFeel' | 'ease' | 'drive' | 'noseLow' | 'noseHigh' | 'crossed' | 'whip' | 'push' | 'brake', [number, number, number]>,
+  } as { calmBrake: number } & Record<'bodyGain' | 'bodyHelp' | 'calm' | 'catches' | 'brace' | 'noseLow' | 'noseHigh' | 'leaned' | 'crossed' | 'whip', [number, number, number]>,
 
   steering: {
     maxAngle: 42 * DEG,
     /** Fork response, rad/s. */
-    quickness: 28,
+    quickness: 35,
     /** Smoothing of the player's input, 1/s. Lower = calmer, lazier. (FEEL) */
-    inputRate: 16,
-    /** Share of the turning given up while the front brakes hard. (FEEL) */
-    brakeWide: 0.22,
-    /** Tightest radius the bars alone turn, m: raw, and from the default assist up. (FEEL) */
-    tightest: [3.5, 1.5],
-    /** Between these speeds, m/s, turning goes over from bars to lean; slower, full
-     * stick asks for only this share of the cornering force. (FEEL) */
-    slowTurn: [4, 10],
-    slowLean: 0.75,
+    inputRate: 30,
+  },
+
+  /**
+   * Turning. The stick asks for a cornering force, and the bike makes it: the same force is a
+   * tight turn when slow and a wide one when fast, so the speed brought into a corner decides
+   * the line. (FEEL)
+   */
+  corner: {
+    /** Cornering force at full stick on hardpack without any help of the body, as a share of the weight. */
+    pull: 1.5,
+    /** Elsewhere it goes with this power of the grip, against `grip`, that of hardpack. */
+    surface: 0.6,
+    grip: 1.07 * 1.45,
+    /** Added by a bank, as a share of the weight, per sine of its angle. */
+    bank: 1.3,
+    /** How fast it builds up and goes over to the other side, as a share of the weight per second. */
+    build: 8,
+    /** Given up while the front brakes hard: the bike runs a little wide. */
+    braking: 0.12,
+    /** And while on one wheel, what is left of it. */
+    oneWheel: 0.35,
+    /** Tightest circle the bars alone turn, m, and the speeds between which turning goes over from bars to lean, m/s. */
+    tightest: 1.4,
+    slow: [3, 8],
+
     /**
-     * From the default assist up, the least cornering force while tipping in, as a
-     * share of what is asked: slow and fast. Negative allows steering the other way
-     * first, as on a real bike at speed. (FEEL)
+     * BODY. Which side turns the bike tighter in a flat corner: -1 with the body to the outside,
+     * over the outside peg, 1 with it to the inside. In a berm, from a bank between these, it
+     * is always to the inside, with the berm. How much is in modes.bodyGain.
      */
-    lead: [0.5, -0.4],
-    /**
-     * Cornering force that full steering asks for. A learner gets this share of
-     * the grip that is really there; otherwise the stick means the same lean
-     * everywhere (as if grip were `assumedGrip`) and slippery ground is the
-     * rider's problem. (FEEL)
-     */
-    gripShare: 0.88,
-    assumedGrip: 1.1,
-    /**
-     * At speed, coming in between these, m/s, full stick asks for more than the tyres hold,
-     * see modes.overAsk; full assist never does. (FEEL)
-     */
-    daring: [9, 12],
-    /** Until the stick has been far over for about this long, s, further than this
-     * counts for no more than this. (FEEL) */
-    held: [0.3, 0.7],
-    flick: 0.85,
-    /** Stick from which the rider clearly means it, and nothing sits the bike up again. */
-    insists: [0.75, 0.9],
-    /**
-     * Gas eased (or added while the front pushes), weight moved towards the end that
-     * slides, or a brake let go: that much change, against about `memory` seconds ago,
-     * counts, for up to `lasts` seconds. Meanwhile full stick asks for only `ask`. (FEEL)
-     */
-    reaction: { out: [0.06, 0.14], gas: 3, body: 1.4, brake: 3, memory: 0.6, lasts: 1.6, ask: 0.85 },
-    /** How far past the best slip angle the bars go then, per share of grip too much, and at most. (FEEL) */
-    push: [8, 3],
-    /** Extra steering from leaning sideways. */
-    fromLean: 0.3,
-    maxLean: 68 * DEG,
-    /** Slide angle from which the lean is matched to the grip that is left, rad. */
-    looseFrom: 6 * DEG,
-    /** Most the bars turn into a slide by themselves, rad, and how much they calm a
-     * tail that is swinging out or back, s. (FEEL) */
+    bodySide: -1,
+    berm: [10 * DEG, 24 * DEG],
+    /** 1/s: how fast that comes and goes; and the speeds between which it starts to count, m/s. */
+    bodyRate: 16,
+    bodyFrom: [6, 12],
+    /** Lost with the body all the way to the wrong side. */
+    wrongSide: 0.04,
+    /** Gained with the body forward while slowing down into a turn by `slowing`, m/s². */
+    entry: 0.08,
+    slowing: 4,
+
+    /** Speed lost by turning as hard as `pull`, as a share of the weight; it goes with the square. */
+    scrub: 0.1,
+
+    /** Lean from the ground follows the force up to `free` and never gets past `most`; the body
+     * moves the bike under it by `body`, rad. */
+    lean: { free: 42 * DEG, most: 60 * DEG, body: 5 * DEG },
+
+    /** 1/s: how fast the rider makes up for turning less or more than meant, and by how much at most, as a share of the weight. */
+    trim: 5,
+    trimMost: 0.6,
+    /** 1/s: how firmly the bike is kept pointing along its line, the strength for that, N·m, and most the bars turn into a slide, rad. */
+    align: 9,
+    yawGain: 22,
+    yawTorque: 1800,
     counterSteer: 0.6,
-    slideDamping: 0.1,
     /** How far ahead, in seconds, the rider allows for the ground tilting. */
-    lookAhead: 0.4,
-    /** The same for a change to a slippery surface, s. */
-    seeSurface: 0.8,
-    /** Share of the new surface's grip used until it is reached. (FEEL) */
-    crossingCare: 0.75,
-    /** Smoothing of the weight the rider feels under them, 1/s, which sets how hard to turn. */
+    lookAhead: 0.25,
+    /** Smoothing of the slope and of the weight the rider feels under them, 1/s. */
+    footing: 40,
     feltRate: 12,
   },
 
+  /** Holding the lean the turn asks for. */
   balance: {
-    /** Stiffness (1/s²) and damping (1/s) of the return to the wanted lean. (FEEL) */
-    stiffness: 65,
-    damping: 16.5,
-    /** That stiffness falls to this share between these speeds, m/s. (FEEL) */
-    fastShare: 0.65,
-    heavyFrom: [9, 24],
-    /** How much of that is done by counter-steering. Much more makes the bike weave at speed. */
-    steerShare: 0.6,
-    /** Limit on the direct lean torque, N·m. This is what decides which mistakes are saved. */
-    rollTorque: [120, 750],
-    /** The same for leaning further in: raw, where counter-steering does it, and with
-     * help the rider's weight thrown to the inside, slow and fast. (FEEL) */
-    leanInTorque: [60, 1500, 600],
-    /** Extra at walking pace: the rider's foot on the ground. */
-    footTorque: 350,
-    /** From Pro up, leaned over less quickly by this share just after a landing. */
-    landingTip: 0.6,
-    /** From the default assist up, most torque to lift a bike that leans more than asked, N·m. (FEEL) */
-    pickUp: 1400,
-    /** It lets go once the bike comes up this fast, rad/s, or it would be thrown over the other way. */
-    pickUpRate: [0.6, 1.8],
-    /** From the default assist up, a bike leaned past its grip by about this, rad, goes down slowed
-     * by this, 1/s, up to this torque, N·m. (FEEL) */
-    dropFrom: 4 * DEG,
-    dropGain: 25,
-    dropTorque: 450,
-    /** Balance help fades while the rear slides between these angles. */
-    slideFade: [12 * DEG, 36 * DEG],
-    /** And between these angles past the lean that the grip can hold. */
-    leanFade: [2 * DEG, 14 * DEG],
-    /** From the default assist up, extra strength against being thrown over by a hard
-     * landing, N·m; it fades over this time on the ground, s, and this lean or slide. (FEEL) */
-    landing: 4000,
-    /** The same against being swung round, as a share of that. */
-    landingYaw: 0.2,
-    /** From the default assist up, extra against swapping ends under the front brake, N·m. (FEEL) */
-    brakingYaw: 1000,
-    landingTime: [0.35, 0.8],
-    landingLean: [28 * DEG, 45 * DEG],
-    yawTorque: [0, 160],
-    yawGain: 6,
+    /** 1/s towards it, the fastest it is leaned over, rad/s, and how sharply that rate is held, 1/s. (FEEL) */
+    stiffness: 13,
+    tipRate: 4.5,
+    damping: 45,
+    /** Strength for it, N·m: always enough. */
+    strength: 12_000,
+    /** Not so after a knock or a hit; and for `settle` seconds after a flight longer than `flight` a fall is still the landing's. */
+    shaken: 3500,
+    settle: 0.7,
+    flight: 0.35,
   },
 
   /** Learner help against fore-aft pitching over bumps: gain 1/s, limit N·m. */
@@ -352,17 +246,18 @@ const START = {
    * the front on its way up. Without throttle it only brings the front down.
    */
   wheelie: {
-    fromThrottle: [.3, 0.25],
-    fromBack: [1, 0.65],
+    fromThrottle: [0.12, 0.12],
+    fromBack: [0.75, 0.65],
     fromForward: 0.7,
     /** Weight forward also presses the front down this much harder, rad. */
     forwardDrop: 0.35,
-    ask: [0.12, 0.3, 0.75, 1.1, 1.3],
-    angle: [0, 22 * DEG, 45 * DEG, 60 * DEG, 110 * DEG],
+    ask: [0.12, 0.28, 0.6, 0.8],
+    /** The last is the balance point: everything back and flat out holds it there. */
+    angle: [0, 22 * DEG, 42 * DEG, 50 * DEG],
     stiffness: 30,
     damping: 9,
     /** Strongest push down, and up while on the gas with weight back, N·m. (FEEL) */
-    torque: 1300,
+    torque: 2200,
     lift: 350,
     /** Fastest rise left alone near the ground, near the balance point, and from there on over, rad/s. (FEEL) */
     rate: [1.1, 0.7, -0.1],
@@ -380,195 +275,89 @@ const START = {
     gentle: 0.5,
     /** Front brake held in the meantime is let off to this. */
     brake: 0.027,
-    /** From the default assist up, balance from side to side once the front has been up this long, s:
-     * most lean asked for, and the strength to hold it, N·m. (FEEL) */
-    upright: [0.05, 0.25],
-    lean: 16 * DEG,
-    balance: 1500,
-    /** And against swinging round with no front wheel to stop it, N·m. */
-    balanceYaw: 800,
     /** Off the ground it goes on holding the front down through hops this short, s. */
     hop: [0.65, 1.05],
   },
 
-  /** Against bumps throwing the rear over the front: from this far nose-down, up to this torque, N·m. (FEEL) */
-  kick: { from: 10 * DEG, stiffness: 40, damping: 9, torque: 500 },
+  /** Against bumps throwing the rear over the front: from this far nose-down, up to `torque`, N·m, on the
+   * ground and in hops as short as the first of `hop`, s; in longer ones see modes.catches. (FEEL) */
+  kick: { from: 10 * DEG, stiffness: 40, damping: 9, torque: 2500, hop: [0.2, 0.4] },
 
-  /** Holding stoppies. Angles are relative to the ground. */
-  pitchHold: {
-    torque: [0, 600],
-    stiffness: 40,
-    damping: 11,
-    stoppieIdle: 5 * DEG,
-    stoppieForward: 24 * DEG,
-    /** Assist eases off the throttle or front brake over this band past the hold angle. */
-    easeBand: 11 * DEG,
-  },
-
-  /** Pressure in the front brake builds this fast, 1/s, so a snatch is not an instant lock. */
-  frontBrakeBuild: 8,
-  /** Assist keeps front braking below this share of the grip; Sim lets the wheel lock. */
-  frontBrakeGrip: 0.93,
-  /** Held on this far over, the feel for the front brake is lost within `warning` s, and the front washes out. */
-  brakeHelp: { lean: [32 * DEG, 40 * DEG], warning: 0.6 },
+  /** Brake torque as a share of the bike's own; how fast a squeezed front bites, 1/s; and both stop
+   * short of locking a wheel, at these shares of the grip, front and rear. (FEEL) */
+  brakes: { front: 1.45, rear: 1.3, build: 9, grip: [0.9, 0.7] },
 
   /**
-   * Hard braking and stoppies, in full from the default assist up and none at 0. The
-   * brake is squeezed to what the front tyre holds and what keeps the rear at an angle
-   * set by body and brake: body back, neutral, forward. (FEEL)
+   * Hard on the front brake. The rider's arms and legs keep the rear down, unless the weight is
+   * forward, the bike upright and the brake pulled right in: then it lifts, and is held. (FEEL)
    */
   stoppie: {
-    angle: [11 * DEG, 13 * DEG, 40 * DEG],
-    /** The same while leaned over, between these leans. */
-    leaned: 7 * DEG,
-    /** And there the brake force stays below this share of what would lift the rear. */
-    leanedForce: 0.4,
-    /** Brake let off, up to this share, as the bike gets this far out of line. */
-    crossedCut: 0.8,
-    crossed: [6 * DEG, 20 * DEG],
-    /** The help starts as the rear goes this light, share of its weight at rest. */
-    light: [0.05, 0.25],
-    upright: [3 * DEG, 12 * DEG],
-    /** Brake over which the angle grows from nothing to all of it. */
-    brake: [0.2, 0.85],
+    /** Share of the weight on the rear given up before the rider has to work, and how hard they
+     * then do, as a share of the weight: together that is how hard the bike brakes. */
+    flat: 0.6,
+    arms: 0.6,
+    /** Rear up with the body all the way forward. */
+    angle: 27 * DEG,
+    body: [0.25, 0.6],
+    /** And only below these speeds, m/s: faster, the weight forward just helps to brake. */
+    speed: [11, 15],
+    brake: [0.5, 0.85],
+    upright: [4 * DEG, 14 * DEG],
     /** Let down as the bike slows between these, m/s. */
     stop: [0.4, 1.8],
     /** The rear moves to its angle at this rate per rad of error, at most this fast up and down, rad/s. */
     stiffness: 5,
-    rise: 0.9,
+    rise: 1.1,
     fall: 1.6,
-    damping: 10,
-    /** What the rider's body adds, N·m, also past the balance point. */
-    torque: 450,
-    /** Body in the middle, it also presses the rear down this much, for a shorter stop, N·m. */
-    press: 200,
-    /** Full brake and fully forward for longer than this, s, and it creeps up this fast, rad/s, and over. */
-    patience: 1.6,
-    creep: 0.5,
-    /** Keeping it upright and in line, and how far stick and bars turn it, rad. */
-    rollTorque: 700,
-    yawTorque: 1100,
-    lineStiffness: 40,
-    lineDamping: 18,
-    steer: 0.12,
-    bars: 0.12,
+    damping: 30,
+    /** Strength to hold it there, N·m. */
+    torque: 3000,
   },
-  /** Assist eases throttle and rear brake while the rear slides out between these angles. (FEEL) */
-  slideEase: [22 * DEG, 45 * DEG],
 
-  /**
-   * Assist while leaned over or steering: less throttle once the rear wheel
-   * spins faster than the ground (share of speed), and less front brake: by
-   * `brakeCut` always (it pulls the front into the turn), and further while the
-   * rear carries under `rearLoad` of its resting weight, since a lifted rear
-   * wheel cannot stop the bike from swapping ends.
-   */
-  leanHelp: { lean: [8 * DEG, 22 * DEG], wheelspin: [0.12, 0.4], throttleCut: 0.85, brakeCut: 0.65, rearLoad: 0.35 },
-
-  /** Below these speeds, m/s, this much throttle spins up the rear and swings it out. (FEEL) */
-  burnout: { speed: [6, 8.5], throttle: [0.45, 0.85],
-    /** Weight on the rear takes more gas for that, off it less: strength of this. (FEEL) */
-    weight: 9,
-    /** The same once the rear has broken loose, here and in a power slide. (FEEL) */
-    keep: [0.25, 0.5],
-    /** Gas off, the clutch stays in this long after the wheel has slowed, then comes out over this, s. */
-    clutch: [0.3, 0.25],
-    /** Front brake while turning like this: least, and most when the rider holds it. */
-    drag: 0.06, hold: 0.08,
-    /** Throttle let off, up to this share, as the rear comes this far round. (FEEL) */
-    ease: 1, slide: [26 * DEG, 46 * DEG],
-    /** Much sooner when fast, m/s, where a slide that catches late throws the bike: by this, rad. */
-    fast: [15, 19], sooner: 12 * DEG,
-    /** The rider sees a slide coming this long ahead, s. */
-    foresee: 0.55,
-    /** That care lasts about this long after, s. */
-    settle: 2,
-    /** Below these grips the throttle is eased in a slide at any speed. */
-    slippery: [0.79, 0.93],
-    /** The rider keeps the tyre from spinning faster than about this, m/s. (FEEL) */
+  /** Slow and on full gas the rear lights up, and with the stick over it swings round. (FEEL) */
+  burnout: {
+    speed: [4, 7], throttle: [0.75, 0.95],
+    /** 1/s: how quickly it comes and goes; and how much of it there is
+     * without the front brake, riding straight and with the stick over: only the brake holds the bike for a donut. */
+    start: 12, end: 7, straight: 0.25, turned: 0.6,
+    /** The rider keeps the tyre from spinning faster than about this, m/s. */
     spin: [14, 20],
-    /** Weight the rider puts on the front meanwhile, N·m, none with the body back. */
-    press: 260,
-    /** Turn wanted on the spot at full stick, rad/s, 1/s towards it, and most a foot on the ground helps, N·m. (FEEL) */
-    turn: 1.4, turnGain: 12, foot: 350 },
+    /** Turn on the spot at full stick, rad/s. */
+    turn: 2.2,
+  },
 
   /**
-   * Sliding the rear on purpose, from the default assist up: floored with the stick
-   * right over, or with the rear wheel locked by the brake. (FEEL)
+   * Sliding the rear on purpose: floored, or hard on the rear brake, with the stick right over.
+   * It is held at an angle and straightens as soon as the rider stops asking. (FEEL)
    */
   drift: {
-    throttle: [0.7, 0.92],
-    steer: [0.55, 0.9],
-    /** Power slides fade out between the first speeds, m/s, and get shallower between the second. */
-    speed: [16, 18.5],
-    shallow: [13, 17.5],
-    /** Slide asked for at full stick. */
-    angle: 38 * DEG,
-    /** That moves over from side to side no faster than this, rad/s. */
-    swing: 2.5,
-    /** 1/s: how quickly the rider settles into the slide, and out of it again. */
-    start: 12,
-    end: 2.5,
-    /** And out of it once the rear has caught. */
-    caught: 14,
-    /** A rear snapping back in line faster than this, rad/s, is steadied this hard, 1/s. */
-    whip: 0.9,
-    whipGain: 14,
-    /** A slide counts as over between these angles. */
-    over: [5 * DEG, 14 * DEG],
-    /** Time to let the rear brake out while still sliding, s. */
-    letGo: 0.06,
-    /** Smoothing of the turn felt, 1/s. */
-    feel: 10,
-    /** Holding the angle: 1/s² and 1/s, bars per unit of that, most bars off the line, and yaw torque, N·m. */
-    stiffness: 50,
-    damping: 11,
-    bars: 0.03,
-    lead: 0.35,
-    /** Leaning less than the turn needs by more than this, rad, the bars give way by this share of it. */
-    thrown: 5 * DEG,
-    save: 0.6,
-    yawTorque: 600,
-    /** Lean into the slide beyond what the turn needs, rad, and the strength to hold it, N·m. */
-    lean: 5 * DEG,
-    rollTorque: 1300,
-    /** Furthest it leans in a slide, rad. */
-    most: 38 * DEG,
-    /** And as a share of the angle the grip could hold. */
-    within: 0.85,
-    /** Share of that it may lean without the stick. */
-    free: 0.3,
-    /** Weight over the front that lets the rear go at speed, N·m. */
-    press: 600,
+    throttle: [0.8, 0.97],
+    brake: [0.5, 0.85],
+    steer: [0.75, 0.95],
+    /** Power slides fade out between these speeds, m/s; any slide is only `shallow` of its angle from `fast` on. */
+    speed: [16, 21],
+    fast: [9, 20],
+    shallow: 0.45,
+    /** Slide asked for at full stick, on loam. */
+    angle: 26 * DEG,
+    /** It swings out and back no faster than this, rad/s. */
+    swing: 2.2,
+    /** 1/s: how quickly it comes and goes. */
+    start: 9,
+    end: 7,
+    /** Grip the rear is left with, as a share. */
+    skid: 0.6,
   },
 
-  /** Most drive force, as a share of the weight, riding straight and (from the default
-   * assist up) with full stick, so that full gas does not lift the front out of a turn. (FEEL) */
-  turnDrive: [2, 0.32],
+  /** Most drive force, as a share of the weight: anywhere, with the body back in a turn on top, and as
+   * a share of the grip, and that in a slide asked for. The front is kept down as the rear is under braking, see `stoppie`. (FEEL) */
+  drive: { most: 0.95, body: 0.15, grip: 0.85, slide: 0.75, flat: 0.6, arms: 0.5 },
 
   /**
-   * Starting off from the default assist up. Part throttle lets the rear spin only
-   * a little; with the throttle open beyond `open` it spins freely, and once the bike has
-   * been slower than `speed`, m/s, for `after` seconds the rider pushes it along with up to
-   * `force` of its weight, `gain` per m/s short. Not while braking, so burnouts stay. (FEEL)
+   * Stuck: with the throttle open beyond `open` and slower than `speed`, m/s, for `after` seconds the
+   * rider pushes the bike along with up to `force` of its weight, `gain` per m/s short.
    */
-  getaway: {
-    open: [0.6, 0.9],
-    /** Spin allowed on part throttle, m/s, up to these speeds, m/s, and this much steering. */
-    spin: [0.3, 1.4],
-    /** The same once the rear has let go, so that it catches again. */
-    loose: [-0.4, 0.4],
-    until: [6, 10],
-    steer: [0.3, 0.7],
-    brake: [0.05, 0.2],
-    speed: 3,
-    after: [0.6, 1.2],
-    gain: 0.5,
-    force: 0.6,
-  },
-
-  /** Assist fades out engine braking as the rear turns this much slower than the ground. */
-  slipperClutch: [0.03, 0.12],
+  getaway: { open: [0.6, 0.9], speed: 3, after: [0.6, 1.2], gain: 0.5, force: 0.6 },
 
   air: {
     /**
@@ -612,14 +401,8 @@ const START = {
       /** Nose above the landing slope after it, rad. */
       high: 9 * DEG,
     },
-    yawTorque: [70, 320],
-    yawRate: [2.2, 4.2],
-    rollTorque: [70, 200],
     /** 1/s: how sharply the asked-for rotation is chased. */
     rateGain: 14,
-    /** Lean while whipping, and from leaning sideways, rad. */
-    leanFromSteer: 0.35,
-    leanFromSide: 0.9,
     /**
      * Whips from the default assist up. Yaw and lean, rad, from the stick and
      * from the body (both together add up). (FEEL)
@@ -679,6 +462,8 @@ const START = {
     /** Lean and nose-up/nose-down angles from the ground, rad. */
     lean: 74 * DEG,
     pitch: 105 * DEG,
+    /** On its side, whatever put it there. */
+    down: 82 * DEG,
     /** Slower than this, m/s, a landing across the way it goes is not a high-side, see modes.crossed. */
     landingSlipSpeed: 5,
   },
@@ -755,13 +540,14 @@ export const TUNING = START as unknown as Loose<typeof START>;
 export interface FeelSlider { path: string; name: string; min: number; max: number }
 /** The numbers that change the feel most, best first, over ranges that stay rideable. */
 export const FEEL_SLIDERS: readonly FeelSlider[] = [
-  { path: 'tyre.overall', name: 'Overall grip', min: 0.7, max: 1.3 },
-  { path: 'tyre.looseLoss', name: 'Grip lost when loose', min: 0, max: 1.8 },
-  { path: 'tyre.sideGrip', name: 'Cornering grip', min: 0.9, max: 1.4 },
-  { path: 'steering.assumedGrip', name: 'Full-stick lean', min: 0.7, max: 1.2 },
-  { path: 'balance.stiffness', name: 'Turn-in speed', min: 30, max: 90 },
-  { path: 'balance.damping', name: 'Turn-in calm', min: 10, max: 22 },
-  { path: 'balance.rollTorque.0', name: 'Saves, raw', min: 40, max: 250 },
+  { path: 'tyre.overall', name: 'Overall grip', min: 1, max: 1.9 },
+  { path: 'tyre.sideGrip', name: 'Sideways grip', min: 1.2, max: 2.4 },
+  { path: 'corner.pull', name: 'Cornering force', min: 0.8, max: 2.2 },
+  { path: 'modes.bodyGain.0', name: 'Body reward, Pro', min: 0, max: 0.8 },
+  { path: 'modes.bodyGain.1', name: 'Body reward, Weekend', min: 0, max: 0.8 },
+  { path: 'corner.build', name: 'Turn-in speed', min: 3, max: 15 },
+  { path: 'corner.scrub', name: 'Speed lost turning', min: 0, max: 0.3 },
+  { path: 'drift.angle', name: 'Slide angle', min: 0.1, max: 0.8 },
   { path: 'air.trimAngle', name: 'Body tilt in the air', min: 0.2, max: 0.9 },
   { path: 'air.levelTorque.0', name: 'Self-levelling, raw', min: 0, max: 150 },
   { path: 'air.throttleLift', name: 'Throttle in the air', min: 0, max: 0.6 },
@@ -770,8 +556,7 @@ export const FEEL_SLIDERS: readonly FeelSlider[] = [
   { path: 'rider.crouch', name: 'Crouch depth', min: 0.1, max: 0.36 },
   { path: 'rider.reachForward', name: 'Forward reach', min: 0.15, max: 0.35 },
   { path: 'rider.reachBack', name: 'Backward reach', min: 0.15, max: 0.35 },
-  { path: 'steering.slideDamping', name: 'Slide calm', min: 0, max: 0.3 },
-  { path: 'steering.inputRate', name: 'Stick response', min: 5, max: 25 },
+  { path: 'steering.inputRate', name: 'Stick response', min: 8, max: 45 },
   { path: 'tyre.latStiffness', name: 'Tyre sharpness', min: 7, max: 20 },
 ];
 function place(path: string): [Record<string, number>, string] {

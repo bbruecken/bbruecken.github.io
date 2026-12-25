@@ -173,7 +173,7 @@ export function setupPanel(
     ...[...BIKES.values()].map((b) => el('option', { value: b.id }, b.name)));
   const parts = el('div', { class: 'parts' });
   const gearbox = el('input', { type: 'checkbox', 'data-test': 'auto' });
-  const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
+  const assist = slider('Assist', 0.25, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.test = 'assist';
   const controls = el('div');
   const preset = el('select', { 'data-test': 'preset' },
@@ -230,12 +230,13 @@ export function setupPanel(
 /** What each of the sim's sliders does, in a rider's words. "No assist" marks the raw end of the assist scale. */
 const SIM_NAMES: Record<string, string> = {
   'tyre.overall': 'Overall grip',
-  'tyre.looseLoss': 'Grip lost once a tyre breaks loose',
-  'tyre.sideGrip': 'Cornering grip',
-  'steering.assumedGrip': 'Lean at full stick',
-  'balance.stiffness': 'How fast it tips into turns',
-  'balance.damping': 'Settling in turns',
-  'balance.rollTorque.0': 'Catches a fall (no assist)',
+  'tyre.sideGrip': 'Sideways grip',
+  'corner.pull': 'How hard it turns at full stick',
+  'modes.bodyGain.0': 'Reward for body position in Pro',
+  'modes.bodyGain.1': 'Reward for body position in Weekend',
+  'corner.build': 'How fast it tips into turns',
+  'corner.scrub': 'Speed lost by turning hard',
+  'drift.angle': 'How far a slide hangs out',
   'air.trimAngle': 'Body tilt in the air',
   'air.levelTorque.0': 'Auto-levelling in air (no assist)',
   'air.throttleLift': 'Throttle lifts nose',
@@ -244,7 +245,6 @@ const SIM_NAMES: Record<string, string> = {
   'rider.crouch': 'Crouch depth',
   'rider.reachForward': 'How far forward you move',
   'rider.reachBack': 'How far back you move',
-  'steering.slideDamping': 'Calms a sliding tail',
   'steering.inputRate': 'Steering response',
   'tyre.latStiffness': 'Sharpness of the tyres',
   'crash.stopSpeed.0': 'Hard landings survived (no assist)',
@@ -260,7 +260,7 @@ export function feelPanel(
   get: () => RideConfig, change: Change, controller: Input, onTuning: () => void,
   tune: (path: string, value: number) => void,
 ) {
-  const assist = slider('Assist', 0, 1, get().assist, (v) => change({ ...get(), assist: v }));
+  const assist = slider('Assist', 0.25, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.feel = 'assist';
   const feel = FEEL_KEYS.map((key) => {
     const s = slider(FEEL_NAMES[key], 0.5, 1.6, get().feel[key], (v) =>

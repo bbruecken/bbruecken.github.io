@@ -12,7 +12,6 @@ export interface WheelSample {
   compression: number;
   travel: number;
   /** As in the sim's `TyreReading`. */
-  gripUsed: number;
   slip: number;
   slipAngle: number;
 }
@@ -37,13 +36,15 @@ export interface BikeSample {
   engine: { kind: 'gas' | 'electric'; rpm: number; limitRpm: number };
   /** 0 to 1. */
   throttle: number;
+  /** As in the sim: how right the body is for this corner, 0 to 1. */
+  bodyRight?: number;
 }
 
 /** Heavy (low frequency) and light (high frequency) motor, each 0 to 1. */
 export interface RumbleLevel { strong: number; weak: number }
 
 export function sampleBike(
-  view: BikeView, tyres: MotoSim['tyres'], spec: BikeSpec, ground: Ground, throttle: number,
+  view: BikeView, tyres: MotoSim['tyres'], spec: BikeSpec, ground: Ground, throttle: number, bodyRight = 0,
 ): BikeSample {
   const { position: p, velocity: v } = view;
   const n = ground.normal(p.x, p.z);
@@ -51,7 +52,6 @@ export function sampleBike(
     grounded: view[end].grounded,
     compression: view[end].compression,
     travel: spec[end].suspension.travel,
-    gripUsed: tyres[end].gripUsed,
     slip: tyres[end].slip,
     slipAngle: tyres[end].slipAngle,
   });
@@ -68,6 +68,7 @@ export function sampleBike(
       limitRpm: spec.powertrain.limitRpm,
     },
     throttle,
+    bodyRight,
   };
 }
 
@@ -82,6 +83,8 @@ export const MIX = {
   /** Each knock after it: as long, and full from this speed. */
   knock: { time: 0.14, hard: 9, least: 0.25 },
   bump: { from: 0.45, full: 2.2, strong: 0.38, decay: 0.07 },
+  /** Light motor while the body is where it turns the bike tighter: there, but no more. */
+  body: 0.14,
   slide: { attack: 0.03, release: 0.09, cap: 0.7 },
   /** A locked front wheel judders at this rate, on both motors. */
   lockPulseHz: 6,
@@ -143,9 +146,9 @@ export function createMixer(options: MixerOptions = {}): Mixer {
     return (0.03 + 0.09 * rev) * (0.6 + 0.4 * clamp01(s.throttle));
   };
 
-  /** Grip warnings and slides: light motor steady, plus a judder for a locked front. */
+  /** Slides, and a hum for a body in the right place: light motor steady, plus a judder for a locked front. */
   const tyres = (s: BikeSample): { steady: number; judder: number } => {
-    let steady = 0;
+    let steady = s.front.grounded || s.rear.grounded ? MIX.body * rise(0.3, 0.9, s.bodyRight ?? 0) : 0;
     let judder = 0;
     for (const end of ['front', 'rear'] as const) {
       const w = s[end];
@@ -153,12 +156,10 @@ export function createMixer(options: MixerOptions = {}): Mixer {
       // Rim speed, so that spinning on the spot counts as moving.
       const rim = s.speed + w.slip * Math.max(1, s.speed);
       if (!(Math.max(s.speed, Math.abs(rim)) > 1.5)) continue;
-      // Rises before the grip is gone.
-      const warn = 0.3 * rise(0.65, 0.97, w.gripUsed);
-      const sideways = rise(0.1, 0.4, Math.abs(w.slipAngle));
+      const sideways = rise(0.2, 0.5, Math.abs(w.slipAngle));
       const spin = rise(0.15, 0.8, w.slip);
       const lock = rise(0.5, 0.9, -w.slip);
-      steady = Math.max(steady, warn, sideways && 0.2 + 0.35 * sideways, spin && 0.2 + 0.4 * spin);
+      steady = Math.max(steady, sideways && 0.2 + 0.35 * sideways, spin && 0.2 + 0.4 * spin);
       if (end === 'front') judder = Math.max(judder, lock);
       else steady = Math.max(steady, 0.4 * lock);
     }
