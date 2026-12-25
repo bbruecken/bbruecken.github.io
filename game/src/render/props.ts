@@ -7,6 +7,7 @@ import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { foliageTexture } from './foliage-texture.ts';
 import { builtShape, SkinKit } from './built.ts';
 import { skinMaterial } from './city-skins.ts';
+import { stand, SWAY } from './crowd.ts';
 import { Kit, type P3 } from './kit.ts';
 import { looseShape, LOOSE_LOOKS } from './loose.ts';
 import { hash2, seeded } from './rand.ts';
@@ -154,33 +155,6 @@ function tent(n: number): BufferGeometry {
   return k.color(team(n + 1)).box([0.45, 0.32, 0.4], [-0.6, 0.96, -0.9]).color(BLACK).box([0.5, 0.4, 0.45], [0.5, 1, -0.9]).build();
 }
 
-/** Raked seats full of people; it faces +Z. */
-function stand(): BufferGeometry {
-  const k = new Kit(), next = seeded(12);
-  const rows = 8, wide = 12;
-  for (let r = 0; r < rows; r++) {
-    const y = 0.5 + r * 0.42, z = 2.6 - r * 0.72;
-    k.color(0x8c9299).box([wide, 0.07, 0.72], [0, y, z]).color(0x5d646c).box([wide, 0.36, 0.03], [0, y - 0.2, z + 0.35]);
-    for (let i = 0; i < 20; i++) {
-      if (next() < 0.16) continue;
-      const x = -wide / 2 + 0.35 + i * 0.595 + (next() - 0.5) * 0.12, up = next() < 0.25 ? 0.3 : 0;
-      const shirt = [0xd8452a, 0x2a62b8, 0xe9e4d8, 0x2c2f35, 0xe5b52c, 0x3d8a52, 0x8a93a0, 0xa83a5c][Math.floor(next() * 8)]!;
-      k.color(0x2b3340).box([0.34, 0.3 + up, 0.3], [x, y + 0.18 + up / 2, z - 0.05]);
-      k.color(shirt).box([0.38, 0.46, 0.24], [x, y + 0.55 + up, z - 0.12], [0.1, (next() - 0.5) * 0.5, 0]);
-      k.color([0xc79270, 0xe2b594, 0x7c5238][Math.floor(next() * 3)]!).add(new IcosahedronGeometry(0.115, 1), new Matrix4().setPosition(x, y + 0.92 + up, z - 0.1));
-      if (next() < 0.5) k.color(next() < 0.5 ? shirt : BLACK).box([0.22, 0.08, 0.26], [x, y + 1 + up, z - 0.07]);
-    }
-  }
-  k.color(0x6b727a);
-  for (let i = 0; i <= 6; i++) {
-    const x = -wide / 2 + i * 2;
-    k.bar([x, 0, -3], [x, 6, -3], 0.05, 0.05, 6, true).bar([x, 0, 2.8], [x, 1.5, 2.95], 0.03, 0.03, 5, true);
-  }
-  k.bar([-wide / 2, 1.5, 2.95], [wide / 2, 1.5, 2.95], 0.03, 0.03, 5, true).bar([-wide / 2, 1, 2.95], [wide / 2, 1, 2.95], 0.02, 0.02, 5, true);
-  k.color(team(1), 0.9).box([wide + 0.6, 0.1, 5.2], [0, 6.15, -0.9], [0.1, 0, 0]);
-  return k.build();
-}
-
 /** Frame of a board `w` by `h` whose bottom is at `y`; it stands across the heading. */
 function board(k: Kit, w: number, h: number, y: number): void {
   k.color(0x4a4e54);
@@ -297,9 +271,13 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const keep = <T extends { dispose(): void }>(x: T): T => (trash.push(x), x);
   const placed = [...map.props, ...scenery.dressing];
   const lit = { key: 'prop', sunlight: 'float sunlit = 1.0;' };
-  const solid = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, lit));
+  /** Straw, wood, rubber and paint are none of them one even colour: grain and stains, laid over from the side. */
+  const worn = { ...lit, fragment: [['#include <color_fragment>', `$&
+    vec2 side_ = vec2( vWorld.x + vWorld.z * 0.73, vWorld.y );
+    diffuseColor.rgb *= 0.74 + 0.36 * texture2D( uDetail, side_ * vec2( 0.55, 1.9 ) ).r + 0.18 * texture2D( uDetail, side_ * 0.31 ).b;`]] } as const;
+  const solid = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, worn));
   // Its own copy for the one mesh that is not instanced: sharing makes Three look up the program again every frame.
-  const single = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, lit));
+  const single = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, worn));
   const cloth = keep(decorate(new MeshLambertMaterial({ vertexColors: true, side: FrontSide }), shared, {
     ...lit, key: 'cloth', vertexHead: 'uniform float uTime;',
     vertex: [['#include <begin_vertex>', `$&
@@ -400,7 +378,10 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   simple('rock', 4, (n) => rock(n, theme));
   simple('light', 1, mast);
   simple('tent', TEAM.length, tent);
-  simple('stand', 1, stand);
+  const people = keep(decorate(new MeshLambertMaterial({ vertexColors: true }), shared, {
+    ...lit, key: 'people', vertexHead: 'uniform float uTime;', vertex: [['#include <begin_vertex>', `$&${SWAY}`]],
+  }));
+  simple('stand', 1, () => stand(team(1)), people);
   for (const { variant, list } of heaps('fence', 2, PATCH * 1.5)) instance(keep(fence(theme, variant)), solid, list, true);
 
   // Trees and bushes: themselves near by, their pictures far off.
@@ -448,7 +429,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
           vec2 texel = vMapUv * vec2( textureSize( map, 0 ) );
           diffuseColor.a = min( 1.0, seen.a * ( 1.15 + 0.55 * max( 0.0, 0.5 * log2( max( dot( dFdx( texel ), dFdx( texel ) ), dot( dFdy( texel ), dFdy( texel ) ) ) ) ) ) );
           // At its edges the picture is mixed with nothing.
-          diffuseColor.rgb *= seen.rgb * seen.rgb;`],
+          diffuseColor.rgb *= seen.rgb * seen.rgb * 1.25;`],
         ['#include <normal_fragment_begin>', `vec3 faces = texture2D( uFacing, vMapUv ).xyz * 2.0 - 1.0;
           vec3 normal = normalize( ( viewMatrix * vec4( vRight * faces.x + vec3( 0.0, faces.y, 0.0 ) + vTo * faces.z, 0.0 ) ).xyz );
           vec3 nonPerturbedNormal = normal;`],

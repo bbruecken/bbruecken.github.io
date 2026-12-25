@@ -1,6 +1,6 @@
 /** What lies past the edge of the map: rolling land, the sea, or the stands of a stadium. */
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshLambertMaterial,
+  AdditiveBlending, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshLambertMaterial,
   PlaneGeometry, ShaderMaterial, Sprite, SpriteMaterial, Vector3, type Material,
 } from 'three';
 import type { MapDef, Prop } from '../contracts/map.ts';
@@ -241,17 +241,25 @@ function addStadium(
           float tiny = smoothstep( 0.16, 0.42, max( fwidth( seat.x ), fwidth( seat.y ) ) );
           vec3 person = vec3( 0.0 );
           if ( tiny < 1.0 ) {
-            float here = step( 0.14, r1 );
+            float here = step( 0.12, r1 );
             float hop = 0.06 * sin( uTime * ( 3.0 + 4.0 * r2 ) + r1 * 40.0 ) * step( 0.55, r2 );
-            float body = step( abs( in_.x + ( r2 - 0.5 ) * 0.16 ), 0.33 ) * step( in_.y, 0.58 + hop );
-            float head = 1.0 - smoothstep( 0.13, 0.17, length( ( in_ - vec2( ( 0.5 - r2 ) * 0.16, 0.74 + hop ) ) * vec2( 0.8, 1.0 ) ) );
-            vec3 shirt = mix( uTeam[ int( floor( r2 * 4.99 ) ) ], vec3( 0.55 + 0.4 * r1 ), step( 0.55, fract( r1 * 17.0 ) ) );
-            person = mix( diffuseColor.rgb, shirt * 0.8, body * here );
-            person = mix( person, mix( vec3( 0.55, 0.32, 0.2 ), vec3( 0.8, 0.55, 0.42 ), r2 ), head * here );
+            vec2 p = in_ - vec2( ( r2 - 0.5 ) * 0.2, hop );
+            // Shoulders, a neck, a head with hair or a cap, and now and then a pair of arms in the air.
+            float w = 0.3 - 0.05 * r1 - 0.2 * smoothstep( 0.46, 0.62, p.y ) * smoothstep( 0.1, 0.3, abs( p.x ) + 0.1 );
+            float body = ( 1.0 - smoothstep( w - 0.03, w + 0.03, abs( p.x ) ) ) * ( 1.0 - smoothstep( 0.56, 0.62, p.y + 0.5 * p.x * p.x ) );
+            float cheer = step( 0.8, fract( r1 * 7.0 + floor( uTime * 0.4 + r2 * 5.0 ) * 0.37 ) );
+            float arms = cheer * ( 1.0 - smoothstep( 0.04, 0.07, abs( abs( p.x ) - 0.3 ) ) ) * step( 0.4, p.y ) * step( p.y, 0.94 );
+            float head = 1.0 - smoothstep( 0.11, 0.14, length( ( p - vec2( 0.0, 0.73 ) ) * vec2( 1.0, 0.85 ) ) );
+            float r3 = fract( r1 * 17.0 );
+            vec3 shirt = r3 < 0.32 ? mix( uTeam[ int( floor( r2 * 4.99 ) ) ], vec3( 0.2 ), 0.25 ) : r3 < 0.55 ? vec3( 0.5 + 0.2 * r2 ) : r3 < 0.8 ? vec3( 0.045, 0.05, 0.065 ) : mix( vec3( 0.06, 0.1, 0.2 ), vec3( 0.25, 0.2, 0.15 ), r2 );
+            vec3 flesh = mix( vec3( 0.3, 0.15, 0.08 ), vec3( 0.68, 0.43, 0.3 ), fract( r2 * 5.0 ) );
+            person = mix( vec3( 0.02, 0.028, 0.045 ), shirt * ( 0.55 + 0.75 * p.y ), body * here );
+            person = mix( person, flesh, max( arms, head ) * here );
+            person = mix( person, r3 < 0.5 ? shirt : vec3( 0.05, 0.035, 0.025 ), head * here * smoothstep( 0.74, 0.78, p.y ) );
           }
           // Smooth, and from a picture with small versions of itself, so it stays calm at any slant.
           vec4 blur = texture2D( uDetail, seat / vec2( 34.0, 26.0 ) );
-          vec3 mass = mix( vec3( 0.17, 0.14, 0.14 ), mix( vec3( 0.34, 0.3, 0.29 ), mix( uTeam[0], uTeam[1], smoothstep( 0.35, 0.65, blur.b ) ), 0.3 ), 0.3 ) * ( 0.75 + 0.6 * blur.r );
+          vec3 mass = mix( vec3( 0.13, 0.115, 0.125 ), mix( uTeam[0], uTeam[1], smoothstep( 0.35, 0.65, blur.b ) ), 0.12 ) * ( 0.55 + 0.95 * blur.r );
           mass *= 0.86 + 0.28 * smoothstep( 0.2, 0.8, fract( seat.y ) ) * ( 1.0 - smoothstep( 0.4, 0.9, fwidth( seat.y ) ) );
           person *= 0.72;
           diffuseColor.rgb = mix( person, mass, tiny );
@@ -262,7 +270,10 @@ function addStadium(
           vec3 c = uTeam[ int( mod( slot + floor( uTime * 0.12 ), 5.0 ) ) ];
           float stripe = smoothstep( 0.42, 0.5, abs( fract( vSeat.x / 1.5 + vSeat.y * 0.7 ) - 0.5 ) ) * step( 0.6, fract( vSeat.x / 9.0 ) );
           diffuseColor.rgb = vec3( 0.0 );
-          glowing = c * 0.75 + stripe * 0.35;
+          // Lamps in rows behind the glass: brightest low down, darker towards the seams.
+          float along = fract( vSeat.x / 9.0 );
+          glowing = c * ( 0.34 + 0.5 * smoothstep( 0.0, 0.25, along ) * smoothstep( 1.0, 0.75, along ) ) + stripe * 0.4;
+          glowing *= 0.86 + 0.14 * smoothstep( 0.2, 0.5, abs( fract( vSeat.y * 9.0 ) - 0.5 ) ) * ( 1.0 - smoothstep( 0.2, 0.6, fwidth( vSeat.y * 9.0 ) ) );
         }`],
       ['#include <emissivemap_fragment>', '$&\ntotalEmissiveRadiance += glowing;'],
     ],
@@ -297,6 +308,35 @@ function addStadium(
     s.scale.setScalar(15);
     group.add(s);
   }
+  // Light hangs in the dust under each bank.
+  const beams: number[] = [];
+  for (let i = 0; i < around.length; i += every) {
+    const p = around[i]!;
+    beams.push(p.x + p.nx * 15.6, base + 37.2, p.z + p.nz * 15.6, -p.nx, -p.nz);
+  }
+  const strips = keep(new InstancedBufferGeometry());
+  strips.setAttribute('position', new BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3));
+  const each = new InstancedInterleavedBuffer(new Float32Array(beams), 5);
+  strips.setAttribute('lamp', new InterleavedBufferAttribute(each, 3, 0));
+  strips.setAttribute('inward', new InterleavedBufferAttribute(each, 2, 3));
+  strips.setIndex([0, 1, 2, 2, 1, 3]);
+  const haze = new Mesh(strips, keep(new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    vertexShader: `attribute vec3 lamp; attribute vec2 inward; varying vec2 vAt;
+      void main() {
+        vec3 way = normalize( vec3( inward.x * 0.85, -1.0, inward.y * 0.85 ) );
+        vec3 middle = lamp + way * 18.0;
+        vec3 side = normalize( cross( way, cameraPosition - middle ) );
+        vec3 at = lamp + way * position.y * 34.0 + side * position.x * mix( 1.6, 8.0, position.y );
+        vAt = position.xy;
+        gl_Position = projectionMatrix * viewMatrix * vec4( at, 1.0 );
+      }`,
+    fragmentShader: `varying vec2 vAt; void main() { float a = 1.0 - vAt.x * vAt.x; a *= a * ( 1.0 - vAt.y ) * ( 1.0 - vAt.y ); gl_FragColor = vec4( vec3( 0.3, 0.33, 0.4 ) * a * 0.75, 1.0 ); }`,
+  })));
+  haze.frustumCulled = false;
+  haze.renderOrder = 15;
+  haze.userData.extra = true;
+  group.add(haze);
   // Trusses across the open roof.
   const xs = around.map((p) => p.x + p.nx * 16), zs = around.map((p) => p.z + p.nz * 16);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);

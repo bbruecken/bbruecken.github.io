@@ -92,8 +92,20 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
           paint = mix( paint, print_.rgb, print_.a );
         }
         gRough = vSurf.x; gMetal = vSurf.y;
-        // Dirt sits in patches fixed to the part it is on.
         vec3 lie = vLie * vLie;
+        if ( vCloth > 0.5 ) {
+          // How the kit is sewn: panels of a darker cloth down the sides and forearms, a seam along each edge, a slash down the leg.
+          float x = abs( vSpot.x ), soft = 0.004 + 0.5 * fwidth( vSpot.y ) + 0.5 * fwidth( vSpot.x );
+          float panel = 0.0, edge = 9.0;
+          if ( vSpot.y > 0.985 && x < 0.2 ) { edge = ( 0.45 - lie.z ) * 0.12 + ( 1.2 - vSpot.y ) * 0.05 - 0.03; }
+          else if ( x > 0.17 ) { edge = 1.09 - vSpot.y + 0.35 * vSpot.z; }
+          else { edge = ( lie.x - 0.55 ) * 0.1 - 0.12 * abs( fract( vSpot.y * 3.1 + vSpot.z * 1.6 ) - 0.5 ) + 0.02; }
+          panel = smoothstep( - soft, soft, edge );
+          bool legs = vSpot.y < 0.985 && x < 0.17;
+          paint = mix( paint, legs ? mix( paint * 1.6, vec3( 0.42 ), 0.35 ) : paint * 0.3, panel * ( vDecal.x >= 0.0 && vDecal.y > 0.26 && abs( vSpot.x ) < 0.13 ? 0.0 : 0.85 ) );
+          paint *= 1.0 - 0.3 * ( 1.0 - smoothstep( 0.0, 0.004 + soft, abs( edge ) ) );
+        }
+        // Dirt sits in patches fixed to the part it is on.
         vec4 spots = texture2D( uDetail, vSpot.zy * 2.3 ) * lie.x + texture2D( uDetail, vSpot.xz * 2.3 ) * lie.y + texture2D( uDetail, vSpot.xy * 2.3 ) * lie.z;
         if ( vHurt > 0.01 ) {
           // Scrapes run along the bike; under them plastic has gone pale and metal bright. Then it cracks.

@@ -5,6 +5,7 @@ import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
+import { createContact } from '../render/contact.ts';
 import { createFeel } from '../render/feel.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
 import { AUTO, Governor, QUALITY, START, type Quality, type QualityName } from '../render/quality.ts';
@@ -40,6 +41,7 @@ export class RideScene {
   private scrapes = this.roost.faller();
   private others = createRiders(this.shared, this.roost);
   private remote: readonly RemoteRider[] = [];
+  private contact = createContact();
   private feel = createFeel();
   private options = { widen: true, shake: true };
   private rider: Partial<Livery> = {};
@@ -71,7 +73,7 @@ export class RideScene {
     this.roost.use(look);
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
-    scene.add(this.roost.group, this.others.group);
+    scene.add(this.roost.group, this.others.group, this.contact.mesh);
     if (this.bike) {
       scene.add(this.bike.root);
       this.bike.mud.use(this.roost.tones);
@@ -192,6 +194,8 @@ export class RideScene {
       this.camera.updateProjectionMatrix();
     }
 
+    const shape = geometryOf(session.spec);
+    this.contact.place(bike.root, shape.frontZ, shape.rearZ, ground);
     bike.uniforms.uSunlit.value = this.view.sunAt(position.x, position.z);
     this.eye.copy(this.camera.position);
     this.camera.getWorldDirection(this.ahead);
@@ -263,6 +267,7 @@ export class RideScene {
   dispose(): void {
     this.view.dispose();
     this.others.dispose();
+    this.contact.dispose();
     this.roost.dispose();
     this.bike?.dispose();
     this.renderer.dispose();

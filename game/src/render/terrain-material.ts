@@ -63,7 +63,7 @@ const HEAD = `
   uniform sampler2D uNormalTex; uniform sampler2D uRuts; uniform sampler2D uSurfaces; uniform sampler2D uRoute;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform float uLaps;
   uniform vec3 uDark[5]; uniform vec3 uLight[5]; uniform vec3 uSkyLow; uniform vec3 uSkyHigh; uniform vec3 uSunLight;
-  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees;
+  uniform sampler2D uWear; uniform float uWearLength; uniform float uWorn; uniform float uClose; uniform vec3 uTrees; uniform vec3 uStraw;
   varying float vHollow;
   // Worked out with the colour, used again for the slopes and the shine.
   float gWet; vec3 gSlope; float gDent; float gPool;
@@ -122,9 +122,10 @@ const ALBEDO = `
   // The wall on the sun's side throws shade into it.
   float sunSlant = clamp( dot( uSun.xz, across ) / max( uSun.y, 0.2 ), -2.0, 2.0 );
   float wall = texture2D( uRuts, rutAt + vec2( sunSlant * 0.05 / 8.0, 0.0 ) ).r;
-  gDent = clamp( ( rut.r - wall ) * 2.6 * abs( sunSlant ), 0.0, 0.8 ) * rutted * near_;
+  gDent = clamp( ( rut.r - wall ) * 2.2 * abs( sunSlant ), 0.0, 0.62 ) * rutted * near_;
   }
-  float groove = ( rut.r - 0.3 ) * rutted;
+  // From afar the grooves melt into one worn, darker lane instead of drawing lines on it.
+  float groove = ( rut.r - 0.3 ) * rutted * mix( 0.3, 1.0, 1.0 - smoothstep( 8.0, 45.0, far ) );
 
   // What riders have worn into it since the map was opened.
   float pressed = 0.0, pressedSlope = 0.0;
@@ -145,12 +146,25 @@ const ALBEDO = `
   float ripple = w[2] <= 0.0 ? 0.0 : sin( ( at.x * 0.8 + at.y * 0.6 + ( mid.b - 0.5 ) * 0.55 + ( broad.r - 0.5 ) * 0.9 ) * 23.0 ) * ( 1.0 - smoothstep( 10.0, 34.0, far ) );
   soil += w[2] * mix( uDark[2], uLight[2], clamp( ( tone0 - 0.5 ) * 0.9 + 0.6 + ripple * 0.09, 0.0, 1.0 ) );
   soil += w[3] * mix( uDark[3], uLight[3], clamp( ( tone0 - 0.5 ) * 1.4 + 0.35 + mid.g * 0.3, 0.0, 1.0 ) );
-  soil += w[4] * mix( uDark[4], uLight[4], clamp( ( fine.r - 0.5 ) * 0.9 + ( mid.b - 0.5 ) * 0.9 + ( broad.b - 0.5 ) * 1.2 + 0.5, 0.0, 1.0 ) );
+  if ( w[4] > 0.0 ) {
+    // A meadow is never one green: dry straw on the rises, clover in drifts, and tufts that catch the light far off.
+    float tufts = ( fine.r - 0.5 ) * 0.9 + ( mid.r - 0.5 ) * 0.7 * smoothstep( 6.0, 30.0, far ) + ( mid.b - 0.5 ) * 0.7;
+    vec3 sward = mix( uDark[4], uLight[4], clamp( tufts + ( broad.b - 0.5 ) * 0.9 + 0.5, 0.0, 1.0 ) );
+    sward = mix( sward, sward * uStraw, smoothstep( 0.45, 0.75, broad.r * 0.55 + broad.b * 0.45 - vHollow ) * 0.75 );
+    sward *= 1.0 - vec3( 0.42, 0.24, 0.4 ) * smoothstep( 0.56, 0.72, texture2D( uDetail, at / 37.0 + 0.4 ).b );
+    soil += w[4] * sward;
+  }
   // The line is packed, smeared and a shade darker; its edges hold the crumbs pushed off it.
   float track = 1.0 - w[4];
   soil *= 1.0 - 0.24 * worn * track - 0.16 * worn * track * rut.a;
   soil *= 1.0 + 0.22 * onTrack * ( rut.a - 0.5 ) * track;
-  soil *= 1.0 - clamp( groove, 0.0, 1.0 ) * 0.62 + max( 0.0, - groove ) * 1.1;
+  // Damp earth shows in the floor of a rut; its banks are dry crumbs.
+  float floor_ = clamp( groove * 1.35, 0.0, 1.0 );
+  soil *= 1.0 - floor_ * 0.36 + max( 0.0, - groove ) * 1.5 * ( 0.6 + 0.8 * fine.g );
+  soil = mix( soil, uDark[1] * ( 0.7 + 0.5 * fine.r ), floor_ * 0.38 * ( w[0] + w[1] ) );
+  // Broad patches where it was watered, or has dried out.
+  float moist = smoothstep( 0.42, 0.68, broad.b * 0.75 + mid.b * 0.25 );
+  soil *= 1.0 + track * ( 0.13 - 0.3 * moist ) * ( 1.0 - 0.5 * w[2] );
   // Fresh passes turn up damp dirt, and wear grass down to it.
   soil = mix( soil, uDark[1] * 0.9, w[4] * smoothstep( 0.1, 0.8, pressed ) * 0.75 );
   soil *= 1.0 - 0.42 * pressed;
@@ -246,14 +260,30 @@ const PAVED = `
     float paint = 0.0;
     if ( kerb > 0.0 ) {
       // Asphalt, mended here and there.
-      paved = vec3( 0.066, 0.067, 0.072 ) * ( 1.0 + stained * 0.7 );
+      paved = vec3( 0.076, 0.074, 0.073 ) * ( 1.0 + stained * 0.7 );
       vec2 cell = at / 7.0;
       vec2 part = fract( cell );
       float pick = fract( sin( dot( floor( cell ), vec2( 12.99, 78.23 ) ) ) * 43758.5 );
       vec2 size = vec2( 0.25 + 0.3 * fract( pick * 7.0 ), 0.25 + 0.4 * fract( pick * 13.0 ) );
       float patch_ = step( 0.72, pick ) * step( 0.15, part.x ) * step( part.x, 0.15 + size.x ) * step( 0.2, part.y ) * step( part.y, 0.2 + size.y );
       paved *= 1.0 - 0.3 * patch_;
-      paved *= 1.0 + ( fine.r - 0.5 ) * 0.42 * closeBy;
+      // Stones in the tar.
+      if ( closeBy > 0.0 ) {
+        vec4 stones = texture2D( uDetail, at / 0.62 );
+        paved *= 1.0 + ( ( stones.r - 0.5 ) * 0.5 + stones.g * 0.45 - 0.1 ) * closeBy;
+      }
+      paved *= 1.0 + ( fine.r - 0.5 ) * 0.16;
+      // Cracks run over with tar, lids of the drains, and grit swept against the kerb.
+      vec4 old = texture2D( uDetail, vec2( at.y * 0.8 + at.x * 0.6, at.x * 0.8 - at.y * 0.6 ) / 16.0 );
+      paved *= 1.0 - 0.5 * old.a * smoothstep( 0.45, 0.6, broad.r );
+      vec2 lid = ( fract( at / vec2( 23.0, 19.0 ) ) - 0.5 ) * vec2( 23.0, 19.0 );
+      float rim = length( lid );
+      if ( rim < 0.5 && kerb > 1.2 && slope < 0.004 ) {
+        float bars = step( 0.5, fract( lid.x * 9.0 ) ) * step( 0.5, fract( lid.y * 9.0 ) );
+        paved = mix( paved, vec3( 0.075, 0.07, 0.068 ) * ( 0.75 + 0.6 * bars * closeBy ), 1.0 - smoothstep( 0.36, 0.38, rim ) );
+        paved *= 1.0 - 0.6 * smoothstep( 0.34, 0.37, rim ) * ( 1.0 - smoothstep( 0.39, 0.44, rim ) );
+      }
+      paved = mix( paved, vec3( 0.2, 0.17, 0.13 ), 0.5 * ( 1.0 - smoothstep( 0.05, 0.9, kerb ) ) * smoothstep( 0.35, 0.8, mid.b + fine.g * 0.4 ) );
       // Raised in the middle of the road: a ramp to jump, in smooth concrete.
       float raised = smoothstep( 0.006, 0.012, slope );
       paint = max( alongKerb, middle * joined * step( 1.5, kerb ) * step( 2.0, half_ ) );
@@ -344,6 +374,7 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
   const uniforms: Record<string, IUniform> = {
     ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
     uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
+    uStraw: { value: look.grassAmount > 0.5 ? new Color(1.75, 1.32, 1.0) : new Color(1, 1, 1) },
     uNormalTex: { value: normal }, uRuts: { value: ruts },
     // A whole number of repeats, so a closed track joins up.
     uLaps: { value: Math.max(1, Math.round(routeLength / 64)) / routeLength },

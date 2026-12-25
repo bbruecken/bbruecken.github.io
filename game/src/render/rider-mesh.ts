@@ -50,10 +50,11 @@ export function buildRider(k: ModelKit, fine: boolean): void {
   k.on(spine).use(C.trousers).dirt('back', (p) => 0.75 - 0.3 * smooth(0, 0.1, p.z));
   k.sheet(n, 4, ring(body.slice(0, 5), 1), true);
   k.use(C.jersey).dirt('back', (p) => 0.35 + 0.5 * smooth(1.45, 1.05, p.y) * smooth(0.08, -0.08, p.z) + 0.1);
-  // The back takes the print; the front only the ends of its stripes.
+  // The back takes the big print, the chest a smaller one, and the sides stay plain.
   k.print((p) => {
-    const u = 0.75 - Math.min(0.245, Math.max(-0.245, p.x / 0.7));
-    return [p.z < 0.012 ? u : p.x > 0 ? 0.505 : 0.995, 0.255 + 0.74 * smoothLinear(1.03, 1.47, p.y)];
+    const across = p.x / 0.36, back = p.z < 0.004;
+    if (Math.abs(across) > 0.47) return [back ? 0.75 - Math.sign(across) * 0.247 : 0.75 + Math.sign(across) * 0.247, back ? 0.27 : 0.01];
+    return back ? [0.75 - across * 0.52, 0.255 + 0.74 * smoothLinear(1.03, 1.47, p.y)] : [0.75 + across * 0.5, 0.01 + 0.235 * smoothLinear(1.16, 1.43, p.y)];
   });
   k.sheet(n, body.length - 4, ring([[1.0, 0.166, 0.13, -0.008] as const, ...body.slice(4)], 1.035), true).print(null);
   k.use(C.black).dirt('back', 0.2).loft([{ at: [0, 1.5, 0], w: 0.074, d: 0.074 }, { at: [0, 1.545, 0.004], w: 0.07, d: 0.072 }], n);

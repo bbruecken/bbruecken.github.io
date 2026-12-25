@@ -101,7 +101,7 @@ export const LOOKS: Record<Theme, Look> = {
     ...BASE,
     // Not a sun but the bank of floodlights that throws the clearest shadow.
     sunHeading: 215, sunHeight: 56, sun: 0xfff6ea, sunPower: 4.3, skyLight: 0xd4deff, bounce: 0x6e5a48, skyPower: 1.05,
-    exposure: 0.95, zenith: 0x0b0e15, horizon: 0x1c202b, glow: 0x2a3046, clouds: 0, cloud: 0x000000, wisps: 0, haze: 0.0016,
+    exposure: 0.95, zenith: 0x0b0e15, horizon: 0x2b3040, glow: 0x3a4258, clouds: 0, cloud: 0x000000, wisps: 0, haze: 0.0026,
     hills: [], hillHeight: 0, indoors: true,
     soil: {
       hardpack: [0x7a5234, 0xb07c50], loam: [0x70452a, 0xac7047], sand: [0xb08c58, 0xdabc88],

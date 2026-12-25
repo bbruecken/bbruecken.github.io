@@ -208,7 +208,7 @@ test('the rider stands in the air and over bumps, and hangs the inside leg out i
     }
     model.root.updateMatrixWorld(true);
   };
-  ride(0, true, 0);
+  ride(0, true, 1);
   const seat = hips(), pegs = [foot(0), foot(1)] as const;
   ride(0, false, 12);
   expect(hips()).toBeGreaterThan(seat + 0.08);
@@ -218,6 +218,10 @@ test('the rider stands in the air and over bumps, and hangs the inside leg out i
   ride(-0.6, true, 9);
   expect(foot(1).distanceTo(pegs[1])).toBeGreaterThan(0.3);
   expect(foot(0).distanceTo(pegs[0])).toBeLessThan(0.02);
+  // At a standstill the left one is down on the ground.
+  ride(0, true, 0);
+  expect(foot(0).y).toBeLessThan(0.2);
+  expect(foot(1).distanceTo(pegs[1])).toBeLessThan(0.02);
 });
 
 test('one bike is one mesh of a sane size, and a plain one is far smaller', () => {
@@ -362,8 +366,10 @@ test('built things are drawn exactly as wide, long and high as they are ridden',
       const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
       const top = lift + high + rise * (z / long + 0.5);
       if (!tall) expect(y).toBeLessThan(top + 0.002);
-      expect(Math.abs(x)).toBeLessThan(wide / 2 + 0.04);
-      expect(Math.abs(z)).toBeLessThan(long / 2 + 0.05);
+      // The ledge over the shops and the cornice stand out a little, above anyone's head.
+      const out = tall && y > 3 ? 0.2 : 0;
+      expect(Math.abs(x)).toBeLessThan(wide / 2 + 0.04 + out);
+      expect(Math.abs(z)).toBeLessThan(long / 2 + 0.05 + out);
       if (Math.abs(y - top) < 0.002 && Math.abs(Math.abs(x) - wide / 2) < 0.002 && Math.abs(Math.abs(z) - long / 2) < 0.002) corners.add(`${Math.sign(x)}${Math.sign(z)}`);
     }
     if (p.kind !== 'car') expect(corners.size).toBe(4);

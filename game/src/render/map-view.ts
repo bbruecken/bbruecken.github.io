@@ -59,6 +59,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   if (shafts) scene.add(shafts.mesh);
   scene.add(terrain.group, backdrop.group, props.group, wreckage.group, flora.group, sky.mesh);
 
+  const extras = backdrop.group.children.filter((o) => o.userData.extra);
   const middle = new Vector3((maps.region.x0 + maps.region.x1) / 2, 0, (maps.region.z0 + maps.region.z1) / 2);
   terrain.view(middle, 100);
   props.view(middle, 100);
@@ -79,6 +80,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       props.view(eye, q.detail);
       flora.update(eye, ahead, q.flora);
       if (shafts) shafts.mesh.visible = q.extras;
+      for (const o of extras) o.visible = q.extras;
     },
     finish: sky.finish,
     dispose() {

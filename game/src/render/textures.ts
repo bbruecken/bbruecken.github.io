@@ -88,28 +88,31 @@ export function dirtTextures(): DirtTextures {
       ], (y * n + x) * 4);
     }
 
-  // Ruts: a few dozen wandering tyre lines, thickest in the middle of the track.
+  // Ruts: a dozen deep ones a tyre wide, crumbling at the sides, among many shallow passes.
   const rut = new Float32Array(n * n), tread = new Float32Array(n * n);
-  for (let k = 0; k < 34; k++) {
+  for (let k = 0; k < 30; k++) {
     const h = (s: number) => hash2(k, s, 77);
-    const spreadOut = k < 14 ? 0.11 : 0.36;
+    const main = k < 11, spreadOut = main ? 0.15 : 0.36;
     const base = 0.5 + (h(1) + h(2) + h(3) - 1.5) * 0.667 * 2 * spreadOut;
-    const deep = 0.35 + 0.65 * h(4), wide = 2.6 + 2.6 * h(5);
-    const from = h(6), length = k < 6 ? 1 : 0.25 + 0.5 * h(7);
+    const deep = main ? 0.6 + 0.4 * h(4) : 0.2 + 0.28 * h(4), wide = main ? 4.6 + 3.2 * h(5) : 3 + 2 * h(5);
+    const from = h(6), length = k < 4 ? 1 : (main ? 0.35 : 0.2) + 0.45 * h(7);
     for (let y = 0; y < n; y++) {
       const v = y / n;
       const along = (((v - from) % 1) + 1) % 1;
       if (along > length) continue;
-      const fade = length === 1 ? 1 : Math.min(1, Math.min(along, length - along) * 14);
+      const fade = length === 1 ? 1 : Math.min(1, Math.min(along, length - along) * 9);
       const cx = (base + 0.035 * Math.sin(Math.PI * 2 * (v * (1 + Math.floor(h(8) * 3)) + h(9)))
         + 0.012 * Math.sin(Math.PI * 2 * (v * (4 + Math.floor(h(10) * 4)) + h(11)))) * n;
-      for (let x = Math.floor(cx - wide * 3); x <= cx + wide * 3; x++) {
-        const i = y * n + (((x % n) + n) % n);
-        const d = (x - cx) / wide;
-        // A groove with a small ridge pushed up on either side.
-        const depth = fade * deep * (Math.exp(-d * d * 1.6) - 0.35 * Math.exp(-((Math.abs(d) - 1.8) ** 2) * 3));
+      // Deeper and shallower as it goes, never twice the same width.
+      const worn = 0.62 + 0.55 * noise2(v * 26, k, 13, 26), broad = wide * (0.8 + 0.45 * noise2(v * 40, k, 14, 40));
+      for (let x = Math.floor(cx - broad * 3); x <= cx + broad * 3; x++) {
+        const xx = ((x % n) + n) % n, i = y * n + xx;
+        const rough = loose[y * n + ((xx * 3) % n)]! - 0.8;
+        const d = (x + rough * 1.6 - cx) / broad;
+        // A flat floor, a steep wall, and what was pushed out lying in crumbs on either side.
+        const depth = fade * deep * worn * (Math.exp(-((d * d) ** 1.5) * 1.3) - (0.34 + 0.3 * rough) * Math.exp(-((Math.abs(d) - 1.75) ** 2) * 3));
         if (Math.abs(depth) > Math.abs(rut[i]!)) rut[i] = depth;
-        if (Math.abs(d) < 0.9) tread[i] = Math.max(tread[i]!, fade * deep);
+        if (Math.abs(d) < 0.85) tread[i] = Math.max(tread[i]!, fade * deep);
       }
     }
   }

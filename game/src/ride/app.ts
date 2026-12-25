@@ -47,15 +47,11 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed and you ride on; heavy ones cost speed, and can upset the bike, most on Pro and least on Training. Below a certain speed they hold, as before.',
-  'What you broke stays broken when you restart, and the pieces lie where they fell. The Start button, a race or another map sets it all up again.',
-  'A way through a broken fence is no shortcut: nothing counts until you are back where you left the track.',
-  'Breaking things leaves its marks on the bike, and you hear and feel what it was: wood, plastic, metal, straw or rubber.',
-  'New trees, bushes and cacti: real branches with gaps, moving in the wind, and pictures of the same trees far off.',
-  'New skies and distances: real clouds, hills, rock and a skyline on the horizon, and calmer, more natural colours.',
-  'Bikes bump into each other in multiplayer. Lean on someone and you both give way; a hard hit from the side or behind can put a rider down, soonest on Pro. The host can switch it off.',
-  'The rider comes off the bike in a crash, thrown the way it happened: over the bars, off the high side, sliding out on the low side, off the back, or into what you hit. The view follows the rider, and the restart waits up to 3 seconds. R or Share restarts at once, as before.',
-  'Falls look better: dust, mud, sparks and scrape marks where rider and bike slide, dirt on the rider, and a view that moves round trees and walls. Leaves in the way open up. You see it for other players too, and their bikes smoke after a heavy hit.',
+  'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tyre stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',
+  'What you broke stays broken when you restart. The Start button, a race or another map sets it all up again. A broken fence is no shortcut: nothing counts until you are back where you left the track.',
+  'A new look for every map: skies, distances, trees, ruts and meadows, spectators, city shops, and the rider.',
+  'Bikes bump into each other in multiplayer. A hard hit from the side or behind can put a rider down. The host can switch it off.',
+  'The rider comes off the bike in a crash, thrown the way it happened, and bikes show their damage.',
 ];
 
 export function startRide(root: HTMLElement): void {

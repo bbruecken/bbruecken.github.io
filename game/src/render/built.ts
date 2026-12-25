@@ -124,13 +124,34 @@ function building(k: SkinKit, w: Body, high: number, v: number): void {
   }
   top(k, w, 'roof', v === 4 ? 0xc6c3bb : 0xb4aea3, low ? 0.3 : 0.45, COPING, [true, true]);
   if (low) return;
-  // Out of a bike's reach: a wall round the roof, and what stands up there.
+  // Out of a bike's reach: a ledge over the shops and a cornice, a wall round the roof, and what stands up there.
+  const ring = (y: number, h: number, out: number, colour: number, k2 = 1) => {
+    k.skin('paint').color(colour, k2);
+    k.block([-x - out, y, -z - out], [x + out, y + h, -z]).block([-x - out, y, z], [x + out, y + h, z + out]).block([-x - out, y, -z], [-x, y + h, z]).block([x, y, -z], [x + out, y + h, z]);
+    // Seen from below.
+    k.color(colour, 0.35 * k2).face([-x - out, y, z + out], [-x - out, y, -z - out], [x + out, y, -z - out], [x + out, y, z + out]);
+  };
+  ring(first - 0.08, 0.2, 0.1, COPING, 0.8);
+  ring(high - 0.12, 0.3, 0.22, COPING, 0.85);
   k.skin('paint').color(0xd2cdc2);
   k.block([-x, high, -z], [x, high + 0.8, -z + 0.35]).block([-x, high, z - 0.35], [x, high + 0.8, z]).block([-x, high, -z], [-x + 0.35, high + 0.8, z]).block([x - 0.35, high, -z], [x, high + 0.8, z]);
-  for (let i = 0; i < 3; i++) {
-    const h = (n: number) => hash2(i + v * 7, Math.round(x * 13 + z * 5), n);
-    const [cx, cz, s] = [(h(1) - 0.5) * x * 1.2, (h(2) - 0.5) * z * 1.4, 0.9 + 1.3 * h(3)];
-    k.skin(i ? 'ribs' : 'concrete').color(i ? 0xb9bec2 : 0xb0aba0).block([cx - s, high, cz - s * 1.3], [cx + s, high + 1.1 + 1.6 * h(4), cz + s * 1.3]);
+  const h = (i: number, n: number) => hash2(i + v * 7, Math.round(x * 13 + z * 5), n);
+  // The head of the stairs, machines for air, and pipes between them.
+  for (let i = 0; i < 6; i++) {
+    const [cx, cz] = [(h(i, 1) - 0.5) * x * 1.4, (h(i, 2) - 0.5) * z * 1.6], s = i ? 0.5 + 0.7 * h(i, 3) : 1.5, tall = i ? 0.7 + 0.8 * h(i, 4) : 2.6;
+    k.skin(i ? 'ribs' : 'concrete').color(i % 2 ? 0xb9bec2 : 0xb0aba0).block([cx - s, high, cz - s * 1.3], [cx + s, high + tall, cz + s * 1.3]);
+    if (i % 2) k.skin('paint').color(0x3a3f44).bar([cx, high + tall, cz], [cx, high + tall + 0.12, cz], s * 0.62, s * 0.62, 10);
+    else if (i) k.skin('paint').color(0x8f959a).bar([cx, high + 0.35, cz], [cx * 0.3, high + 0.35, cz * 0.4], 0.12, 0.12, 6);
+  }
+  // Now and then a water tank on legs, or a mast.
+  const [tx, tz] = [(h(8, 1) - 0.5) * x, (h(8, 2) - 0.5) * z];
+  if (h(8, 3) < 0.45) {
+    k.skin('paint').color(0x4c5156);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) k.bar([tx + a, high, tz + b], [tx + a * 0.9, high + 2.2, tz + b * 0.9], 0.07, 0.07, 5, true);
+    k.skin('planks').color(0x9c7a58).bar([tx, high + 2.2, tz], [tx, high + 4.6, tz], 1.35, 1.3, 14).skin('paint').color(0x5b5148).bar([tx, high + 4.6, tz], [tx, high + 5.4, tz], 1.42, 0.05, 14);
+  } else {
+    k.skin('paint').color(0x9aa0a5).bar([tx, high, tz], [tx, high + 5.5, tz], 0.06, 0.03, 5, true);
+    for (const y of [3.4, 4.2, 5]) k.bar([tx - 0.7, high + y, tz], [tx + 0.7, high + y, tz], 0.02, 0.02, 4, true);
   }
 }
 

@@ -84,6 +84,13 @@ export function decalSheet(l: Livery): Texture {
   text(number, H * 1.5, 180, 150, 200, light ? '#121315' : '#ffffff', light ? undefined : '#101113');
   c.restore();
 
+  // Its front, below that: the maker's name and a small number over a thin line.
+  const ink = light ? '#121315' : '#ffffff';
+  text('MOTO', H * 1.5, 424, 50, 150, ink, light ? undefined : '#101113');
+  c.fillStyle = css(l.trim);
+  c.fillRect(H * 1.5 - 70, 456, 140, 5);
+  text(number, H * 1.5 + 74, 486, 34, 60, ink);
+
   const t = new CanvasTexture(canvas);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
