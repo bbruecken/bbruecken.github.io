@@ -132,7 +132,7 @@ const ZERO = new Vector3(), UP = new Vector3(0, 1, 0), FRONT = new Vector3(0, 0,
 // Scratch, so that a frame makes no garbage.
 const hipMid = new Vector3(), chestMid = new Vector3(), lean = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
 const spine = new Vector3(), pull = new Vector3(), hint = new Vector3(), joint = new Vector3(), end = new Vector3();
-const q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
+const qTwist = new Quaternion(), q = new Quaternion(), q2 = new Quaternion(), qSpine = new Quaternion(), grips = [new Vector3(), new Vector3()] as const;
 const ankles = [new Vector3(), new Vector3()] as const;
 const legs = [0, 0];
 const limp = Array.from({ length: JOINT.count }, () => new Vector3());
@@ -143,6 +143,13 @@ const fade = (from: number, to: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
+
+/** How far `limb` is turned about its own length against `body`, rad. */
+function twistOf(body: Quaternion, limb: Quaternion): number {
+  qTwist.copy(body).invert().multiply(limb);
+  const t = 2 * Math.atan2(qTwist.y, qTwist.w);
+  return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t;
+}
 
 export class BikeModel {
   readonly root = new Group();
@@ -166,6 +173,10 @@ export class BikeModel {
   private stand = 0;
   private corner = 0;
   private bumpy = 0;
+  /** Which way the inside of each limb looked last in a fall, arms then legs, and when. */
+  private inside = [0, 1, 2, 3].map(() => new Vector3());
+  private wound = [0, 0, 0, 0];
+  private fellFor = -1;
   private lastFront = 0;
   private lastRear = 0;
 
@@ -463,35 +474,91 @@ export class BikeModel {
       out.setFromRotationMatrix(turned.makeBasis(left, high, front));
     };
     const hips = B[R.hips]!, chest = B[R.chest]!, head = B[R.head]!;
+    const since = time - this.fellFor, fresh = !(since >= 0 && since < 0.12);
+    this.fellFor = time;
+    if (fresh) this.wound.fill(0);
     hips.position.copy(L[JOINT.hip]!).add(L[JOINT.hip + 1]!).multiplyScalar(0.5);
     turn(L[JOINT.hip]!, L[JOINT.hip + 1]!, a.copy(waist).sub(hips.position), hips.quaternion);
     chest.position.copy(waist);
     b.copy(L[JOINT.shoulder]!).add(L[JOINT.shoulder + 1]!).multiplyScalar(0.5);
     turn(L[JOINT.shoulder]!, L[JOINT.shoulder + 1]!, a.copy(b).sub(waist), chest.quaternion);
+    // A back only twists so far: the rest of the turn is taken by the hips.
+    const twisted = twistOf(hips.quaternion, chest.quaternion), over = Math.abs(twisted) - 0.6;
+    if (over > 0) hips.quaternion.multiply(q2.setFromAxisAngle(UP, Math.sign(twisted) * over * 0.6));
     head.position.set(0, REST.neck[1] - REST.chest[1] + 0.015, 0.012).applyQuaternion(chest.quaternion).add(waist);
     turn(L[JOINT.shoulder]!, L[JOINT.shoulder + 1]!, a.copy(L[JOINT.head]!).sub(head.position), head.quaternion);
-    // Lying still a while: the head comes up for a look round.
-    if (still > 0.5) head.quaternion.multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.3 * fade(0.5, 1.1, still)));
+    if (still > 0.2) {
+      // Lying still: breathing, and the head comes up off the ground, whichever way that is, for a look round.
+      const wake = fade(0.2, 1, still);
+      c.copy(UP).applyQuaternion(inverse);
+      a.copy(UP).applyQuaternion(head.quaternion);
+      b.crossVectors(a, c);
+      if (b.lengthSq() > 1e-4) head.quaternion.premultiply(q2.setFromAxisAngle(b.normalize(), 0.32 * wake * Math.min(1, a.angleTo(c))));
+      head.quaternion.multiply(q2.setFromAxisAngle(UP, 0.3 * wake * Math.sin((still - 0.2) * 1.9)));
+      chest.quaternion.multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.022 * wake * Math.sin(still * 4.2)));
+    }
 
     for (const side of [0, 1] as const) {
       const shoulder = L[JOINT.shoulder + side]!, elbow = L[JOINT.elbow + side]!, wrist = L[JOINT.hand + side]!;
       const hip = L[JOINT.hip + side]!, knee = L[JOINT.knee + side]!, ankle = L[JOINT.foot + side]!;
-      // Which way the inside of a bent limb looks; a straight one goes by the body.
-      const inside = (s: Vector3, m: Vector3, e: Vector3, way: number, body: Quaternion) =>
-        c.copy(s).add(e).multiplyScalar(0.5).sub(m).multiplyScalar(way * 8).add(front.copy(FRONT).applyQuaternion(body).multiplyScalar(0.25));
-      inside(shoulder, elbow, wrist, 1, chest.quaternion);
-      this.limb(R.upperArm + side, shoulder, elbow, c, elbow.distanceTo(shoulder) / ARM[0]);
+      this.fold(side, shoulder, elbow, wrist, 1, chest.quaternion, fresh ? -1 : since);
+      this.roll(side, R.upperArm + side, chest.quaternion, shoulder, elbow, ARM[0]);
       this.limb(R.foreArm + side, elbow, wrist, c, wrist.distanceTo(elbow) / ARM[1]);
       const hand = B[R.hand + side]!;
       hand.position.copy(wrist);
       face(b.copy(wrist).sub(elbow), high.copy(c).negate(), hand.quaternion);
-      inside(hip, knee, ankle, -1, hips.quaternion);
-      this.limb(R.thigh + side, hip, knee, c, knee.distanceTo(hip) / LEG[0]);
+      this.fold(2 + side, hip, knee, ankle, -1, hips.quaternion, fresh ? -1 : since);
+      this.roll(2 + side, R.thigh + side, hips.quaternion, hip, knee, LEG[0]);
       this.limb(R.shin + side, knee, ankle, c, ankle.distanceTo(knee) / LEG[1]);
       const foot = B[R.foot + side]!;
       foot.position.copy(ankle);
-      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.45));
+      // Feet move a little when the rider comes to.
+      const stir = still > 0.4 ? 0.12 * fade(0.4, 0.9, still) * Math.sin(still * 3.1 + side * 2) : 0;
+      foot.quaternion.copy(B[R.shin + side]!.quaternion).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.45 + stir));
     }
+  }
+
+  /**
+   * Leaves in `c` which way the front of a limb looks: by its bend, or when it is all but straight by the
+   * body that carries it. It comes round to that in the time since the last frame, so that a leg
+   * that goes straight and bends again does not spin; `since` below 0 starts anew.
+   */
+  private fold(limb: number, from: Vector3, middle: Vector3, to: Vector3, way: number, body: Quaternion, since: number): void {
+    b.copy(middle).sub(from).normalize();
+    // The body's front, swung with the limb.
+    front.copy(FRONT).applyQuaternion(body);
+    a.set(0, -1, 0).applyQuaternion(body);
+    front.applyQuaternion(q2.setFromUnitVectors(a, b));
+    c.copy(from).add(to).multiplyScalar(0.5).sub(middle).multiplyScalar(way * 8);
+    // Square to the line from end to end, so that it serves both halves however far they are folded.
+    b.copy(to).sub(from).normalize();
+    c.addScaledVector(b, -c.dot(b));
+    const bent = Math.min(1, c.length());
+    c.addScaledVector(front, 0.3 * (1 - bent) + 0.02).normalize();
+    // Kept in the world's axes: the bike turns on its own.
+    const kept = this.inside[limb]!;
+    q2.copy(inverse).invert();
+    if (since < 0) kept.copy(c).applyQuaternion(q2);
+    else {
+      a.copy(c).applyQuaternion(q2);
+      kept.addScaledVector(a.sub(kept), 1 - Math.exp(-since * (5 + 45 * bent * bent)));
+      if (kept.lengthSq() < 0.01) kept.copy(c).applyQuaternion(q2);
+      kept.normalize();
+    }
+    c.copy(kept).applyQuaternion(inverse);
+  }
+
+  /** The upper half of a limb takes half of the turn between body and lower half, so that no sleeve is wrung at one end. */
+  private roll(limb: number, bone: number, body: Quaternion, from: Vector3, to: Vector3, length: number): void {
+    this.limb(bone, from, to, c, from.distanceTo(to) / length);
+    const o = this.bones[bone]!;
+    // Past half way round it goes on the way it was turning, not back the other.
+    const last = this.wound[limb]!;
+    let t = twistOf(body, o.quaternion);
+    if (Math.abs(last) > 2 && t * last < 0) t += Math.sign(last) * 2 * Math.PI;
+    if (Math.abs(t) > 4.4) t -= Math.sign(t) * 2 * Math.PI;
+    this.wound[limb] = t;
+    o.quaternion.multiply(q2.setFromAxisAngle(UP, -0.5 * t));
   }
 
   private limb(bone: number, from: Vector3, to: Vector3, front: Vector3, stretch: number): void {

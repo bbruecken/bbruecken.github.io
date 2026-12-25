@@ -14,6 +14,7 @@ import { rotate, wrapAngle } from '../sim/math.ts';
 import { createEmitter, shade, type Stream, type Tones, type WheelInput } from './roost.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
+import { createTumbleDust, newTrail, type Trail } from './tumble-dust.ts';
 import { under } from './under.ts';
 
 const POOL = 1100;
@@ -159,10 +160,11 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         float side = abs(vAt.y);
         // The print of the knobs: rows in the middle, set back at the shoulders.
         float row = fract(vAt.x * 17.0 + step(0.45, side) * 0.5);
-        float knob = smoothstep(0.1, 0.25, row) * (1.0 - smoothstep(0.6, 0.75, row));
+        float knob = vAt.x < 0.0 ? 0.5 + 0.28 * sin(vAt.y * 9.0 + 1.3 * sin(vAt.x * 2.1)) + 0.22 * sin(vAt.y * 23.0 + 2.0 * sin(vAt.x * 1.3)) : smoothstep(0.1, 0.25, row) * (1.0 - smoothstep(0.6, 0.75, row));
         knob = mix(knob, 0.6, smoothstep(0.006, 0.03, fwidth(vAt.x)));
-        float edge = 1.0 - smoothstep(0.75, 1.0, side);
-        float ridge = smoothstep(0.7, 0.85, side) * (1.0 - smoothstep(0.88, 1.0, side));
+        // A scrape is streaks that fade out sideways.
+        float edge = 1.0 - smoothstep(vAt.x < 0.0 ? 0.2 : 0.75, 1.0, side);
+        float ridge = step(0.0, vAt.x) * smoothstep(0.7, 0.85, side) * (1.0 - smoothstep(0.88, 1.0, side));
         vec3 c = vTint * mix(1.0, 3.0, ridge) * (uSunLight * 0.35 + uSkyLight * 0.7) * 0.3183;
         gl_FragColor = vec4(c, vAlpha * (edge * (0.45 + 0.55 * knob) + ridge * 0.35));
         #include <tonemapping_fragment>
@@ -188,7 +190,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
   let colours = tones;
   const paint = new Color();
 
-  function spawn(s: Stream, x: number, y: number, z: number, fx: number, fz: number, dt: number): void {
+  function spawn(s: Stream, x: number, y: number, z: number, fx: number, fz: number, dt: number, glow = 1): void {
     const i = next;
     next = (next + 1) % POOL;
     const wobble = () => (random() - 0.5) * 2 * s.spread;
@@ -203,7 +205,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     position.setXYZ(i, x + (random() - 0.5) * 0.14 + velocity[i * 3]! * ahead, y + 0.05,
       z + (random() - 0.5) * 0.14 + velocity[i * 3 + 2]! * ahead);
     const c = random() < 0.3 ? s.speck : s.colour;
-    paint.setHex(c).multiplyScalar(0.8 + 0.4 * random());
+    paint.setHex(c).multiplyScalar((0.8 + 0.4 * random()) * glow);
     colour.setXYZ(i, paint.r, paint.g, paint.b);
     age[i] = 0;
     life[i] = s.life * (0.6 + 0.8 * random());
@@ -252,6 +254,49 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     position.needsUpdate = colour.needsUpdate = look.needsUpdate = true;
   }
 
+  /** One more piece of a track: `x`, `z` is where it has come to. `way` -1 marks a scrape, not a print. */
+  function lay(t: Trail, x: number, z: number, ground: Ground, dark: number, tint: number, wide: number, way: number): void {
+    if (dark < 0.08) {
+      t.on = false;
+      return;
+    }
+    const dx = x - t.x, dz = z - t.z, length = Math.hypot(dx, dz);
+    if (t.on && length < 0.3) return;
+    if (!t.on || length > 2.5) {
+      // The first point only starts the track.
+      t.on = true;
+      t.x = t.lx = t.rx = x;
+      t.z = t.lz = t.rz = z;
+      if (way < 0) t.far = -0.01;
+      return;
+    }
+    const wx = (-dz / length) * wide, wz = (dx / length) * wide;
+    const first = t.lx === t.rx && t.lz === t.rz;
+    const v = nextMark * 4;
+    paint.setHex(tint);
+    const level = ground.height(x, z);
+    const corner = (n: number, px: number, pz: number, far: number, side: number) => {
+      // Half a tyre over the edge of a ledge: the track stays up there.
+      const h = ground.height(px, pz);
+      markAt.setXYZ(v + n, px, (Math.abs(h - level) > 0.25 ? level : h) + 0.012, pz);
+      markInfo.setXYZW(v + n, now, dark, far, side);
+      markTint.setXYZ(v + n, paint.r, paint.g, paint.b);
+    };
+    corner(0, first ? t.x + wx : t.lx, first ? t.z + wz : t.lz, t.far, 1);
+    corner(1, first ? t.x - wx : t.rx, first ? t.z - wz : t.rz, t.far, -1);
+    t.far += length * way;
+    corner(2, x + wx, z + wz, t.far, 1);
+    corner(3, x - wx, z - wz, t.far, -1);
+    t.x = x;
+    t.z = z;
+    t.lx = x + wx;
+    t.lz = z + wz;
+    t.rx = x - wx;
+    t.rz = z - wz;
+    if (marksFrom < 0) marksFrom = nextMark;
+    nextMark = (nextMark + 1) % MARKS;
+  }
+
   /** What one bike throws up and leaves behind it. */
   function createSource() {
     const emitters = [createEmitter(colours, 0.55), createEmitter(colours)] as const;
@@ -259,50 +304,12 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     const inputs = [wheel(), wheel()] as const;
     const owed = [[0, 0], [0, 0]];
     /** Last point of each track, its two edges, and how far along it is. */
-    const trail = [0, 1].map(() => ({ on: false, x: 0, z: 0, lx: 0, lz: 0, rx: 0, rz: 0, far: 0 }));
+    const trail = [newTrail(), newTrail()];
     /** Where each wheel last pressed into the ground. */
     const rolled = [0, 1].map(() => ({ on: false, x: 0, z: 0 }));
     const shown = [0, 0];
     let aloft = 0, falling = 0;
     const puff: Stream = { rate: 0, back: 0, right: 0, up: 0, spread: 0.6, size: 0.4, grow: 1, life: 1, gravity: 0.3, drag: 2.4, alpha: 0.4, soft: 1, colour: 0, speck: 0 };
-
-    function lay(end: number, x: number, z: number, ground: Ground, dark: number, surface: Surface): void {
-      const t = trail[end]!;
-      if (dark < 0.08) {
-        t.on = false;
-        return;
-      }
-      const dx = x - t.x, dz = z - t.z, length = Math.hypot(dx, dz);
-      if (t.on && length < 0.3) return;
-      if (!t.on || length > 2.5) {
-        // The first point only starts the track.
-        t.on = true;
-        t.x = t.lx = t.rx = x;
-        t.z = t.lz = t.rz = z;
-        return;
-      }
-      const wide = end ? 0.068 : 0.052;
-      const wx = (-dz / length) * wide, wz = (dx / length) * wide;
-      const first = t.lx === t.rx && t.lz === t.rz;
-      const v = nextMark * 4;
-      paint.setHex(shade(colours[surface], 0.52));
-      const level = ground.height(x, z);
-      const corner = (n: number, px: number, pz: number, far: number, side: number) => {
-        // Half a tyre over the edge of a ledge: the track stays up there.
-        const h = ground.height(px, pz);
-        markAt.setXYZ(v + n, px, (Math.abs(h - level) > 0.25 ? level : h) + 0.012, pz);
-        markInfo.setXYZW(v + n, now, dark, far, side);
-        markTint.setXYZ(v + n, paint.r, paint.g, paint.b);
-      };
-      corner(0, first ? t.x + wx : t.lx, first ? t.z + wz : t.lz, t.far, 1);
-      corner(1, first ? t.x - wx : t.rx, first ? t.z - wz : t.rz, t.far, -1);
-      t.far += length;
-      corner(2, x + wx, z + wz, t.far, 1);
-      corner(3, x - wx, z - wz, t.far, -1);
-      Object.assign(t, { x, z, lx: x + wx, lz: z + wz, rx: x - wx, rz: z - wz });
-      if (marksFrom < 0) marksFrom = nextMark;
-      nextMark = (nextMark + 1) % MARKS;
-    }
 
     const source = {
       shown,
@@ -365,7 +372,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
             owed[end]![k] = n;
           }
           const print = PRINT[input.surface] * Math.min(1, 0.4 + Math.abs(speed) / 6) * (Math.abs(speed) > 0.5 ? 1 : 0);
-          lay(end, x, cz, ground, input.grounded ? Math.max(print, e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0) : 0, input.surface);
+          lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, e.intensity > 0.05 ? 0.2 + 0.6 * e.intensity : 0) : 0,
+            shade(colours[input.surface], 0.52), end ? 0.068 : 0.052, 1);
         }
         const down = b.grounded[0] || b.grounded[1];
         if (!down) {
@@ -461,6 +469,12 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       fumes.alpha = (electric ? 0.55 : 0.5) * (0.35 + 0.65 * much);
       for (smoking += (8 + 24 * much) * share * dt; smoking >= 1; smoking--) spawn(fumes, at.x, at.y, at.z, 0, 1, dt);
     },
+    /** For one who may fall: what body and bike throw up as they strike and slide. */
+    faller: () => createTumbleDust({
+      random, spawn, tones: () => colours, scrape: (t, x, z, ground, dark, tint, wide) => lay(t, x, z, ground, dark, tint, wide, -1),
+    }),
+    /** How much of the spray is drawn, 0 to 1. */
+    get much() { return group.visible ? share : 0; },
     /** Another rider's spray, sharing the same pools. */
     join() {
       const s = createSource();

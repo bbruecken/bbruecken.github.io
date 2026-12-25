@@ -73,22 +73,31 @@ export class Mud {
   }
 
   private put(share: Record<Zone, number>, surface: Surface, much: number): void {
-    const d = DIRT[surface], tone = this.tones[surface];
-    for (let i = 0; i < N; i++) {
-      const at = i * 4 + 3, had = this.cover[at]!;
-      const room = d.most - had;
-      const got = room > 0 ? room * (1 - Math.exp(-much * d.sticks * share[ZONES[i]!])) : 0;
-      // A little of the new always shows on top of the old.
-      const fresh = Math.min(1, (got + 0.12 * much * d.sticks * share[ZONES[i]!]) / Math.max(0.02, had + got));
-      if (!(fresh > 0)) continue;
-      this.cover[at] = had + got;
-      for (let c = 0; c < 3; c++) {
-        const to = ((tone >> (16 - c * 8)) & 255) / 255;
-        const k = i * 4 + c;
-        this.cover[k] = had === 0 ? to : this.cover[k]! + (to - this.cover[k]!) * fresh;
-      }
-      this.wet[i] = this.wet[i]! + (d.wet - this.wet[i]!) * fresh;
+    const d = DIRT[surface];
+    for (let i = 0; i < N; i++) this.lay(i, surface, much * d.sticks * share[ZONES[i]!], d.most);
+  }
+
+  private lay(i: number, surface: Surface, much: number, most: number): void {
+    const tone = this.tones[surface], at = i * 4 + 3, had = this.cover[at]!;
+    const room = most - had;
+    const got = room > 0 ? room * (1 - Math.exp(-much)) : 0;
+    // A little of the new always shows on top of the old.
+    const fresh = Math.min(1, (got + 0.12 * much) / Math.max(0.02, had + got));
+    if (!(fresh > 0)) return;
+    this.cover[at] = had + got;
+    for (let c = 0; c < 3; c++) {
+      const to = ((tone >> (16 - c * 8)) & 255) / 255;
+      const k = i * 4 + c;
+      this.cover[k] = had === 0 ? to : this.cover[k]! + (to - this.cover[k]!) * fresh;
     }
+    this.wet[i] = this.wet[i]! + (DIRT[surface].wet - this.wet[i]!) * fresh;
+  }
+
+  /** Rubbed straight into one part by sliding along on it: `much` of 1 is about a second of that. */
+  rub(zone: Zone, surface: Surface, much: number): void {
+    // Under grass there is earth.
+    const from = surface === 'grass' ? 'loam' : surface, d = DIRT[from];
+    this.lay(ZONES.indexOf(zone), from, much * (0.3 + 0.7 * d.sticks), surface === 'concrete' ? 0.15 : surface === 'grass' ? 0.34 : Math.max(0.42, d.most * 0.8));
   }
 
   update(m: MudInput, dt: number): void {

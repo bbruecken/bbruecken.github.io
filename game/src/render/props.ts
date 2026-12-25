@@ -308,12 +308,19 @@ export function createProps(map: MapDef, look: Look, shared: Shared, scenery: Sc
       transformed.xz += gust * 0.016 * position.y * ( sin( uTime * vec2( 1.3, 1.0 ) + home.x + position.y * 0.3 ) + vec2( 0.8, 0.3 ) );
       transformed += gust * 0.035 * length( position.xz ) * sin( uTime * vec3( 4.1, 5.3, 4.7 ) + position.zxy * 3.1 + home.z );`]],
     fragment: [
+      ['#include <map_fragment>', `if ( uClear.w > 0.0 ) {
+        // A hole in the leaves between the camera and a rider lying behind them.
+        vec3 to = uClear.xyz - cameraPosition, from = vWorld - cameraPosition;
+        float t = clamp( dot( from, to ) / dot( to, to ), 0.0, 1.0 );
+        if ( length( from - to * t ) < uClear.w * ( 1.25 + 0.5 * texture2D( uDetail, vWorld.xy * 0.7 + vWorld.z * 0.4 ).b ) ) discard;
+      }
+      $&`],
       // Leaves let light through: shaded from the shape of the crown, never from the card's back.
       ['#include <normal_fragment_begin>', '$&\nnormal = normalize( vNormal );'],
       ['#include <lights_fragment_end>', `$&
         reflectedLight.directDiffuse += diffuseColor.rgb * 0.05 * pow( towardsSun(), 3.0 ) * vec3( 1.0, 0.95, 0.5 ) * 4.0;`],
     ],
-    fragmentHead: 'float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }',
+    fragmentHead: 'uniform vec4 uClear; float towardsSun() { return max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) ); }',
   }));
 
   const at = (p: Prop, m = new Matrix4()) => m.compose(

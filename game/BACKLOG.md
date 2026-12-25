@@ -8,4 +8,3 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
   pushed by a bike riding into it. Feel and knock-down speeds (`BUMP` in `src/sim/bump.ts`) want real riders.
 - **Engine sounds of other riders.**
 - **Glow and deeper shading** (bloom, ambient occlusion), once High has frame time to spare.
-- **Smoke on other riders' bikes** after a heavy crash (their marks and bends show already).

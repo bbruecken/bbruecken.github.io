@@ -36,6 +36,7 @@ export class RideScene {
   private respawns = -1;
   private shared = createShared();
   readonly roost = createRoost(undefined, this.shared);
+  private scrapes = this.roost.faller();
   private others = createRiders(this.shared, this.roost);
   private remote: readonly RemoteRider[] = [];
   private feel = createFeel();
@@ -173,6 +174,7 @@ export class RideScene {
       bike: fallen ? machine : null,
     }, ground, dt, snap);
     const { eye, target } = this.chase;
+    this.shared.uClear.value.set(position.x, position.y + 0.2, position.z, fallen ? Math.min(1, fallen.time / 0.4) : 0);
 
     if (snap) {
       this.roost.lift();
@@ -229,6 +231,8 @@ export class RideScene {
     this.roost.update(session, this.map.ground, dt);
     const bike = this.fit(session);
     soil(bike, this.roost.main, dt);
+    const { fallen, orientation } = session.sim.view;
+    this.scrapes.step(fallen ? { joints: fallen.joints, origin: session.current.origin, orientation } : null, this.map.ground, dt, this.roost.much, bike.mud);
     const smoke = session.damage.get('smoke');
     if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }

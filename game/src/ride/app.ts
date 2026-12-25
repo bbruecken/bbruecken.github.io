@@ -50,6 +50,7 @@ const CHANGES = [
   'Bikes bump into each other in multiplayer. Lean on someone and you both give way; a hard hit from the side or behind can put a rider down, soonest on Pro. The host can switch it off.',
   'Race gaps are right again after a rider has been put back.',
   'The rider comes off the bike in a crash, thrown the way it happened: over the bars, off the high side, sliding out on the low side, off the back, or into what you hit. The view follows the rider, and the restart waits up to 3 seconds. R or Share restarts at once, as before.',
+  'Falls look better: dust, mud, sparks and scrape marks where rider and bike slide, dirt on the rider, and a view that moves round trees and walls. Leaves in the way open up. You see it for other players too, and their bikes smoke after a heavy hit.',
   'More grip in every mode and on every surface, most of all in corners: you can turn sharper at speed.',
 ];
 

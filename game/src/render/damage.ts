@@ -175,7 +175,7 @@ export class Damage {
     if (up > (grounded ? 0.2 : 0.5) || dy < -0.3) return;
     const speed = Math.sqrt(v.x * v.x + v.z * v.z);
     if (speed < 0.8) return;
-    const rub = Math.min(12, speed) * dt * 0.05;
+    const rub = Math.min(12, speed) * dt * 0.045;
     // The bike's left is this far down.
     const low = -2 * (q.x * q.y + q.w * q.z);
     this.wear('left', rub * Math.max(0, low));

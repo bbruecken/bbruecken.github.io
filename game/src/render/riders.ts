@@ -14,6 +14,7 @@ import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
 import type { Livery } from './decals.ts';
 import type { Roost, SprayBody, SpraySource } from './roost-layer.ts';
+import type { TumbleDust } from './tumble-dust.ts';
 import { under } from './under.ts';
 import type { Shared } from './shade.ts';
 
@@ -96,6 +97,7 @@ interface Other {
   respawns: number;
   seen: number;
   tumble: Tumble;
+  scrapes: TumbleDust;
 }
 
 /**
@@ -149,7 +151,7 @@ export interface RidersView {
   dispose(): void;
 }
 
-const up = new Vector3(0, 1, 0), lie = new Vector3(), turn = new Quaternion(), about = new Quaternion();
+const hot = new Vector3(), up = new Vector3(0, 1, 0), lie = new Vector3(), turn = new Quaternion(), about = new Quaternion();
 
 export function createRiders(shared: Shared, roost: Roost): RidersView {
   const group = new Group();
@@ -182,7 +184,7 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
   const make = (r: RemoteRider, key: string): Other => {
     const o: Other = {
       spec: r.spec, key, looks: '', model: new BikeModel(geometryOf(r.spec), shared), sag: sagOf(r.spec), tag: nameTag(r.name, r.colour),
-      shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame, tumble: new Tumble(),
+      shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame, tumble: new Tumble(), scrapes: roost.faller(),
     };
     o.model.mud.use(roost.tones);
     group.add(o.model.root, o.tag, o.shadow);
@@ -259,6 +261,10 @@ export function createRiders(shared: Shared, roost: Roost): RidersView {
           body.crashed = s.crashed;
           o.spray.step(body, ground, dt, !roost.on || away > SPRAY * detail ? 0 : away < 25 ? 0.5 : 0.25);
           soil(o.model, o.spray, dt);
+          const near = away < SPRAY * detail;
+          o.scrapes.step(fallen ? { joints: fallen.joints, origin, orientation: s.orientation } : null, ground, dt, near ? roost.much * (away < 25 ? 0.7 : 0.35) : 0, o.model.mud);
+          const smoke = o.model.damage.get('smoke');
+          if (smoke > 0 && near) roost.smoke(o.model.hot(hot), smoke, spec.powertrain.kind === 'electric', dt);
         }
 
         o.tag.position.set(s.position.x, s.position.y + 1.2 + 0.022 * Math.min(away, 45), s.position.z);
