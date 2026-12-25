@@ -63,9 +63,9 @@ export class ChaseCamera {
     else if (s.settled) wanted = Math.atan2(s.forward.x, s.forward.z);
     const fallen = s.bike ?? null;
     const ease = (rate: number) => (snap ? 1 : 1 - Math.exp(-dt * rate));
-    this.heading = wrap(this.heading + wrap(wanted - this.heading) * ease(fallen ? 1.5 : 3.5));
+    this.heading = wrap(this.heading + wrap(wanted - this.heading) * ease(fallen ? 1.5 : 3.1));
     this.distance += (4.8 + Math.min(speed, 35) * 0.07 + (fallen ? 0.7 : 0) - this.distance) * ease(2);
-    this.level += (s.position.y - this.level) * ease(9);
+    this.level += (s.position.y - this.level) * ease(7);
 
     this.nearer = s.back ?? 0;
     this.rise = s.rise ?? 0;

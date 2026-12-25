@@ -66,15 +66,15 @@ export function createFeel() {
       const on = v > 1.5 && m.grounded ? 1 / v : 0;
       const along = clamp(((ax * x + az * z) * on) / G, -1.5, 1.5), left = clamp(((ax * z - az * x) * on) / G, -2, 2);
       speed = jump ? v : speed + (v - speed) * ease(2.6);
-      gas += (along - gas) * ease(5);
-      side += (left - side) * ease(6);
-      turn += (clamp(left * G * on, -2.5, 2.5) - turn) * ease(5);
+      gas += (along - gas) * ease(3.5);
+      side += (left - side) * ease(3.8);
+      turn += (clamp(left * G * on, -2.5, 2.5) - turn) * ease(3.2);
 
       const rush = rushAt(speed);
       out.rush = rush * Math.min(1.25, k);
       out.widen = Math.min(27, k * (17.5 * rush + 2 * clamp(gas, -0.7, 0.7) * Math.min(1, rush * 2)));
-      out.bank = clamp(side * 0.085 * (1 + 0.25 * (m.poised ?? 0)), -0.14, 0.14) * k * clamp(speed / 8, 0, 1);
-      out.swing = clamp(turn * 1.15, -1.5, 1.5) * k * clamp(speed / 6, 0, 1);
+      out.bank = clamp(side * 0.062 * (1 + 0.25 * (m.poised ?? 0)), -0.105, 0.105) * k * clamp(speed / 8, 0, 1);
+      out.swing = clamp(turn * 0.8, -1.05, 1.05) * k * clamp(speed / 6, 0, 1);
       // Falls back on hard gas, comes up close on the brakes.
       out.back = k * (-0.25 - 1.4 * Math.min(1, rush) + clamp(gas * 0.5, -0.45, 0.4));
       out.rise = -k * (0.08 + 0.24 * Math.min(1, rush));
@@ -90,7 +90,7 @@ export function createFeel() {
       // At speed over rough ground the view hums a little: a few millimetres, never enough to blur a line.
       clock += dt;
       shiver += (Math.min(1, m.rough + 0.25 * k * (m.grounded ? 1 : 0)) * Math.min(1, rush) - shiver) * ease(4);
-      const hum = options.shake ? shiver * (1 + 0.4 * k) : 0;
+      const hum = options.shake ? 0.6 * shiver * (1 + 0.4 * k) : 0;
       out.drop = -0.07 * heavy * ring + 0.007 * hum * (Math.sin(clock * 47) + 0.6 * Math.sin(clock * 71 + 1));
       out.tilt = 0.011 * heavy * ring + 0.0011 * hum * Math.sin(clock * 59 + 2) + k * 0.02 * clamp(gas, -1, 0.4);
       return out;
