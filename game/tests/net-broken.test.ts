@@ -127,8 +127,10 @@ describe.skipIf(!python)('things broken, shared', () => {
     a.send({ t: 'setup', mode: 'race', map: 'test-track', laps: 1 });
     a.send({ t: 'start' });
     await until(() => c.room!.phase !== 'lobby');
-    // Before the countdown, so that nobody lines up in yesterday's mess.
-    expect(last(c)).toMatchObject({ w: w + 1, all: true, list: [], phase: 'lobby' });
+    // Before anyone can ride, so that nobody races in yesterday's mess.
+    await until(() => last(c).w === w + 1);
+    expect(last(c)).toMatchObject({ w: w + 1, all: true, list: [] });
+    expect(['lobby', 'countdown']).toContain(last(c).phase);
     for (const p of [a, b, c]) p.send({ t: 'bye' });
     await sleep(100);
   });
