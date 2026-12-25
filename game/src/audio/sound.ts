@@ -4,10 +4,12 @@
  * and `blocked` says when none of that has worked yet.
  */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
+import type { RemoteRider } from '../contracts/map.ts';
 import type { World } from '../sim/breaks.ts';
 import { createEars, type Blow } from '../sim/stuff.ts';
 import { createListener, voiceFor, type SoundState, type Voice } from './mapping.ts';
 import { createPasser } from './passing.ts';
+import { createOthers, type Ears } from './others.ts';
 import { createSynth, type Synth } from './synth.ts';
 
 export interface SoundSettings { volume: number; muted: boolean }
@@ -56,6 +58,7 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
   let { volume, muted } = settings;
   let ctx: AudioContext | null = null;
   let synth: Synth | null = null;
+  const others = createOthers((v) => synth!.other(v));
   const listener = createListener();
   const ears = createEars();
   const passing = createPasser();
@@ -113,6 +116,10 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
       const down = buttons?.some((b) => b > 0.5) ?? false;
       if (down && !padDown) wake();
       padDown = down;
+    },
+    /** The other riders' engines, once a frame; an empty list frees them all. */
+    riders(list: readonly RemoteRider[], ears: Ears): void {
+      if (synth) others.update(list, ears);
     },
     /**
      * Call once a frame. `null` is silence: paused, or a replay standing still.

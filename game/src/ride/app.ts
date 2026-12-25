@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: in multiplayer you hear the engines of riders near you, gas and electric, from the side they are on.',
   'NEW: in a wheelie you can ride up and over low things: planters, benches, crates, low walls, even cars if the front wheel is high enough.',
   'NEW: hit something solid and the bike falls over once instead of tumbling on the spot. Over something low, the rider flies on.',
   'NEW: Auto keeps the picture sharp: short stutters no longer lower it, and it recovers within seconds. Leaves, grass and dust right in front of the camera thin out.',
@@ -211,6 +212,8 @@ export function startRide(root: HTMLElement): void {
   const sendRides = (files: RideFiles) => uploader.add(files);
   const net = onlineUi(online, (who) => scene.setLivery(playerLivery(who)));
   let others = 0;
+  /** Those whose engines can be heard this frame. */
+  let audible: readonly RemoteRider[] = [];
   /** Sends this ride and draws the others. Does nothing in single player. */
   function onlineFrame(dt: number, menuOpen: boolean): void {
     session.progress.racing = online.racing;
@@ -223,6 +226,7 @@ export function startRide(root: HTMLElement): void {
     const riders: RemoteRider[] = online.active
       ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike, cut: session.progress.cut }, dt * 1000)
       : [];
+    audible = replay.active ? [] : riders;
     if (riders.length || others)
       scene.setRemote(replay.active ? [] : riders);
     if (riders.length || others) {
@@ -312,6 +316,7 @@ export function startRide(root: HTMLElement): void {
   const soundFrame = (src: Parameters<typeof sound.frame>[0], count: number, dt: number) => {
     sound.pad(connectedPad()?.buttons);
     sound.frame(src, count, dt);
+    sound.riders(audible, scene.ears(src?.sim.view.velocity));
     menuSound.update();
     sideSound.update();
   };

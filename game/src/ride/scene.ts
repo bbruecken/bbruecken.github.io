@@ -1,3 +1,4 @@
+import type { Ears } from '../audio/others.ts';
 /** Draws a ride or a replay on a map. It only reads what it is given. */
 import { Color, type Material, type Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
@@ -122,6 +123,12 @@ export class RideScene {
     this.view.dispose();
     this.renderer.renderLists.dispose();
     this.view = this.enter();
+  }
+
+  /** Where the camera hears from, for the other riders' engines; `going` is the followed bike's velocity. */
+  ears(going: { x: number; z: number } = { x: 0, z: 0 }): Ears {
+    const { position: p, matrixWorld: { elements: e } } = this.camera;
+    return { x: p.x, y: p.y, z: p.z, rightX: e[0]!, rightZ: e[2]!, vx: going.x, vz: going.z };
   }
 
   /** The other players, as they are now. Call before `render`; those left out are gone. */

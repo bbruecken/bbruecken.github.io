@@ -4,11 +4,15 @@
  * nothing steps.
  */
 import type { Stuff } from '../sim/stuff.ts';
+import type { OtherMix, OtherVoice } from './others.ts';
 import { PITCH_EASE, silent, type Hit, type Layer, type SoundParams, type Voice } from './mapping.ts';
 
 /** Time constants, s. */
 const EASE = 0.02;
 const FAST = 0.008;
+/** How loud another's engine is beside the player, to stay under the player's own. */
+const OTHER_GAS = 0.2;
+const OTHER_ELECTRIC = 0.16;
 /** Nothing comes out louder than this. */
 const CEILING = 0.95;
 
@@ -266,7 +270,61 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
     src.onended = () => side.disconnect();
   }
 
+  /**
+   * Another rider's engine, far plainer than the player's own: one buzz or two
+   * tones, a filter and a side. It goes through the same gate and volume.
+   */
+  function other(voice: Voice): OtherVoice {
+    const side = ctx.createStereoPanner(), level = gain(0, side);
+    side.connect(mix);
+    const note = ctx.createOscillator();
+    const parts: AudioNode[] = [side, level, note];
+    const sources = [note];
+    let whine: OscillatorNode | null = null;
+    if (voice.kind === 'gas') {
+      note.setPeriodicWave(pulseWave(ctx, voice.strokes === 2 ? 0.74 : 0.6));
+      const tone = filter('lowpass', voice.bodyHz * 2, 0.7, level);
+      const ring = filter('peaking', voice.bodyHz, 1.2, tone);
+      ring.gain.value = 7;
+      note.connect(ring);
+      parts.push(tone, ring);
+    } else {
+      note.type = 'triangle';
+      note.connect(level);
+      whine = ctx.createOscillator();
+      const soft = gain(0.3, level);
+      whine.connect(soft);
+      parts.push(whine, soft);
+      sources.push(whine);
+    }
+    let started = false;
+    return {
+      set(m: OtherMix, when = ctx.currentTime): void {
+        if (!started) {
+          // Born on its note and its side, then faded in.
+          note.frequency.value = m.hz;
+          if (whine) whine.frequency.value = m.whine;
+          side.pan.value = m.pan;
+          for (const s of sources) s.start(when);
+          started = true;
+        }
+        to(level.gain, m.gain * (voice.kind === 'gas' ? OTHER_GAS : OTHER_ELECTRIC), when, 0.12);
+        to(note.frequency, m.hz, when, 0.05);
+        if (whine) to(whine.frequency, m.whine, when, 0.05);
+        to(side.pan, m.pan, when, 0.08);
+      },
+      end(when = ctx.currentTime): void {
+        to(level.gain, 0, when, 0.1);
+        note.onended = () => {
+          for (const p of parts) p.disconnect();
+        };
+        for (const s of sources) s.stop(when + 0.6);
+      },
+    };
+  }
+
   return {
+    other,
     /** Choose the sound of a bike. */
     setVoice(voice: Voice): void {
       if (voice.kind !== 'gas') return;
