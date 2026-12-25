@@ -64,7 +64,7 @@ export class RideSession {
   private downFor = 0;
   lapTime = 0;
   /** Whether this lap began at the start line rather than at a practice spot. */
-  private fromLine = true;
+  fromLine = true;
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;

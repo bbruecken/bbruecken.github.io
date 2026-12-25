@@ -9,7 +9,7 @@ export type FeatureId = string;
 
 /** A checkpoint counts up to this far past it, and this far off the edge of the track. */
 const REACH = 40;
-const VERGE = 7;
+export const VERGE = 7;
 /** Past a broken fence, more ground won than this is a shortcut: so many times what was ridden for it, and so many metres. */
 const CUT = { times: 1.3, free: 12 };
 

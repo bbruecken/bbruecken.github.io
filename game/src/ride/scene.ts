@@ -10,6 +10,7 @@ import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
+import { GhostView, type GhostRider } from '../render/ghost.ts';
 import { LooseShade } from '../render/loose-shade.ts';
 import { LostParts } from '../render/lost-parts.ts';
 import { createMapView, type MapView } from '../render/map-view.ts';
@@ -51,6 +52,8 @@ export class RideScene {
   readonly lost = new LostParts(this.shared, this.under);
   private others = createRiders(this.shared, this.roost, this.lost);
   private remote: readonly RemoteRider[] = [];
+  private ghost = new GhostView();
+  private racing: GhostRider | null = null;
   private contact = createContact();
   private feel = createFeel();
   private streaks = createStreaks(this.shared);
@@ -106,7 +109,7 @@ export class RideScene {
     this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
     this.others.wash();
     this.lost.forget(null);
-    scene.add(this.roost.group, this.others.group, this.contact.mesh, this.lost.group, this.under.mesh, this.streaks.mesh);
+    scene.add(this.roost.group, this.others.group, this.ghost.group, this.contact.mesh, this.lost.group, this.under.mesh, this.streaks.mesh);
     this.streaks.colour.setHex(this.roost.tones.hardpack, 'srgb-linear').lerp(new Color(1, 0.97, 0.9), 0.55);
     if (this.bike) {
       scene.add(this.bike.root);
@@ -140,6 +143,11 @@ export class RideScene {
   /** The other players, as they are now. Call before `render`; those left out are gone. */
   setRemote(riders: readonly RemoteRider[]): void {
     this.remote = riders;
+  }
+
+  /** The ghost of the best lap, as it is now; null for none. Call before `render`. */
+  setGhost(ghost: GhostRider | null): void {
+    this.racing = ghost;
   }
 
   /** The player's own name, number and colours, where they differ from the bike's. */
@@ -265,6 +273,8 @@ export class RideScene {
     this.camera.getWorldDirection(this.ahead);
     this.roost.near = Math.hypot(eye.x - position.x, eye.y - position.y, eye.z - position.z);
     this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail);
+    this.ghost.update(this.racing, position, this.eye, this.ahead, this.map.ground, dt);
+    this.ghost.prepare(session.spec);
     this.roost.flush();
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun } = this.view;
@@ -387,6 +397,7 @@ export class RideScene {
     this.view.dispose();
     this.post?.dispose();
     this.others.dispose();
+    this.ghost.dispose();
     this.streaks.dispose();
     this.contact.dispose();
     this.roost.dispose();

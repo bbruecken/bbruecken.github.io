@@ -44,15 +44,15 @@ export async function writeFile(folder: Folder, name: string, data: Blob | strin
 }
 
 /** One value in IndexedDB. Every failure means "not remembered", nothing worse. */
-function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T | null> {
+export function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest, base = 'moto-ride', box = 'folder'): Promise<T | null> {
   return new Promise((resolve) => {
     try {
-      const open = indexedDB.open('moto-ride', 1);
-      open.onupgradeneeded = () => void open.result.createObjectStore('folder');
+      const open = indexedDB.open(base, 1);
+      open.onupgradeneeded = () => void open.result.createObjectStore(box);
       open.onerror = () => resolve(null);
       open.onsuccess = () => {
         try {
-          const request = run(open.result.transaction('folder', mode).objectStore('folder'));
+          const request = run(open.result.transaction(box, mode).objectStore(box));
           request.onsuccess = () => {
             resolve((request.result ?? null) as T | null);
             open.result.close();

@@ -133,3 +133,23 @@ export function noteLap(map: string, bike: string, time: number, open: () => Key
   }
   return true;
 }
+
+// ---- Whether to race the best lap ----
+
+export const RIVAL_KEY = 'moto.ride.ghost';
+
+export function loadRival(open: () => KeyValueStore = browser): boolean {
+  try {
+    return open().getItem(RIVAL_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function saveRival(on: boolean, open: () => KeyValueStore = browser): void {
+  try {
+    open().setItem(RIVAL_KEY, on ? 'on' : 'off');
+  } catch {
+    // Lasts until the page is closed.
+  }
+}

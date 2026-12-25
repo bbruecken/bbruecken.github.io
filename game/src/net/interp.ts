@@ -51,6 +51,42 @@ export interface Shown {
   time: number;
 }
 
+/** What to show at `time`, from `a` to `b`. */
+export function between(a: Sample, b: Sample, time: number): Shown {
+  // A respawn is a jump: stay until its time comes, then be there.
+  if (b.respawns !== a.respawns) return { state: a.state, respawns: a.respawns, distance: a.distance, lap: a.lap, time };
+  const span = b.time - a.time;
+  const t = (time - a.time) / span;
+  const from = a.state, to = b.state;
+  const near = t < 0.5 ? from : to;
+  const speed = Math.hypot(from.velocity.x, from.velocity.z);
+  // Wheels are about a third of a metre in radius.
+  const turn = (speed / 0.33) * (span / 1000);
+  return {
+    time, respawns: a.respawns, lap: near === from ? a.lap : b.lap, distance: mix(a.distance, b.distance, t),
+    state: {
+      position: span < 500 ? hermite(from.position, from.velocity, to.position, to.velocity, span / 1000, t)
+        : mixVec(from.position, to.position, t),
+      orientation: mixQuat(from.orientation, to.orientation, t),
+      velocity: mixVec(from.velocity, to.velocity, t),
+      rider: mixVec(from.rider, to.rider, t),
+      steer: mix(from.steer, to.steer, t),
+      front: mix(from.front, to.front, t),
+      rear: mix(from.rear, to.rear, t),
+      frontAngle: mixAngle(from.frontAngle, to.frontAngle, turn, t),
+      rearAngle: mixAngle(from.rearAngle, to.rearAngle, turn + (from.rearSpin / 0.33) * (span / 1000), t),
+      rearSpin: mix(from.rearSpin, to.rearSpin, t),
+      rpm: mix(from.rpm, to.rpm, t),
+      throttle: mix(from.throttle, to.throttle, t),
+      frontGrounded: near.frontGrounded,
+      rearGrounded: near.rearGrounded,
+      crashed: near.crashed,
+      pose: near.pose,
+      ...(near.fall ? { fall: near.fall } : {}),
+    },
+  };
+}
+
 export class RemoteTrack {
   private samples: Sample[] = [];
   private transits: number[] = [];
@@ -113,34 +149,6 @@ export class RemoteTrack {
           ? mixQuat(before.state.orientation, orientation, 1 + (time - a.time) / (a.time - before.time)) : orientation,
       }, a);
     }
-    const t = (time - a.time) / span;
-    const from = a.state, to = b.state;
-    const near = t < 0.5 ? from : to;
-    const speed = Math.hypot(from.velocity.x, from.velocity.z);
-    // Wheels are about a third of a metre in radius.
-    const turn = (speed / 0.33) * (span / 1000);
-    return {
-      time, respawns: a.respawns, lap: near === from ? a.lap : b.lap, distance: mix(a.distance, b.distance, t),
-      state: {
-        position: span < 500 ? hermite(from.position, from.velocity, to.position, to.velocity, span / 1000, t)
-          : mixVec(from.position, to.position, t),
-        orientation: mixQuat(from.orientation, to.orientation, t),
-        velocity: mixVec(from.velocity, to.velocity, t),
-        rider: mixVec(from.rider, to.rider, t),
-        steer: mix(from.steer, to.steer, t),
-        front: mix(from.front, to.front, t),
-        rear: mix(from.rear, to.rear, t),
-        frontAngle: mixAngle(from.frontAngle, to.frontAngle, turn, t),
-        rearAngle: mixAngle(from.rearAngle, to.rearAngle, turn + (from.rearSpin / 0.33) * (span / 1000), t),
-        rearSpin: mix(from.rearSpin, to.rearSpin, t),
-        rpm: mix(from.rpm, to.rpm, t),
-        throttle: mix(from.throttle, to.throttle, t),
-        frontGrounded: near.frontGrounded,
-        rearGrounded: near.rearGrounded,
-        crashed: near.crashed,
-        pose: near.pose,
-        ...(near.fall ? { fall: near.fall } : {}),
-      },
-    };
+    return between(a, b, time);
   }
 }

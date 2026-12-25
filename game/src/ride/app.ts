@@ -20,9 +20,10 @@ import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
 import { Recorder } from './record.ts';
 import { replayView } from './replay-view.ts';
+import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
-import { bestLap, loadSettings, loadSound, noteLap, saveSettings, saveSound } from './settings.ts';
+import { bestLap, loadRival, loadSettings, loadSound, noteLap, saveRival, saveSettings, saveSound } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 import { gpuTimer, Meter } from './perf.ts';
@@ -50,6 +51,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: race your best lap. A see-through rider replays your fastest lap on each map and bike, and you see how far ahead or behind you are. Switch it off in the menu.',
   'Crashes should stutter less: broken glass, straw, pieces and parts are now made ready while the map opens.',
   'In multiplayer, a rider who falls ends up in much the same place on every screen.',
   'NEW: broken and loose things sit firmly on the ground, with a soft shadow under them.',
@@ -141,7 +143,9 @@ export function startRide(root: HTMLElement): void {
   const rep = el('small', { 'data-test': 'rep' });
   const build = el('small', { class: 'build', 'data-test': 'build' }, `build ${capture.build}`);
   const laps = el('div', { class: 'laps', 'data-test': 'laps' });
-  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rep);
+  const rivalGap = el('strong');
+  const rivalLine = el('div', { class: 'laps', hidden: '', 'data-test': 'rival' }, el('span'), rivalGap);
+  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rivalLine, rep);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
   const fps = el('pre', { class: 'panel telemetry fps', hidden: '', 'data-test': 'fps' });
@@ -253,12 +257,30 @@ export function startRide(root: HTMLElement): void {
   };
   const menuStarts = startButtons(startAt);
   const sideStarts = startButtons(startAt);
+  const rival = new Rival(loadRival());
+  const rivalBox = el('input', { type: 'checkbox', 'data-test': 'race-best' });
+  rivalBox.checked = rival.on;
+  rivalBox.addEventListener('change', () => saveRival((rival.on = rivalBox.checked)));
+  const rivalSwitch = el('label', { class: 'check' }, rivalBox, ' Race your best lap');
+  /** Shows the ghost and the gap to it; neither in a room or a replay. */
+  function rivalFrame(blend: number): void {
+    const moment = online.active || replay.active ? null : rival.now(session, blend);
+    scene.setGhost(moment && { ...moment, spec: session.spec, body: rival.ghost!.body });
+    const racing = rival.on && rival.ghost !== null && session.fromLine && !online.active && !replay.active;
+    rivalLine.hidden = !racing;
+    if (!racing) return;
+    const gap = rival.behind(session);
+    setText(rivalLine.firstElementChild!, `Ghost ${lapText(rival.ghost!.time)}`);
+    setText(rivalGap, gap === null ? '' : ` ${gapText(gap)}`);
+    rivalGap.className = (gap ?? 0) > 0 ? 'behind' : 'ahead';
+  }
   const go = el('button', { type: 'button', class: 'go', 'data-test': 'go', click: () => resume() }, 'Ride');
   const maps = mapPicker((id) => chooseMap(id));
   const modes = modePicker(() => config, change);
   let lastLap: number | null = null;
   let best: number | null = null;
   const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const gapText = (t: number) => `${t > 0 ? '+' : '−'}${Math.abs(t).toFixed(2)}`;
   function showBests(): void {
     best = bestLap(session.map.id, config.bike);
     maps.update(session.map.id, (id) => {
@@ -338,7 +360,7 @@ export function startRide(root: HTMLElement): void {
     } }, 'Watch a replay'),
   ];
   const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, net.top, net.first ? net.panel : '', why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node),
+    el('div', { class: 'panel sheet' }, title, net.top, net.first ? net.panel : '', why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node, rivalSwitch),
       // High up: without the folder a ride is not saved, and that is easy to miss.
       capture.folderControls ?? '', net.you, net.first ? '' : net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
@@ -430,9 +452,11 @@ export function startRide(root: HTMLElement): void {
     if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
+      const before = best;
+      rival.lap(session, e.time);
       const record = noteLap(session.map.id, config.bike, e.time);
       if (record) showBests();
-      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? ': your best on this bike' : ''}`, 'good', 4);
+      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? ': your best on this bike' : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`}`, 'good', 4);
     }
   }
 
@@ -485,6 +509,7 @@ export function startRide(root: HTMLElement): void {
       return { scene: second, timer: gpuTimer(over.getContext('webgl2')), canvas: over };
     });
     show(getMap('pine-ridge'));
+    scene.setGhost(null);
     rumble.stop();
     menu.hidden = side.hidden = drive.hidden = true;
   }
@@ -545,6 +570,7 @@ export function startRide(root: HTMLElement): void {
         banner.className = 'banner bad';
       }
       onlineFrame(dt, true);
+      rivalFrame(1);
       scene.render(playback, playback.blend, playback.dt);
       soundFrame(playback.dt > 0 ? playback : null, playback.respawns, playback.dt);
       requestAnimationFrame(frame);
@@ -567,6 +593,7 @@ export function startRide(root: HTMLElement): void {
       let ticks = 0;
       blend = session.advance(dt, (step) => {
         ticks++;
+        rival.tick(session);
         return online.controls(input.read(step), session.spec);
       }, report);
       note(times.sim, performance.now() - from);
@@ -580,7 +607,10 @@ export function startRide(root: HTMLElement): void {
       if (online.active) {
         // There is no pausing a shared world: the bike is simulated, hands off.
         recorder.frame(dt * 1000, null);
-        blend = session.advance(dt, () => online.controls(HANDS_OFF, session.spec), report);
+        blend = session.advance(dt, () => {
+          rival.tick(session);
+          return online.controls(HANDS_OFF, session.spec);
+        }, report);
       }
     }
     // The lap clock starts at GO, not on the line.
@@ -588,6 +618,7 @@ export function startRide(root: HTMLElement): void {
     onlineFrame(dt, paused);
     if (session.progress.cut && now > bannerUntil) flash('Shortcut: go back to where you left the track, or restart', 'bad', 0.5);
     updateHud(session, now);
+    rivalFrame(blend);
     if (now > bannerUntil) banner.hidden = true;
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
@@ -617,7 +648,7 @@ export function startRide(root: HTMLElement): void {
       attempts: replay.attempts, state: replay.state, close: replay.close,
     },
     moto: {
-      session, ground, log, times, recorder, chooseMap, scene,
+      session, rival, ground, log, times, recorder, chooseMap, scene,
       get map() { return shown; },
       sound,
       get paused() { return paused; },

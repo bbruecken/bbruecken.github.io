@@ -36,8 +36,11 @@ export function remoteLivery(r: Pick<RemoteRider, 'id' | 'name' | 'colour'>): Li
 export const playerLivery = (who: { name: string; colour: number }): Partial<Livery> =>
   ({ plastic: who.colour, trim: 0xf0eee8, jersey: who.colour, trousers: dim(who.colour, 0.28), name: who.name });
 
+/** What places the model under the centre of mass. */
+export type Frame = Pick<BikeSpec, 'mass' | 'riderMass' | 'comHeight'>;
+
 /** From the centre of mass down to the ground under the bike, where the model has its origin; as the ride's own snapshots do. */
-export function standingPoint(s: Pick<RiderState, 'position' | 'orientation' | 'rider'>, spec: BikeSpec, out: { x: number; y: number; z: number }): void {
+export function standingPoint(s: Pick<RiderState, 'position' | 'orientation' | 'rider'>, spec: Frame, out: { x: number; y: number; z: number }): void {
   const share = spec.riderMass / (spec.mass + spec.riderMass);
   const down = rotate(s.orientation, { x: -s.rider.x * share, y: -spec.comHeight - s.rider.y * share, z: -s.rider.z * share });
   out.x = s.position.x + down.x;
@@ -163,6 +166,25 @@ export class Tumble {
   }
 }
 
+const parts: BikeParts = { frontTravel: 0, rearTravel: 0, frontSpin: 0, rearSpin: 0, steer: 0, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0 };
+
+/** Puts a model where a rider is and moves its parts; a `dt` of 1 goes there at once. */
+export function poseRider(model: BikeModel, s: RiderState, frame: Frame, sag: { front: number; rear: number }, dt: number): void {
+  standingPoint(s, frame, model.root.position);
+  model.root.quaternion.set(s.orientation.x, s.orientation.y, s.orientation.z, s.orientation.w);
+  parts.frontTravel = s.front - sag.front;
+  parts.rearTravel = s.rear - sag.rear;
+  parts.frontSpin = s.frontAngle;
+  parts.rearSpin = s.rearAngle;
+  parts.steer = s.steer;
+  parts.rider = (POSES.includes(s.pose) ? s.pose : 'seated') as RiderPose;
+  parts.leanSide = s.rider.x;
+  parts.leanUp = s.rider.y;
+  parts.leanForward = s.rider.z;
+  model.carry(s.orientation, s.velocity, s.frontGrounded || s.rearGrounded, parts.frontTravel, parts.rearTravel, dt);
+  model.animate(parts, dt);
+}
+
 export interface RidersView {
   group: Group;
   update(riders: readonly RemoteRider[], map: MapDef, sunAt: (x: number, z: number) => number, eye: Vector3, dt: number, detail: number): void;
@@ -176,7 +198,6 @@ const hot = new Vector3(), up = new Vector3(0, 1, 0), lie = new Vector3(), turn 
 export function createRiders(shared: Shared, roost: Roost, lost: LostParts): RidersView {
   const group = new Group();
   const all = new Map<number, Other>();
-  const parts: BikeParts = { frontTravel: 0, rearTravel: 0, frontSpin: 0, rearSpin: 0, steer: 0, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0 };
   const origin = { x: 0, y: 0, z: 0 };
   const body: SprayBody = {
     spec: null as unknown as BikeSpec, origin, orientation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0, y: 0, z: 0 },
@@ -246,23 +267,13 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
         if (jumped) o.spray.reset();
 
         const { spec } = r;
-        standingPoint(s, spec, origin);
+        poseRider(o.model, s, spec, o.sag, jumped ? 1 : dt);
         const { root } = o.model;
-        root.position.set(origin.x, origin.y, origin.z);
-        root.quaternion.set(s.orientation.x, s.orientation.y, s.orientation.z, s.orientation.w);
+        origin.x = root.position.x;
+        origin.y = root.position.y;
+        origin.z = root.position.z;
         const away = root.position.distanceTo(eye);
         o.model.setDetail(away < PLAIN * detail);
-        parts.frontTravel = s.front - o.sag.front;
-        parts.rearTravel = s.rear - o.sag.rear;
-        parts.frontSpin = s.frontAngle;
-        parts.rearSpin = s.rearAngle;
-        parts.steer = s.steer;
-        parts.rider = (POSES.includes(s.pose) ? s.pose : 'seated') as RiderPose;
-        parts.leanSide = s.rider.x;
-        parts.leanUp = s.rider.y;
-        parts.leanForward = s.rider.z;
-        o.model.carry(s.orientation, s.velocity, s.frontGrounded || s.rearGrounded, parts.frontTravel, parts.rearTravel, jumped ? 1 : dt);
-        o.model.animate(parts, jumped ? 1 : dt);
         o.tumble.step(s, spec, ground, dt, jumped);
         const { view: fallen } = o.tumble;
         if (fallen) o.model.fall(fallen, fallen, 1);
