@@ -4,6 +4,7 @@
  * numbered by `JOINT`; every pose is given for the left side and may differ on the right.
  */
 import { JOINT as J, type Ground, type Vec3 } from '../contracts/bike.ts';
+import { distanceTo, outwards } from './obstacles.ts';
 import { add, addScaled, clamp, cross, dot, lerp, scale, smoothstep, sub, unit, vec } from './math.ts';
 
 type P3 = readonly [left: number, up: number, front: number];
@@ -151,7 +152,7 @@ export function comeTo(joints: readonly Vec3[], awake: number, way: 1 | -1, grou
     const foot = floor(addScaled(from, legs, 0.52), LYING.foot);
     const high = add(scale(legs, 0.26), scale(add(scale(UP, onBack), scale(ahead, 1 - onBack)), 0.35));
     const knee = towards(sub(joints[J.knee + leg]!, from), high, draw);
-    out[J.knee + leg] = addScaled(from, knee, BODY.thigh);
+    out[J.knee + leg] = clearOf(ground, from, addScaled(from, knee, BODY.thigh), BODY.thigh, 0.07);
     const shin = towards(sub(joints[J.foot + leg]!, joints[J.knee + leg]!), sub(foot, out[J.knee + leg]!), draw);
     out[J.foot + leg] = clearOf(ground, out[J.knee + leg]!, addScaled(out[J.knee + leg]!, shin, BODY.shin), BODY.shin, LYING.foot);
   }
@@ -165,12 +166,20 @@ export function comeTo(joints: readonly Vec3[], awake: number, way: 1 | -1, grou
   return out;
 }
 
-/** A joint at the end of a bone, lifted out of the ground about the other end of it. */
+/** A joint at the end of a bone, lifted out of the ground and kept out of walls about the other end of it. */
 function clearOf(ground: Ground, from: Vec3, at: Vec3, long: number, over: number): Vec3 {
-  for (let n = 0; n < 3; n++) {
+  const near = ground.solids?.near(at.x, at.z) ?? [];
+  for (let n = 0; n < 6; n++) {
+    let to = at;
     const low = ground.height(at.x, at.z) + over;
-    if (at.y >= low - 1e-4) return at;
-    at = addScaled(from, unit(sub(vec(at.x, low, at.z), from), UP), long);
+    if (at.y < low - 1e-4) to = vec(at.x, low, at.z);
+    for (const s of near) {
+      if (s.thing !== undefined) continue;
+      const deep = over - distanceTo(s, to.x, to.y, to.z);
+      if (deep > 1e-4) to = addScaled(to, outwards(), deep);
+    }
+    if (to === at) return at;
+    at = addScaled(from, unit(sub(to, from), UP), long);
   }
   return at;
 }

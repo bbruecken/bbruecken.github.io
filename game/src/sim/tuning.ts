@@ -534,6 +534,16 @@ const START = {
     lurch: [0.7, 0.5],
     /** Over the bars a rider turns head first, rad/s, so as to have turned this far as they land, rad: past the head, on to the shoulders. */
     over: { slow: 1, fast: 4, turn: 2.6 },
+    /**
+     * Into something solid: as low as this the bike trips over it, as high as that it stops there, m; the
+     * share of its remaining speed it then keeps; how fast it still turns, stopped and tripping, rad/s.
+     * A rider goes on over things up to so much above their middle, clearing them by so much, m, with no
+     * more than this upwards, m/s. The bike falls to its side this many times
+     * more readily and is thrown up no faster than `rise`, m/s; and a rider whose
+     * hips are no higher than the edge loses up to this share of the speed, legs drawn up at so much, m/s. `nudge`: how a bike
+     * left standing starts to fall over, rad/s.
+     */
+    hit: { low: [0.45, 0.75], keep: 0.25, turn: [2.2, 4.5], over: 0.35, clear: 0.6, lift: 3.6, lurch: 4, rise: 1.5, caught: 0.4, climb: 7, nudge: 1.2 },
     /** 1/s: joints and muscles stop the limbs flailing, at first and once the worst is over; and how long that takes, s. */
     brace: [13, 8],
     limp: 1.3,

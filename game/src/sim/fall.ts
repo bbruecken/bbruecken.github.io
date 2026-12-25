@@ -174,6 +174,8 @@ export class Fall {
   /** The hardest the rider came down, m/s, and seconds since they lay still and came to. */
   private worst = 0;
   private awake = 0;
+  /** Top of what the rider is thrown over, world m: legs and hips come up over its edge. */
+  private overTop = -Infinity;
   /** Left or right first, for this rider in this fall; and a little of their own in every pose, m. */
   private readonly way: 1 | -1;
   private readonly own: readonly number[];
@@ -191,7 +193,19 @@ export class Fall {
     this.weight = s.spec.riderMass;
     const fast = length(s.spin), most = TUNING.fall.spin;
     if (fast > most) s = { ...s, spin: scale(s.spin, most / fast) };
-    this.body = new BikeBody(s);
+    const inWay = s.kind === 'hit something' || s.kind === 'over the bars' ? this.inTheWay(s) : null;
+    const stopped = s.kind === 'hit something' || inWay !== null;
+    let quickest = TUNING.fall.spin, rise = Infinity;
+    if (stopped) {
+      // The frame bends and the wheel digs in: a bike does not wheel round on the spot in front of a wall.
+      const H = TUNING.fall.hit, low = inWay === null ? 1 : 1 - smoothstep(H.low[0]!, H.low[1]!, inWay);
+      const turning = length(s.spin), turn = lerp(H.turn[0]!, H.turn[1]!, low);
+      [quickest, rise] = [turn, H.rise];
+      const flat = vec(s.bikeVelocity.x, 0, s.bikeVelocity.z), keep = lerp(H.keep, 1, low);
+      s = { ...s, spin: scale(s.spin, Math.min(1, turn / Math.max(turning, 1e-6))),
+        bikeVelocity: add(scale(flat, keep), vec(0, Math.min(s.bikeVelocity.y, H.rise), 0)) };
+    }
+    this.body = new BikeBody(s, quickest, rise);
     // Nobody goes down perfectly straight: a little roll and twist, to the side it leans to
     // or else to one that depends on the place, or both would balance on their noses.
     const lean = rotate(s.orientation, vec(1, 0, 0)).y;
@@ -200,7 +214,9 @@ export class Fall {
     // From the very numbers of the crash: the same fall is the same again, and no two are alike.
     this.own = Array.from(this.held, (_, k) => 0.05 * Math.sin(91.7 * k + 37 * s.bikePosition.x + 53 * s.bikePosition.z + 11 * s.spin.z));
     const lurch = (roll: number, yaw: number) => rotate(s.orientation, vec(0, side * yaw, -side * roll));
-    if (!alone) this.body.spin = add(s.spin, lurch(TUNING.fall.lurch[0]!, TUNING.fall.lurch[1]!));
+    // Stopped dead it has only that to fall over by.
+    const more = stopped ? TUNING.fall.hit.lurch : 1;
+    if (!alone) this.body.spin = add(s.spin, lurch(more * TUNING.fall.lurch[0]!, more * TUNING.fall.lurch[1]!));
     // Going down with the bike, a rider lets go and lies down on hip and shoulder.
     const turns = add(scale(s.spin, s.kind === 'low side' ? TUNING.fall.layDown : 1), lurch(1.5 * TUNING.fall.lurch[0]!, 1.5 * TUNING.fall.lurch[1]!));
     for (let k = 0, i = 0; k < STANCE.length; k++)
@@ -222,14 +238,14 @@ export class Fall {
     this.hold(1);
     // Turning as one with the bike, about the rider's own middle.
     const middle = this.middle(this.p);
-    const thrown = this.letGo(s, side);
+    const thrown = this.letGo(s, side, inWay);
     // Held back by the hands on the bars, a rider goes over them head first; with time to, on to the
     // shoulders and into a roll, and in a short flight no further than hands and chest.
     const across = rotate(s.orientation, vec(1, 0, 0));
     const high = Math.max(0, middle.y - this.ground.height(middle.x, middle.z) - 0.4);
     const flight = (thrown.y + Math.sqrt(thrown.y * thrown.y + 2 * G * high)) / G;
     const O = TUNING.fall.over;
-    const over = s.kind === 'over the bars' ? smoothstep(3, 9, length(thrown)) * lerp(O.slow, clamp(O.turn / flight, O.slow, O.fast), smoothstep(0.4, 0.6, flight)) : 0;
+    const over = s.kind === 'over the bars' || (inWay !== null && inWay < middle.y - this.ground.height(middle.x, middle.z) + TUNING.fall.hit.over) ? smoothstep(3, 9, length(thrown)) * lerp(O.slow, clamp(O.turn / flight, O.slow, O.fast), smoothstep(0.4, 0.6, flight)) : 0;
     const spin = addScaled(turns, across, Math.max(0, over - dot(turns, across)));
     for (let i = 0; i < N; i++) this.set(this.v, i, add(thrown, cross(spin, sub(this.get(this.p, i), middle))));
   }
@@ -239,7 +255,7 @@ export class Fall {
    * takes the push back, and where its wheel digs in it stands still under it; what the rider rises
    * with comes out of the bike's own movement, so both together never have more than before.
    */
-  private letGo(s: Separation, side: number): Vec3 {
+  private letGo(s: Separation, side: number, inWay: number | null): Vec3 {
     const F = TUNING.fall;
     const [along, up, out, by, dig] = F.throw[s.kind] as [number, number, number, number, number];
     const v = s.bikeVelocity, flat = Math.hypot(v.x, v.z);
@@ -254,6 +270,7 @@ export class Fall {
       hard = Math.min(1, Math.max(Math.abs(unrotate(s.orientation, v).x) / F.across, Math.abs(unrotate(s.orientation, s.spin).z) / F.whip));
     const { mass, riderMass } = s.spec;
     const from = s.riderVelocity;
+    let caught = 0;
     let first = along, stop = dig, lift = up * (1 + by * hard);
     if (s.kind === 'over the bars') {
       // Decided late, the bike is upside down over the rider, who swung under it backwards: there the way
@@ -263,9 +280,18 @@ export class Fall {
       stop = lerp(dig, F.plough, over);
       lift *= lerp(1, 0.85, over);
     }
+    // Over something no higher than the seat a rider goes on, with legs drawn over the edge.
+    if (inWay !== null) {
+      const c = this.middle(this.p), high = c.y - this.ground.height(c.x, c.z), short = inWay + TUNING.fall.hit.clear - high;
+      if (inWay < high + TUNING.fall.hit.over && short > 0) lift = Math.max(lift, Math.min(TUNING.fall.hit.lift, Math.sqrt(2 * G * short)));
+      if (inWay < high + TUNING.fall.hit.over) {
+        this.overTop = this.ground.height(c.x, c.z) + inWay;
+        caught = TUNING.fall.hit.caught * smoothstep(high - 0.7, high, inWay);
+      }
+    }
     const push = add(scale(ahead, first * share), scale(left, out * side * share));
     const rise = up > 0 ? Math.max(from.y, lerp(from.y, lift, share)) : from.y;
-    const rider = vec(from.x + push.x, rise, from.z + push.z);
+    const rider = vec((from.x + push.x) * (1 - caught), rise, (from.z + push.z) * (1 - caught));
     if (this.alone) return rider;
     const before = body.energy + 0.5 * riderMass * dot(from, from);
     const taken = riderMass / mass;
@@ -276,6 +302,22 @@ export class Fall {
     const over = body.energy + 0.5 * riderMass * dot(rider, rider) - before;
     if (over > 1e-6) return scale(rider, Math.sqrt(Math.max(0, 1 - over / (0.5 * riderMass * dot(rider, rider)))));
     return rider;
+  }
+
+  /** How high what stopped the front of the bike stands above the ground, m; null if it is not there any more. */
+  private inTheWay(s: Separation): number | null {
+    const { solids } = this.ground;
+    if (!solids) return null;
+    const ahead = rotate(s.orientation, vec(0, 0, 1)), at = addScaled(s.bikePosition, unit(vec(ahead.x, 0, ahead.z), ahead), 0.75);
+    // The highest of what is there: a planter, not the kerb before it.
+    let top: number | null = null;
+    for (const o of solids.near(at.x, at.z)) {
+      if (o.thing !== undefined && solids.breakage && solids.breakage.stage(o.thing) === 2) continue;
+      const floor = this.ground.height(at.x, at.z);
+      const d = distanceTo(o, at.x, Math.min(at.y, Math.max(floor + 0.1, o.top - 0.05)), at.z);
+      if (d < 0.7) top = Math.max(top ?? 0, o.top - floor);
+    }
+    return top;
   }
 
   private get(a: Float64Array, i: number): Vec3 {
@@ -517,9 +559,10 @@ export class Fall {
         held[3 * joint + 2]! += meet * near * (Math.max(-0.1, local[2]! * reach) - held[3 * joint + 2]!);
       }
     }
-    // Heels go down to the ground however the back is bent.
-    for (let s = 0; s < 2 && lies * onBack > 0; s++) {
-      const foot = this.get(p, J.foot + s), sinks = share * lies * onBack * Math.max(0, foot.y - this.ground.height(foot.x, foot.z) - 0.1);
+    // Feet go down to the ground however the back is bent.
+    const down = (1 - air) * (1 - 0.6 * smoothstep(3.5, 6, this.turns));
+    for (let s = 0; s < 2 && down > 0; s++) {
+      const foot = this.get(p, J.foot + s), sinks = share * down * Math.max(0, foot.y - this.ground.height(foot.x, foot.z) - 0.1);
       held[3 * (7 + s)]! -= sinks * (s ? -1 : 1) * dot(n, left);
       held[3 * (7 + s) + 1]! -= sinks * dot(n, up);
       held[3 * (7 + s) + 2]! -= sinks * dot(n, front);
@@ -887,6 +930,11 @@ export class Fall {
         const at = this.get(p, i), way = this.get(v, i);
         const hit = sweep(s, at, way, r[i]!);
         if (!hit) continue;
+        if (this.time < 0.4 && s.top < this.overTop + 0.1 && hit.normal.y < 0.7) {
+          const climb = Math.min(s.top + r[i]! - at.y, TUNING.fall.hit.climb * DT);
+          if (climb > 0) this.wall(i, UP, at.y + climb, 0.1, Infinity);
+          continue;
+        }
         const now = dot(at, hit.normal);
         const level = hit.start < 0 ? now + Math.min(soft ? 0 : 0.005, -hit.start) : now + dot(way, hit.normal) * hit.t;
         const deep = Math.max(0, -hit.start);
@@ -1085,8 +1133,10 @@ export class BikeBody {
   /** From that point up to the seated centre of mass, which wheels are given from. */
   private readonly high: Vec3;
   private slow = 0;
+  private nudges = 0;
 
-  constructor(s: Separation) {
+  /** It never turns faster than `most`, rad/s, nor is it thrown up faster than `rise`, m/s. */
+  constructor(s: Separation, private readonly most = TUNING.fall.spin, private readonly rise = Infinity) {
     this.position = s.bikePosition;
     this.velocity = s.bikeVelocity;
     this.orientation = s.orientation;
@@ -1199,7 +1249,8 @@ export class BikeBody {
       this.spin = scale(this.spin, Math.exp(-F.tumble * DT));
     }
     const rate = length(this.spin);
-    if (rate > F.spin) this.spin = scale(this.spin, F.spin / rate);
+    if (rate > this.most) this.spin = scale(this.spin, this.most / rate);
+    if (this.velocity.y > this.rise) this.velocity = vec(this.velocity.x, this.rise, this.velocity.z);
     this.position = addScaled(this.position, this.velocity, DT);
     this.orientation = normalizeQuat(multiply(quatFromVector(scale(this.spin, DT)), this.orientation));
     this.roll(touches);
@@ -1211,6 +1262,13 @@ export class BikeBody {
     if (extra > 0) this.lose(extra);
     const quiet = touches.length > 1 && length(this.velocity) < 0.1 && length(this.spin) < 0.2;
     this.slow = quiet ? this.slow + DT : 0;
+    const up = rotate(this.orientation, UP), leans = rotate(this.orientation, vec(1, 0, 0));
+    if (this.slow > REST && up.y > 0.8 && this.nudges < 4) {
+      // Nobody holds it: caught standing against something, it falls to the side it leans to.
+      this.nudges++;
+      this.slow = 0;
+      this.spin = add(this.spin, scale(rotate(this.orientation, vec(0, 0, 1)), leans.y < 0 ? -TUNING.fall.hit.nudge : TUNING.fall.hit.nudge));
+    }
     if (this.slow > REST) {
       this.resting = true;
       this.velocity = this.spin = vec(0, 0, 0);

@@ -50,6 +50,7 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: hit something solid and the bike falls over once instead of tumbling on the spot. Over something low, the rider flies on.',
   'NEW: Auto keeps the picture sharp: short stutters no longer lower it, and it recovers within seconds. Leaves, grass and dust right in front of the camera thin out.',
   'NEW: falls look human. The rider reaches for the ground, tucks and rolls, and props up to look around afterwards.',
   'NEW stoppie: brake hard with the right stick forward and the rear comes up at once, at any speed. How far forward sets how high.',
