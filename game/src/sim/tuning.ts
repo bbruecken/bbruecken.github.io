@@ -49,7 +49,7 @@ const START = {
     longStiffness: 12,
     latStiffness: 13,
     /** How much more a leaned, knobbly tyre holds sideways than along. (FEEL) */
-    sideGrip: 1.15,
+    sideGrip: 1.35,
     /** Share of that at the front and at the rear: which end lets go first in a neutral corner. (FEEL) */
     ends: [0.95, 1.06],
     /** A locked front wheel takes this long (1/s) to start wandering, by this share
@@ -186,19 +186,19 @@ const START = {
    */
   modes: {
     /** Fastest the bike is leaned over, rad/s, and how sharply the stick is followed, as a share. */
-    tipRate: [2, 1.6, 1.3],
+    tipRate: [2, 1.8, 1.5],
     inputRate: [1.4, 1, 0.85],
     /** Cornering force asked for at full stick, as a share of the grip there is, and how
      * much of the wait before a held stick means more than the grip. */
-    overAsk: [1.2, 1.3, 0.6],
+    overAsk: [1.2, 1.1, 0.68],
     wait: [0.5, 0.6, 1],
     /** Most the bike is leaned from the ground on purpose, rad. */
-    lean: [69 * DEG, 66 * DEG, 55 * DEG],
+    lean: [69 * DEG, 68 * DEG, 62 * DEG],
     /** Slowing the fall past the limit, heaving a bike up that leans too far while a tyre slides, sitting it up
      * when the rear steps out, and credit for easing, body or brake in a slide. */
     slowFall: [0.75, 0.8, 1],
     heave: [0.25, 0.85, 1],
-    sitUp: [0.35, 0.9, 1],
+    sitUp: [0.35, 1.35, 1],
     react: [0.8, 1, 1],
     /** Sideways grip a rider gets out of the same tyre: what Pro pays back for its edge. (FEEL) */
     corner: [1.12, 1, 1],

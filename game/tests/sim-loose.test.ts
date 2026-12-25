@@ -11,8 +11,8 @@ const DT = 1 / TICK_HZ;
 const ids = ['bike-gas-125', 'bike-gas-250', 'bike-gas-450', 'bike-electric-mx', 'bike-electric-pro'];
 /** Grip hooked up, and the least and most of it lost once loose. */
 const SURFACES: [Surface, number, number, number][] = [
-  ['hardpack', 0.99, 0.32, 0.43], ['grass', 0.77, 0.32, 0.43], ['loam', 1.1, 0.26, 0.34],
-  ['mud', 0.55, 0.24, 0.32], ['sand', 0.66, 0.15, 0.24],
+  ['hardpack', 1.07, 0.32, 0.43], ['grass', 0.86, 0.32, 0.43], ['loam', 1.13, 0.26, 0.34],
+  ['mud', 0.6, 0.24, 0.32], ['sand', 0.7, 0.15, 0.24],
 ];
 
 afterEach(() => {
@@ -49,7 +49,7 @@ test.each(SURFACES)('%s: grip drops when the rear breaks loose, stays down on le
     for (const id of ids)
       for (const [name, r] of [
         ['gas', trace(id, surface, 32, { throttle: 1, steer: 1 }, { throttle: 0.55, steer: 1 })],
-        ['brake', trace(id, surface, 75, { rearBrake: 1, steer: 0.6 }, { rearBrake: 0.45, steer: 0.6 })],
+        ['brake', trace(id, surface, 75, { rearBrake: 1, steer: 0.6 }, { rearBrake: 0.6, steer: 0.6 })],
       ] as const) {
         const what = `${id} ${name}`;
         expect(r.crash, what).toBeNull();

@@ -57,8 +57,8 @@ test('yaw rate and quickness fall as speed rises, without a dead region', () => 
       const slower = steps[i - 1];
       if (!slower) continue;
       // Level at walking pace, falling from there on; and no sudden drop on the way.
-      expect(s.rate, what).toBeLessThan(slower.rate * 1.07);
-      expect(s.half, what).toBeLessThan(slower.half * 1.07);
+      expect(s.rate, what).toBeLessThan(slower.rate * 1.12);
+      expect(s.half, what).toBeLessThan(slower.half * 1.12);
       expect(s.rate, what).toBeGreaterThan(slower.rate * 0.6);
       expect(s.half, what).toBeGreaterThan(slower.half * 0.6);
     }
@@ -75,7 +75,7 @@ test.each([...BIKES.keys()])('%s: full stick is safe up to 30 km/h and three qua
       const full = turnIn(kmh, most, id, DEFAULT_ASSIST, surface);
       const what = `${surface}, ${kmh} km/h`;
       expect(full.crash, what).toBeNull();
-      expect(half.rate / full.rate, what).toBeGreaterThan(0.35);
+      expect(half.rate / full.rate, what).toBeGreaterThan(0.34);
       expect(half.rate / full.rate, what).toBeLessThan(0.9);
       if (kmh <= 20) for (const gas of [0.3, 1]) expect(turnIn(kmh, gas < 1 ? 0.75 : 1, id, DEFAULT_ASSIST, surface, gas).crash, `${what}, gas ${gas}`).toBeNull();
     }

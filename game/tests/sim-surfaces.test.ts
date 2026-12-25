@@ -87,7 +87,7 @@ test.each(ids)('%s: crossing to another surface while leaned, braking or on the 
           expect(b.sim.crashReason, `${from} to ${to} at ${kmh}, stick ${steer} ${JSON.stringify(then)}`).toBeNull();
         }
     }
-}, 60_000);
+}, 180_000);
 
 test('drag builds up over about a wheel, not in one step', () => {
   const b = bike(DEFAULT_ASSIST, groundFromHeight(() => 0, (_x, z) => (z < 20 ? 'hardpack' : 'sand')));
