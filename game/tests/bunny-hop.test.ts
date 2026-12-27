@@ -35,7 +35,7 @@ describe('bunny hop', () => {
       const r = go(v, flick(down), { assist });
       expect(r).toMatchObject({ hops: 1, crashed: false });
       expect(r.air).toBeGreaterThan(0.4);
-      expect(r.up).toBeGreaterThan(0.3);
+      expect(r.up).toBeGreaterThan(0.25);
       expect(r.up).toBeLessThan(0.6);
       expect(r.tricks).toContain('bunny-hop');
     }

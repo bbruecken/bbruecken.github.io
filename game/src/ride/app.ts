@@ -61,6 +61,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW MAP: Iowa! Corn higher than your head, a red barn, tractors and a combine, cows, horses and pigs, and a pond to jump. Tires flatten the corn.',
+  'NEW: MotoX can be an app with its own icon. Look for "Install MotoX on this computer" on the first page in Chrome.',
   'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
   'NEW: bunny hop! Pull the right stick down and flick it up quickly: both wheels leave the ground. It works standing still too, and earns rep.',
   'Wheelies turn much quicker with the right stick to the side.',

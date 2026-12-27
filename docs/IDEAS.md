@@ -6,20 +6,12 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## Being built
 
 - [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
-- [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
 - [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and many more parts and looks you can see on the bike. The design is in [GARAGE.md](GARAGE.md); it is built after the track upgrades.
-- [ ] **Bikes further apart**: bigger bikes are heavier, turn, lean, hop and wheelie accordingly, and top speeds are more spread. Some bikes suit some tracks better, and that is fine.
-- [ ] **More rep with less help**: Pro pays the most, then Weekend, then Training; all rep in steps of 5.
-- [ ] **More forgiving whip landings**: two rides marked "felt wrong" were just past the limits.
-- [ ] **Quicker turning in a wheelie**: riders say it turns too slowly.
-- [ ] **Backflips that need timing**: in Training the flip finishes by itself; in Weekend and Pro the rider has to time it.
-- [ ] **An app icon** to install the game on each computer.
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next
 
 - [ ] **Play from the home server**: always on, the same address for everyone, no app to start first.
-- [ ] **App icon on every computer** (PWA): opens in its own window.
 - [ ] **Players kept on the server**: rep, levels, upgrades, bikes, looks, best laps and settings live there; the browser keeps only an ID that says whose they are.
   - The owner can reset one player or everyone from the server.
   - Everyone starts fresh with it: nothing is copied from the browsers.
@@ -46,12 +38,21 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
+- [ ] Iowa: does the corn slow you enough, do the jumps feel right, and does it hold 60 frames a second?
+- [ ] Do the heavy bikes feel heavy, without feeling slow to ride?
 - [ ] Do the engines of other riders sound right, and are they as loud as they should be?
 - [ ] Does a broken shop window break on every player's screen?
 - [ ] What looked wrong in the two city crashes marked "wrong" (hay bale, dumpster)?
 
 ## Done lately
 
+- [x] Iowa, a new map: corn and soybeans, a farm with machines and animals, a pond to jump
+- [x] An app icon: MotoX installs from Chrome and opens in its own window
+- [x] Bikes further apart: bigger ones are heavier and faster, light ones turn, hop and wheelie quicker. Some suit some tracks better, and that is fine
+- [x] More rep with less help: Weekend pays 25% more and Pro 50% more than Training; all rep in fives
+- [x] More forgiving whip landings, after two rides marked "felt wrong" were just past the limits
+- [x] Quicker turning in a wheelie
+- [x] Backflips need timing in Weekend and Pro; Training finishes them by itself
 - [x] Bunny hop: pull the right stick down and flick it up quickly; it is a trick and earns rep
 - [x] A Tricks page in the menu: every trick, what it pays and how to do it
 - [x] Air tricks on the left bumper and left stick, instead of the D-pad
