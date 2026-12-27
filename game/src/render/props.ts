@@ -81,8 +81,10 @@ export const tyreColour = (i: number, n: number): number => ((i + n) % 2 ? 0x1c1
 function fence(theme: Theme, n: number): BufferGeometry {
   const k = new Kit();
   if (woodenFences(theme)) {
-    k.color(0x8a6d4b).box([0.1, 1.25, 0.1], [0, 0.55, -1.25]);
-    for (const [y, t] of [[0.42, 0.01], [0.92, -0.012]] as const) k.color(0xa08562, 0.9 + 0.1 * (n % 2)).box([0.045, 0.13, 2.52], [0.06, y, 0], [t, 0, 0]);
+    // Painted white round a farm, though not lately.
+    const white = theme === 'farm';
+    k.color(white ? 0xcfcbc0 : 0x8a6d4b).box([0.1, 1.25, 0.1], [0, 0.55, -1.25]);
+    for (const [y, t] of [[0.42, 0.01], [0.92, -0.012]] as const) k.color(white ? 0xdedad0 : 0xa08562, 0.9 + 0.1 * (n % 2)).box([0.045, 0.13, 2.52], [0.06, y, 0], [t, 0, 0]);
     return k.build();
   }
   // Crowd barrier.
@@ -609,6 +611,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const ROUND: Partial<Record<Prop['kind'], readonly [wide: number, long: number]>> = {
     tree: [1.5, 1.5], bush: [0.95, 0.95], rock: [1.05, 0.9], bale: [0.62, 0.95], tyres: [0.62, 0.62], cone: [0.3, 0.3], fence: [0.35, 1.45],
     tent: [2.2, 2.2], light: [1.1, 1.1], stand: [6.6, 3.8], crate: [0.5, 0.5], pallet: [0.7, 0.8], bin: [0.42, 0.42], carton: [0.4, 0.48], barrel: [0.45, 0.45], roadsign: [0.16, 0.16], pot: [0.45, 0.45], post: [0.2, 0.2], banner: [0.25, 1.6],
+    cow: [0.7, 1.4], horse: [0.65, 1.4], pig: [0.45, 0.8], sheep: [0.5, 0.75], dog: [0.28, 0.5], chicken: [0.22, 0.26], tractor: [1.9, 2.8], wagon: [1.8, 2.7], pickup: [1.5, 3.2], roundbale: [1, 1], utility: [0.4, 0.4], trough: [1.4, 1.4],
   };
   const resting = placed.filter((p) => ROUND[p.kind] && !(p.kind === 'bale' && p.lift));
   if (resting.length > 0) {

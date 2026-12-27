@@ -22,6 +22,7 @@ const KINDS: Record<Theme, Kind> = {
   coast: { count: 220, colour: 0xf4edcf, alpha: 0.4, size: 0.012, wind: [1, 0.4], up: 6, down: 3, glow: false },
   desert: { count: 700, colour: 0xe9c79a, alpha: 0.5, size: 0.016, wind: [5.5, 2.2], up: 2.5, down: 3.5, glow: false },
   stadium: { count: 520, colour: 0xaeb8cc, alpha: 0.5, size: 0.013, wind: [0.25, 0.1], up: 9, down: 3, glow: true },
+  farm: { count: 340, colour: 0xf6ecc4, alpha: 0.5, size: 0.013, wind: [0.7, 0.3], up: 6, down: 3, glow: false },
   // Ice glittering in the cold air.
   alpine: { count: 380, colour: 0xffffff, alpha: 0.6, size: 0.011, wind: [1.4, 0.5], up: 6, down: 3, glow: false },
   city: { count: 160, colour: 0xe8e4d8, alpha: 0.35, size: 0.012, wind: [0.8, 0.3], up: 6, down: 3, glow: false },

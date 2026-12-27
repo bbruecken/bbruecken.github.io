@@ -34,6 +34,8 @@ const leafy = (height: number) => height * 0.03 + 0.04;
 
 /** Heights of the pines on a mountain. */
 export const ALPINE: readonly number[] = [11, 13.5, 9];
+/** And of the broad trees of a farm; its fifth kind is a spruce. */
+export const OAKS: readonly number[] = [9, 11, 7.5, 10];
 /** Trunk of a tree: radius and height. Species follow the theme, as in `render/trees.ts`. */
 export function trunk(theme: Theme, variant: number): { radius: number; height: number } {
   const n = variant % 5;
@@ -41,6 +43,7 @@ export function trunk(theme: Theme, variant: number): { radius: number; height: 
     ({ radius: thick(heights[i]!), height: heights[i]! * 0.6 });
   if (theme === 'forest') return n === 4 ? of([8], leafy, 0) : of([11, 14, 9, 12.5], pine);
   if (theme === 'alpine') return of(ALPINE, pine, n % 3);
+  if (theme === 'farm') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
   if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
@@ -116,12 +119,53 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
     case 'bush':
       // Its stem: leaves are no hindrance.
       return [round('bush', 0.12, 0.5)];
+    case 'barn':
+      return [box('building', 11, 17, 8.6)];
+    case 'farmhouse':
+      return [box('building', 8, 9.4, 7.4), box('building', 8, 2.2, 3, 0, 0, 5.8)];
+    case 'church':
+      return [box('building', 7, 13, 6.6), box('building', 3, 3, 13, 0, 0, 7.6)];
+    case 'shed':
+      return [box('building', 13, 21, 5.6)];
+    case 'grainbin':
+      return [round('building', 3.65, 7)];
+    case 'silo':
+      return [round('building', 2.75, 18)];
+    case 'windmill':
+      return [-1, 1].flatMap((x) => [-1, 1].map((z) => round('pole', 0.08, 5, x * 1.15, z * 1.15)));
+    case 'tractor':
+      return [box('machine', 2.5, 4.4, 2.6)];
+    case 'combine':
+      return [box('machine', 3.5, 7.2, 3.9, 0, 0, -0.4), box('machine', 6.2, 2.2, 1.2, 0, 0, 4.2)];
+    case 'wagon':
+      return [box('machine', 2.4, 4, 2.5)];
+    case 'seeder':
+      return [box('machine', 6.2, 1.8, 1.5)];
+    case 'disk':
+      return [box('machine', 4.6, 3, 1)];
+    case 'pickup':
+      return [box('car', 1.95, 5.3, 1.75)];
+    case 'roundbale':
+      return [box('roundbale', 1.3, 1.45, 1.4)];
+    case 'utility':
+      return [round('pole', 0.15, 9)];
+    case 'mailbox':
+      return [round('pole', 0.06, 1.1)];
+    case 'trough':
+      return [round('machine', 1.1, 0.62)];
+    case 'dock':
+      return [{ ...box('plank', DOCK.wide, DOCK.long, DOCK.high), deck: true }];
+    case 'rowboat':
+      return [box('plank', 1.2, 3.1, 0.75)];
     default: {
       const loose = LOOSE[prop.kind as LooseKind];
       return loose ? [loose] : [];
     }
   }
 }
+
+/** A landing stage: its top is ridden on. `high` above the ground at its middle. */
+export const DOCK = { wide: 1.9, long: 9, high: 0.78 } as const;
 
 /** Light things at natural size, as `render/loose.ts` draws them. */
 export const LOOSE: Record<LooseKind, Part> = {
@@ -140,7 +184,7 @@ export const SAPLING = 0.4;
 /** Cactuses smaller than this go over. */
 export const SMALL_CACTUS = 0.8;
 /** Elsewhere fences are crowd barriers of steel. */
-export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine';
+export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine' || theme === 'farm';
 
 /** Feet are sunk this far, so that a slope leaves no gap under them. */
 const SUNK = 0.5;

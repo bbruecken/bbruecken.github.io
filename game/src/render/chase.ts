@@ -16,7 +16,7 @@ export interface ChaseSubject {
 }
 
 /** What it does not look through. */
-const BLOCKS = new Set<SolidKind>(['building', 'wall', 'container', 'stand', 'car', 'skip']);
+const BLOCKS = new Set<SolidKind>(['building', 'wall', 'container', 'stand', 'car', 'skip', 'machine']);
 /** After a fall there is time to look for a clear view, so these count as well; not what one sees through or over. */
 const HIDES = new Set<SolidKind>([...BLOCKS, 'tree', 'rock', 'pole', 'gate', 'tent', 'sign', 'bale', 'tyres', 'barrier', 'planter']);
 /** Ways round a fallen rider to look from, rad from behind. */

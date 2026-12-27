@@ -107,7 +107,10 @@ export class RideScene {
     this.roost.use(look);
     this.air.setHex(look.horizon, 'srgb-linear');
     this.rays.setHex(look.indoors ? 0 : look.sun, 'srgb-linear').multiplyScalar(0.42);
-    this.roost.onRoll = (x0, z0, x1, z1, amount) => view.wear.press(x0, z0, x1, z1, amount);
+    this.roost.onRoll = (x0, z0, x1, z1, amount) => {
+      view.wear.press(x0, z0, x1, z1, amount);
+      view.farm?.tread(x0, z0, x1, z1);
+    };
     this.others.wash();
     this.lost.forget(null);
     scene.add(this.roost.group, this.others.group, this.ghost.group, this.contact.mesh, this.lost.group, this.under.mesh, this.streaks.mesh);

@@ -118,7 +118,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   // ---- Trees out there ----
   const trees: Prop[] = [];
-  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620 }[map.theme];
+  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620, farm: 90 }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
     const p = out[Math.floor(next() * row)]!;
@@ -127,13 +127,16 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     if (x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3) continue;
     if (fbm2(x / 40, z / 40, 2, 5) < (map.theme === 'forest' ? 0.3 : 0.47)) continue;
     if (look.sea && height(x, z) < seaLevel + 2) continue;
+    if (map.farm?.crop(x, z)) continue;
     if (look.snow && height(x, z) > 74 + 14 * next()) continue;
-    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * (look.snow ? 3 : 2)) + (map.theme === 'training' ? 1 : 0) });
+    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * (look.snow ? 3 : map.farm ? 4 : 2)) + (map.theme === 'training' ? 1 : 0) });
   }
+
+  if (map.farm) trees.push(...map.farm.far.filter((p) => p.kind === 'tree'));
 
   // ---- On the map: bushes well off the track, and flags at each gate ----
   const dressing: Prop[] = [];
-  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150 }[map.theme];
+  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90 }[map.theme];
   for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
     const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);
     if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;

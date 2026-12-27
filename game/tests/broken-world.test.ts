@@ -7,6 +7,7 @@ import { DEFAULT_TUNING } from '../src/input/bindings.ts';
 import { city } from '../src/maps/city.ts';
 import { desert } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
+import { iowa } from '../src/maps/iowa.ts';
 import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
@@ -127,7 +128,7 @@ test('two computers told of the same breaks have the same world, in whatever ord
   }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]] as const)('%s', (id, make) => {
+describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const)('%s', (id, make) => {
   test('a lap with everything beside the track broken', () => {
     const built = make();
     const world = new World(built.map.ground);
