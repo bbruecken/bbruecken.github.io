@@ -114,7 +114,7 @@ test('another tab is never overwritten, and a reward is claimed only once', () =
 
   a.reload();
   const reward = nextReward(a.profile)!;
-  const id = reward.kind === 'pick' ? reward.choices[0]!.id : reward.bike.id;
+  const id = reward.look!.id;
   expect(b.claim(reward.level, id)).toBe(true);
   expect(a.claim(reward.level, id)).toBe(false);
   expect(a.profile.owned).toContain(id);

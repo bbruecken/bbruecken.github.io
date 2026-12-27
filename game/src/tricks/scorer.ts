@@ -10,6 +10,8 @@ export type ScoreEvent =
   | { type: 'landing'; quality: number }
   /** Rep now belongs to the player. Always a whole number above zero. */
   | { type: 'banked'; rep: number; reason: BankReason }
+  /** A combo was ridden away cleanly: its tricks, each with its largest amount, whatever they paid. */
+  | { type: 'kept'; tricks: ReadonlyMap<TrickId, number> }
   | { type: 'lost'; rep: number };
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -46,7 +48,8 @@ export function repeatFactor(timesDone: number): number {
 export class RunScorer {
   private detector = new TrickDetector();
   private potPoints = 0;
-  private potTricks = new Set<TrickId>();
+  /** With the largest amount of each. */
+  private potTricks = new Map<TrickId, number>();
   private readonly timesDone: Map<TrickId, number>;
   private objectives = new Set<string>();
   private cleanTime = 0;
@@ -153,7 +156,7 @@ export class RunScorer {
     const repeat = repeatFactor(done);
     const points = def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1);
     this.potPoints += points;
-    this.potTricks.add(t.id);
+    this.potTricks.set(t.id, Math.max(t.amount, this.potTricks.get(t.id) ?? 0));
     this.cleanTime = 0;
     out.push({ type: 'trick', id: t.id, points: Math.round(points), repeat });
   }
@@ -174,6 +177,7 @@ export class RunScorer {
   }
 
   private bankPot(out: ScoreEvent[]): void {
+    if (this.potTricks.size > 0) out.push({ type: 'kept', tricks: new Map(this.potTricks) });
     this.bank(this.pending, 'combo', out);
     this.clearPot();
   }

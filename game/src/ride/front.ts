@@ -97,6 +97,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     // On these two there is nothing to go back to: the ride goes on, or the first page is this one.
     back.hidden = view === 'home' || view === 'paused';
     pieces.rival.hidden = view !== 'solo';
+    ride.classList.toggle('stays', view === 'solo');
     const room = act.room();
     // Who you are is settled before riding; after that the menu is about the room.
     pieces.you.hidden = view !== 'together' || (room === 'joined' && act.riding());
@@ -104,7 +105,8 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
       : act.riding() ? 'Resume' : view === 'together' && act.race() ? 'Warm up' : 'Ride');
   }
   function focus(): void {
-    (view === 'home' ? solo : go.checkVisibility() ? go : back).focus();
+    // Solo, Ride is always in sight: the page stays at its top, where the tracks are.
+    (view === 'home' ? solo : go.checkVisibility() ? go : back).focus({ preventScroll: view === 'solo' });
   }
   function show(next: View): void {
     if (next === 'settings' || next === 'tricks') before = view;

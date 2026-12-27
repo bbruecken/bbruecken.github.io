@@ -3,6 +3,7 @@
  * before the keeper has answered, or while it cannot be reached, is added when it does.
  */
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career, type GarageChoice } from './career.ts';
+import { win, type Feat, type Won } from './challenges.ts';
 import type { CareerKeeper } from './keeper.ts';
 import { claimReward, nextReward, type Profile } from './profile.ts';
 
@@ -66,6 +67,13 @@ export class CareerStore {
     const { claimedLevel, owned } = claimReward(profile, itemId);
     this.change({ ...this.career, claimedLevel, owned });
     return true;
+  }
+
+  /** Something done on a track with a bike of the career: what it earned, or null if it was nothing new. */
+  achieve(bike: string, map: string, feat: Feat): Won | null {
+    const won = win(this.career.owned, bike, map, feat);
+    if (won) this.change({ ...this.career, owned: [...this.career.owned, ...won.ids] });
+    return won;
   }
 
   choose(garage: Omit<GarageChoice, 'rev'>): void {

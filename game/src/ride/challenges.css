@@ -1,0 +1,9 @@
+.map .challenges { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(22, 25, 29, 0.15); font-size: 0.8rem; }
+.map[aria-pressed='true'] .challenges { border-top-color: rgba(255, 255, 255, 0.3); }
+.challenges > span { display: block; font-size: 0.8rem; }
+.challenges .unlocks { font-weight: 700; }
+.challenges i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid currentColor; border-radius: 3px; vertical-align: -1px; font: 700 10px/10px system-ui, sans-serif; text-align: center; opacity: 0.6; }
+.challenges .done { color: #1a6b3c; }
+.challenges .done i { opacity: 1; }
+.map[aria-pressed='true'] .challenges .done { color: #7fe3a1; }
+.map-note { margin: 6px 0 0; font-weight: 700; }

@@ -68,7 +68,7 @@ export function startButtons(pick: (feature: FeatureId | null) => void) {
   };
 }
 
-/** One button for each map, with its best lap if there is one. */
+/** One button for each map, with its best lap if there is one and its challenges. */
 export function mapPicker(pick: (id: string) => void) {
   const cards = MAPS.map((m) => {
     const best = el('small', { class: 'best' });
@@ -77,13 +77,18 @@ export function mapPicker(pick: (id: string) => void) {
     }, el('strong', {}, m.name), el('span', {}, m.blurb), best);
     return { id: m.id, node, best };
   });
+  const note = el('p', { class: 'map-note', 'data-test': 'map-note' });
   return {
-    node: el('div', { class: 'maps', role: 'group', 'aria-label': 'Map' }, ...cards.map((c) => c.node)),
-    update(chosen: string, best: (map: string) => string) {
+    node: el('div', {}, el('div', { class: 'maps', role: 'group', 'aria-label': 'Map' }, ...cards.map((c) => c.node)), note),
+    /** `about` is what holds for all of them, if there is anything to say. */
+    update(chosen: string, best: (map: string) => string, challenges: (map: string) => HTMLElement[], about: string) {
       for (const c of cards) {
         c.node.setAttribute('aria-pressed', String(c.id === chosen));
         c.best.textContent = best(c.id);
+        c.node.replaceChildren(...[...c.node.children].filter((n) => !n.classList.contains('challenges')), ...challenges(c.id));
       }
+      note.textContent = about;
+      note.hidden = !about;
     },
   };
 }

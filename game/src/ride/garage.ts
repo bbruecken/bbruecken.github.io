@@ -16,11 +16,11 @@ import './garage.css';
 
 const MODES: readonly (readonly [GarageMode, string, string])[] = [
   ['career', 'Career', 'Start on the 125, build it up, and earn the next bike.'],
-  ['open', 'Open garage', 'Every bike with any upgrades. You still earn rep and rewards for Career.'],
+  ['open', 'Open garage', 'Every bike with any upgrades. You still earn rep and rewards for Career, but track challenges do not count.'],
 ];
 /** The button of an item once it is owned. */
 const useKey = (i: Item): string => `${i.type === 'bike' ? 'bike' : 'look'}-${i.id}`;
-export const rewardText = (waiting: number): string => (waiting === 1 ? '1 reward to pick' : `${waiting} rewards to pick`);
+export const rewardText = (waiting: number): string => (waiting === 1 ? '1 reward waiting' : `${waiting} rewards waiting`);
 
 export function levelText(rep: number): { level: string; next: string; share: number } {
   const n = levelForRep(rep);
@@ -136,16 +136,17 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
       reward.kind === 'bike'
         ? el('div', { class: 'options' }, option(`pick-${reward.bike.id}`, reward.bike.name, false, () => take(), el('small', {}, kind(reward.bike)), el('span', {}, reward.bike.blurb),
           gauges(reward.bike.id, {}, gaugesNow(now)), el('small', {}, `The dark line is your ${bikeName(now.bike)}. Room for ${upgradesOf(reward.bike.id)} upgrades.`), el('span', { class: 'verb' }, 'Take it')))
-        : reward.choices.length
+        : reward.kind === 'pick'
           ? el('div', { class: 'options' }, ...reward.choices.map((u) =>
             option(`pick-${u.id}`, u.name, false, () => take(u), ...upgradeCard(u, now.bike), el('span', { class: 'verb' }, 'Pick this'))))
-          : el('div', { class: 'row' }, 'Every bike is complete.', el('button', { type: 'button', 'data-key': 'pick-none', click: () => take() }, 'Go on')),
-      ...(reward.look ? [el('p', { class: 'extra' }, `Comes with it: ${reward.look.name}`, swatch(reward.look.id))] : [])));
+          : el('div', { class: 'options' }, option(`pick-${reward.look.id}`, reward.look.name, false, () => take(), el('small', {}, kind(reward.look)), swatch(reward.look.id),
+            el('span', {}, reward.look.blurb), el('span', { class: 'verb' }, 'Take it'))),
+      ...(reward.look && reward.kind !== 'look' ? [el('p', { class: 'extra' }, `Comes with it: ${reward.look.name}`, swatch(reward.look.id))] : [])));
     return out;
   }
 
   const rewardTitle = ({ level, ...r }: Reward): string =>
-    r.kind === 'bike' ? `Level ${level}: a new bike` : r.choices.length ? `Level ${level}: pick one for your ${bikeName(r.choices[0]!.bike)}` : `Level ${level}`;
+    r.kind === 'bike' ? `Level ${level}: a new bike` : r.kind === 'look' ? `Level ${level}: a new look` : `Level ${level}: pick one for your ${bikeName(r.choices[0]!.bike)}`;
 
   function sections(): Node[] {
     const { career } = store, now = rideOf(career), { mode } = career.garage;
@@ -175,9 +176,9 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
       el('div', { class: 'row' }, el('h3', {}, `Upgrades of the ${name}`), ...(open ? [
         el('button', { type: 'button', 'data-key': 'all', click: () => fitAll(complete(now.bike)) }, 'Fit everything'),
         el('button', { type: 'button', 'data-key': 'none', click: () => fitAll({}) }, 'Back to stock')] : [])),
-      el('small', {}, `${open ? 'Press one to go to its next stage.' : 'Every level brings one of these. Each is fitted as soon as it is yours.'} Laps with anything changed have a best time and a ghost of their own.`),
+      el('small', {}, `${open ? 'Press one to go to its next stage.' : 'Every track has three challenges, and each brings the next stage. Every bike has its own to do. New parts go on when you next start from the line.'} Laps with anything changed have a best time and a ghost of their own.`),
       totals(career, now.bike, now.parts),
-      pathRows(now.bike, now.parts, open ? fit : null),
+      pathRows(now.bike, now.parts, open ? fit : null, career.owned),
       el('h3', {}, `Settings of the ${name}`),
       el('small', {}, 'Free, and a matter of taste.'),
       ...settingRows(now.parts, option, fit),

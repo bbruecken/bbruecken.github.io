@@ -9,6 +9,7 @@
 .path-row[aria-disabled='true'] { cursor: default; }
 .path-row small { display: block; font-size: 0.8rem; }
 .path-row .brings, .totals { font-size: 0.85rem; }
+.path-row .where { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 600; color: #1d4f9e; }
 .path-row .done { color: #1a6b3c; font-weight: 700; }
 @media (max-width: 620px) { .path-row { grid-template-columns: 1fr 1fr; } .path-row .brings { grid-column: 1 / -1; } }
 

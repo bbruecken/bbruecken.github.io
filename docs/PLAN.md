@@ -177,16 +177,37 @@ More grip or less weight than that, and a rider doing everything wrong at 95 km/
 `UPGRADED=1 npx vitest run tests/sim-*.test.ts` runs the handling tests with every bike complete; a few
 limits set for stock bikes are then missed by a little.
 
-**Rewards.** Every level gives something: a new bike at the levels above, or else a pick of one of three next stages for
-the bike being ridden. When that bike has fewer than three left, the pick is filled up from the other bikes
-owned. Every third level a look comes with it, chosen by rarity. At the top level everything is owned. Offers depend only on seed,
-level, bike and what is owned, so they cannot be re-rolled. There is no paid currency.
+**Challenges** (`data/challenges.json`, `src/progression/challenges.ts`). Each track owns one path, and three challenges
+there earn its three stages: finish under a relaxed time, a trick that suits the track, finish under a fast time.
+
+| Track | Path (gas / electric) | Trick |
+|---|---|---|
+| Test track | drivetrain / battery | no-footer, 0.5 s |
+| Pine Ridge | tires | drift, 1.5 s |
+| Stadium Cross | suspension | whip |
+| Dust Bowl | engine / motor | backflip |
+| Concrete City | frame and wheels | wheelie, 5 s |
+| Snowline | brakes | stoppie, 1.5 s |
+| Iowa | exhaust / controller | superman, 0.5 s (to be measured, as are its times) |
+
+They are done for the bike being ridden, each with its own times, in any order, once: whichever is done brings the next
+missing stage. Only in Career, on full laps timed from the start line, in every ride mode, alone or in a room. A trick
+counts when its combo is kept. The easy time is 1.35 times that of an ordinary scripted rider on the stock bike; the
+fast one is what a clean, hard-riding one just makes *(start)*. `tests/challenges-ride.test.ts` rides them.
+A stage earned goes on the bike at the next start, so that the lap or race under way still counts. What was done is
+kept among the items (`won/bike/path/map/challenge`), as an older page in another tab hands on every id there;
+stages are counted from that, so copies of a career add up.
+
+**Rewards.** Levels give bikes, at the levels above, and on every second level a look, chosen by rarity, until all are
+owned; the top level has one of its own. Other levels give nothing and are passed over. Offers depend only on seed,
+level and what is owned, so they cannot be re-rolled. There is no paid currency. Levels once gave upgrades: those
+owned stay, and levels reached before the change but not claimed still bring their pick of three.
 
 **Settings** are taste, free on every bike and combine with the stages: gearing (short, standard, tall), suspension feel (soft,
 standard, firm), tire type (all-round, hardpack, sand, mud).
 
 **Career and Open garage.** Career is the game, for everyone: only earned bikes can be ridden, always with every stage
-earned. The Open garage has every bike, each path at any stage. Rep and rewards count in both. Those with
+earned. The Open garage has every bike, each path at any stage; challenges do not count there. Rep and rewards count in both. Those with
 settings from before careers see a line that says so until level 2 is claimed. Laps with anything fitted or set have a best time and ghost of their own,
 apart from those of the bike as it comes. A lap on which bike, upgrades or settings were changed is not timed.
 Recordings hold what was fitted (`config.parts`).

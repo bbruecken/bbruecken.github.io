@@ -7,6 +7,7 @@ import { el } from '../lab/dom.ts';
 import { change } from '../lab/text.ts';
 import type { Career } from '../progression/career.ts';
 import { complete, gains, PATHS, SETTINGS } from '../progression/upgrades.ts';
+import { earnedAt } from './challenges-view.ts';
 import './upgrades.css';
 
 /** A choice as the garage draws it. `key` finds it again after a redraw. */
@@ -69,8 +70,8 @@ export function upgradeCard(u: Upgrade, now: string): Node[] {
   ];
 }
 
-/** Every path of a bike as a row. In the open garage a press goes on to the next stage, and after the last back to stock. */
-export function pathRows(bike: string, fitted: Fitted, fit: Fit | null): HTMLElement {
+/** Every path of a bike as a row, in a career with where the missing stages are earned. In the open garage a press goes on to the next stage, and after the last back to stock. */
+export function pathRows(bike: string, fitted: Fitted, fit: Fit | null, owned: readonly string[]): HTMLElement {
   return el('div', { class: 'paths' }, ...PATHS.get(bike)!.map(({ id, name, blurb, stages }) => {
     const stage = (fitted[id] as number | undefined) ?? 0, next = stages[stage];
     const row = el('button', {
@@ -79,7 +80,8 @@ export function pathRows(bike: string, fitted: Fitted, fit: Fit | null): HTMLEle
     },
     el('span', { class: 'what' }, el('strong', {}, name), el('small', {}, blurb)),
     el('span', { class: 'has' }, pips(stage, stages.length), el('small', {}, stages[stage - 1]?.name ?? 'Stock')),
-    next ? el('span', { class: 'brings' }, el('small', {}, `Next: ${next.name}`), brings(next)) : el('span', { class: 'brings done' }, 'Complete'));
+    next ? el('span', { class: 'brings' }, el('small', {}, `Next: ${next.name}`), brings(next)) : el('span', { class: 'brings done' }, 'Complete'),
+    ...(next && !fit ? [el('span', { class: 'where' }, earnedAt(owned, id, bike))] : []));
     // Without a use it can still be reached and read, with a controller too.
     if (!fit) row.setAttribute('aria-disabled', 'true');
     return row;

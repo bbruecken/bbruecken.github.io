@@ -8,6 +8,7 @@ import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { rideOf } from '../garage/choice.ts';
 import { CareerStore } from '../progression/career-store.ts';
+import type { Feat } from '../progression/challenges.ts';
 import { SCORING } from '../tricks/catalog.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { createOnline } from '../net/online.ts';
@@ -17,6 +18,7 @@ import type { RemoteRider } from '../contracts/map.ts';
 import type { RiderInput } from '../contracts/bike.ts';
 import { browserKeeper } from './browser-keeper.ts';
 import { createCapture } from './capture.ts';
+import { challengeList, wonText } from './challenges-view.ts';
 import { customizePanel } from './customize.ts';
 import { createUploader, soloTarget, type RideFiles } from '../net/rides.ts';
 import { wheelGaps } from './gaps.ts';
@@ -217,13 +219,23 @@ export function startRide(root: HTMLElement): void {
     look = now;
     online.setLook(lookText(career.career));
   };
-  /** The garage changed while riding, by another tab or an answer that came late: it has to wait. */
+  /** The bike to ride has changed, but not yet the one being ridden: by another tab, a late answer or a stage just earned. */
   let late = false;
-  function takeGarage(): void {
-    late = !paused;
-    if (late) return;
+  /** Whether what is ridden is of the career or of the open garage. */
+  let rides = career.career.garage.mode;
+  const inRace = () => online.racing && online.room?.phase !== 'results';
+  /**
+   * Puts the bike and parts of the garage under the rider. What came by itself waits for a new start
+   * if a lap is under way, unless it is `now`. In a room there is no starting over: only a race is waited for.
+   */
+  function takeGarage(now = false): void {
     const ride = rideOf(career.career);
-    if (ride.bike !== config.bike || JSON.stringify(ride.parts) !== JSON.stringify(config.parts)) change({ ...config, ...ride });
+    const same = ride.bike === config.bike && JSON.stringify(ride.parts) === JSON.stringify(config.parts);
+    if (paused) dress();
+    late = !now && (!paused || (!same && (inRace() || (!online.active && session.fromLine && !session.onLine))));
+    if (late) return;
+    rides = career.career.garage.mode;
+    if (!same) change({ ...config, ...ride });
     dress();
   }
   const garage = garagePanel(career, {
@@ -252,8 +264,10 @@ export function startRide(root: HTMLElement): void {
   });
   career.onChange = (changed) => {
     rep.update();
-    if (changed) takeGarage();
+    // Choosing something in the garage is wanting it at once.
+    takeGarage(changed && paused);
     if (!paused) return;
+    showBests();
     garage.update();
     customize.update();
   };
@@ -281,6 +295,7 @@ export function startRide(root: HTMLElement): void {
       return true;
     },
     place: (p, passed) => {
+      if (late) takeGarage(true);
       session.startAt(null);
       session.placeAt(p.x, p.z, p.heading, passed);
     },
@@ -347,6 +362,7 @@ export function startRide(root: HTMLElement): void {
       scene.wash();
       if (online.shares && online.isHost) online.mend();
     }
+    if (late) takeGarage(true);
     session.startAt(feature);
     resume();
   };
@@ -381,7 +397,8 @@ export function startRide(root: HTMLElement): void {
     maps.update(session.map.id, (id) => {
       const time = bestLap(id, laps);
       return time === null ? `No lap yet ${on}` : `Best ${on} ${lapText(time)}`;
-    });
+    }, (id) => challengeList(career.career.owned, id, config.bike),
+    career.career.garage.mode === 'open' ? 'You are in the Open garage: challenges do not count. Choose Career in the Garage to do them.' : '');
   }
   /** Moves to another map's start line. The menu stays open. */
   function switchMap(id: string): void {
@@ -508,11 +525,13 @@ export function startRide(root: HTMLElement): void {
     if (paused) return;
     paused = true;
     if (late) takeGarage();
+    showBests();
     garage.update();
     rumble.stop();
     menu.hidden = false;
     pauseButton.hidden = true;
-    front.paused(reason || (online.active ? 'The others ride on while you are in here.' : ''));
+    front.paused([reason || (online.active ? 'The others ride on while you are in here.' : ''),
+      late ? `Your new part goes on ${inRace() ? 'after the race' : 'when you start over'}.` : ''].filter(Boolean).join(' '));
     capture.flush();
   }
   function resume(): void {
@@ -556,12 +575,26 @@ export function startRide(root: HTMLElement): void {
 
   // ---- Events --------------------------------------------------------------
   let bannerUntil = 0;
+  /** What was just unlocked: it stays under whatever else is said meanwhile. */
+  let news = '', newsUntil = 0;
   const flash = (text: string, tone: string, seconds: number) => {
-    banner.textContent = text;
+    const now = performance.now();
+    banner.textContent = [text, now < newsUntil ? news : ''].filter(Boolean).join('\n');
     banner.className = `banner ${tone}`;
     banner.hidden = false;
-    bannerUntil = performance.now() + seconds * 1000;
+    bannerUntil = Math.max(now + seconds * 1000, newsUntil);
   };
+  /** A challenge done with a bike of the career brings the next stage of the track's path. */
+  function achieved(feat: Feat): void {
+    const won = rides === 'career' ? career.achieve(config.bike, session.map.id, feat) : null;
+    if (!won) return;
+    const now = performance.now(), said = now < bannerUntil ? banner.textContent! : '';
+    news = [now < newsUntil ? news : '', wonText(won)].filter(Boolean).join('\n');
+    bannerUntil = newsUntil = now + 5000;
+    banner.textContent = [said, wonText(won)].filter(Boolean).join('\n');
+    if (!said) banner.className = 'banner good';
+    banner.hidden = false;
+  }
   const log: RideEvent[] = [];
   function report(e: RideEvent): void {
     log.push(e);
@@ -569,6 +602,7 @@ export function startRide(root: HTMLElement): void {
     if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
     tricks.on(e, performance.now());
     if (e.type === 'banked') rep.earn(e.rep, performance.now());
+    if (e.type === 'kept') achieved({ tricks: e.tricks });
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
       const before = best;
@@ -578,6 +612,7 @@ export function startRide(root: HTMLElement): void {
       const bonus = record && before !== null ? SCORING.bestLapRep : 0;
       if (bonus) rep.earn(bonus, performance.now());
       flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with upgrades'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
+      achieved({ time: e.time });
     }
   }
 
@@ -703,6 +738,8 @@ export function startRide(root: HTMLElement): void {
       else if (paused) front.back();
       else pause('');
     }
+    // A stage earned on the way goes on where a new lap begins anyway.
+    if (late && session.onLine && !inRace()) takeGarage(true);
     let blend = 1;
     if (!paused) {
       // Instant, and before this frame's ticks.

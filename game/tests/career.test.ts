@@ -42,7 +42,7 @@ test('rep, items and the garage survive a reload', async () => {
   a.award(repForLevel(2));
   await settle();
   const reward = nextReward(a.profile)!;
-  const item = reward.kind === 'pick' ? reward.choices[1]! : reward.bike;
+  const item = reward.look!;
   expect(a.claim(2, item.id)).toBe(true);
   expect(a.claim(2, item.id)).toBe(false);
   a.choose({ ...a.career.garage, mode: 'open', bikes: { ...a.career.garage.bikes, open: 'bike-gas-450' }, parts: { 'bike-gas-450': { engine: 2, gearing: 'tall' } } });
