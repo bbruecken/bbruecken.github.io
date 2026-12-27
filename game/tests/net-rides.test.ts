@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hash } from '../src/ride/rerun.ts';
-import { createUploader } from '../src/net/rides.ts';
-import { folder, host, joinRoom, port, python, PYTHON, sleep, sockets, startHost, until } from './net-peer.ts';
+import { createUploader, soloTarget } from '../src/net/rides.ts';
+import { folder, get, host, joinRoom, port, python, PYTHON, sleep, sockets, startHost, until } from './net-peer.ts';
 
 const APP = 'play/MotoX Host.app/Contents/Resources';
 
@@ -140,6 +140,50 @@ describe.skipIf(!python)('rides kept by the host', () => {
     const all = readdirSync(join(where, 'recordings')).flatMap((d) => readdirSync(join(where, 'recordings', d)));
     expect(all).toContain('Di-a003.json.gz');
   }, 180_000);
+
+  it('takes rides from someone riding alone, also after a restart, and in a room under the same player', async () => {
+    await startHost();
+    let base = `http://127.0.0.1:${port}`;
+    const who = { key: 'solo-key-0123456789', name: '../Eve', build: '0123abcd.0123abcd' };
+    expect(JSON.parse((await get('/room')).body)).toMatchObject({ solo: true, riders: [] });
+    const uploader = createUploader({ wait: 50 });
+    let asked = 0;
+    uploader.alone(() => {
+      asked++;
+      return soloTarget(base, who);
+    });
+    await sleep(100);
+    // Opening the page leaves nothing behind.
+    expect(asked).toBe(0);
+    const add = (first: number) => uploader.add({ sitting: '2026-12-24_130000', first, recording: new Blob([recording()]), report: REPORT });
+    add(1);
+    await expect.poll(() => uploader.waiting, { timeout: 10_000 }).toBe(0);
+    expect(readdirSync(saved())).toEqual(expect.arrayContaining(['Eve-a001.json.gz', 'Eve-a001.txt']));
+    expect(read('index.txt')).toMatch(/pine-ridge \| solo \|/);
+    const where = folder;
+    host.kill('SIGKILL');
+    await sleep(100);
+    add(2);
+    await startHost([], where);
+    base = `http://127.0.0.1:${port}`;
+    await expect.poll(() => uploader.waiting, { timeout: 10_000 }).toBe(0);
+    // The token of the old host was refused, so a new one was asked for.
+    const room = (await joinRoom('Eve', { key: who.key })).welcome!.upload!;
+    uploader.to({ url: `${base}/ride`, token: room });
+    add(2);
+    await expect.poll(() => uploader.waiting, { timeout: 10_000 }).toBe(0);
+    const all = readdirSync(join(where, 'recordings')).flatMap((d) => readdirSync(join(where, 'recordings', d)));
+    expect(all.filter((n) => n.includes('a002')).sort()).toEqual(['Eve-a002.json.gz', 'Eve-a002.txt']);
+  }, 180_000);
+
+  it('gives no token to a website or to nonsense', async () => {
+    const good = JSON.stringify({ key: 'solo-key-0123456789', name: 'Eve' });
+    expect((await send('/solo', { Origin: 'https://8.8.8.8' }, good)).status).toBe(403);
+    expect((await send('/solo', {}, '', 'GET')).status).toBe(405);
+    for (const bad of ['', '[]', '{}', '{"key":"../x"}', '{"key":5}', '\xff', '['.repeat(2000)]) expect((await send('/solo', {}, bad)).status).toBe(400);
+    expect((await send('/solo', {}, 'x'.repeat(3000))).status).toBe(413);
+    expect((await send('/solo', {}, good)).status).toBe(200);
+  });
 
   it('holds to the limits per player and in all, and survives a disk that refuses', () => {
     const home = mkdtempSync(join(tmpdir(), 'moto-rides-'));

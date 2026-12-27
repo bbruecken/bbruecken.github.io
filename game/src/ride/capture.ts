@@ -133,6 +133,7 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
   });
   const folderNote = el('p', { class: 'saved', 'data-test': 'folder-note' },
     'To save every ride by itself, pick the folder named "recordings" and allow the page to edit files there.');
+  const hostNote = el('p', { class: 'saved', hidden: '', 'data-test': 'host-note' }, 'The host saves every ride by itself.');
   const folderControls = played() || picker() ? el('div', { class: 'folder' }, folderNote, el('div', { class: 'row' }, reconnect, choose)) : null;
 
   function use(next: Folder): void {
@@ -202,6 +203,7 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     shared = to;
     // The host saves them, so there is no folder to pick.
     if (folderControls && !played()) folderControls.hidden = to !== null;
+    hostNote.hidden = to === null;
   }
 
   /** Writes a batch's recording and report, then the index. One at a time. */
@@ -326,5 +328,5 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     return false;
   }
 
-  return { extra, browser: browserName(), save, openDialog, dialog, status, folderControls, flush, share, build: `${build.page}.${build.sim}` };
+  return { extra, browser: browserName(), save, openDialog, dialog, status, folderControls, hostNote, flush, share, build: `${build.page}.${build.sim}` };
 }

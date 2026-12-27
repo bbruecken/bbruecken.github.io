@@ -16,7 +16,8 @@ Nothing goes to the internet; the only thing fetched from it is the newest build
 2. No controller or rumble there? Open your own **MotoX** app, Ride together, type the address (remembered after), **Join**.
 3. A Mac may ask to let Chrome find devices on your local network: **Allow**.
 4. In a race press **Ready** (controller: Options, then Cross).
-5. The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.
+5. The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game. Rides under **Ride solo** too,
+   when the game was opened from the host's address.
 
 ## Details
 

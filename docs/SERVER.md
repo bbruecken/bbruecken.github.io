@@ -22,4 +22,5 @@ Run it as a service with that command; it stays in the foreground and stops on S
 - Everyone should open the one HTTPS address. Another address is another place to a browser: settings, best laps
   and progress would start afresh there.
 - The proxy must be for the home network or tailnet only, never the public internet (Tailscale: Serve, not Funnel).
+- Rides are saved for everyone who plays from this address, in a room or alone.
 - Rides are in `~/motox/recordings`: worth backing up, and private.

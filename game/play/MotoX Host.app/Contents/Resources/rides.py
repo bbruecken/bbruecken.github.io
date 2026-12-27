@@ -267,6 +267,8 @@ class Log:
         p = self.player(name)
         if what in ("join", "return"):
             p.update(bike=fields.get("bike", p["bike"]), build=fields.get("build") or p["build"], left=None)
+        elif what == "solo":
+            p["build"] = fields.get("build") or p["build"]
         elif what == "drop":
             p["drops"] += 1
             p["left"] = time.time()

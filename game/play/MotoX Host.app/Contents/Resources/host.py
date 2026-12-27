@@ -51,12 +51,13 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
-VERSION = "5"                 # of this program; the app restarts an older one
+VERSION = "6"                 # of this program; the app restarts an older one
 STATS_EVERY = 10.0            # how often the log notes each player's line quality
 SEND_HZ = 30
 IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
 STOP_AFTER = 6.0              # for players to send their last rides, s
 UPLOADS_AT_ONCE = 4
+MAX_SOLO = 64                 # pages riding alone that may send rides, the newest ones
 MAX_BROKEN = 4000             # things broken on one map
 MAX_BREAKS = 64               # of them in one message
 LEFT_MAY_SEND = 60.0          # a player who just left may still send rides, s
@@ -304,6 +305,7 @@ class Room:
         self.clock = clock
         self.note = note or (lambda what, **fields: None)
         self.departed = {}         # token -> (name, key, id, when)
+        self.solo = {}             # token -> (name, key, id), riding alone
         self.began = clock()
         self.countdown, self.grace = countdown, grace
         self.players = {}
@@ -433,7 +435,22 @@ class Room:
         left = self.departed.get(token)
         if left and self.clock() - left[3] < LEFT_MAY_SEND:
             return left[:3]
-        return None
+        return self.solo.get(token)
+
+    def ride_alone(self, message):
+        """A token to send rides with, for someone who is not in the room; None if this is no player."""
+        key = message.get("key") if isinstance(message, dict) else None
+        if not isinstance(key, str) or not re.match(r"^[A-Za-z0-9_-]{8,64}\Z", key):
+            return None
+        for token, had in list(self.solo.items()):
+            if had[1] == key:
+                del self.solo[token]
+        while len(self.solo) >= MAX_SOLO:
+            del self.solo[next(iter(self.solo))]
+        token = secrets.token_urlsafe(18)
+        self.solo[token] = (clean_name(message.get("name")) or "Rider", key, 0)
+        self.note("solo", player=self.solo[token][0], build=(build_id(message.get("build")) or "?").split(".")[0])
+        return token
 
     # ---- What players ask for --------------------------------------------
 
@@ -678,6 +695,8 @@ class Server:
             return await reply("403 Forbidden", b"Use this computer's local address.\n")
         if path == "/ride":
             return await self.ride(reader, method, query, headers, reply)
+        if path == "/solo":
+            return await self.solo(reader, method, headers, reply)
         if method not in ("GET", "HEAD"):
             return await reply("405 Method Not Allowed")
         if path == "/ws":
@@ -689,10 +708,28 @@ class Server:
             return await reply("200 OK", json.dumps(
                 {"app": "motox-host", "version": VERSION, "stopping": self.stop_at is not None}).encode())
         if path == "/room":
-            return await reply("200 OK", json.dumps(self.room.summary()).encode(), "application/json")
+            return await reply("200 OK", json.dumps(dict(self.room.summary(), solo=self.store is not None)).encode(), "application/json")
         if path == "/favicon.ico":
             return await reply("204 No Content")
         await reply("404 Not Found", b"Not here.\n")
+
+    async def solo(self, reader, method, headers, reply):
+        """Someone riding alone on the page from here asks for a token to send rides with."""
+        if not origin_allowed(headers.get("origin")):
+            return await reply("403 Forbidden", b"Only pages on this network may send rides.\n")
+        if method != "POST":
+            return await reply("405 Method Not Allowed")
+        size = headers.get("content-length", "")
+        if not re.match(r"^[0-9]{1,6}\Z", size) or int(size) > MAX_TEXT:
+            return await reply("413 Too Large")
+        data = await asyncio.wait_for(reader.readexactly(int(size)), 10)
+        try:
+            token = self.room.ride_alone(json.loads(data.decode("utf-8")))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            token = None
+        if token is None or self.store is None:
+            return await reply("400 Bad Request")
+        await reply("200 OK", json.dumps({"upload": token}).encode(), "application/json")
 
     async def ride(self, reader, method, query, headers, reply):
         """One file of one player's rides. A player may be on their own app's page, hence CORS."""
@@ -714,7 +751,8 @@ class Server:
             return await reply("411 Length Required", extra=cors)
         if size > rides.MAX_GZ:
             return await reply("413 Too Large", extra=cors)
-        who = self.room.uploader(headers.get("x-moto-token", ""))
+        token = headers.get("x-moto-token", "")
+        who = self.room.uploader(token)
         if self.uploads >= UPLOADS_AT_ONCE:
             return await reply("503 Busy", extra=cors)
         self.uploads += 1
@@ -730,8 +768,9 @@ class Server:
                 name = await asyncio.get_running_loop().run_in_executor(
                     None, self.store.save, who[0], who[1], who[2], ask.get("sitting", ""),
                     int(first) if first.isdigit() and len(first) < 8 else 0, ask.get("kind", ""), data,
-                    "race" if self.room.phase in ("countdown", "racing") else "free ride")
+                    "solo" if token in self.room.solo else "race" if self.room.phase in ("countdown", "racing") else "free ride")
                 self.log.dirty = True
+                self.used_at = time.monotonic()
                 if name.endswith(".gz"):
                     self.log.event("ride", player=who[0], file=name)
             except rides.Refused as refused:

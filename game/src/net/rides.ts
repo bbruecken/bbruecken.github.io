@@ -29,11 +29,22 @@ export interface UploaderOptions {
   say?: (text: string) => void;
 }
 
+/** Where rides ridden alone go: to the host this page came from. Null if it takes none now. */
+export async function soloTarget(base: string, who: { key: string; name: string; build: string }, get: typeof fetch = fetch): Promise<UploadTarget | null> {
+  const reply = await get(`${base}/solo`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(who), signal: AbortSignal.timeout(8000),
+  });
+  const { upload } = reply.ok ? (await reply.json()) as { upload?: unknown } : {};
+  return typeof upload === 'string' ? { url: `${base}/ride`, token: upload } : null;
+}
+
 export function createUploader(options: UploaderOptions = {}) {
   const send = options.fetch ?? ((url, init) => fetch(url, init));
   const wait = options.wait ?? 2000;
   const waiting = new Map<string, Blob>();
   let target: UploadTarget | null = null;
+  /** Asks the host for a target, for someone who is in no room. */
+  let ask: (() => Promise<UploadTarget | null>) | null = null;
   let busy = false;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let told = false;
@@ -48,9 +59,20 @@ export function createUploader(options: UploaderOptions = {}) {
   async function pump(): Promise<void> {
     if (busy || retry) return;
     busy = true;
-    while (target) {
+    while (target || ask) {
       const next = waiting.entries().next().value;
       if (!next) break;
+      if (!target) {
+        const asked = ask;
+        const got = await asked!().catch(() => null);
+        // Joined a room, or left one, in the meantime.
+        if (target || ask !== asked) continue;
+        if (!got) {
+          later();
+          break;
+        }
+        target = got;
+      }
       const [query, body] = next;
       const to = target;
       let status = 0;
@@ -70,6 +92,8 @@ export function createUploader(options: UploaderOptions = {}) {
         }
       } else {
         // 403: the host does not know this token (yet). Anything else: trouble for now.
+        if (target !== to) continue;
+        if ((status === 403 || status === 0) && ask) target = null;
         later();
         break;
       }
@@ -82,9 +106,17 @@ export function createUploader(options: UploaderOptions = {}) {
     to(next: UploadTarget): void {
       const fresh = next.token !== target?.token || next.url !== target.url;
       target = next;
+      ask = null;
       if (!fresh) return;
       if (retry) clearTimeout(retry);
       retry = null;
+      void pump();
+    },
+    /** In no room: whom to ask where to send. Asked when there is a ride to send, and again when the host has forgotten. */
+    alone(next: () => Promise<UploadTarget | null>): void {
+      if (ask === next) return;
+      ask = next;
+      target = null;
       void pump();
     },
     add(files: RideFiles): void {

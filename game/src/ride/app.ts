@@ -18,7 +18,7 @@ import type { RiderInput } from '../contracts/bike.ts';
 import { browserKeeper } from './browser-keeper.ts';
 import { createCapture } from './capture.ts';
 import { customizePanel } from './customize.ts';
-import { createUploader, type RideFiles } from '../net/rides.ts';
+import { createUploader, soloTarget, type RideFiles } from '../net/rides.ts';
 import { wheelGaps } from './gaps.ts';
 import { checkText, GraphicsCheck } from './check.ts';
 import { garagePanel } from './garage.ts';
@@ -58,6 +58,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: rides you do alone are now saved by the host too, as in Ride together (controls, bike motion, name, controller and browser version), to improve the game. Only when you play from the host\'s address.',
   'New map: Snowline. One long ride down a mountain, from a snowy summit through rock and pines to the valley.',
   'NEW: customize your bike: handlebars, grips, tires, wheels, seat, stickers, hand guards, chain, exhaust and your own race number. Others see it in multiplayer. Looks only: the bike rides the same.',
   'NEW: a simple first page: ride solo; ride together, where you start a game or join the one that is on; or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
@@ -286,6 +287,12 @@ export function startRide(root: HTMLElement): void {
   session.onBreak = (b) => online.broke(b);
   const uploader = createUploader({ say: (text) => say(text) });
   const sendRides = (files: RideFiles) => uploader.add(files);
+  // A host that keeps rides says so; then those ridden alone go there too.
+  let keepsSolo = false;
+  if (location.protocol.startsWith('http') && !document.querySelector('meta[name="moto-play"]'))
+    void fetch('/room', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+      .then(async (reply) => (keepsSolo = reply.ok && ((await reply.json()) as { solo?: unknown }).solo === true)).catch(() => {});
+  const askSolo = () => soloTarget(location.origin, { key: playerKey(), name: who.name, build: capture.build });
   const net = onlineUi(online, {
     onColour: (player) => {
       who = player;
@@ -301,9 +308,13 @@ export function startRide(root: HTMLElement): void {
   function onlineFrame(dt: number, menuOpen: boolean): void {
     session.progress.racing = online.racing;
     session.shared = online.shares;
-    const to = online.upload;
+    const off = online.status === 'off' || online.status === 'stopped';
+    const to = off && keepsSolo ? null : online.upload;
     if (to) {
       uploader.to(to);
+      capture.share(sendRides);
+    } else if (off && keepsSolo) {
+      uploader.alone(askSolo);
       capture.share(sendRides);
     } else if (online.status === 'off') capture.share(null);
     const riders: RemoteRider[] = online.active
@@ -457,7 +468,7 @@ export function startRide(root: HTMLElement): void {
       el('p', { class: 'marking' }, 'Handling sliders, telemetry, frame rate and places to start, at the right of the screen.'),
       el('h3', {}, 'Practice one part of the track'), menuStarts.node,
       el('h3', {}, 'Recordings'),
-      capture.folderControls ?? '', el('div', { class: 'row' }, ...saveButtons()),
+      capture.folderControls ?? '', capture.hostNote, el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
       capture.status, replay.message,
