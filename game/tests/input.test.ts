@@ -116,11 +116,49 @@ describe('tricks on the left bumper and the left stick', () => {
     expect(go(r, 0.4, false)).toMatchObject({ pose: 'seated', rearBrake: 1 });
   });
 
-  test('alone in the air it still brakes, after a moment', () => {
+  test('alone in the air it brakes after a moment, and then steering starts no trick', () => {
     const { pad, r } = start();
     pad.set(BTN.l1, 1);
-    expect(go(r, 0.1).rearBrake).toBe(0);
-    expect(go(r, 0.5).rearBrake).toBe(1);
+    expect(go(r, 0.4).rearBrake).toBe(0);
+    expect(go(r, 0.6).rearBrake).toBe(1);
+    pad.axes = [-1, 0, 0, 0];
+    expect(go(r, 0.4)).toMatchObject({ pose: 'seated', rearBrake: 1, steer: 1 });
+    // Pressed again it is for tricks.
+    pad.set(BTN.l1, 0);
+    pad.axes = [0, 0, 0, 0];
+    go(r, 0.1);
+    pad.set(BTN.l1, 1);
+    pad.axes = [-1, 0, 0, 0];
+    expect(go(r, 0.1).pose).toBe('no-hander');
+  });
+
+  test('letting the stick go while braking keeps the brake; pushing it again is a trick', () => {
+    const { pad, r } = start();
+    pad.axes = [-1, 0, 0, 0];
+    go(r, 0.4);
+    pad.set(BTN.l1, 1);
+    go(r, 0.4);
+    pad.axes = [0, 0, 0, 0];
+    expect(go(r, 0.2)).toMatchObject({ pose: 'seated', rearBrake: 1 });
+    pad.axes = [-1, 0, 0, 0];
+    expect(go(r, 0.1).pose).toBe('no-hander');
+  });
+
+  test('a bumper still down after an interruption is not a new press', () => {
+    const { pad, r } = start();
+    pad.set(BTN.l1, 1);
+    pad.axes = [0, -1, 0, 0];
+    expect(go(r, 0.1).pose).toBe('superman');
+    r.win.dispatchEvent(new Event('blur'));
+    expect(go(r, 0.1).pose).toBe('seated');
+    r.win.dispatchEvent(new Event('focus'));
+    expect(go(r, 0.3).pose).toBe('seated');
+    pad.set(BTN.l1, 0);
+    go(r, 0.1);
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.1).pose).toBe('seated'); // the stick was over all along
+    r.input.setPreset('classic');
+    expect(go(r, 0.3).pose).toBe('seated');
   });
 });
 

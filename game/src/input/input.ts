@@ -153,12 +153,14 @@ export function createInput(options: InputOptions = {}): Input {
     for (const state of pads.values()) state.stale = state.locked = true;
     for (const name of PRESSES) pending[name] = 0;
     out = neutralControls();
+    hold.reset();
     lockNewPads = true;
   };
   const use = (next: Device) => {
     if (next === device) return;
     device = next;
     out = neutralControls(); // ramps of one device do not carry over to the other
+    hold.reset();
   };
 
   /** The pad's state in standard positions, with the bindings that suit it. */
@@ -223,7 +225,10 @@ export function createInput(options: InputOptions = {}): Input {
       });
       const edges = PRESSES.filter((n) => mapped.held[n] && !state.held[n]);
       if (woke || edges.length > 0) {
-        if (activePad !== pad.index) out = neutralControls();
+        if (activePad !== pad.index) {
+          out = neutralControls();
+          hold.reset();
+        }
         activePad = pad.index;
         labelId = pad.id;
         use('gamepad');
@@ -246,6 +251,7 @@ export function createInput(options: InputOptions = {}): Input {
 
   function drop(index: number): void {
     if (!pads.delete(index) || index !== activePad) return;
+    hold.reset();
     activePad = null;
     if (device !== 'gamepad') return;
     for (const name of PRESSES) pending[name] = 0;
@@ -369,6 +375,7 @@ export function createInput(options: InputOptions = {}): Input {
       for (const state of pads.values()) state.stale = true;
       for (const n of PRESSES) pending[n] = 0;
       out = neutralControls();
+      hold.reset();
     },
     get tuning() {
       return tuning;
