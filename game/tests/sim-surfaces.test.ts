@@ -4,6 +4,7 @@ import type { Surface } from '../src/contracts/bike.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
+import { SETTINGS } from '../src/progression/upgrades.ts';
 import { BACK_X, FEATURES, LENGTH, locate, pointAt } from '../src/ride/track.ts';
 import { createTestTrack, DEFAULT_ASSIST, flatGround, groundFromHeight, TEST_TRACK } from '../src/sim/index.ts';
 import { bike, cruise } from './sim-rider.ts';
@@ -50,12 +51,11 @@ test('stopping, launching and coasting differ in the way each surface promises',
   expect(coast.loam).toBeGreaterThan(coast.hardpack);
 });
 
-test('each special tyre is the best one on its own surface', () => {
-  const tyres = ['tyres-sand', 'tyres-mud', 'tyres-hardpack', 'tyres-loam'];
-  for (const s of ['hardpack', 'loam', 'sand', 'mud'] as const) {
-    const grip = (id: string) => resolveSpec('bike-gas-125', [id]).rear.wheel.grip[s];
-    const best = tyres.reduce((a, b) => (grip(b) > grip(a) ? b : a));
-    expect(best).toBe(`tyres-${s}`);
+test('each special tire is the best one on its own surface', () => {
+  const tread = SETTINGS.find((s) => s.id === 'tread')!.options.map((o) => o.id);
+  for (const s of ['hardpack', 'sand', 'mud'] as const) {
+    const grip = (id: string) => resolveSpec('bike-gas-125', { tread: id }).rear.wheel.grip[s];
+    expect(tread.reduce((a, b) => (grip(b) > grip(a) ? b : a))).toBe(s);
   }
 });
 

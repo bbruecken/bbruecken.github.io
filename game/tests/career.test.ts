@@ -42,10 +42,10 @@ test('rep, items and the garage survive a reload', async () => {
   a.award(repForLevel(2));
   await settle();
   const reward = nextReward(a.profile)!;
-  const item = reward.kind === 'pick' ? reward.choices[1]! : reward.item;
+  const item = reward.kind === 'pick' ? reward.choices[1]! : reward.bike;
   expect(a.claim(2, item.id)).toBe(true);
   expect(a.claim(2, item.id)).toBe(false);
-  a.choose({ ...a.career.garage, mode: 'open', bikes: { ...a.career.garage.bikes, open: 'bike-gas-450' }, parts: { 'bike-gas-450': { sprockets: 'sprocket-tall' } } });
+  a.choose({ ...a.career.garage, mode: 'open', bikes: { ...a.career.garage.bikes, open: 'bike-gas-450' }, parts: { 'bike-gas-450': { engine: 2, gearing: 'tall' } } });
   await settle();
   const b = start(keeper(m));
   await settle();
@@ -55,17 +55,18 @@ test('rep, items and the garage survive a reload', async () => {
   expect(b.career.garage).toMatchObject({ mode: 'open', bikes: { open: 'bike-gas-450' } });
 });
 
-test('a new player starts in Career, one who has played before keeps every bike', async () => {
+test('everyone starts in Career; for one who has played before their bike waits in the open garage', async () => {
   const a = start(keeper(memory())), b = start(keeper(memory()), { rode: 'bike-electric-pro' });
-  expect(a.career.garage).toMatchObject({ mode: 'career', bikes: { career: 'bike-gas-125' } });
-  expect(b.career.garage).toMatchObject({ mode: 'open', bikes: { open: 'bike-electric-pro' } });
+  expect(a.career.garage).toEqual({ rev: 0, mode: 'career', bikes: { career: 'bike-gas-125', open: 'bike-gas-125' }, parts: {}, looks: {} });
+  expect(b.career.garage).toMatchObject({ mode: 'career', bikes: { career: 'bike-gas-125', open: 'bike-electric-pro' }, veteran: true });
   // With a career kept, that decides.
   const m = memory();
   start(keeper(m));
   await settle();
   const again = start(keeper(m), { rode: 'bike-gas-450' });
   await settle();
-  expect(again.career.garage.mode).toBe('career');
+  expect(again.career.garage.bikes.open).toBe('bike-gas-125');
+  expect(readCareer(writeCareer(b.career))).toMatchObject({ career: { ...b.career, owned: b.career.owned.toSorted() } });
 });
 
 test('rep earned before the keeper answers, or while it is away, is added once', async () => {
@@ -76,7 +77,7 @@ test('rep earned before the keeper answers, or while it is away, is added once',
   const late = start(s.keeper);
   late.award(50);
   expect(late.status).toBe('loading');
-  expect(late.claim(2, 'sprocket-tall')).toBe(false);
+  expect(late.claim(2, 'bike-gas-125/engine/1')).toBe(false);
   await s.answer();
   expect(late.status).toBe('kept');
   expect(late.profile.rep).toBe(1050);
@@ -131,14 +132,14 @@ test('two tabs, or two computers, add up, whichever saves first', async () => {
 test('joining is the same in any order and any number of times', () => {
   const base = { ...newCareer(7), rep: { x: 100 } };
   const garage = (rev: number, mode: 'career' | 'open') => ({ ...base.garage, rev, mode });
-  const a: Career = { ...base, rep: { x: 100, a: 40 }, claimedLevel: 3, owned: ['bike-gas-125', 'forks-firm'], garage: garage(2, 'open') };
-  const b: Career = { ...base, rep: { x: 90, b: 5 }, claimedLevel: 2, owned: ['bike-gas-125', 'sprocket-tall'], garage: garage(2, 'career') };
+  const a: Career = { ...base, rep: { x: 100, a: 40 }, claimedLevel: 3, owned: ['bike-gas-125', 'bike-gas-125/engine/1'], garage: garage(2, 'open') };
+  const b: Career = { ...base, rep: { x: 90, b: 5 }, claimedLevel: 2, owned: ['bike-gas-125', 'bike-gas-125/tires/1'], garage: garage(2, 'career') };
   const ab = joinCareers(a, b), ba = joinCareers(b, a);
   expect(ab).toEqual(ba);
   expect(repOf(ab)).toBe(145);
   expect(joinCareers(ab, a)).toEqual(ab);
   expect(joinCareers(joinCareers(ab, b), ba)).toEqual(ab);
-  expect(ab).toMatchObject({ claimedLevel: 3, owned: ['bike-gas-125', 'forks-firm', 'sprocket-tall'] });
+  expect(ab).toMatchObject({ claimedLevel: 3, owned: ['bike-gas-125', 'bike-gas-125/engine/1', 'bike-gas-125/tires/1'] });
   // Another career altogether: the kept one stays, and this visit's rep is added to it.
   const other = joinCareers(a, { ...newCareer(8), rep: { old: 900, me: 11 } }, 'me');
   expect(other.seed).toBe(7);
@@ -176,15 +177,15 @@ test('garage choices that make no sense are dropped, the rest is kept', () => {
   const text = JSON.stringify({
     ...JSON.parse(writeCareer({ ...newCareer(3), rep: { a: 12 } })),
     garage: { rev: 4, mode: 'open', bikes: { career: 'bike-x', open: 'bike-gas-250' }, looks: { gear: 'gear-neon', paint: 7 },
-      parts: { 'bike-gas-250': { forks: 'forks-firm', shock: 'forks-firm', nose: 'x' }, 'bike-y': {} } },
+      parts: { 'bike-gas-250': { engine: 2, tires: 9, brakes: '1', motor: 1, gearing: 'tall', tread: 'ice', nose: 'x' }, 'bike-y': {} } },
   });
   const read = readCareer(text);
   expect(read).toMatchObject({ status: 'ok', career: { garage: {
-    rev: 4, mode: 'open', bikes: { career: 'bike-gas-125', open: 'bike-gas-250' }, parts: { 'bike-gas-250': { forks: 'forks-firm' } }, looks: { gear: 'gear-neon' },
+    rev: 4, mode: 'open', bikes: { career: 'bike-gas-125', open: 'bike-gas-250' }, parts: { 'bike-gas-250': { engine: 2 } }, looks: { gear: 'gear-neon' },
   } } });
   if (read.status === 'ok') {
     expect(Object.keys(read.career.garage.parts)).toEqual(['bike-gas-250']);
-    expect(Object.keys(read.career.garage.parts['bike-gas-250']!)).toEqual(['forks']);
+    expect(read.career.garage.parts['bike-gas-250']).toEqual({ engine: 2, tires: 3, gearing: 'tall' });
     expect(profileOf(read.career).rep).toBe(12);
   }
 });
@@ -196,7 +197,7 @@ test('looks and the race number are kept; those of a version to come wait unworn
     if (r.status !== 'ok') throw new Error(r.status);
     return r.career.garage;
   };
-  const looks = { bars: 'bars-low', seat: 'seat-from-the-future', horn: 'horn-loud', grips: 'forks-firm', tires: 4 };
+  const looks = { bars: 'bars-low', seat: 'seat-from-the-future', horn: 'horn-loud', grips: 'bike-gas-250', tires: 4 };
   const g = read({ rev: 1, looks, number: 412 });
   expect(g.looks).toEqual({ bars: 'bars-low', seat: 'seat-from-the-future', horn: 'horn-loud' });
   expect(g.number).toBe(412);

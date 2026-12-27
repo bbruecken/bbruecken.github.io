@@ -2,6 +2,7 @@
 import type { Ground, RiderInput, Surface } from '../src/contracts/bike.ts';
 import { TICK_HZ, type SimStep } from '../src/contracts/sim.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
+import { complete } from '../src/progression/upgrades.ts';
 import { LENGTH, locate, pointAt } from '../src/ride/track.ts';
 import { createAutoShift } from '../src/sim/autoshift.ts';
 import { UNIT } from '../src/sim/bump.ts';
@@ -24,8 +25,12 @@ export interface Bike {
   readonly pitch: number;
 }
 
+/** Written behind the name of a bike, it comes with every upgrade. With `UPGRADED=1` in the environment they all do. */
+export const FULL = ' upgraded';
+
 export function bike(assist: number, ground: Ground = flatGround(), id = 'bike-gas-125'): Bike {
-  const spec = resolveSpec(id, []);
+  const [name, full] = id.split(FULL) as [string, string?];
+  const spec = resolveSpec(name, full === undefined && !process.env.UPGRADED ? {} : complete(name));
   const powertrain = createPowertrain(spec.powertrain);
   const sim = createBikeSim({ spec, ground, powertrain, assist });
   const auto = createAutoShift(spec);

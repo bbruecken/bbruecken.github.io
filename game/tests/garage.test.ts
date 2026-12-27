@@ -1,13 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import type { BikeSpec, ElectricSpec, GasSpec } from '../src/contracts/bike.ts';
-import { STATS, type PartItem, type Stat } from '../src/contracts/items.ts';
+import type { BikeSpec, GasSpec } from '../src/contracts/bike.ts';
+import type { Stat, Upgrade } from '../src/contracts/upgrades.ts';
 import { BIKES, parseBikes } from '../src/garage/bikes.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
-import { ITEMS } from '../src/progression/catalog.ts';
+import { complete, fittedOn, PATHS, SETTINGS } from '../src/progression/upgrades.ts';
 import { drive } from './powertrain-harness.ts';
-
-const PARTS = ITEMS.filter((i): i is PartItem => i.type === 'part');
-const fits = (p: PartItem, spec: BikeSpec) => !p.powertrain || p.powertrain === spec.powertrain.kind;
 
 test('every bike sits about a third of the way into its travel', () => {
   for (const b of BIKES.values()) {
@@ -32,141 +29,105 @@ test('bad bike data is refused', () => {
   expect(() => parseBikes(copy().slice(1))).toThrow(/bike-gas-125/);
 });
 
+const gasOf = (s: BikeSpec) => s.powertrain as GasSpec;
+
 describe('resolveSpec', () => {
   test('is pure and returns a fresh copy', () => {
     const before = JSON.stringify([...BIKES.values()]);
-    for (const bike of BIKES.values()) for (const p of PARTS) if (fits(p, bike)) resolveSpec(bike.id, [p.id]);
-    const a = resolveSpec('bike-gas-450', []);
+    for (const id of BIKES.keys()) resolveSpec(id, complete(id));
+    const a = resolveSpec('bike-gas-450');
     a.mass = 1;
     a.front.wheel.grip.sand = 9;
-    (a.powertrain as GasSpec).gears = [1];
+    gasOf(a).gears = [1];
     expect(JSON.stringify([...BIKES.values()])).toBe(before);
-    expect(resolveSpec('bike-gas-450', [])).toEqual(BIKES.get('bike-gas-450'));
+    expect(resolveSpec('bike-gas-450')).toEqual(BIKES.get('bike-gas-450'));
+    expect(() => resolveSpec('bike-nope')).toThrow(/unknown bike "bike-nope"/);
   });
 
-  test('does not depend on the order parts were fitted', () => {
-    const parts = ['ecu-rev', 'exhaust-full', 'sprocket-tall', 'frame-stiff', 'forks-firm'];
-    expect(resolveSpec('bike-gas-250', parts)).toEqual(resolveSpec('bike-gas-250', [...parts].reverse()));
-  });
-
-  test.each([
-    [['nope'], 'bike-gas-125', /unknown part "nope"/],
-    [[], 'bike-nope', /unknown bike "bike-nope"/],
-    [['gear-neon'], 'bike-gas-125', /not a part/],
-    [['sprocket-short', 'sprocket-tall'], 'bike-gas-125', /sprockets slot/],
-    [['ecu-rev', 'ecu-rev'], 'bike-gas-125', /ecu slot/],
-    [['motor-high-torque'], 'bike-gas-125', /only fits a electric/],
-    [['exhaust-full'], 'bike-electric-mx', /only fits a gas/],
-  ])('rejects %j on %s', (parts, bike, message) => {
-    expect(() => resolveSpec(bike, parts)).toThrow(message);
-  });
-
-  test('every part changes the spec of every bike it fits', () => {
-    for (const bike of BIKES.values())
-      for (const p of PARTS) if (fits(p, bike)) expect(resolveSpec(bike.id, [p.id]), p.id).not.toEqual(bike);
+  test('takes any order, and leaves off what does not fit', () => {
+    const fitted = { exhaust: 2, engine: 3, gearing: 'tall', chassis: 1 };
+    const spec = resolveSpec('bike-gas-250', fitted);
+    expect(resolveSpec('bike-gas-250', Object.fromEntries(Object.entries(fitted).reverse()))).toEqual(spec);
+    // The last are parts of an older version, as old recordings have them.
+    expect(resolveSpec('bike-gas-250', { ...fitted, motor: 3, forks: 'forks-firm', brakes: 'brakes-oversize' })).toEqual(spec);
+    expect(fittedOn('bike-gas-250', { engine: 99, tires: -1, gearing: 'standard' })).toEqual({ engine: 3 });
   });
 
   /** Reads the number each stat is meant to move; larger numbers are larger values of the stat. */
-  const gasOf = (s: BikeSpec) => s.powertrain as GasSpec;
-  const elOf = (s: BikeSpec) => s.powertrain as ElectricSpec;
-  const overall = (s: BikeSpec) => (s.powertrain.kind === 'gas' ? s.powertrain.gears[0]! : s.powertrain.gear);
-  const READ: Partial<Record<Stat, (s: BikeSpec, p: PartItem) => number>> = {
-    peakTorque: (s) => (s.powertrain.kind === 'gas' ? gasOf(s).torqueCurve[2]![1] : elOf(s).peakTorque),
-    topEndPower: (s) => (s.powertrain.kind === 'gas' ? gasOf(s).torqueCurve.at(-1)![1] : elOf(s).peakPower),
+  const READ: Record<Stat, (s: BikeSpec) => number> = {
+    pull: ({ powertrain: p }) => (p.kind === 'gas' ? p.torqueCurve[2]![1] : p.peakTorque),
+    topPower: ({ powertrain: p }) => (p.kind === 'gas' ? p.torqueCurve.at(-1)![1] : p.peakPower),
     revLimit: (s) => s.powertrain.limitRpm,
     throttleResponse: (s) => s.powertrain.throttleResponse,
-    engineInertia: (s) => s.powertrain.inertia,
-    stallResistance: (s) => 1 / gasOf(s).stallRpm,
-    launchGrip: (s) => gasOf(s).clutchCapacity,
-    acceleration: (s) => overall(s),
-    topSpeed: (s, p) => (p.slot === 'sprockets' ? 1 / overall(s) : s.powertrain.limitRpm),
-    regen: (s) => elOf(s).regenTorque,
-    batteryCapacity: (s) => elOf(s).batteryEnergy,
-    heat: (s) => elOf(s).heatRate,
+    spinning: (s) => s.powertrain.inertia,
+    clutchBite: (s) => gasOf(s).clutchCapacity,
+    recharge: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.regenTorque),
+    charge: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.batteryEnergy),
+    heat: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.heatRate),
     mass: (s) => s.mass,
-    springRate: (s, p) => (p.slot === 'shock' ? s.rear : s.front).suspension.springRate,
-    bumpAbsorption: (s, p) => 1 / (p.slot === 'shock' ? s.rear : s.front).suspension.compression,
-    landingSupport: (s, p) => (p.slot === 'shock' ? s.rear : s.front).suspension.bottomOutRate,
+    travel: (s) => s.front.suspension.travel,
+    landings: (s) => s.rear.suspension.compression,
+    springs: (s) => s.front.suspension.springRate,
+    damping: (s) => s.front.suspension.rebound,
+    gearing: ({ powertrain: p }) => (p.kind === 'gas' ? p.gears[0]! : p.gear),
+    grip: (s) => s.rear.wheel.grip.loam,
     gripHardpack: (s) => s.rear.wheel.grip.hardpack,
-    gripLoam: (s) => s.rear.wheel.grip.loam,
     gripSand: (s) => s.rear.wheel.grip.sand,
     gripMud: (s) => s.front.wheel.grip.mud,
     gripConcrete: (s) => s.rear.wheel.grip.concrete,
-    brakePower: (s) => s.front.wheel.brakeTorque,
+    brakes: (s) => s.front.wheel.brakeTorque,
     wheelInertia: (s) => s.rear.wheel.inertia,
-    stability: (s) => s.stability,
   };
 
-  test('each stat a part states moves the matching field the promised way', () => {
-    let checked = 0;
-    for (const bike of BIKES.values())
-      for (const part of PARTS) {
-        if (!fits(part, bike)) continue;
-        const after = resolveSpec(bike.id, [part.id]);
-        for (const [stat, v] of Object.entries(part.effects) as [Stat, number][]) {
-          // Sprockets state both; they are one gear change, checked through topSpeed.
-          if (stat === 'acceleration' && part.effects.topSpeed !== undefined) continue;
-          const read = READ[stat];
-          expect(read, `no check for ${stat}`).toBeDefined();
-          const change = read!(after, part) - read!(bike, part);
-          expect(Math.sign(change), `${part.id} ${stat} on ${bike.id}`).toBe(Math.sign(v - 1));
-          checked++;
+  test('every stage of every path moves each stat it states further the promised way', () => {
+    for (const [bike, paths] of PATHS)
+      for (const { id, stages } of paths) {
+        let was = resolveSpec(bike);
+        stages.forEach(({ effects }: Upgrade, i) => {
+          const now = resolveSpec(bike, { [id]: i + 1 });
+          for (const [stat, v] of Object.entries(effects) as [Stat, number][])
+            expect(Math.sign(READ[stat](now) - READ[stat](was)), `${bike} ${id} ${i + 1} ${stat}`).toBe(Math.sign(v - 1));
+          was = now;
+        });
+      }
+  });
+
+  test('every setting does what it says, on every bike', () => {
+    for (const bike of BIKES.keys())
+      for (const { id, options } of SETTINGS) {
+        expect(options[0]!.effects).toEqual({});
+        for (const o of options.slice(1)) {
+          const [was, now] = [resolveSpec(bike), resolveSpec(bike, { [id]: o.id })];
+          for (const [stat, v] of Object.entries(o.effects) as [Stat, number][]) expect(READ[stat](now) / READ[stat](was), `${bike} ${o.id} ${stat}`).toBeCloseTo(v);
         }
       }
-    expect(checked).toBeGreaterThan(150);
-    expect(Object.keys(STATS)).toContain('damping'); // handled, though no part uses it yet
   });
 
-  test('gearing is applied once, by the stated top speed', () => {
-    const stock = resolveSpec('bike-electric-mx', []).powertrain as ElectricSpec;
-    for (const [id, factor] of [['sprocket-short', 0.92], ['sprocket-tall', 1.1]] as const) {
-      const p = resolveSpec('bike-electric-mx', [id]).powertrain as ElectricSpec;
-      expect(p.gear).toBeCloseTo(stock.gear / factor, 9);
-    }
-  });
-
-  test('each end of the suspension is changed by its own part', () => {
-    const base = resolveSpec('bike-gas-250', []);
-    const forks = resolveSpec('bike-gas-250', ['forks-firm']);
-    const shock = resolveSpec('bike-gas-250', ['shock-firm']);
-    expect(forks.rear).toEqual(base.rear);
-    expect(shock.front).toEqual(base.front);
-    expect(forks.front.suspension.springRate).toBeCloseTo(base.front.suspension.springRate * 1.15);
-    expect(shock.rear.suspension.springRate).toBeCloseTo(base.rear.suspension.springRate * 1.15);
-  });
-
-  test('a rev map stretches the curve so it still ends at the limit', () => {
-    const p = resolveSpec('bike-gas-250', ['ecu-rev']).powertrain as GasSpec;
-    expect(p.limitRpm).toBeCloseTo(13500 * 1.08);
+  test('more revs stretch the curve so it still ends at the limit', () => {
+    const stock = gasOf(BIKES.get('bike-gas-250')!), p = gasOf(resolveSpec('bike-gas-250', { engine: 3 }));
+    expect(p.limitRpm).toBeGreaterThan(stock.limitRpm * 1.02);
     expect(p.torqueCurve.at(-1)![0]).toBeCloseTo(p.limitRpm);
   });
 });
 
-describe('parts on the straight', () => {
-  /** 0-40 km/h (all in first gear) with grip to spare, so the drivetrain sets the time. */
-  const launch = (bike: string, parts: string[]) => drive(resolveSpec(bike, parts), [40], 6, 2).times[0]!;
-  const run = (bike: string, parts: string[]) => drive(resolveSpec(bike, parts), [100], 40, 1.2);
+/** Seconds to 40, 80 and 100 km/h, and the top speed, with grip to spare, so the drivetrain sets them. */
+const run = (bike: string, fitted = {}) => drive(resolveSpec(bike, fitted), [40, 80, 100], 30, 1.2);
 
-  test.each([...BIKES.keys()])('%s: short gearing launches harder, tall gearing runs faster', (id) => {
-    expect(launch(id, ['sprocket-short'])).toBeLessThan(launch(id, []));
-    expect(launch(id, ['sprocket-tall'])).toBeGreaterThan(launch(id, []));
-    const top = run(id, []).top;
-    expect(run(id, ['sprocket-short']).top / top).toBeCloseTo(0.92, 1);
-    expect(run(id, ['sprocket-tall']).top / top).toBeGreaterThan(1.07);
-  });
-
-  test.each(['bike-gas-125', 'bike-gas-250', 'bike-gas-450'])('%s: exhausts and maps', (id) => {
-    const stock = run(id, []);
-    expect(run(id, ['exhaust-slip-on']).times[0]).toBeLessThan(stock.times[0]!);
-    expect(run(id, ['exhaust-full']).times[0]).toBeLessThan(run(id, ['exhaust-slip-on']).times[0]!);
-    expect(run(id, ['ecu-torque']).times[0]).toBeGreaterThan(stock.times[0]!);
-    expect(run(id, ['ecu-rev']).top).toBeGreaterThan(stock.top * 1.05);
-  });
-
-  test.each(['bike-electric-mx', 'bike-electric-pro'])('%s: the torque motor shoves harder and tops out lower', (id) => {
-    const stock = run(id, []);
-    const torque = run(id, ['motor-high-torque']);
-    expect(torque.times[0]).toBeLessThan(stock.times[0]! * 0.97);
-    expect(torque.top / stock.top).toBeCloseTo(0.94, 2);
-  });
+test.each([...BIKES.keys()])('%s on the straight: every stage of what drives it is quicker, short gearing launches harder, tall gearing runs faster', (id) => {
+  const stock = run(id);
+  for (const path of ['engine', 'exhaust', 'drivetrain', 'motor', 'controller', 'chassis']) {
+    const { stages } = PATHS.get(id)!.find((p) => p.id === path) ?? { stages: [] };
+    let was = stock;
+    for (const { stage } of stages) {
+      const now = run(id, { [path]: stage });
+      // What a path is for shows at 40 or at 100 km/h.
+      expect(Math.min(now.times[0]! / was.times[0]!, now.times[2]! / was.times[2]!), `${path} ${stage}`).toBeLessThan(0.997);
+      expect(now.times[2], `${path} ${stage}`).toBeLessThan(was.times[2]! * 1.002);
+      was = now;
+    }
+  }
+  expect(run(id, { gearing: 'short' }).times[0]).toBeLessThan(stock.times[0]!);
+  expect(run(id, { gearing: 'tall' }).times[0]).toBeGreaterThan(stock.times[0]!);
+  expect(run(id, { gearing: 'short' }).top).toBeLessThan(stock.top * 0.95);
+  expect(run(id, { gearing: 'tall' }).top).toBeGreaterThan(stock.top * 1.05);
 });

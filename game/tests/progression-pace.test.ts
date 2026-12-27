@@ -118,7 +118,7 @@ function career(name: string) {
   return {
     repPerRun: median(runs),
     firstRunReachesLevel2: runs.filter((x) => x >= repForLevel(2)).length / runs.length,
-    runsTo: Object.fromEntries([2, 5, 10, 20, 30].map((l) => [l, runsTo(l)])),
+    runsTo: Object.fromEntries([2, 5, 18, 37, 86].map((l) => [l, runsTo(l)])),
   };
 }
 const CAREERS = Object.fromEntries(Object.keys(RIDERS).map((n) => [n, career(n)]));
@@ -130,7 +130,7 @@ test('average and strong riders reach level 2 in their first run', () => {
 });
 
 test('better riders level faster, and every level is reachable', () => {
-  for (const l of [5, 10, 20, 30]) {
+  for (const l of [5, 18, 37, 86]) {
     const [b, a, s] = ['beginner', 'average', 'strong'].map((n) => CAREERS[n]!.runsTo[l]!);
     expect(b).toBeGreaterThan(a!);
     expect(a).toBeGreaterThan(s!);

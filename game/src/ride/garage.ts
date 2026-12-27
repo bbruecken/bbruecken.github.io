@@ -1,36 +1,25 @@
-/** The garage: rewards to pick, Career or Open garage, the bikes, their parts and the looks. */
-import type { Item, PartItem, PartSlot } from '../contracts/items.ts';
-import { BIKES } from '../garage/bikes.ts';
-import { compare, gaugesOf, levelOfBike, lookSlot, partsInGarage, rideOf, usable, type Gauges } from '../garage/choice.ts';
+/** The garage: rewards to pick, Career or Open garage, the bikes, their upgrades and settings, and the looks. */
+import type { Item } from '../contracts/items.ts';
+import type { Fitted, Upgrade } from '../contracts/upgrades.ts';
+import { BIKES_IN_ORDER, fittedNow, levelOfBike, lookSlot, rideOf, usable } from '../garage/choice.ts';
 import { el, setText } from '../lab/dom.ts';
 import { meter } from '../lab/panels.ts';
-import { kind, number, slotName, STAT_NAMES } from '../lab/text.ts';
-import { ITEM_BY_ID } from '../progression/catalog.ts';
+import { kind, number } from '../lab/text.ts';
 import type { GarageChoice, GarageMode, LookSlot } from '../progression/career.ts';
 import type { CareerStore } from '../progression/career-store.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../progression/levels.ts';
-import { nextReward, rewardsWaiting } from '../progression/profile.ts';
+import { nextReward, rewardsWaiting, type Reward } from '../progression/profile.ts';
+import { complete, fittedOn, nextStages } from '../progression/upgrades.ts';
 import { colorsOf } from './looks.ts';
+import { bikeName, gauges, gaugesNow, pathRows, settingRows, totals, upgradeCard, upgradesOf, upgradesOn } from './upgrades-view.ts';
 import './garage.css';
 
 const MODES: readonly (readonly [GarageMode, string, string])[] = [
-  ['career', 'Career', 'Only the bikes and parts you have earned. Start on the 125 and level up.'],
-  ['open', 'Open garage', 'Every bike and every part. You still earn rep and rewards for Career.'],
+  ['career', 'Career', 'Start on the 125, build it up, and earn the next bike.'],
+  ['open', 'Open garage', 'Every bike with any upgrades. You still earn rep and rewards for Career.'],
 ];
-const GAUGES: readonly (readonly [keyof Gauges, string, string])[] = [
-  ['power', 'Power', 'hp'], ['pull', 'Pull', ''], ['top', 'Top speed', 'km/h'], ['weight', 'Weight', 'kg'],
-];
-const ALL = new Map([...BIKES.values()].map((b) => [b.id, gaugesOf(b)]));
-const MOST = Object.fromEntries(GAUGES.map(([key]) => [key, Math.max(...[...ALL.values()].map((g) => g[key]))])) as unknown as Gauges;
-/** A difference of this many percent fills its bar. */
-const FULL = 25;
-
-const part = (id: string | undefined): PartItem | null => {
-  const item = id === undefined ? undefined : ITEM_BY_ID.get(id);
-  return item?.type === 'part' ? item : null;
-};
 /** The button of an item once it is owned. */
-const useKey = (i: Item): string => `${i.type === 'bike' ? 'bike' : i.type === 'part' ? i.slot : 'look'}-${i.id}`;
+const useKey = (i: Item): string => `${i.type === 'bike' ? 'bike' : 'look'}-${i.id}`;
 export const rewardText = (waiting: number): string => (waiting === 1 ? '1 reward to pick' : `${waiting} rewards to pick`);
 
 export function levelText(rep: number): { level: string; next: string; share: number } {
@@ -54,25 +43,10 @@ function levelLine() {
   };
 }
 
-/** What a part changes against the one fitted now, in words and small bars. */
-function differences(item: PartItem | null, now: PartItem | null): HTMLElement {
-  return el('span', { class: 'diffs' }, ...compare(item, now).map(({ stat, percent, verdict }) => {
-    const bar = el('i');
-    bar.style.width = `${Math.min(100, (Math.abs(percent) / FULL) * 100)}%`;
-    return el('span', { class: `diff ${verdict}` }, el('span', { class: 'track' }, bar),
-      `${Math.abs(percent)}% ${percent > 0 ? 'more' : 'less'} ${STAT_NAMES[stat]}`,
-      ...(verdict === 'feel' ? [] : [el('span', { class: 'hidden' }, ` (${verdict})`)]));
-  }));
-}
-
-function gauges(id: string, now: string): HTMLElement {
-  return el('span', { class: 'gauges' }, ...GAUGES.map(([key, name, unit]) => {
-    const value = ALL.get(id)![key], was = ALL.get(now)![key];
-    const bar = el('i'), mark = el('b');
-    bar.style.width = `${(value / MOST[key]) * 100}%`;
-    mark.style.left = `${(was / MOST[key]) * 100}%`;
-    return el('span', { class: 'gauge' }, el('span', {}, name), el('span', { class: 'track' }, bar, mark), el('span', {}, unit && `${Math.round(value)} ${unit}`));
-  }));
+function swatch(id: string): HTMLElement {
+  const node = el('span', { class: 'swatch' });
+  node.style.background = `#${(colorsOf(id)[0] ?? 0).toString(16).padStart(6, '0')}`;
+  return node;
 }
 
 export function garagePanel(store: CareerStore, { opened, closed, customize }: { opened(): void; closed(): void; /** Opens the Customize view, at one kind of look if given. */ customize(slot?: LookSlot): void }) {
@@ -82,7 +56,8 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   const button = el('button', { type: 'button', 'data-test': 'garage', click: () => open() }, 'Garage');
   const waiting = el('button', { type: 'button', class: 'waiting', 'data-test': 'rewards', click: () => open(true) });
   const about = el('small', { class: 'about', 'data-test': 'about-career' },
-    'New: Career. Start on the 125 and earn the other bikes and parts. You are in the Open garage, where you have them all. Switch in the garage.');
+    'Career is the game now: start on the 125, build it up and earn the rest. You still have every bike in the ',
+    el('button', { type: 'button', 'data-test': 'to-open', click: () => { choose({ mode: 'open' }); open(); } }, 'Open garage'));
   const looks = el('button', { type: 'button', 'data-test': 'customize', click: () => customize() }, 'Customize');
   const strip = el('div', { class: 'career' }, stripLevel.node, waiting, riding, button, looks, about);
 
@@ -92,8 +67,8 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   const back = el('button', { type: 'button', 'data-back': '', 'data-test': 'garage-back', click: () => close() }, 'Back');
   const node = el('div', { class: 'panel sheet garage', hidden: '', 'data-test': 'garage-view' },
     el('div', { class: 'garage-head' }, el('h2', {}, 'Garage'), line.node, back), body);
-  /** Just picked, to be fitted at once if wanted. */
-  let gained: Item | null = null;
+  /** Just taken. */
+  let gained: { upgrade?: Upgrade; items: Item[] } | null = null;
   let drawn = '';
 
   const choose = (change: Partial<Omit<GarageChoice, 'rev'>>) => store.choose({ ...store.career.garage, ...change });
@@ -101,12 +76,15 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
     const { garage } = store.career;
     choose({ bikes: { ...garage.bikes, [garage.mode]: id } });
   };
-  const fit = (slot: PartSlot, id: string | null) => {
+  /** Sets a stage or a setting of the bike being ridden. */
+  const fit = (id: string, value: number | string) => {
     const { parts } = store.career.garage, { bike } = rideOf(store.career);
-    const next = { ...parts[bike] };
-    if (id === null) delete next[slot];
-    else next[slot] = id;
-    choose({ parts: { ...parts, [bike]: next } });
+    choose({ parts: { ...parts, [bike]: fittedOn(bike, { ...parts[bike], [id]: value }) } });
+  };
+  const fitAll = (stages: Fitted) => {
+    const { bike, parts: now } = rideOf(store.career);
+    const settings = Object.fromEntries(Object.entries(now).filter(([, v]) => typeof v === 'string'));
+    choose({ parts: { ...store.career.garage.parts, [bike]: fittedOn(bike, { ...settings, ...stages }) } });
   };
   const wear = (slot: LookSlot, id: string | null) => {
     const looks = { ...store.career.garage.looks };
@@ -119,64 +97,70 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   const option = (key: string, name: string, on: boolean, press: () => void, ...more: (Node | string)[]) =>
     el('button', { type: 'button', class: 'option', 'data-key': key, 'aria-pressed': String(on), click: press }, el('strong', {}, name), ...more);
 
+  /** What was just taken, and what can be done with it at once. */
+  function gainedLine({ upgrade, items }: NonNullable<typeof gained>): Node {
+    const open = store.career.garage.mode === 'open';
+    const use = (item: Item) => (item.type === 'bike' ? () => ride(item.id) : () => {
+      wear(lookSlot(item.id), item.id);
+      customize(lookSlot(item.id));
+    });
+    return el('p', { class: 'gained', role: 'status' },
+      el('strong', {}, [
+        ...(upgrade ? [`${upgrade.name} fitted to your ${bikeName(upgrade.bike)}${open ? ' in Career' : ''}.`] : []),
+        ...items.map((i) => `${i.name}: yours${open ? ' in Career' : ''}.`),
+      ].join(' ')),
+      ...items.filter((i) => usable(store.career, i.id) && rideOf(store.career).bike !== i.id).map((i) =>
+        el('button', { type: 'button', 'data-key': 'use', click: () => {
+          gained = null;
+          use(i)();
+          draw(rewardsWaiting(store.profile) > 0 ? 'use' : useKey(i));
+        } }, i.type === 'bike' ? 'Ride it now' : 'Put it on now')));
+  }
+
   function rewardBlock(): Node[] {
-    const { career, profile } = store, now = rideOf(career);
-    const reward = store.claimable ? nextReward(profile) : null;
-    const out: Node[] = [];
-    if (gained) {
-      const item = gained;
-      const use = item.type === 'bike' ? now.bike !== item.id && ['Ride it now', () => ride(item.id)] as const
-        : item.type === 'cosmetic' ? ['Put it on now', () => { wear(lookSlot(item.id), item.id); customize(lookSlot(item.id)); }] as const
-        : (!item.powertrain || item.powertrain === BIKES.get(now.bike)!.powertrain.kind) && ['Fit it now', () => fit(item.slot, item.id)] as const;
-      out.push(el('p', { class: 'gained', role: 'status' }, el('strong', {}, `${item.name}: yours${career.garage.mode === 'open' ? ' in Career' : ''}.`),
-        ...(use ? [el('button', { type: 'button', 'data-key': 'use', click: () => { gained = null; use[1](); draw(rewardsWaiting(store.profile) > 0 ? 'use' : useKey(item)); } }, use[0])] : [])));
-    }
+    const now = rideOf(store.career), reward = store.claimable ? nextReward(store.profile) : null;
+    const out: Node[] = gained ? [gainedLine(gained)] : [];
     if (!reward) return out;
-    const take = (item?: Item) => {
+    const take = (upgrade?: Upgrade) => {
       if (!store.claimable) return;
-      gained = item ?? null;
-      if (!store.claim(reward.level, item?.id)) gained = null;
+      gained = { upgrade, items: [...(reward.kind === 'bike' ? [reward.bike] : []), ...(reward.look ? [reward.look] : [])] };
+      if (!store.claim(reward.level, upgrade?.id)) gained = null;
       draw('use');
     };
-    const card = (item: Item, verb: string) => {
-      const hue = colorsOf(item.id)[0] ?? null, swatch = el('span', { class: 'swatch' });
-      if (hue !== null) swatch.style.background = `#${hue.toString(16).padStart(6, '0')}`;
-      return option(`pick-${item.id}`, item.name, false, () => take(item), el('small', {}, kind(item)), el('span', {}, item.blurb),
-        ...(item.type === 'part' ? [differences(item, part(now.parts[item.slot]))] : item.type === 'bike' ? [gauges(item.id, now.bike)] : hue !== null ? [swatch] : []),
-        el('span', { class: 'verb' }, verb));
-    };
-    const left = rewardsWaiting(profile);
-    const title = el('h3', {}, reward.kind === 'milestone' ? `Level ${reward.level}: this one is yours` : reward.choices.length ? `Level ${reward.level}: pick one` : `Level ${reward.level}`);
+    const left = rewardsWaiting(store.profile);
     out.push(el('section', { class: 'rewards', 'data-test': 'reward' },
-      el('div', { class: 'row' }, title, el('small', {}, left > 1 ? `${left - 1} more after this` : '')),
-      reward.kind === 'milestone' ? el('div', { class: 'options' }, card(reward.item, 'Take it'))
-        : reward.choices.length ? el('div', { class: 'options' }, ...reward.choices.map((i) => card(i, 'Pick this')))
-        : el('div', { class: 'row' }, 'You own everything there is for this level.', el('button', { type: 'button', 'data-key': 'pick-none', click: () => take() }, 'Go on'))));
+      el('div', { class: 'row' }, el('h3', {}, rewardTitle(reward)), el('small', {}, [
+        ...(left > 1 ? [`${left - 1} more after this.`] : []),
+        ...(reward.kind === 'pick' && store.profile.owned.some((id) => id !== now.bike && nextStages(store.profile.owned, id).length > 0) ? ['Ride another bike to pick for that one.'] : []),
+      ].join(' '))),
+      reward.kind === 'bike'
+        ? el('div', { class: 'options' }, option(`pick-${reward.bike.id}`, reward.bike.name, false, () => take(), el('small', {}, kind(reward.bike)), el('span', {}, reward.bike.blurb),
+          gauges(reward.bike.id, {}, gaugesNow(now)), el('small', {}, `The dark line is your ${bikeName(now.bike)}. Room for ${upgradesOf(reward.bike.id)} upgrades.`), el('span', { class: 'verb' }, 'Take it')))
+        : reward.choices.length
+          ? el('div', { class: 'options' }, ...reward.choices.map((u) =>
+            option(`pick-${u.id}`, u.name, false, () => take(u), ...upgradeCard(u, now.bike), el('span', { class: 'verb' }, 'Pick this'))))
+          : el('div', { class: 'row' }, 'Every bike is complete.', el('button', { type: 'button', 'data-key': 'pick-none', click: () => take() }, 'Go on')),
+      ...(reward.look ? [el('p', { class: 'extra' }, `Comes with it: ${reward.look.name}`, swatch(reward.look.id))] : [])));
     return out;
   }
 
+  const rewardTitle = ({ level, ...r }: Reward): string =>
+    r.kind === 'bike' ? `Level ${level}: a new bike` : r.choices.length ? `Level ${level}: pick one for your ${bikeName(r.choices[0]!.bike)}` : `Level ${level}`;
+
   function sections(): Node[] {
     const { career } = store, now = rideOf(career), { mode } = career.garage;
-    const locked = [...BIKES.values()].filter((b) => !usable(career, b.id));
-    const bikes = [...BIKES.values()].map((b) => {
-      const card = option(`bike-${b.id}`, b.name, b.id === now.bike, () => ride(b.id), gauges(b.id, now.bike));
-      if (locked.includes(b)) {
+    const ridden = gaugesNow(now), name = bikeName(now.bike), open = mode === 'open';
+    const bikes = BIKES_IN_ORDER.map((id) => {
+      const mine = usable(career, id), fitted = mine ? fittedNow(career, id) : {};
+      const card = option(`bike-${id}`, bikeName(id), id === now.bike, () => ride(id),
+        el('small', {}, mine ? `${upgradesOn(fitted)} of ${upgradesOf(id)} upgrades` : `Comes at level ${levelOfBike(id)}`), gauges(id, fitted, ridden));
+      if (!mine) {
         card.setAttribute('aria-disabled', 'true');
         card.classList.add('locked');
-        card.firstElementChild!.after(el('small', {}, `Comes at level ${levelOfBike(b.id) ?? '?'}`));
         // It can still be reached and read, with a controller too.
         card.addEventListener('click', (e) => e.stopImmediatePropagation(), true);
       }
       return card;
-    });
-    const parts = [...partsInGarage(career, now.bike)].map(([slot, items]) => {
-      const fitted = part(now.parts[slot]);
-      const make = (item: PartItem | null) => {
-        const on = item?.id === fitted?.id;
-        return option(`${slot}-${item?.id ?? 'stock'}`, item?.name ?? 'Stock', on, () => fit(slot, item?.id ?? null),
-          on ? el('small', {}, 'On the bike') : differences(item, fitted));
-      };
-      return el('div', { class: 'slot' }, el('h4', {}, slotName(slot)), el('div', { class: 'options' }, make(null), ...items.map(make)));
     });
     return [
       ...notice(),
@@ -188,9 +172,15 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
       el('h3', {}, 'Bikes'),
       el('small', {}, 'The dark line in each bar is the bike you ride now.'),
       el('div', { class: 'options bikes' }, ...bikes),
-      el('h3', {}, `Parts for the ${BIKES.get(now.bike)!.name}`),
-      el('small', {}, parts.length ? 'Compared with what is on the bike now. Laps with parts have a best time and a ghost of their own.' : 'None yet. Every level gives you something to pick.'),
-      ...parts,
+      el('div', { class: 'row' }, el('h3', {}, `Upgrades of the ${name}`), ...(open ? [
+        el('button', { type: 'button', 'data-key': 'all', click: () => fitAll(complete(now.bike)) }, 'Fit everything'),
+        el('button', { type: 'button', 'data-key': 'none', click: () => fitAll({}) }, 'Back to stock')] : [])),
+      el('small', {}, `${open ? 'Press one to go to its next stage.' : 'Every level brings one of these. Each is fitted as soon as it is yours.'} Laps with anything changed have a best time and a ghost of their own.`),
+      totals(career, now.bike, now.parts),
+      pathRows(now.bike, now.parts, open ? fit : null),
+      el('h3', {}, `Settings of the ${name}`),
+      el('small', {}, 'Free, and a matter of taste.'),
+      ...settingRows(now.parts, option, fit),
     ];
   }
 
@@ -217,15 +207,15 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   /** Call when anything about the career has changed and the menu can be seen. */
   function update(): void {
     const { career, profile, status } = store;
-    const now = rideOf(career), fitted = Object.keys(now.parts).length, left = store.claimable ? rewardsWaiting(profile) : 0;
+    const now = rideOf(career), fitted = upgradesOn(now.parts), left = store.claimable ? rewardsWaiting(profile) : 0;
     stripLevel.update(profile.rep);
     line.update(profile.rep);
     setText(waiting, rewardText(left));
     waiting.hidden = left === 0;
-    setText(riding, `${BIKES.get(now.bike)!.name}${fitted ? `, ${fitted === 1 ? '1 part' : `${fitted} parts`}` : ''} · ${career.garage.mode === 'open' ? 'Open garage' : 'Career'}`);
-    about.hidden = career.garage.mode !== 'open' || career.claimedLevel > 1;
+    setText(riding, `${bikeName(now.bike)}${fitted ? `, ${fitted} upgrade${fitted === 1 ? '' : 's'}` : ''} · ${career.garage.mode === 'open' ? 'Open garage' : 'Career'}`);
+    about.hidden = !career.garage.veteran || career.garage.mode === 'open' || career.claimedLevel > 1;
     if (node.hidden) return;
-    const key = JSON.stringify([career.garage, career.owned, career.claimedLevel, levelForRep(profile.rep), status, gained?.id]);
+    const key = JSON.stringify([career.garage, career.owned, career.claimedLevel, levelForRep(profile.rep), status, gained]);
     if (key === drawn) return;
     drawn = key;
     draw();
@@ -237,7 +227,7 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
     drawn = '';
     update();
     node.scrollTop = 0;
-const find = (what: string) => body.querySelector<HTMLElement>(what);
+    const find = (what: string) => body.querySelector<HTMLElement>(what);
     ((rewards && find('[data-key^="pick-"]')) || find('[aria-pressed="true"]') || back).focus();
   }
   function close(): void {

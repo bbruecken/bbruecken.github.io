@@ -1,12 +1,12 @@
 /** What the rider has chosen, and the bike that results. */
 import type { BikeSpec } from '../contracts/bike.ts';
-import type { PartItem, PartSlot, Powertrain } from '../contracts/items.ts';
+import type { Powertrain } from '../contracts/items.ts';
+import type { Fitted } from '../contracts/upgrades.ts';
 import type { PadPresetName, Tuning } from '../input/bindings.ts';
 import { BIKES } from '../garage/bikes.ts';
 import { ANALOG_PARTS } from '../input/bindings.ts';
 import { resolveSpec } from '../garage/resolve.ts';
 import { DEFAULT_ASSIST, FEEL_SLIDERS, readTuning } from '../sim/index.ts';
-import { ITEMS } from '../progression/catalog.ts';
 
 /** Live multipliers on the resolved bike; 1 = as it comes. */
 export const FEEL_KEYS = [
@@ -22,7 +22,8 @@ export const FEEL_NAMES: Record<FeelKey, string> = {
 
 export interface RideConfig {
   bike: string;
-  parts: Partial<Record<PartSlot, string>>;
+  /** Upgrades and settings. */
+  parts: Fitted;
   /** 0 = Sim, 1 = Assisted. */
   assist: number;
   autoGearbox: boolean;
@@ -43,28 +44,12 @@ export const defaultConfig = (): RideConfig => ({
 
 export const powertrainOf = (bike: string): Powertrain => BIKES.get(bike)!.powertrain.kind;
 
-/** Best laps and ghosts are kept apart by this: the bike as it comes, or the bike with any parts on it. */
+/** Best laps and ghosts are kept apart by this: the bike as it comes, or with anything on it changed. */
 export const lapClass = ({ bike, parts }: Pick<RideConfig, 'bike' | 'parts'>): string =>
   Object.keys(parts).length > 0 ? `${bike}+parts` : bike;
 
-/** Parts that fit this bike, grouped by slot. */
-export function partsFor(bike: string): Map<PartSlot, PartItem[]> {
-  const kind = powertrainOf(bike);
-  const out = new Map<PartSlot, PartItem[]>();
-  for (const item of ITEMS) {
-    if (item.type !== 'part' || (item.powertrain && item.powertrain !== kind)) continue;
-    out.set(item.slot, [...(out.get(item.slot) ?? []), item]);
-  }
-  return out;
-}
-
-/** The bike with its parts, before the feel multipliers. Parts that do not fit are left off. */
-export function baseSpec(config: RideConfig): BikeSpec {
-  const fits = partsFor(config.bike);
-  const parts = Object.entries(config.parts).flatMap(([slot, id]) =>
-    fits.get(slot as PartSlot)?.some((p) => p.id === id) ? [id] : []);
-  return resolveSpec(config.bike, parts);
-}
+/** The bike with what is fitted, before the feel multipliers. */
+export const baseSpec = (config: RideConfig): BikeSpec => resolveSpec(config.bike, config.parts);
 
 /**
  * Writes `base` times `feel` into `target`. The sim reads these fields every

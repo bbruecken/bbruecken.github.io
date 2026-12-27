@@ -2,7 +2,9 @@ import { expect, test } from 'vitest';
 import type { RiderInput } from '../src/contracts/bike.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
+import type { Fitted } from '../src/contracts/upgrades.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
+import { complete } from '../src/progression/upgrades.ts';
 import { createAutoShift } from '../src/sim/autoshift.ts';
 import { createBikeSim, flatGround } from '../src/sim/index.ts';
 import { createPowertrain } from '../src/sim/powertrain/index.ts';
@@ -11,17 +13,17 @@ const idle: RiderInput = {
   throttle: 0, frontBrake: 0, rearBrake: 0, clutch: 0, steer: 0, leanForward: 0,
   leanSide: 0, shiftUp: false, shiftDown: false, pose: 'seated',
 };
-const make = (id: string, parts: string[] = [], assist = 1) => {
-  const spec = resolveSpec(id, parts);
+const make = (id: string, fitted: Fitted = {}, assist = 1) => {
+  const spec = resolveSpec(id, fitted);
   const sim = createBikeSim({ spec, ground: flatGround(), powertrain: createPowertrain(spec.powertrain), assist });
   sim.reset({ x: 0, y: 0, z: 0 }, 0);
   return { spec, sim };
 };
 
 /** Full throttle with the rider forward, shifting near the limiter. */
-function drag(id: string, parts: string[] = [], seconds = 25) {
+function drag(id: string, fitted: Fitted = {}, seconds = 25) {
   // Pro: the only mode that eases no gas.
-  const { spec, sim } = make(id, parts, 0.25);
+  const { spec, sim } = make(id, fitted, 0.25);
   const limit = spec.powertrain.limitRpm;
   let toSixty = 0, speed = 0, crashed = false, sinceShift = 1;
   for (let i = 0; i < seconds * TICK_HZ; i++) {
@@ -52,11 +54,16 @@ test.each([...BIKES.keys()])('%s rides, settles and stops with its real engine',
   expect(sim.view.crashed).toBe(false);
 });
 
-test('gearing and motor parts change the real bike the way they promise', () => {
+test('gearing changes the real bike the way it promises, and every upgraded bike is quicker and faster', () => {
   const stock = drag('bike-gas-250').top;
-  expect(drag('bike-gas-250', ['sprocket-tall']).top).toBeGreaterThan(stock * 1.03);
-  expect(drag('bike-gas-250', ['sprocket-short']).top).toBeLessThan(stock * 0.97);
-  expect(drag('bike-electric-mx', ['motor-high-torque']).top).toBeLessThan(drag('bike-electric-mx').top * 0.98);
+  expect(drag('bike-gas-250', { gearing: 'tall' }).top).toBeGreaterThan(stock * 1.03);
+  expect(drag('bike-gas-250', { gearing: 'short' }).top).toBeLessThan(stock * 0.97);
+  for (const id of BIKES.keys()) {
+    const [was, is] = [drag(id), drag(id, complete(id))];
+    expect(is.crashed, id).toBe(false);
+    expect(is.toSixty, id).toBeLessThan(was.toSixty * 0.97);
+    expect(is.top, id).toBeGreaterThan(was.top * 1.02);
+  }
 });
 
 test.each(['bike-gas-125', 'bike-gas-250', 'bike-gas-450'])('automatic gearbox takes %s through every gear and back without hunting', (id) => {

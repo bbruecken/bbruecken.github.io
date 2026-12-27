@@ -70,7 +70,7 @@ export function simBuild(ground: Ground = createTestTrack()): string {
   if (build) return build;
   const states: string[] = [];
   for (const bike of ['bike-gas-125', 'bike-electric-mx']) {
-    const spec = resolveSpec(bike, []);
+    const spec = resolveSpec(bike);
     const sim = createBikeSim({ spec, ground, powertrain: createPowertrain(spec.powertrain), assist: DEFAULT_ASSIST });
     sim.reset({ x: 0, y: ground.height(0, 138), z: 138 }, 0);
     sim.launch({ x: 0, y: 0, z: 14 });

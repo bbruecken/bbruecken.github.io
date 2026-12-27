@@ -41,7 +41,7 @@ input ──► sim (fixed 240 Hz) ──► telemetry + events ──┬─► 
              │                        ▼
    resolved bike spec          render (display rate, interpolated)
              ▲
-   base bike + installed parts ◄── garage ◄── inventory ◄── unlocks
+   base bike + upgrades fitted ◄── garage ◄── inventory ◄── unlocks
 ```
 
 Rules that keep the parts independent:
@@ -50,8 +50,8 @@ Rules that keep the parts independent:
    They run in Node, so they can be tested without a browser.
 2. Data flows one way. Rendering reads the simulation and never changes it.
 3. Upgrades never add special cases to the physics. A pure function turns
-   *base bike + parts* into a `BikeSpec`, and the sim only sees the result.
-4. Bikes, parts, tricks, levels and rewards are data files, checked on load.
+   *base bike + upgrades* into a `BikeSpec`, and the sim only sees the result.
+4. Bikes, upgrades, tricks, levels and rewards are data files, checked on load.
 5. All randomness is seeded, so any run or track can be reproduced in a test.
 
 ```
@@ -62,9 +62,9 @@ game/
   src/track/         seeded track generation, terrain heights, surfaces
   src/tricks/        trick detection, combos
   src/progression/   rep, levels, rewards, saves
-  src/garage/        parts, spec resolution
+  src/garage/        upgrades, spec resolution
   src/render/  src/audio/  src/ui/  src/input/
-  data/              bikes, parts, tricks, levels
+  data/              bikes, upgrades, tricks, levels
   tests/             unit, physics scenarios, browser
 ```
 
@@ -144,21 +144,52 @@ map, alone and in a room, never from a replay.
 **Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
 frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
 
-**Levels.** Total rep needed for level *L* is `350 × (L − 1)^2.3` *(start)*:
+**Levels.** Total rep needed for level *L* is `350 × (L − 1)^2.3` *(start)* up to level 6; from there each
+level costs 80 more than the one before. The top level is 110.
 
-| Level | 2 | 5 | 10 | 20 | 30 |
-|---|---|---|---|---|---|
-| Total rep | 350 | 8,490 | 54,810 | 305,630 | 808,320 |
+| Level | 2 | 5 | 10 | 18 | 37 | 60 | 86 | 110 |
+|---|---|---|---|---|---|---|---|---|
+| Total rep | 350 | 8,490 | 37,740 | 88,700 | 230,250 | 440,240 | 728,580 | 1,042,740 |
+| Hours of ordinary riding | | 0.2 | 0.7 | 1.7 | 4.5 | 8.6 | 14.2 | 20.3 |
+| New bike | | | | Electric MX | 250 | 450 | Electric Pro | |
 
-A first lap should come close to level 2. Rep is never spent. Measured with the scripted riders of the map
-tests on four tracks (`tests/rep-pace.test.ts`), with a crash every 25 s: 20 minutes at ordinary lap
-times reach level 6; level 10 takes about an hour, 20 six, 30 sixteen. A very careful rider
-reaches level 3 in 20 minutes. Real people have not been measured yet.
+A first lap should come close to level 2. Rep is never spent. The hours are measured with the scripted riders of
+the map tests on four tracks (`tests/rep-pace.test.ts`), with a crash every 25 s: 20 minutes at ordinary lap
+times reach level 6, then there is a level every 6 to 15 minutes. A very careful rider
+reaches level 3 in 20 minutes, a clean and fast one takes two thirds of the time. Real people have not been measured yet.
 
-**Career and Open garage.** In Career only earned bikes and parts can be ridden; in the Open garage all
-of them. Rep and rewards count in both. New players start in Career, those with saved settings in the
-Open garage. Laps with any part fitted have a best time and ghost of their own, apart from
-those of the bike as it comes. A lap on which bike or parts were changed is not timed.
+**Upgrade paths** (`data/upgrades.json`, `src/progression/upgrades.ts`). Every bike has seven paths of three
+stages, 21 upgrades: engine, exhaust and intake, clutch and drivetrain (gas) or motor, controller, battery
+(electric); suspension, tires, brakes, frame and wheels. Stages come in order. The data gives for each bike what a
+whole path is worth; the stages bring 40, 72 and 100 % of it, so a new bike soon catches up. Nothing gets
+worse with any stage: the data check refuses it. An upgrade belongs to the bike it was earned for.
+
+| Bike | Power, hp | Weight, kg | 0 to 100 km/h, s | Top speed, km/h |
+|---|---|---|---|---|
+| 125 | 38 → 42 | 94 → 88 | 4.7 → 4.1 | 109 → 113 |
+| Electric MX | 40 → 43 | 112 → 102 | 4.4 → 3.8 | 114 → 119 |
+| 250 | 44 → 50 | 104 → 98 | 4.4 → 3.9 | 121 → 126 |
+| 450 | 57 → 65 | 110 → 102 | 4.0 → 3.5 | 136 → 141 |
+| Electric Pro | 58 → 67 | 122 → 109 | 3.6 → 3.2 | 124 → 130 |
+
+All of them: 8 to 9 % more grip, 30 % more brake for the same squeeze, and landings taken a third better.
+More grip or less weight than that, and a rider doing everything wrong at 95 km/h in the city sometimes loops out.
+`UPGRADED=1 npx vitest run tests/sim-*.test.ts` runs the handling tests with every bike complete; a few
+limits set for stock bikes are then missed by a little.
+
+**Rewards.** Every level gives something: a new bike at the levels above, or else a pick of one of three next stages for
+the bike being ridden. When that bike has fewer than three left, the pick is filled up from the other bikes
+owned. Every third level a look comes with it, chosen by rarity. At the top level everything is owned. Offers depend only on seed,
+level, bike and what is owned, so they cannot be re-rolled. There is no paid currency.
+
+**Settings** are taste, free on every bike and combine with the stages: gearing (short, standard, tall), suspension feel (soft,
+standard, firm), tire type (all-round, hardpack, sand, mud).
+
+**Career and Open garage.** Career is the game, for everyone: only earned bikes can be ridden, always with every stage
+earned. The Open garage has every bike, each path at any stage. Rep and rewards count in both. Those with
+settings from before careers see a line that says so until level 2 is claimed. Laps with anything fitted or set have a best time and ghost of their own,
+apart from those of the bike as it comes. A lap on which bike, upgrades or settings were changed is not timed.
+Recordings hold what was fitted (`config.parts`).
 
 **Saving.** The whole career is one versioned JSON document (`src/progression/career.ts`) behind a small
 interface that may answer late or fail (`src/progression/keeper.ts`: load, save-if-unchanged, set
@@ -167,29 +198,8 @@ aside). The browser is the only keeper so far; a home server can be another. Rep
 larger number of each visit, the items of both, and the garage changed most often. Two different
 careers are not mixed: the kept one stays and gets this visit's rep and items.
 
-**Items**
-
-- Every level gives something: usually a pick of one from three items, with fixed
-  milestones for the big unlocks (first electric bike, new bike class, new biome).
-- Item types: performance parts, bikes, and cosmetics (gear, liveries, plates).
-- Duplicates are not offered. There is no paid currency.
-
-**Performance parts**
-
-| Slot | Changes |
-|---|---|
-| Exhaust, intake, ECU (gas) | Torque curve, rev limit, throttle response |
-| Clutch, flywheel (gas) | Launch, stall resistance, how fast it revs |
-| Motor, controller, battery (electric) | Peak torque, regen, capacity, heat, weight |
-| Sprockets | Acceleration against top speed |
-| Forks, shock | Spring rate, damping, travel |
-| Tires | Grip by surface |
-| Brakes, wheels, frame | Stopping power, wheel inertia, weight, stiffness |
-
-Descenders' unlocks are mostly cosmetic; ours change speed, which risks making
-veterans simply faster. To limit that, most parts are trade-offs (sand tyres are
-worse on hardpack), pure improvements are small and capped, and times are only
-compared within a bike's performance class.
+Descenders' unlocks are mostly cosmetic; ours make the bikes better, so veterans are faster. Times are
+therefore compared per bike, stock and changed apart.
 
 ## 5. Tracks and graphics
 

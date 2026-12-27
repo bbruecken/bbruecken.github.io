@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { ITEM_BY_ID } from '../src/progression/catalog.ts';
 import { repForLevel } from '../src/progression/levels.ts';
 import { newProfile, nextReward } from '../src/progression/profile.ts';
+import { UPGRADES } from '../src/progression/upgrades.ts';
 import { BACKUP_KEY, SAVE_KEY, serialize, type KeyValueStore } from '../src/progression/save.ts';
 import { MOVES } from '../src/lab/moves.ts';
 import { LabRun, MAX_CATCH_UP } from '../src/lab/run.ts';
@@ -114,7 +114,7 @@ test('another tab is never overwritten, and a reward is claimed only once', () =
 
   a.reload();
   const reward = nextReward(a.profile)!;
-  const id = reward.kind === 'pick' ? reward.choices[0]!.id : reward.item.id;
+  const id = reward.kind === 'pick' ? reward.choices[0]!.id : reward.bike.id;
   expect(b.claim(reward.level, id)).toBe(true);
   expect(a.claim(reward.level, id)).toBe(false);
   expect(a.profile.owned).toContain(id);
@@ -122,12 +122,9 @@ test('another tab is never overwritten, and a reward is claimed only once', () =
   expect(newProfile(42).seed).toBe(a.profile.seed);
 });
 
-test('effects say which way is better', () => {
-  expect(effects(ITEM_BY_ID.get('battery-sprint')!)).toEqual([
-    { text: '−6% bike weight', verdict: 'better' },
-    { text: '−20% battery size', verdict: 'worse' },
-  ]);
-  expect(effects(ITEM_BY_ID.get('forks-plush')!).map((e) => e.verdict)).toEqual(['better', 'worse', 'feel']);
+test('effects say what a stage adds to the one before', () => {
+  expect(effects(UPGRADES.get('bike-gas-125/brakes/1')!)).toEqual(['12% more braking power']);
+  expect(effects(UPGRADES.get('bike-gas-125/chassis/2')!)).toEqual(['5% less wheel weight', '2% less bike weight']);
 });
 
 const repeats = (run: LabRun) =>

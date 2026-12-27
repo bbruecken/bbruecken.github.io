@@ -60,11 +60,11 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'New map: Snowline. One long ride down a mountain, from a snowy summit through rock and pines to the valley.',
   'NEW: customize your bike: handlebars, grips, tires, wheels, seat, stickers, hand guards, chain, exhaust and your own race number. Others see it in multiplayer. Looks only: the bike rides the same.',
-  'NEW: a simple first page: ride solo, ride together, or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
+  'NEW: a simple first page: ride solo; ride together, where you start a game or join the one that is on; or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
-  'NEW: earn rep for fast corners, clean landings, good laps and tricks. Body to the outside pays most. Level up and pick a reward in the menu.',
-  'NEW: the Garage. Career starts on the 125 and you earn the rest; Open garage has every bike and part. Laps with parts have their own best time and ghost.',
+  'NEW: earn rep for fast corners, clean landings, good laps and tricks. Body to the outside pays most. Every level brings an upgrade you pick for the bike you ride, and now and then a new look.',
+  'NEW: Career. Start on the 125, build it up in seven ways, and earn four more bikes one by one. The Garage shows what each upgrade brings; gearing, suspension feel and tire type are free to set. The Open garage still has every bike, with any upgrades. Changed bikes have their own best laps and ghost.',
   'Leaning hard into a turn right after a landing no longer makes you fall while both tires are down.',
   'NEW: race your best lap. A see-through rider replays your fastest lap on each map and bike, and you see how far ahead or behind you are. Switch it off in the menu.',
   'Crashes should stutter less: broken glass, straw, pieces and parts are now made ready while the map opens.',
@@ -356,7 +356,7 @@ export function startRide(root: HTMLElement): void {
   const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   const gapText = (t: number) => `${t > 0 ? '+' : '−'}${Math.abs(t).toFixed(2)}`;
   function showBests(): void {
-    const laps = lapClass(config), on = laps === config.bike ? 'on this bike' : 'with parts';
+    const laps = lapClass(config), on = laps === config.bike ? 'on this bike' : 'with upgrades';
     best = bestLap(session.map.id, laps);
     maps.update(session.map.id, (id) => {
       const time = bestLap(id, laps);
@@ -555,7 +555,7 @@ export function startRide(root: HTMLElement): void {
       if (record) showBests();
       const bonus = record && before !== null ? SCORING.bestLapRep : 0;
       if (bonus) rep.earn(bonus, performance.now());
-      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with parts'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
+      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with upgrades'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
     }
   }
 

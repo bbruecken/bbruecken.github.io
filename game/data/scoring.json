@@ -13,14 +13,17 @@
   "objectiveRep": 150,
   "levelBase": 350,
   "levelExponent": 2.3,
-  "maxLevel": 30,
+  "steadyFrom": 6,
+  "steadyStep": 80,
+  "maxLevel": 110,
   "milestones": {
-    "5": "bike-electric-mx",
-    "10": "bike-gas-250",
-    "18": "bike-electric-pro",
-    "25": "bike-gas-450",
-    "30": "livery-gold"
+    "18": "bike-electric-mx",
+    "37": "bike-gas-250",
+    "60": "bike-gas-450",
+    "86": "bike-electric-pro",
+    "110": "livery-gold"
   },
+  "lookEvery": 2,
   "starterItems": [
     "bike-gas-125",
     "gear-classic", "livery-red", "plate-yellow", "bars-low", "bars-high",

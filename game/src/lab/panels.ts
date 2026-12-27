@@ -1,7 +1,9 @@
 import type { Item } from '../contracts/items.ts';
+import type { Upgrade } from '../contracts/upgrades.ts';
 import { ITEM_BY_ID } from '../progression/catalog.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../progression/levels.ts';
 import { nextReward, rewardsWaiting, type Profile } from '../progression/profile.ts';
+import { UPGRADES } from '../progression/upgrades.ts';
 import { el, setText } from './dom.ts';
 import { effects, kind, number, RARITY_NAMES } from './text.ts';
 
@@ -44,16 +46,13 @@ export function levelPanel() {
   };
 }
 
-function card(item: Item, action?: HTMLButtonElement): HTMLElement {
-  const list = effects(item).map((e) =>
-    el('li', { class: e.verdict },
-      el('span', { class: 'verdict' }, { better: 'Better', worse: 'Worse', feel: 'Feel' }[e.verdict]),
-      ` ${e.text}`));
-  return el('article', { class: `card ${item.rarity}` },
-    el('p', { class: 'tags' }, el('span', { class: 'rarity' }, RARITY_NAMES[item.rarity]), ` · ${kind(item)}`),
+const rarity = (item: Item | Upgrade) => (item.type === 'upgrade' ? 'common' : item.rarity);
+
+function card(item: Item | Upgrade, action?: HTMLButtonElement): HTMLElement {
+  return el('article', { class: `card ${rarity(item)}` },
+    el('p', { class: 'tags' }, ...(item.type === 'upgrade' ? [] : [el('span', { class: 'rarity' }, RARITY_NAMES[item.rarity]), ' · ']), kind(item)),
     el('h3', {}, item.name),
-    el('p', { class: 'blurb' }, item.blurb),
-    ...(list.length ? [el('ul', { class: 'effects' }, ...list)] : []),
+    ...(item.type === 'upgrade' ? [el('ul', { class: 'effects' }, ...effects(item).map((e) => el('li', { class: 'better' }, e)))] : [el('p', { class: 'blurb' }, item.blurb)]),
     ...(action ? [action] : []));
 }
 
@@ -74,17 +73,18 @@ export function rewardPanel(claim: (level: number, itemId?: string) => void) {
       }
       const button = (label: string, name: string, id?: string) =>
         el('button', { type: 'button', class: 'claim', 'aria-label': `${label}: ${name}`, click: () => claim(reward.level, id) }, label);
-      if (reward.kind === 'milestone') {
+      const extra = reward.look ? [el('p', { class: 'small' }, `Also yours: ${reward.look.name}.`)] : [];
+      if (reward.kind === 'bike') {
         body.replaceChildren(
-          el('p', {}, `Level ${reward.level} milestone. This one is yours.`),
-          card(reward.item, button('Claim', reward.item.name)));
+          el('p', {}, `Level ${reward.level}: a new bike. This one is yours.`),
+          card(reward.bike, button('Claim', reward.bike.name)));
       } else if (reward.choices.length === 0) {
         body.replaceChildren(
-          el('p', {}, `Level ${reward.level}: nothing new is left to unlock.`),
+          el('p', {}, `Level ${reward.level}: every upgrade is yours already.`), ...extra,
           button('Continue', `level ${reward.level}`));
       } else {
         body.replaceChildren(
-          el('p', {}, `Level ${reward.level}: pick one.`),
+          el('p', {}, `Level ${reward.level}: pick one.`), ...extra,
           ...reward.choices.map((item) => card(item, button('Pick this', item.name, item.id))));
       }
     },
@@ -97,13 +97,13 @@ export function garagePanel() {
   return {
     node: el('section', { class: 'panel garage' }, heading, list),
     update(p: Profile) {
-      const items = p.owned.flatMap((id) => ITEM_BY_ID.get(id) ?? []);
+      const items = p.owned.flatMap((id) => ITEM_BY_ID.get(id) ?? UPGRADES.get(id) ?? []);
       setText(heading, `Garage (${items.length})`);
       list.replaceChildren(...items.reverse().map((item) =>
-        el('li', { class: item.rarity },
+        el('li', { class: rarity(item) },
           el('strong', {}, item.name),
-          el('span', { class: 'tags' }, `${RARITY_NAMES[item.rarity]} · ${kind(item)}`),
-          ...(item.type === 'part' ? [el('span', { class: 'tags' }, effects(item).map((e) => e.text).join(', '))] : []))));
+          el('span', { class: 'tags' }, kind(item)),
+          ...(item.type === 'upgrade' ? [el('span', { class: 'tags' }, effects(item).join(', '))] : []))));
     },
   };
 }

@@ -3,10 +3,11 @@
  * versioned document, the same wherever it is stored.
  */
 import { BIKES } from '../garage/bikes.ts';
-import type { PartSlot } from '../contracts/items.ts';
+import type { Fitted } from '../contracts/upgrades.ts';
 import { ITEM_BY_ID, STARTER_ITEMS } from './catalog.ts';
 import { MAX_LEVEL } from './levels.ts';
 import type { Profile } from './profile.ts';
+import { fittedOn } from './upgrades.ts';
 
 export const CAREER_FORMAT = 'moto-career';
 export const CAREER_VERSION = 1;
@@ -15,7 +16,6 @@ export const LOOK_SLOTS = ['paint', 'stickers', 'plate', 'bars', 'grips', 'guard
 export type LookSlot = (typeof LOOK_SLOTS)[number];
 /** `career`: only what is earned. `open`: everything. Rep counts in both. */
 export type GarageMode = 'career' | 'open';
-export type Fitted = Partial<Record<PartSlot, string>>;
 
 export interface GarageChoice {
   /** Counts the changes: the copy changed most often is taken to be the latest. */
@@ -23,11 +23,13 @@ export interface GarageChoice {
   mode: GarageMode;
   /** The bike ridden in each mode. */
   bikes: Record<GarageMode, string>;
-  /** Parts on each bike, by slot. In a career only those earned are really fitted. */
+  /** Settings of each bike, and the stages chosen for it in the open garage. */
   parts: Record<string, Fitted>;
   looks: Partial<Record<LookSlot, string>>;
   /** The race number, 1 to 999, if the rider has picked one. */
   number?: number;
+  /** Played before there were careers, when every bike was free. */
+  veteran?: boolean;
 }
 
 export const raceNumber = (n: unknown): number | undefined => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999 ? (n as number) : undefined);
@@ -46,15 +48,21 @@ export interface Career {
 
 export const STARTER_BIKE = STARTER_ITEMS[0]!;
 
-/** `rode` is the bike of someone who played before there were careers: they keep every bike. */
+/** `rode` is the bike of someone who played before there were careers: it waits for them in the open garage. */
 export const newCareer = (seed: number, rode: string | null = null): Career => ({
   seed: seed >>> 0, rep: {}, claimedLevel: 1, owned: [...STARTER_ITEMS],
-  garage: { rev: 0, mode: rode ? 'open' : 'career', bikes: { career: STARTER_BIKE, open: rode ?? STARTER_BIKE }, parts: {}, looks: {} },
+  garage: {
+    rev: 0, mode: 'career', bikes: { career: STARTER_BIKE, open: rode ?? STARTER_BIKE }, parts: {}, looks: {},
+    ...(rode === null ? {} : { veteran: true }),
+  },
 });
 
 export const repOf = (c: Career): number => Object.values(c.rep).reduce((a, b) => a + b, 0);
+/** The bike ridden now if it is earned, or else the one of the career. */
+const earnedBike = ({ garage: { mode, bikes }, owned }: Career): string =>
+  [bikes[mode], bikes.career].find((id) => owned.includes(id)) ?? STARTER_BIKE;
 export const profileOf = (c: Career): Profile =>
-  ({ seed: c.seed, rep: repOf(c), claimedLevel: c.claimedLevel, owned: c.owned });
+  ({ seed: c.seed, rep: repOf(c), claimedLevel: c.claimedLevel, owned: c.owned, bike: earnedBike(c) });
 
 export const writeCareer = (c: Career): string => JSON.stringify({ format: CAREER_FORMAT, version: CAREER_VERSION, ...c });
 
@@ -113,16 +121,14 @@ function readGarage(d: unknown): GarageChoice {
   if (!object(d)) return out;
   if (whole(d.rev)) out.rev = d.rev;
   if (d.mode === 'open') out.mode = 'open';
+  if (d.veteran === true) out.veteran = true;
   for (const mode of ['career', 'open'] as const) {
     const id = object(d.bikes) ? d.bikes[mode] : null;
     if (typeof id === 'string' && BIKES.has(id)) out.bikes[mode] = id;
   }
   for (const [bike, parts] of Object.entries(object(d.parts) ? d.parts : {})) {
     if (!BIKES.has(bike) || !object(parts)) continue;
-    out.parts[bike] = Object.fromEntries(Object.entries(parts).filter(([slot, id]) => {
-      const item = ITEM_BY_ID.get(id as string);
-      return item?.type === 'part' && item.slot === slot;
-    }));
+    out.parts[bike] = fittedOn(bike, parts);
   }
   for (const [slot, id] of Object.entries(object(d.looks) ? d.looks : {})) {
     // Unknown ones are kept here too, and simply not worn.

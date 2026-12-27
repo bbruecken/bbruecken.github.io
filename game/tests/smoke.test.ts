@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import type { SimStep } from '../src/contracts/sim.ts';
 import { awardRep, claimReward, newProfile, nextReward } from '../src/progression/profile.ts';
-import { STARTER_ITEMS } from '../src/progression/catalog.ts';
+import { ITEMS } from '../src/progression/catalog.ts';
+import { nextStages, PATHS, UPGRADES } from '../src/progression/upgrades.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { RideScript } from '../src/tricks/script.ts';
 import { RunScorer } from '../src/tricks/scorer.ts';
@@ -26,16 +27,16 @@ test('a crash loses the pot but not banked rep', () => {
   expect(scorer.banked).toBe(90);
 });
 
-test('a whole career can be claimed, always with three choices', () => {
+test('a whole career can be claimed, with three choices while there are that many', () => {
   for (let seed = 0; seed < 200; seed++) {
     let p = awardRep(newProfile(seed), repForLevel(MAX_LEVEL));
     expect(levelForRep(p.rep)).toBe(MAX_LEVEL);
     for (let r = nextReward(p); r; r = nextReward(p)) {
-      if (r.kind === 'pick') expect(new Set(r.choices).size, `seed ${seed} level ${r.level}`).toBe(3);
+      if (r.kind === 'pick') expect(new Set(r.choices).size, `seed ${seed} level ${r.level}`).toBe(Math.min(3, p.owned.filter((id) => PATHS.has(id)).flatMap((id) => nextStages(p.owned, id)).length));
       p = claimReward(p, r.kind === 'pick' ? r.choices[0]!.id : undefined);
     }
     expect(p.claimedLevel).toBe(MAX_LEVEL);
-    expect(p.owned.length).toBe(STARTER_ITEMS.length + MAX_LEVEL - 1); // starters + one per level
+    expect(p.owned.length).toBe(ITEMS.length + UPGRADES.size);
   }
 });
 

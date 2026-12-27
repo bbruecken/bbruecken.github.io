@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { awardRep, claimReward, newProfile, nextReward, type Profile } from '../src/progression/profile.ts';
 import { BACKUP_KEY, loadProfile, SAVE_KEY, saveProfile, serialize, type Migrations } from '../src/progression/save.ts';
+import { STARTER_ITEMS } from '../src/progression/catalog.ts';
 
 function memory(text?: string) {
   const data = new Map<string, string>(text === undefined ? [] : [[SAVE_KEY, text]]);
@@ -78,7 +79,7 @@ describe('versions', () => {
     expect([...store.data]).toEqual([[SAVE_KEY, text]]);
   });
   test('migrations run in order, starting at the save\'s version', () => {
-    const profile = { seed: 9, rep: 600, claimedLevel: 1, owned: ['bike-gas-125', 'forks-firm'] };
+    const profile = { seed: 9, rep: 600, claimedLevel: 1, owned: [...STARTER_ITEMS, 'forks-firm'] };
     expect(loadProfile(memory(v1), 5, table, 3)).toEqual({ status: 'ok', profile });
     const v2 = JSON.stringify({ version: 2, seed: 9, rep: 600, claimedLevel: 1 });
     expect(loadProfile(memory(v2), 5, table, 3)).toEqual({ status: 'ok', profile });
@@ -99,7 +100,7 @@ describe('versions', () => {
 describe('odd but valid saves', () => {
   test('unknown items are kept and do not break offers; repeats are dropped; the starter bike comes back', () => {
     const r = loadProfile(memory(save({ claimedLevel: 1, owned: ['from-the-future', '__proto__', 'forks-firm', 'forks-firm'] })), 5);
-    expect(r.profile!.owned).toEqual(['bike-gas-125', 'from-the-future', '__proto__', 'forks-firm']);
+    expect(r.profile!.owned).toEqual([...STARTER_ITEMS, 'from-the-future', '__proto__', 'forks-firm']);
     const offer = nextReward(r.profile!);
     expect(offer?.kind === 'pick' && offer.choices.length).toBe(3);
   });

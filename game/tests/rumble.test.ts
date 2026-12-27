@@ -140,7 +140,7 @@ describe('mixer', () => {
 });
 
 describe('mixer on the real sim', () => {
-  const spec = resolveSpec('bike-gas-125', []);
+  const spec = resolveSpec('bike-gas-125');
   function ride(ground: Ground, z: number, v: number, seconds: number, input: (speed: number, t: number) => Partial<RiderInput>) {
     const b = bike(0.5, ground);
     b.start(z, v);

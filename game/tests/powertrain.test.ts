@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import type { ElectricSpec, GasSpec, PowertrainInput, PowertrainModel } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
+import type { Fitted } from '../src/contracts/upgrades.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
 import { createPowertrain, torqueAt } from '../src/sim/powertrain/index.ts';
 import { drive, DT } from './powertrain-harness.ts';
 
 const GAS = ['bike-gas-125', 'bike-gas-250', 'bike-gas-450'];
 const ELECTRIC = ['bike-electric-mx', 'bike-electric-pro'];
-const gas = (id: string) => resolveSpec(id, []).powertrain as GasSpec;
-const electric = (id: string) => resolveSpec(id, []).powertrain as ElectricSpec;
+const gas = (id: string) => resolveSpec(id).powertrain as GasSpec;
+const electric = (id: string) => resolveSpec(id).powertrain as ElectricSpec;
 
 const input = (over: Partial<PowertrainInput> = {}): PowertrainInput => ({
   dt: DT, throttle: 0, clutch: 0, shiftUp: false, shiftDown: false, wheelSpeed: 0, ...over,
@@ -30,7 +31,7 @@ test('torque curve is interpolated and held flat outside its ends', () => {
 });
 
 describe('performance on the straight', () => {
-  const stock = (id: string) => drive(resolveSpec(id, []), [60, 100]);
+  const stock = (id: string) => drive(resolveSpec(id), [60, 100]);
   const results = new Map([...BIKES.keys()].map((id) => [id, stock(id)]));
   const ranges: Record<string, { zeroToSixty: [number, number]; top: [number, number] }> = {
     'bike-gas-125': { zeroToSixty: [2.8, 3.8], top: [100, 118] },
@@ -145,43 +146,27 @@ describe('gas', () => {
     expect(pt.state.rpm).toBeGreaterThan(13200);
   });
 
-  test('dumping the clutch with revs passes more than the engine alone makes, more with a billet clutch', () => {
-    const peak = (parts: string[]) => {
-      const spec = resolveSpec('bike-gas-450', parts).powertrain as GasSpec;
+  test('dumping the clutch with revs passes more than the engine alone makes, more with an upgraded one', () => {
+    const peak = (fitted: Fitted) => {
+      const spec = resolveSpec('bike-gas-450', fitted).powertrain as GasSpec;
       const pt = createPowertrain(spec);
       hold(pt, 1.5, { throttle: 1, clutch: 1 });
       let best = 0;
       for (let i = 0; i < 0.3 / DT; i++) best = Math.max(best, pt.step(input({ throttle: 1 })));
       return best / (spec.gears[0]! * 0.92);
     };
-    expect(peak([])).toBeCloseTo(62, 0);
-    expect(peak(['clutch-billet'])).toBeCloseTo(62 * 1.12, 0);
+    expect(peak({})).toBeCloseTo(62, 0);
+    expect(peak({ drivetrain: 3 })).toBeCloseTo(62 * 1.2, 0);
   });
 
-  test('a heavy flywheel revs more slowly, a sharper intake responds sooner', () => {
-    const revs = (parts: string[], seconds: number) => {
-      const pt = createPowertrain(resolveSpec('bike-gas-250', parts).powertrain);
+  test('a light drivetrain revs up quicker, a race intake responds sooner', () => {
+    const revs = (fitted: Fitted, seconds: number) => {
+      const pt = createPowertrain(resolveSpec('bike-gas-250', fitted).powertrain);
       hold(pt, seconds, { throttle: 1, clutch: 1 });
       return pt.state.rpm;
     };
-    expect(revs(['flywheel-heavy'], 0.2)).toBeLessThan(revs([], 0.2) * 0.92);
-    expect(revs(['intake-high-flow'], 0.1)).toBeGreaterThan(revs([], 0.1) + 50);
-  });
-
-  test('stall resistance moves the wheel speed at which top gear dies', () => {
-    const slowestSurvived = (parts: string[]) => {
-      const spec = resolveSpec('bike-gas-450', parts).powertrain as GasSpec;
-      for (let rpm = 700; rpm < 3000; rpm += 10) {
-        const pt = createPowertrain(spec);
-        toGear(pt, 5);
-        hold(pt, 1, { throttle: 0.3, wheelSpeed: (rpm * Math.PI) / 30 / spec.gears[4]! });
-        if (!pt.state.stalled) return rpm;
-      }
-      return Infinity;
-    };
-    const stock = slowestSurvived([]);
-    expect(slowestSurvived(['flywheel-heavy'])).toBeLessThan(stock - 100);
-    expect(slowestSurvived(['intake-high-flow'])).toBeGreaterThan(stock + 50);
+    expect(revs({ drivetrain: 3 }, 0.2)).toBeGreaterThan(revs({}, 0.2) * 1.05);
+    expect(revs({ exhaust: 3 }, 0.1)).toBeGreaterThan(revs({}, 0.1) + 50);
   });
 });
 
@@ -283,7 +268,7 @@ describe('robustness', () => {
 
   function chaos(id: string, seed: number): number[] {
     const next = random(seed);
-    const pt = createPowertrain(resolveSpec(id, []).powertrain);
+    const pt = createPowertrain(resolveSpec(id).powertrain);
     const trace: number[] = [];
     let held = input();
     let w = 0;
@@ -309,7 +294,7 @@ describe('robustness', () => {
   });
 
   test.each([...BIKES.keys()])('%s: a free wheel at full throttle settles without chattering', (id) => {
-    const pt = createPowertrain(resolveSpec(id, []).powertrain);
+    const pt = createPowertrain(resolveSpec(id).powertrain);
     let w = 0;
     let last = 0;
     for (let i = 0; i < 6 / DT; i++) {
@@ -321,7 +306,7 @@ describe('robustness', () => {
   });
 
   test.each([...BIKES.keys()])('%s shrugs off invalid input', (id) => {
-    const pt = createPowertrain(resolveSpec(id, []).powertrain);
+    const pt = createPowertrain(resolveSpec(id).powertrain);
     const bad = { dt: DT, throttle: NaN, clutch: Infinity, shiftUp: false, shiftDown: false, wheelSpeed: NaN };
     expect(Number.isFinite(pt.step(bad))).toBe(true);
     expect(Number.isFinite(pt.step({ ...bad, dt: NaN }))).toBe(true);
