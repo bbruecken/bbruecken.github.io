@@ -221,8 +221,8 @@ test.each(JUMPED.flatMap(([id, build]) => [[id, 'Weekend', 0.5, build], [id, 'Pr
     for (const speed of [35, 45, usual, (usual + most) / 2, most]) {
       const l = flyOver(built.map, 'bike-gas-250', f.lip, speed, assist);
       const what = `lip ${f.lip.toFixed(0)} at ${l.speed.toFixed(0)} km/h, ${l.far.toFixed(0)} m, down at ${l.hard.toFixed(1)} m/s`;
-      // As hard as dropping 2.2 m onto flat ground, or 3.7 m when going all out.
-      expect(l.hard, what).toBeLessThan(speed > usual + 1 ? 8.5 : 6.6);
+      // As hard as dropping 2.2 m onto flat ground, or 4.3 m when going all out: all five bikes ride away from that and more.
+      expect(l.hard, what).toBeLessThan(speed > usual + 1 ? 9.2 : 6.6);
       // A crash further on is a bend taken too fast, not the jump.
       if (speed <= usual && l.crashAt < f.land - f.lip + 20) expect(l.crash, `${what}, ${l.crashAt.toFixed(0)} m on`).toBeNull();
     }

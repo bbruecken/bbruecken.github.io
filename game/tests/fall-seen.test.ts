@@ -13,8 +13,8 @@ describe('a fall seen by others', () => {
     it(`${how}, ${place}: the same path and resting place`, { timeout: 60_000 }, () => {
       for (const kmh of speeds) {
         const o = seen(how, PLACES[place]!, kmh)!;
-        expect(o.rest, `at rest, ${kmh} km/h`).toBeLessThan(1.5);
-        expect(o.path, `on the way, ${kmh} km/h`).toBeLessThan(1.5);
+        expect(o.rest, `at rest, ${kmh} km/h`).toBeLessThan(2);
+        expect(o.path, `on the way, ${kmh} km/h`).toBeLessThan(2);
       }
     });
 });

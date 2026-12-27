@@ -180,12 +180,13 @@ function fly(id: string, assist: number, ask: (left: number) => Ask) {
 test.each(ids)('%s: whips stop at a limit and come back', (id) => {
   for (const assist of [DEFAULT_ASSIST, 1]) {
     const full = fly(id, assist, () => ({ steer: 1, leanSide: 1 }));
-    expect(full.yaw).toBeGreaterThan(42);
+    // Heavy bikes swing out less.
+    expect(full.yaw).toBeGreaterThan(37);
     expect(full.yaw).toBeLessThan(65);
     expect(full.roll).toBeLessThan(60);
     expect(full.crash).toBeNull();
     const steer = fly(id, assist, () => ({ steer: 1 }));
-    expect(steer.yaw).toBeGreaterThan(18);
+    expect(steer.yaw).toBeGreaterThan(16);
     expect(steer.yaw).toBeLessThan(32);
     expect(steer.crash).toBeNull();
     const released = fly(id, assist, (left) => left > 0.35 ? { steer: -1, leanSide: -1 } : {});

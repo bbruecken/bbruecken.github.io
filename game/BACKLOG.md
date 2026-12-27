@@ -22,3 +22,5 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.
 - Falls seen by other players: over a planter or nose-first above about 85 km/h they can still end up 1 to 10 m from where they really did. Closing that needs a crash message through the host (exact state at the moment of parting, then the hips a few times a second).
+- An arm of a fallen rider can jump by 35 degrees in one frame as it comes to rest (`tests/fall-look.test.ts`, 'across'). Seen since the bikes got their new weights.
+- Flat out on Snowline, the last jump lands at 9 to 12 m/s, hardest on the heavy bikes. Nobody crashes, but its landing could be longer.
