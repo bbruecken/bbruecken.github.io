@@ -3,7 +3,10 @@
 Wanted, not started. Newest requests are not first in line: order is decided when a round is planned.
 
 - **Reward for matching the landing slope.** A wrong angle costs little on a down slope today.
-- **Rep and levels** that give items. On hold until the riding is right.
+- **Rep and levels, next**: the pace wants real riders (`data/scoring.json`, `data/tricks.json`). Near misses and
+  objectives pay in the rules but nothing in the game reports them. Others in a room see neither parts nor looks.
+- **Careers on the home server**, one for each computer: a second `CareerKeeper` (`src/progression/keeper.ts`). Each visit
+  leaves about 20 bytes in the document; after years they may want to be added up.
 - **Better bumps**: a fallen *rider* cannot be ridden into yet (only the fallen bike), and nobody's fall is
   pushed by a bike riding into it. Feel and knock-down speeds (`BUMP` in `src/sim/bump.ts`) want real riders.
 - **Engine sounds of other riders.**

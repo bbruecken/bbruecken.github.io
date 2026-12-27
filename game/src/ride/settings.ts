@@ -1,6 +1,6 @@
 /**
  * What this page remembers between visits, under a key of its own. It never
- * reads or writes the rep profile.
+ * reads or writes the career.
  */
 import { DEFAULT_SOUND, type SoundSettings } from '../audio/sound.ts';
 import { BIKES } from '../garage/bikes.ts';
@@ -11,7 +11,7 @@ import {
 import { DEFAULT_RUMBLE, type RumbleSettings } from '../input/rumble.ts';
 import { MAPS } from '../maps/index.ts';
 import type { KeyValueStore } from '../progression/save.ts';
-import type { RideConfig } from './setup.ts';
+import { defaultConfig, type RideConfig } from './setup.ts';
 
 /** Raised when the physics changes what a stored value means. */
 export const SETTINGS_KEY = 'moto.ride.settings.v2';
@@ -117,7 +117,18 @@ function bests(open: () => KeyValueStore): Record<string, number> {
   }
 }
 
-/** Seconds, or null if there is no lap yet. */
+/** The bike of someone who has played here before, or null for a new player. */
+export function rodeBefore(open: () => KeyValueStore = browser): string | null {
+  try {
+    const store = open();
+    if (![SETTINGS_KEY, OLD_SETTINGS_KEY, BEST_KEY].some((k) => store.getItem(k) !== null)) return null;
+  } catch {
+    return null;
+  }
+  return loadSettings(open).config.bike ?? defaultConfig().bike;
+}
+
+/** `bike` is a `lapClass`. Seconds, or null if there is no lap yet. */
 export const bestLap = (map: string, bike: string, open: () => KeyValueStore = browser): number | null =>
   bests(open)[`${map}/${bike}`] ?? null;
 

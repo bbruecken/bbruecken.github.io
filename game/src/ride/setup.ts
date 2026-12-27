@@ -43,6 +43,10 @@ export const defaultConfig = (): RideConfig => ({
 
 export const powertrainOf = (bike: string): Powertrain => BIKES.get(bike)!.powertrain.kind;
 
+/** Best laps and ghosts are kept apart by this: the bike as it comes, or the bike with any parts on it. */
+export const lapClass = ({ bike, parts }: Pick<RideConfig, 'bike' | 'parts'>): string =>
+  Object.keys(parts).length > 0 ? `${bike}+parts` : bike;
+
 /** Parts that fit this bike, grouped by slot. */
 export function partsFor(bike: string): Map<PartSlot, PartItem[]> {
   const kind = powertrainOf(bike);

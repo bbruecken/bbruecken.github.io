@@ -110,17 +110,31 @@ cause crashes. Assist can be raised for learners.
 that it is fun. So the bike is built on a plain grey test track before any art,
 and you ride it and approve it before other work depends on it.
 
-## 4. Rep and progression (first version built; on hold until riding feels right)
+## 4. Rep and progression (in the game)
 
-**A run:** ride a generated track start to finish. Rep comes from tricks, speed,
-clean landings, near misses, optional objectives and finishing.
+**A run** is a lap. Rep comes from speed round the track and body position first, then
+from tricks. Nothing is taken away for leaning too far or braking hard. It counts on every
+map, alone and in a room, never from a replay.
+
+**Riding well** (`src/tricks/style.ts`)
+
+- *Fast corner:* paid by the angle turned and by speed, from 22 km/h up. The body in the right
+  place (outside in a flat corner, along with a berm: what the controller buzzes for) pays
+  nearly three times as much as leaving it still.
+- *Clean landing:* after half a second in the air or more; half as much again if the body was used.
+- Each corner and landing pays once in each place until a lap is done. Turning past 200 degrees is
+  a circle and pays no more.
+- *Lap:* 200, up to 200 more against par time, 100 without a crash, 150 for beating your best.
+  Only a lap begun at or behind the start line counts, not one from a practice spot.
+- Trick repeats (below) are eased by one step for every 120 m of new ground, so roaming pays and
+  one spot does not.
 
 **Combos**
 
 - Tricks go into a *pending* pot. Riding away cleanly for 1.5 s *(start)* banks it.
 - Each different trick in a combo adds ×0.5, to a maximum of ×5 *(start)*.
 - Repeating a trick in the same run pays 100%, 70%, 50%, 30%, then a fifth less each
-  time *(start)*, so no loop pays forever. Finishing the run clears this; abandoning
+  time *(start)*, so no loop pays forever. Finishing the lap clears this; abandoning
   it does not, or restarting after one big trick would pay best.
 - A crash loses the pending pot. Banked rep is never taken away.
 - Landing quality (angle, sideways slip, suspension bottom-out) scales that jump's
@@ -130,15 +144,28 @@ clean landings, near misses, optional objectives and finishing.
 **Trick list, first version:** air time, wheelie, stoppie, whip, scrub, backflip,
 frontflip, 360, no-hander, no-footer, superman, drift, plus combinations.
 
-**Levels.** Total rep needed for level *L* is `350 × (L − 1)²` *(start)*:
+**Levels.** Total rep needed for level *L* is `350 × (L − 1)^2.3` *(start)*:
 
 | Level | 2 | 5 | 10 | 20 | 30 |
 |---|---|---|---|---|---|
-| Total rep | 350 | 5,600 | 28,350 | 126,350 | 294,350 |
+| Total rep | 350 | 8,490 | 54,810 | 305,630 | 808,320 |
 
-A first run should reach level 2. Rep is never spent. In simulated careers, level 30
-takes a strong rider about 45 runs and an average one about 145; the riders are
-assumptions until people have played.
+A first lap should come close to level 2. Rep is never spent. Measured with the scripted riders of the map
+tests on four tracks (`tests/rep-pace.test.ts`), with a crash every 25 s: 20 minutes at ordinary lap
+times reach level 6; level 10 takes about an hour, 20 six, 30 sixteen. A very careful rider
+reaches level 3 in 20 minutes. Real people have not been measured yet.
+
+**Career and Open garage.** In Career only earned bikes and parts can be ridden; in the Open garage all
+of them. Rep and rewards count in both. New players start in Career, those with saved settings in the
+Open garage. Laps with any part fitted have a best time and ghost of their own, apart from
+those of the bike as it comes. A lap on which bike or parts were changed is not timed.
+
+**Saving.** The whole career is one versioned JSON document (`src/progression/career.ts`) behind a small
+interface that may answer late or fail (`src/progression/keeper.ts`: load, save-if-unchanged, set
+aside). The browser is the only keeper so far; a home server can be another. Rep is noted per visit
+(one opening of the page), and a visit only adds to its own number. Two copies are joined by taking the
+larger number of each visit, the items of both, and the garage changed most often. Two different
+careers are not mixed: the kept one stays and gets this visit's rep and items.
 
 **Items**
 
@@ -156,16 +183,13 @@ assumptions until people have played.
 | Motor, controller, battery (electric) | Peak torque, regen, capacity, heat, weight |
 | Sprockets | Acceleration against top speed |
 | Forks, shock | Spring rate, damping, travel |
-| Tyres | Grip by surface |
+| Tires | Grip by surface |
 | Brakes, wheels, frame | Stopping power, wheel inertia, weight, stiffness |
 
 Descenders' unlocks are mostly cosmetic; ours change speed, which risks making
 veterans simply faster. To limit that, most parts are trade-offs (sand tyres are
 worse on hardpack), pure improvements are small and capped, and times are only
 compared within a bike's performance class.
-
-**Why it can be built before the bike:** it only consumes events such as
-`takeoff`, `landing`, `crash` and per-tick telemetry. Tests feed it scripted ones.
 
 ## 5. Tracks and graphics
 

@@ -10,6 +10,8 @@ export interface Livery {
   trousers: number;
   number: number;
   name: string;
+  /** Ground of the number plate, if not white. */
+  plate?: number;
 }
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
@@ -38,12 +40,12 @@ export function decalSheet(l: Livery): Texture {
   const number = String(l.number);
 
   // Number plate, top left.
-  c.fillStyle = '#f4f2ec';
+  c.fillStyle = l.plate === undefined ? '#f4f2ec' : css(l.plate);
   c.fillRect(0, 0, H, H);
   c.fillStyle = css(l.plastic);
   c.fillRect(0, 0, H, 34);
   c.fillRect(0, H - 22, H, 22);
-  text(number, H / 2, H / 2 + 8, 128, 170, '#121315');
+  text(number, H / 2, H / 2 + 8, 128, 170, l.plate === undefined || bright(l.plate) ? '#121315' : '#ffffff');
 
   // Shroud, bottom left: slashes that follow the bodywork, the rest clear.
   c.save();

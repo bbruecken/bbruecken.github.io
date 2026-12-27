@@ -1,6 +1,4 @@
 /** The setup panel, the feel sliders, and moving round them with a controller. */
-import type { PartSlot } from '../contracts/items.ts';
-import { BIKES } from '../garage/bikes.ts';
 import {
   ANALOG_PARTS, DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
   type AnalogPart, type PadPresetName, type StickTuning,
@@ -13,7 +11,7 @@ import type { StartSpot } from '../contracts/map.ts';
 import { el } from '../lab/dom.ts';
 import { MAPS } from '../maps/index.ts';
 import { FEEL_SLIDERS, readTuning, RIDE_MODES } from '../sim/index.ts';
-import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, partsFor, settingsText, type RideConfig } from './setup.ts';
+import { FEEL_KEYS, FEEL_NAMES, SLIDER_DEFAULTS, defaultFeel, settingsText, type RideConfig } from './setup.ts';
 import type { FeatureId } from './track.ts';
 
 type Change = (next: RideConfig) => void;
@@ -165,13 +163,10 @@ export function vibrationPanel(settings: RumbleSettings, onChange: () => void, t
     el('div', { class: 'row' }, button), result);
 }
 
-/** Bike, parts, assist and gearbox, plus the control list. */
+/** Assist and gearbox, plus the control list. Bikes and parts are in the garage. */
 export function setupPanel(
   get: () => RideConfig, change: Change, input: Input, onPreset: () => void, vibration: HTMLElement,
 ) {
-  const bike = el('select', { 'data-test': 'bike' },
-    ...[...BIKES.values()].map((b) => el('option', { value: b.id }, b.name)));
-  const parts = el('div', { class: 'parts' });
   const gearbox = el('input', { type: 'checkbox', 'data-test': 'auto' });
   const assist = slider('Assist', 0.25, 1, get().assist, (v) => change({ ...get(), assist: v }));
   assist.input.dataset.test = 'assist';
@@ -185,36 +180,15 @@ export function setupPanel(
   });
   const pad = el('p', { class: 'pad', role: 'status', 'data-test': 'pad' });
 
-  const drawParts = () => {
-    parts.replaceChildren(...[...partsFor(get().bike)].map(([slot, items]) => {
-      const select = el('select', { 'data-slot': slot },
-        el('option', { value: '' }, 'Stock'), ...items.map((i) => el('option', { value: i.id }, i.name)));
-      select.value = get().parts[slot] ?? '';
-      select.addEventListener('change', () => {
-        const next: Partial<Record<PartSlot, string>> = { ...get().parts, [slot]: select.value };
-        if (!select.value) delete next[slot];
-        change({ ...get(), parts: next });
-      });
-      return el('label', { class: 'field' }, el('span', {}, slot[0]!.toUpperCase() + slot.slice(1)), select);
-    }));
-  };
-  bike.addEventListener('change', () => {
-    change({ ...get(), bike: bike.value });
-    drawParts();
-  });
   gearbox.addEventListener('change', () => change({ ...get(), autoGearbox: gearbox.checked }));
-  bike.value = get().bike;
   gearbox.checked = get().autoGearbox;
-  drawParts();
 
   let shown = '';
   return {
     node: el('div', { class: 'setup' },
       el('div', {},
-        el('label', { class: 'field' }, el('span', {}, 'Bike'), bike),
         assist.row,
-        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox),
-        el('details', {}, el('summary', {}, 'Parts'), parts)),
+        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox)),
       el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset), vibration, controls)),
     update(detected: string | null, labels: readonly string[]) {
       assist.set(get().assist);
@@ -379,22 +353,24 @@ export function connectedPad(): { id: string; buttons: number[]; axes: readonly 
 
 /**
  * D-pad or left stick moves between the menu's controls and changes their
- * value; Cross presses. Call once per frame while the menu is open.
+ * value, or from one button to the next; Cross presses, Circle goes back.
+ * Call once per frame while the menu is open.
  */
 export function padNavigator(menu: HTMLElement) {
-  let held: boolean[] = [true, true, true, true, true];
+  let held: boolean[] = [true, true, true, true, true, true];
   return (pad: ReturnType<typeof connectedPad>) => {
     const b = pad?.buttons ?? [];
     const x = pad?.axes[0] ?? 0;
     const y = pad?.axes[1] ?? 0;
     const down = [
       (b[12] ?? 0) > 0.5 || y < -0.6, (b[13] ?? 0) > 0.5 || y > 0.6,
-      (b[14] ?? 0) > 0.5 || x < -0.6, (b[15] ?? 0) > 0.5 || x > 0.6, (b[0] ?? 0) > 0.5,
+      (b[14] ?? 0) > 0.5 || x < -0.6, (b[15] ?? 0) > 0.5 || x > 0.6, (b[0] ?? 0) > 0.5, (b[1] ?? 0) > 0.5,
     ];
-    const [up, dn, left, right, cross] = down.map((v, i) => v && !held[i]);
+    const [up, dn, left, right, cross, circle] = down.map((v, i) => v && !held[i]);
     held = down;
     const items = [...menu.querySelectorAll<HTMLElement>('button, select, input, summary')]
       .filter((n) => n.checkVisibility());
+    if (circle) return items.find((n) => n.dataset.back !== undefined)?.click();
     const now = items.indexOf(document.activeElement as HTMLElement);
     if (up || dn) items[(now + (dn ? 1 : -1) + items.length) % items.length]?.focus();
     const at = items[now];
@@ -408,7 +384,7 @@ export function padNavigator(menu: HTMLElement) {
         if (step > 0) at.stepUp();
         else at.stepDown();
         at.dispatchEvent(new Event('input'));
-      }
+      } else if (at instanceof HTMLButtonElement) items[(now + step + items.length) % items.length]?.focus();
     }
     if (cross) at.click();
   };

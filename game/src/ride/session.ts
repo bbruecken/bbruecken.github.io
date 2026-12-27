@@ -15,10 +15,11 @@ import { clamp, rotate } from '../sim/math.ts';
 import { Damage } from '../render/damage.ts';
 import { TUNING, writeTuning } from '../sim/tuning.ts';
 import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
+import { RidingStyle } from '../tricks/style.ts';
 import type { Controller, Recorder } from './record.ts';
 import { LONG_AGO, mapHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
-import { applyFeel, buildSpec, changedSliders, type RideConfig } from './setup.ts';
+import { applyFeel, buildSpec, changedSliders, lapClass, type RideConfig } from './setup.ts';
 import { Progress, type FeatureId } from './track.ts';
 
 export { DT, type Snapshot } from './rig.ts';
@@ -53,6 +54,9 @@ export class RideSession {
   spec!: BikeSpec;
   private base!: BikeSpec;
   scorer = new RunScorer();
+  private style = new RidingStyle();
+  /** Whether this lap began at or before the line, on a grid too: only then does ending it earn rep. */
+  private whole = true;
   progress: Progress;
   private auto!: ReturnType<typeof createAutoShift>;
   previous!: Snapshot;
@@ -125,6 +129,7 @@ export class RideSession {
         sliders: changedSliders(), broken: pack(this.world.list), ...(damage.some((v) => v !== 0) ? { damage } : {}),
       });
     }
+    this.style.placed(x, z);
     this.bumps = createBumps({ id: () => this.me, mass: this.spec.mass + this.spec.riderMass, assist: this.config.assist });
     this.metBefore = 0;
     this.bumps.set(this.others);
@@ -145,6 +150,7 @@ export class RideSession {
     this.progress.placed();
     if (this.progress.index === 0 && this.progress.pinned === null) {
       // Back on the start line: the lap has not begun.
+      this.whole = true;
       this.lapTime = 0;
       this.fromLine = true;
     }
@@ -171,6 +177,7 @@ export class RideSession {
     if (passed !== undefined) this.progress.resume(passed);
     this.lapTime = 0;
     this.fromLine = false;
+    this.whole = this.progress.index === 0;
     this.place(x, z, heading);
   }
 
@@ -183,7 +190,7 @@ export class RideSession {
     this.scorer = new RunScorer(this.scorer.carry);
     this.progress.startAt(feature);
     this.lapTime = 0;
-    this.fromLine = feature === null;
+    this.fromLine = this.whole = feature === null;
     this.respawn();
   }
 
@@ -222,6 +229,7 @@ export class RideSession {
     const old = this.config;
     const rebuild = next.bike !== old.bike || next.assist !== old.assist || next.feel.mass !== old.feel.mass ||
       JSON.stringify(next.parts) !== JSON.stringify(old.parts);
+    const other = lapClass(next) !== lapClass(old) || JSON.stringify(next.parts) !== JSON.stringify(old.parts);
     if (next.bike !== old.bike) this.damage.mend();
     this.config = next;
     if (!rebuild) {
@@ -230,6 +238,11 @@ export class RideSession {
       return;
     }
     this.again(() => this.build());
+    // A lap begun on something else is no lap to keep; hardly under way, it begins again.
+    if (!other || this.lapTime === 0) return;
+    const { x, z } = this.progress.spot, at = this.sim.view.position;
+    if (this.fromLine && this.progress.index === 0 && Math.hypot(at.x - x, at.z - z) < 3) this.respawn();
+    else this.fromLine = false;
   }
 
   /** Puts a new sim where the bike is, at the speed it has, after a change that needs one. */
@@ -278,16 +291,20 @@ export class RideSession {
 
     const riding = !view.crashed && view.rear.grounded;
     const lapDone = riding && this.progress.update(view.position.x, view.position.z, this.world.touched(view.position.x, view.position.z));
-    const scored: SimStep = lapDone
+    const scored: SimStep = lapDone && this.whole
       ? { ...step, events: [...step.events, { type: 'finish', time: this.lapTime, parTime: this.map.parTime }] }
       : step;
-    out.push(...this.scorer.step(scored));
+    const { position: p, velocity: v } = view;
+    out.push(...this.scorer.step(scored, this.style.step(step.telemetry, {
+      x: p.x, z: p.z, vx: v.x, vz: v.z, body: this.sim.bodyRight, moving: Math.hypot(input.leanForward, input.leanSide),
+    }, step.events)));
     if (lapDone) {
       out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, full: this.fromLine });
+      if (this.whole) this.style.lap();
       this.scorer = new RunScorer(this.scorer.carry);
       this.lapTime = 0;
       // On an open route the next lap begins with a reset to the line.
-      this.fromLine = this.map.route.closed;
+      this.fromLine = this.whole = this.map.route.closed;
     }
 
     this.downFor = view.crashed ? this.downFor + DT : 0;

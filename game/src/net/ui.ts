@@ -288,7 +288,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     first: panel.open,
     top,
     /** Name and colour count without a network too, so they stand on their own. */
-    you: el('div', { class: 'net-you' }, field('Your name', name), field('Your colour', colour)),
+    you: el('div', { class: 'net-you' }, field('Your name', name), field('Your color', colour)),
     hud,
     /** On the way out of the menu: a page that came from the host is there to join its room. */
     ride(): void {

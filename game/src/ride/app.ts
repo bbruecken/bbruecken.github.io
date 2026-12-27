@@ -6,26 +6,33 @@ import type { Ground } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
+import { rideOf } from '../garage/choice.ts';
+import { CareerStore } from '../progression/career-store.ts';
+import { SCORING } from '../tricks/catalog.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { createOnline } from '../net/online.ts';
 import { riderState } from '../net/state.ts';
 import { onlineUi, playerKey } from '../net/ui.ts';
 import type { RemoteRider } from '../contracts/map.ts';
 import type { RiderInput } from '../contracts/bike.ts';
+import { browserKeeper } from './browser-keeper.ts';
 import { createCapture } from './capture.ts';
 import { createUploader, type RideFiles } from '../net/rides.ts';
 import { wheelGaps } from './gaps.ts';
 import { checkText, GraphicsCheck } from './check.ts';
+import { garagePanel } from './garage.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
+import { lookOf } from './looks.ts';
 import { Recorder } from './record.ts';
+import { repLine } from './rep.ts';
 import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
-import { bestLap, loadRival, loadSettings, loadSound, noteLap, saveRival, saveSettings, saveSound } from './settings.ts';
+import { bestLap, loadRival, loadSettings, loadSound, noteLap, rodeBefore, saveRival, saveSettings, saveSound } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
-import { defaultConfig, type RideConfig } from './setup.ts';
+import { defaultConfig, lapClass, type RideConfig } from './setup.ts';
 import { gpuTimer, Meter } from './perf.ts';
 import { telemetryPanel, type Readable } from './telemetry.ts';
 import type { FeatureId } from './track.ts';
@@ -51,6 +58,8 @@ const CRASHES: Record<string, string> = {
 const CHANGES = [
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
+  'NEW: earn rep for fast corners, clean landings, good laps and tricks. Body to the outside pays most. Level up and pick a reward in the menu.',
+  'NEW: the Garage. Career starts on the 125 and you earn the rest; Open garage has every bike and part. Laps with parts have their own best time and ghost.',
   'Leaning hard into a turn right after a landing no longer makes you fall while both tires are down.',
   'On the page from the MotoX Host, Ride now takes you straight into the room with the others.',
   'NEW: race your best lap. A see-through rider replays your fastest lap on each map and bike, and you see how far ahead or behind you are. Switch it off in the menu.',
@@ -87,6 +96,7 @@ const CHANGES = [
 
 export function startRide(root: HTMLElement): void {
   const saved = loadSettings();
+  const career = new CareerStore(browserKeeper(), { rode: rodeBefore(), later: (again, ms) => void setTimeout(again, ms) });
   /** The map on screen: the one being ridden, or that of a replay. */
   let shown = getMap(saved.map);
   // Always the ground of the map on screen, for the parts that outlive a change of map.
@@ -98,7 +108,7 @@ export function startRide(root: HTMLElement): void {
   const input = createInput({ preset: saved.preset, tuning: saved.tuning });
   const recorder = new Recorder();
   const controller = () => ({ preset: input.preset, tuning: structuredClone(input.tuning) });
-  const session = new RideSession(shown, { ...defaultConfig(), ...saved.config }, recorder, controller);
+  const session = new RideSession(shown, { ...defaultConfig(), ...saved.config, ...rideOf(career.career) }, recorder, controller);
   const capture = createCapture(recorder, () => recorder.finalCheck(session.sim), (text) => say(text));
   // Vibration only reads the sim: it has no part in what is ridden or recorded.
   const vibration = { ...DEFAULT_RUMBLE, ...saved.rumble };
@@ -142,12 +152,12 @@ export function startRide(root: HTMLElement): void {
   const speed = el('strong', { class: 'speed', 'data-test': 'speed' });
   const gear = el('div', { 'data-test': 'gear' });
   const engine = el('div', { class: 'bar' }, el('span'));
-  const rep = el('small', { 'data-test': 'rep' });
+  const rep = repLine(career);
   const build = el('small', { class: 'build', 'data-test': 'build' }, `build ${capture.build}`);
   const laps = el('div', { class: 'laps', 'data-test': 'laps' });
   const rivalGap = el('strong');
   const rivalLine = el('div', { class: 'laps', hidden: '', 'data-test': 'rival' }, el('span'), rivalGap);
-  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rivalLine, rep);
+  const drive = el('div', { class: 'panel drive' }, el('div', {}, speed, el('small', {}, ' km/h')), gear, engine, laps, rivalLine, rep.node);
   const banner = el('div', { class: 'banner', role: 'status', hidden: '', 'data-test': 'banner' });
   const readout = telemetryPanel();
   const fps = el('pre', { class: 'panel telemetry fps', hidden: '', 'data-test': 'fps' });
@@ -170,6 +180,9 @@ export function startRide(root: HTMLElement): void {
     return el('label', { class: 'check' }, box, ` ${label}`);
   };
 
+  let paused = true;
+  let started = false;
+
   // ---- Menu and feel -------------------------------------------------------
   let config = session.config;
   const remember = () => {
@@ -182,6 +195,32 @@ export function startRide(root: HTMLElement): void {
     remember();
     lastLap = null;
     showBests();
+  };
+  // ---- Career and garage -----------------------------------------------------
+  let who = { name: 'Rider', colour: 0 };
+  let look = '';
+  const dress = () => {
+    const livery = { ...playerLivery(who), ...lookOf(career.career) }, now = JSON.stringify(livery);
+    if (now !== look) scene.setLivery(livery);
+    look = now;
+  };
+  /** The garage changed while riding, by another tab or an answer that came late: it has to wait. */
+  let late = false;
+  function takeGarage(): void {
+    late = !paused;
+    if (late) return;
+    const ride = rideOf(career.career);
+    if (ride.bike !== config.bike || JSON.stringify(ride.parts) !== JSON.stringify(config.parts)) change({ ...config, ...ride });
+    dress();
+  }
+  const garage = garagePanel(career, {
+    opened: () => (sheet.hidden = true),
+    closed: () => (sheet.hidden = false),
+  });
+  career.onChange = (changed) => {
+    rep.update();
+    if (changed) takeGarage();
+    if (paused) garage.update();
   };
   const setup = setupPanel(() => config, change, input, remember, vibrationPanel(vibration, () => {
     rumble.strength = vibration.strength;
@@ -220,7 +259,10 @@ export function startRide(root: HTMLElement): void {
   session.onBreak = (b) => online.broke(b);
   const uploader = createUploader({ say: (text) => say(text) });
   const sendRides = (files: RideFiles) => uploader.add(files);
-  const net = onlineUi(online, (who) => scene.setLivery(playerLivery(who)));
+  const net = onlineUi(online, (player) => {
+    who = player;
+    dress();
+  });
   let others = 0;
   /** Those whose engines can be heard this frame. */
   let audible: readonly RemoteRider[] = [];
@@ -284,10 +326,11 @@ export function startRide(root: HTMLElement): void {
   const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   const gapText = (t: number) => `${t > 0 ? '+' : '−'}${Math.abs(t).toFixed(2)}`;
   function showBests(): void {
-    best = bestLap(session.map.id, config.bike);
+    const laps = lapClass(config), on = laps === config.bike ? 'on this bike' : 'with parts';
+    best = bestLap(session.map.id, laps);
     maps.update(session.map.id, (id) => {
-      const time = bestLap(id, config.bike);
-      return time === null ? 'No lap yet on this bike' : `Best on this bike ${lapText(time)}`;
+      const time = bestLap(id, laps);
+      return time === null ? `No lap yet ${on}` : `Best ${on} ${lapText(time)}`;
     });
   }
   /** The start screen's picker. In a room the map is everyone's, so only the host's choice counts. */
@@ -320,7 +363,7 @@ export function startRide(root: HTMLElement): void {
   const replay = replayView(show, () => {
     pause('');
     rumble.stop();
-    for (const node of [menu, side, pauseButton, rep, banner, capture.dialog]) node.hidden = true;
+    for (const node of [menu, side, pauseButton, rep.node, banner, capture.dialog]) node.hidden = true;
     side.after(readout.node);
     readout.node.classList.add('floating');
     readout.node.hidden = false;
@@ -332,7 +375,7 @@ export function startRide(root: HTMLElement): void {
     readout.node.hidden = !telemetryWanted;
     // The same Esc press is waiting in the input layer: it must not also resume.
     while (input.takePause());
-    rep.hidden = !repWanted;
+    rep.node.hidden = !repWanted;
     side.hidden = menu.hidden = false;
     go.focus();
   });
@@ -361,8 +404,7 @@ export function startRide(root: HTMLElement): void {
       replay.file.click();
     } }, 'Watch a replay'),
   ];
-  const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' },
-    el('div', { class: 'panel sheet' }, title, net.top, net.first ? net.panel : '', why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node, rivalSwitch),
+  const sheet = el('div', { class: 'panel sheet' }, title, net.top, net.first ? net.panel : '', why, modes.node, maps.node, el('div', { class: 'row' }, go, menuStarts.node, rivalSwitch), garage.strip,
       // High up: without the folder a ride is not saved, and that is easy to miss.
       capture.folderControls ?? '', net.you, net.first ? '' : net.panel,
       el('div', { class: 'changes', 'data-test': 'changes' },
@@ -373,11 +415,12 @@ export function startRide(root: HTMLElement): void {
       el('div', { class: 'row' }, ...saveButtons()),
       el('p', { class: 'marking' }, 'While riding, mark the last few seconds: M or Triangle = felt wrong, ' +
         'N or Circle = felt good (Classic layout: R3 and L3).'),
-      capture.status, replay.message));
+      capture.status, replay.message);
+  const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' }, sheet, garage.node);
   const side = el('div', { class: 'side' }, el('div', { class: 'panel' }, sideStarts.node), feel.node,
     el('div', { class: 'panel row' },
       toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
-      toggle('Rep', true, 'show-rep', (on) => (rep.hidden = !(repWanted = on))),
+      toggle('Rep', true, 'show-rep', (on) => (rep.node.hidden = !(repWanted = on))),
       toggle('FPS', false, 'show-fps', (on) => (fps.hidden = !on)),
       toggle('Dirt spray', true, 'show-dirt', (on) => (scene.roost.on = on))),
     el('div', { class: 'panel row' }, ...saveButtons()),
@@ -387,12 +430,12 @@ export function startRide(root: HTMLElement): void {
   root.append(drive, fps, banner, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
-  let paused = true;
-  let started = false;
   function pause(reason: string): void {
     setText(why, reason || (online.active ? 'The others ride on while you are in here.' : ''));
     if (paused) return;
     paused = true;
+    if (late) takeGarage();
+    garage.update();
     rumble.stop();
     menu.hidden = false;
     pauseButton.hidden = true;
@@ -404,6 +447,7 @@ export function startRide(root: HTMLElement): void {
   }
   function resume(): void {
     if (!replay.active) net.ride();
+    garage.close();
     capture.dialog.hidden = true;
     // Presses made in the menu are not for the bike. Cross, which pressed
     // "Ride", is also gear up: reading a few times empties the queued shifts.
@@ -453,13 +497,16 @@ export function startRide(root: HTMLElement): void {
     log.push(e);
     if (log.length > 500) log.shift();
     if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
+    if (e.type === 'banked') rep.earn(e.rep, performance.now());
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
       const before = best;
       rival.lap(session, e.time);
-      const record = noteLap(session.map.id, config.bike, e.time);
+      const record = noteLap(session.map.id, lapClass(config), e.time);
       if (record) showBests();
-      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? ': your best on this bike' : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`}`, 'good', 4);
+      const bonus = record && before !== null ? SCORING.bestLapRep : 0;
+      if (bonus) rep.earn(bonus, performance.now());
+      flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with parts'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
     }
   }
 
@@ -491,8 +538,7 @@ export function startRide(root: HTMLElement): void {
       share = p.rpm / spec.limitRpm;
     } else setText(gear, `Charge ${Math.round(p.charge * 100)}% · heat ${Math.round(p.heat * 100)}%`);
     (engine.firstElementChild as HTMLElement).style.width = `${Math.round(Math.min(1, share) * 100)}%`;
-    const { scorer } = session;
-    setText(rep, `Rep ${number(scorer.banked)} · at stake ${number(scorer.pending)} ×${scorer.multiplier}`);
+    rep.frame(session.scorer, now);
     setText(laps, `Lap ${lapText(session.lapTime)} · last ${lastLap === null ? '–' : lapText(lastLap)} · best ${best === null ? '–' : lapText(best)}`);
     menuStarts.update(session.progress.pinned);
     sideStarts.update(session.progress.pinned);
@@ -580,7 +626,8 @@ export function startRide(root: HTMLElement): void {
       return;
     }
     if (input.takePause()) {
-      if (paused) resume();
+      if (paused && garage.open) garage.close();
+      else if (paused) resume();
       else pause('');
     }
     let blend = 1;
@@ -651,7 +698,7 @@ export function startRide(root: HTMLElement): void {
       attempts: replay.attempts, state: replay.state, close: replay.close,
     },
     moto: {
-      session, rival, ground, log, times, recorder, chooseMap, scene,
+      session, rival, career, ground, log, times, recorder, chooseMap, scene,
       get map() { return shown; },
       sound,
       get paused() { return paused; },

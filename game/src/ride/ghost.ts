@@ -114,6 +114,7 @@ export class LapTape {
   private every = EVERY;
   private map: MapDef | null = null;
   private bike = '';
+  private parts: object | null = null;
   /** From the start line, and all on one bike. */
   private whole = false;
   private body!: Body;
@@ -132,7 +133,7 @@ export class LapTape {
     const { lapTime, map, config } = session;
     // Only a lap that has just begun stands at exactly nothing.
     if (lapTime === 0) this.begin(session);
-    if (map !== this.map || config.bike !== this.bike) this.whole = false;
+    if (map !== this.map || config.bike !== this.bike || config.parts !== this.parts) this.whole = false;
     if (this.whole && (lapTime === 0 || lapTime * 1000 + DT * 500 >= this.samples[this.samples.length - 1]!.time + this.every))
       this.take(session, lapTime);
   }
@@ -142,6 +143,7 @@ export class LapTape {
     this.every = EVERY;
     this.map = map;
     this.bike = config.bike;
+    this.parts = config.parts;
     this.whole = fromLine;
     this.body = { mass: spec.mass, riderMass: spec.riderMass, comHeight: spec.comHeight, sag: sagOf(spec) };
     const { x, z } = sim.view.position, { closed, length } = map.route, { s } = map.route.locate(x, z, 0);

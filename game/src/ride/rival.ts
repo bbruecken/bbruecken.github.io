@@ -4,6 +4,7 @@ import { gapTo, ghostAt, LapTape, packGhost, readGhost, type Ghost, type GhostMo
 import { mapHash } from './rerun.ts';
 import { DT } from './rig.ts';
 import type { RideSession } from './session.ts';
+import { lapClass } from './setup.ts';
 
 /** How often the gap is worked out anew, s. */
 const CALM = 0.25;
@@ -31,7 +32,7 @@ export class Rival {
 
   /** Looks up the ghost of the session's map and bike, if they have changed. */
   private choose({ map, config }: RideSession): void {
-    const key = `${map.id}/${config.bike}`;
+    const key = `${map.id}/${lapClass(config)}`;
     if (key === this.key) return;
     this.key = key;
     this.ghost = null;

@@ -1,0 +1,128 @@
+/**
+ * All that is kept of a rider: rep, items, and what is chosen in the garage. One plain
+ * versioned document, the same wherever it is stored.
+ */
+import { BIKES } from '../garage/bikes.ts';
+import type { PartSlot } from '../contracts/items.ts';
+import { ITEM_BY_ID, STARTER_ITEMS } from './catalog.ts';
+import { MAX_LEVEL } from './levels.ts';
+import type { Profile } from './profile.ts';
+
+export const CAREER_FORMAT = 'moto-career';
+export const CAREER_VERSION = 1;
+
+export const LOOK_SLOTS = ['gear', 'paint', 'plate'] as const;
+export type LookSlot = (typeof LOOK_SLOTS)[number];
+/** `career`: only what is earned. `open`: everything. Rep counts in both. */
+export type GarageMode = 'career' | 'open';
+export type Fitted = Partial<Record<PartSlot, string>>;
+
+export interface GarageChoice {
+  /** Counts the changes: the copy changed most often is taken to be the latest. */
+  rev: number;
+  mode: GarageMode;
+  /** The bike ridden in each mode. */
+  bikes: Record<GarageMode, string>;
+  /** Parts on each bike, by slot. In a career only those earned are really fitted. */
+  parts: Record<string, Fitted>;
+  looks: Partial<Record<LookSlot, string>>;
+}
+
+export interface Career {
+  readonly seed: number;
+  /**
+   * Rep earned, by the visit that earned it. A visit only ever adds to its own number, so
+   * copies are joined by taking the larger of each: nothing is lost or counted twice.
+   */
+  readonly rep: Readonly<Record<string, number>>;
+  readonly claimedLevel: number;
+  readonly owned: readonly string[];
+  readonly garage: GarageChoice;
+}
+
+export const STARTER_BIKE = STARTER_ITEMS[0]!;
+
+/** `rode` is the bike of someone who played before there were careers: they keep every bike. */
+export const newCareer = (seed: number, rode: string | null = null): Career => ({
+  seed: seed >>> 0, rep: {}, claimedLevel: 1, owned: [...STARTER_ITEMS],
+  garage: { rev: 0, mode: rode ? 'open' : 'career', bikes: { career: STARTER_BIKE, open: rode ?? STARTER_BIKE }, parts: {}, looks: {} },
+});
+
+export const repOf = (c: Career): number => Object.values(c.rep).reduce((a, b) => a + b, 0);
+export const profileOf = (c: Career): Profile =>
+  ({ seed: c.seed, rep: repOf(c), claimedLevel: c.claimedLevel, owned: c.owned });
+
+export const writeCareer = (c: Career): string => JSON.stringify({ format: CAREER_FORMAT, version: CAREER_VERSION, ...c });
+
+/**
+ * Two copies of one career, in either order. Rep: the larger number of each visit. Items: those
+ * of both. Garage: the one changed most often. Of two different careers the first is kept, with
+ * the rep that `visit` earned and the items added to it.
+ */
+export function joinCareers(kept: Career, mine: Career, visit?: string): Career {
+  const same = kept.seed === mine.seed;
+  const rep: Record<string, number> = { ...kept.rep };
+  for (const [who, n] of Object.entries(mine.rep)) if (same || who === visit) rep[who] = Math.max(rep[who] ?? 0, n);
+  const [a, b] = [kept.garage, mine.garage];
+  // Changed equally often: either will do, if only every copy picks the same.
+  const later = b.rev > a.rev || (b.rev === a.rev && same && JSON.stringify(b) > JSON.stringify(a)) ? b : a;
+  return {
+    seed: kept.seed, rep,
+    claimedLevel: same ? Math.max(kept.claimedLevel, mine.claimedLevel) : kept.claimedLevel,
+    owned: [...new Set([...kept.owned, ...mine.owned])].sort(),
+    garage: later,
+  };
+}
+
+export type ReadCareer = { status: 'ok'; career: Career } | { status: 'newer' } | { status: 'unreadable' };
+
+type Json = Record<string, unknown>;
+const object = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
+const whole = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+
+export function readCareer(text: string): ReadCareer {
+  try {
+    const d = JSON.parse(text) as unknown;
+    if (!object(d) || d.format !== CAREER_FORMAT || !whole(d.version)) return { status: 'unreadable' };
+    if (d.version > CAREER_VERSION) return { status: 'newer' };
+    const { seed, rep, claimedLevel, owned } = d;
+    if (!whole(seed) || !whole(claimedLevel) || !object(rep) || !Object.values(rep).every(whole)) return { status: 'unreadable' };
+    if (!Array.isArray(owned) || !owned.every((id) => typeof id === 'string')) return { status: 'unreadable' };
+    return {
+      status: 'ok',
+      career: {
+        seed: seed >>> 0, rep: rep as Record<string, number>,
+        claimedLevel: Math.max(1, Math.min(claimedLevel, MAX_LEVEL)),
+        // Unknown ids are kept: they may belong to an item that comes back.
+        owned: [...new Set([...STARTER_ITEMS, ...(owned as string[])])].sort(),
+        garage: readGarage(d.garage),
+      },
+    };
+  } catch {
+    return { status: 'unreadable' };
+  }
+}
+
+/** Choices that make no sense are dropped, one by one: they are quickly made again. */
+function readGarage(d: unknown): GarageChoice {
+  const out = newCareer(0).garage;
+  if (!object(d)) return out;
+  if (whole(d.rev)) out.rev = d.rev;
+  if (d.mode === 'open') out.mode = 'open';
+  for (const mode of ['career', 'open'] as const) {
+    const id = object(d.bikes) ? d.bikes[mode] : null;
+    if (typeof id === 'string' && BIKES.has(id)) out.bikes[mode] = id;
+  }
+  for (const [bike, parts] of Object.entries(object(d.parts) ? d.parts : {})) {
+    if (!BIKES.has(bike) || !object(parts)) continue;
+    out.parts[bike] = Object.fromEntries(Object.entries(parts).filter(([slot, id]) => {
+      const item = ITEM_BY_ID.get(id as string);
+      return item?.type === 'part' && item.slot === slot;
+    }));
+  }
+  for (const slot of LOOK_SLOTS) {
+    const id = object(d.looks) ? d.looks[slot] : null;
+    if (typeof id === 'string' && ITEM_BY_ID.get(id)?.type === 'cosmetic') out.looks[slot] = id;
+  }
+  return out;
+}

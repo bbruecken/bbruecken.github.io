@@ -1,9 +1,10 @@
 /** A scripted rider who looks at the map ahead: slows for bends, picks a speed for each jump. */
 import type { Feature, BuiltMap } from '../src/maps/build.ts';
+import type { RiderInput } from '../src/contracts/bike.ts';
 import type { MapDef } from '../src/contracts/map.ts';
 import { Progress } from '../src/ride/track.ts';
 import { TICK_HZ, type SimStep } from '../src/contracts/sim.ts';
-import { DEG, bike, clamp, flying } from './sim-rider.ts';
+import { DEG, bike, clamp, flying, type Bike } from './sim-rider.ts';
 
 const DT = 1 / TICK_HZ;
 const G = 9.81;
@@ -98,7 +99,8 @@ export interface Ride {
 }
 
 /** Rides from the start line for `laps`, or until a crash. */
-export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, laps = 1, from = 0, watch?: (row: string) => void): Ride {
+export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, laps = 1, from = 0, watch?: (row: string) => void,
+  each?: (step: SimStep, bike: Bike, input: Partial<RiderInput>, lap: boolean) => void): Ride {
   const { route, ground } = built.map;
   const progress = new Progress(built.map);
   const v = paces(built, how);
@@ -154,13 +156,16 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
     const up = Math.max(0, b.pitch - Math.asin(clamp(-ground.normal(p.x, p.z).x * Math.sin(heading) - ground.normal(p.x, p.z).z * Math.cos(heading), -1, 1)) + (last && !airborne ? last.telemetry.pitchRate * 0.25 : 0) - 0.06);
     const flat = Math.abs(ground.normal(p.x, p.z).x * Math.cos(heading) - ground.normal(p.x, p.z).z * Math.sin(heading)) < 0.15;
     const whoops = built.features.some((f) => f.kind === 'whoops' && s > f.from - 2 && s < f.land);
-    last = b.step(airborne ? {} : {
+    const input: Partial<RiderInput> = airborne ? {} : {
       steer: stick, throttle: clamp((0.15 + (pace - speed) * 0.35) * rolled, 0, speed < 3 ? 0.65 : 1) * (how.body ? clamp(1.4 - up * 3, 0.1, 1) * (0.4 + 0.6 * spare) : 1),
       frontBrake: 0.6 * brake * (how.body ? spare * clamp(b.sim.tyres.rear.loadShare * 3, 0, 1) * (1 - Math.min(0.7, Math.abs(stick))) : 1), rearBrake: brake * (how.body ? 0.2 * spare : 0.5), leanForward: whoops ? -0.5 : speed < 3 ? 0.6 : how.body ? clamp(up * 5, 0, 1) : 0,
       ...(how.body && flat && speed > 7 ? { leanSide: clamp(-stick * 1.8, -1, 1) } : {}),
-    });
+    };
+    last = b.step(input);
     watch?.([t, s, share, speed, pace, last.telemetry.roll / DEG, stick, b.pitch / DEG, brake, last.telemetry.yawOffset / DEG, b.sim.tyres.front.gripUsed, b.sim.tyres.rear.gripUsed, b.sim.tyres.front.loadShare, b.sim.tyres.rear.loadShare].map((x) => x.toFixed(2)).join(' ') + (flying(last) ? ' air' : ''));
-    if (b.sim.view.rear.grounded && !b.sim.view.crashed && progress.update(b.sim.view.position.x, b.sim.view.position.z)) out.laps++;
+    const lap = b.sim.view.rear.grounded && !b.sim.view.crashed && progress.update(b.sim.view.position.x, b.sim.view.position.z);
+    if (lap) out.laps++;
+    each?.(last, b, input, lap);
     if (flying(last)) {
       air ??= { s: Math.round(s), to: 0, air: 0, speed: Math.round(speed * 10) / 10 };
       air.air += DT;

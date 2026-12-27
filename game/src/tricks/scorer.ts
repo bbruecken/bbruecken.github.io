@@ -1,6 +1,7 @@
 import type { SimEvent, SimStep, Telemetry } from '../contracts/sim.ts';
 import { SCORING, TRICKS, type TrickId } from './catalog.ts';
 import { TrickDetector, type DetectedTrick } from './detector.ts';
+import type { Styled } from './style.ts';
 
 export type BankReason = 'combo' | 'objective' | 'finish' | 'speed' | 'no-crash';
 
@@ -86,7 +87,8 @@ export class RunScorer {
     return this.over;
   }
 
-  step(step: SimStep): ScoreEvent[] {
+  /** `style` is what `RidingStyle` made of the same step. */
+  step(step: SimStep, style?: Styled): ScoreEvent[] {
     if (this.over) return [];
     const out: ScoreEvent[] = [];
     const { events, telemetry } = step;
@@ -104,6 +106,9 @@ export class RunScorer {
     if (!this.down) {
       let quality = 1;
       for (const e of events) if (e.type === 'landing') quality = landingQuality(e);
+      if (style?.ease) this.ease();
+      // These are held back by place, not by how often they are done.
+      for (const t of style?.tricks ?? []) this.add(t, 1, out, true);
       if (usable(telemetry)) this.ride(step, quality, out);
       for (const e of events)
         if (e.type === 'near-miss') this.add({ id: 'near-miss', amount: 1, air: false }, 1, out);
@@ -136,10 +141,15 @@ export class RunScorer {
     }
   }
 
-  private add(t: DetectedTrick, quality: number, out: ScoreEvent[]): void {
+  /** Every trick done before counts once less. */
+  private ease(): void {
+    for (const [id, done] of this.timesDone) if (done > 0) this.timesDone.set(id, done - 1);
+  }
+
+  private add(t: DetectedTrick, quality: number, out: ScoreEvent[], full = false): void {
     const def = TRICKS[t.id];
-    const done = this.timesDone.get(t.id) ?? 0;
-    this.timesDone.set(t.id, done + 1);
+    const done = full ? 0 : this.timesDone.get(t.id) ?? 0;
+    if (!full) this.timesDone.set(t.id, done + 1);
     const repeat = repeatFactor(done);
     const points = def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1);
     this.potPoints += points;

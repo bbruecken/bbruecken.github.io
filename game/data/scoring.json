@@ -9,9 +9,10 @@
   "finishRep": 200,
   "speedRep": 200,
   "noCrashRep": 100,
+  "bestLapRep": 150,
   "objectiveRep": 150,
   "levelBase": 350,
-  "levelExponent": 2,
+  "levelExponent": 2.3,
   "maxLevel": 30,
   "milestones": {
     "5": "bike-electric-mx",

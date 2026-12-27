@@ -1,7 +1,7 @@
 import { STATS, type Item, type Stat } from '../contracts/items.ts';
 import type { BankReason } from '../tricks/scorer.ts';
 
-const STAT_NAMES: Record<Stat, string> = {
+export const STAT_NAMES: Record<Stat, string> = {
   peakTorque: 'pulling power',
   topEndPower: 'top-end power',
   revLimit: 'rev limit',
@@ -55,6 +55,7 @@ export function effects(item: Item): Effect[] {
 export const RARITY_NAMES = { common: 'Common', rare: 'Rare', epic: 'Epic' } as const;
 
 const SLOT_NAMES: Record<string, string> = { ecu: 'ECU', forks: 'Fork', tyres: 'Tire' };
+export const slotName = (slot: string): string => SLOT_NAMES[slot] ?? slot[0]!.toUpperCase() + slot.slice(1);
 
 /** Type and slot, for example "Part · Exhaust slot, gas bikes". */
 export function kind(item: Item): string {
@@ -63,7 +64,7 @@ export function kind(item: Item): string {
     const what = item.id.startsWith('gear-') ? 'Riding gear' : item.id.startsWith('plate-') ? 'Number plate' : 'Paint job';
     return `Cosmetic · ${what}`;
   }
-  const slot = SLOT_NAMES[item.slot] ?? item.slot[0]!.toUpperCase() + item.slot.slice(1);
+  const slot = slotName(item.slot);
   const fits = item.powertrain ? `${item.powertrain} bikes` : 'any bike';
   return `Part · ${slot} slot, ${fits}`;
 }

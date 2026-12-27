@@ -11,5 +11,7 @@
   "no-hander":  { "name": "No-hander",  "points": 150, "per": "second", "max": 3 },
   "no-footer":  { "name": "No-footer",  "points": 130, "per": "second", "max": 3 },
   "superman":   { "name": "Superman",   "points": 260, "per": "second", "max": 3 },
+  "corner":     { "name": "Fast corner", "points": 110, "per": "radian at 72 km/h", "max": 4 },
+  "clean-landing": { "name": "Clean landing", "points": 40, "per": "second in the air", "max": 3 },
   "near-miss":  { "name": "Near miss",  "points": 25,  "per": "event", "max": 1 }
 }
