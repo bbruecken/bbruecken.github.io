@@ -93,20 +93,13 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
 
   const button = (label: string, test: string, click: () => void) =>
     el('button', { type: 'button', 'data-test': test, click }, label);
-  const join = button('Join', 'net-join', () => {
+  const join = () => {
+    if (net.status !== 'off' && net.status !== 'stopped') return;
     remember();
     net.join(address.value, who());
     update(true);
-  });
-  /** They have left on purpose: riding on alone is what they want. */
-  let alone = false;
-  const leave = button('Leave', 'net-leave', () => {
-    alone = true;
-    net.leave();
-  });
-  address.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') join.click();
-  });
+  };
+  const leave = button('Leave', 'net-leave', () => net.leave());
   const status = el('p', { class: 'net-status', role: 'status', 'data-test': 'net-status' });
   const share = el('p', { class: 'net-share', 'data-test': 'net-share' });
 
@@ -171,7 +164,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     if (room) net.setup(room.mode, room.map, room.laps, bumps.checked);
     bumps.blur();
   });
-  const hostBox = el('div', {}, field('Mode', mode), field('Map', map), lapsField,
+  const hostBox = el('div', {}, field('Mode', mode), field('Track', map), lapsField,
     el('label', { class: 'check' }, bumps, ' Bikes bump into each other'));
   const chosen = el('p', { 'data-test': 'net-chosen' });
   let amReady = false;
@@ -181,13 +174,12 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
 
   const lobby = el('div', {}, share, players, hostBox, chosen, el('div', { class: 'row' }, ready, start, abort, leave));
   const offline = el('div', {}, el('p', { class: 'marking' }, served
-    ? 'This page came from the host. Pick a name: Ride takes you into the room with the others.'
-    : 'One computer runs "MotoX Host". Type the address it shows.'),
-  el('p', { 'data-test': 'net-notice' },
-    'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'),
-  field('Host address', address), el('div', { class: 'row' }, join));
-  const panel = el('details', { class: 'net', 'data-test': 'net' }, el('summary', {}, 'Multiplayer on this network'),
-    offline, lobby, status);
+    ? 'Everyone who opens this page at home rides in the same place.'
+    : 'One computer at home runs "MotoX Host". Type the address it shows.'),
+  served ? '' : field('Address', address),
+  el('p', { class: 'marking', 'data-test': 'net-notice' },
+    'The host saves your rides (controls, bike motion, name, controller and browser version) to improve the game.'));
+  const panel = el('div', { class: 'net', 'data-test': 'net' }, offline, lobby, status);
 
   // ---- Over the ride ----
   const position = el('strong', { 'data-test': 'net-position' });
@@ -222,7 +214,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     const joined = !!room && net.status !== 'off';
     offline.hidden = joined || net.status === 'connecting' || net.status === 'retrying';
     lobby.hidden = net.status === 'off' || net.status === 'stopped';
-    setText(status, net.why || (net.status === 'open' ? `Connected to ${net.host}.` : ''));
+    setText(status, net.why);
     hostCard.hidden = !(joined && net.local);
     version.hidden = !net.otherVersion;
     if (!version.hidden)
@@ -230,8 +222,12 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
         'in Chrome, or close this and open your MotoX app again (and the host its MotoX Host app).');
     status.classList.toggle('bad', net.status !== 'open' && net.why !== '');
     if (net.status === 'off') amReady = false;
-    for (const node of [hostBox, chosen, players, share, ready, start, abort]) node.hidden = !joined;
-    if (!joined) return;
+    for (const node of [players, share]) node.hidden = !joined;
+    if (!joined) {
+      for (const node of [hostBox, chosen, ready, start, abort]) node.hidden = true;
+      drawn = '';
+      return;
+    }
     const meNow = room.players.find((p) => p.id === net.me);
     amReady = meNow?.ready ?? false;
     const key = JSON.stringify([room.host, room.phase, room.mode, room.map, room.laps, net.me,
@@ -271,10 +267,9 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
   }
   net.onChange = () => update();
   update();
-  // From the host: show the panel. "MotoX Host" opens its own link with #join.
-  panel.open = served || address.value !== '';
-  if (served && location.hash === '#join') queueMicrotask(() => join.click());
-  else if (linked) queueMicrotask(() => join.focus());
+  // "MotoX Host" opens its own link with #join.
+  const own = served && location.hash === '#join';
+  if (own) queueMicrotask(join);
 
   const gapText = (row: Row | undefined, arrow: string) => {
     if (!row) return '';
@@ -284,16 +279,13 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
 
   return {
     panel,
-    /** Where joining is the likely next thing, the panel goes to the top of the menu. */
-    first: panel.open,
+    /** The link that opened the page was one for riding together. */
+    invited: own || linked !== '',
     top,
     /** Name and colour count without a network too, so they stand on their own. */
     you: el('div', { class: 'net-you' }, field('Your name', name), field('Your color', colour)),
     hud,
-    /** On the way out of the menu: a page that came from the host is there to join its room. */
-    ride(): void {
-      if (served && !alone && net.status === 'off') join.click();
-    },
+    join,
     /** With a controller, one press of Cross readies up when the menu opens between races. */
     focusReady(): void {
       if (!amReady && !ready.hidden && ready.checkVisibility()) ready.focus();

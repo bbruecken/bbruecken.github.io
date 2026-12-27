@@ -163,13 +163,11 @@ export function vibrationPanel(settings: RumbleSettings, onChange: () => void, t
     el('div', { class: 'row' }, button), result);
 }
 
-/** Assist and gearbox, plus the control list. Bikes and parts are in the garage. */
+/** Gearbox, vibration and the control list. How much help is the mode picker's; bikes are in the garage. */
 export function setupPanel(
   get: () => RideConfig, change: Change, input: Input, onPreset: () => void, vibration: HTMLElement,
 ) {
   const gearbox = el('input', { type: 'checkbox', 'data-test': 'auto' });
-  const assist = slider('Assist', 0.25, 1, get().assist, (v) => change({ ...get(), assist: v }));
-  assist.input.dataset.test = 'assist';
   const controls = el('div');
   const preset = el('select', { 'data-test': 'preset' },
     ...(Object.keys(PAD_PRESETS) as PadPresetName[]).map((id) => el('option', { value: id }, PRESET_NAMES[id])));
@@ -186,12 +184,10 @@ export function setupPanel(
   let shown = '';
   return {
     node: el('div', { class: 'setup' },
-      el('div', {},
-        assist.row,
-        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox)),
-      el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset), vibration, controls)),
+      el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset),
+        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox), vibration),
+      el('div', {}, controls)),
     update(detected: string | null, labels: readonly string[]) {
-      assist.set(get().assist);
       const key = `${detected}|${labels.join()}|${input.preset}`;
       if (key === shown) return;
       shown = key;

@@ -164,3 +164,22 @@ export function saveRival(on: boolean, open: () => KeyValueStore = browser): voi
     // Lasts until the page is closed.
   }
 }
+
+export const TOOLS_KEY = 'moto.ride.tools';
+
+/** Whether the development tools are shown while riding. Off for everyone who has not asked for them. */
+export function loadTools(open: () => KeyValueStore = browser): boolean {
+  try {
+    return open().getItem(TOOLS_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function saveTools(on: boolean, open: () => KeyValueStore = browser): void {
+  try {
+    open().setItem(TOOLS_KEY, on ? 'on' : 'off');
+  } catch {
+    // Lasts until the page is closed.
+  }
+}

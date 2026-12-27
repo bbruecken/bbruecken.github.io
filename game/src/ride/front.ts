@@ -1,0 +1,142 @@
+/** The front page: ride solo, ride together or development, and one clear step at a time after that. */
+import { el, setText } from '../lab/dom.ts';
+
+export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'development';
+
+export interface FrontActions {
+  /** A ride is waiting behind the menu. */
+  riding(): boolean;
+  room(): 'none' | 'joining' | 'joined';
+  /** The room is one for racing: its riders get ready first. */
+  race(): boolean;
+  join(): void;
+  leave(): void;
+  ride(): void;
+  restart(): void;
+  /** Ends the ride and puts the bike back on the line. */
+  quit(): void;
+  /** Moves to the Ready button, if there is one. */
+  ready(): void;
+}
+type Piece = HTMLElement | '';
+export interface FrontPieces {
+  notes: Piece[]; career: HTMLElement; maps: HTMLElement; modes: HTMLElement; rival: HTMLElement;
+  you: HTMLElement; room: HTMLElement; settings: Piece[]; development: Piece[];
+}
+
+const TITLES: Record<View, string> = {
+  home: 'MotoX', solo: 'Ride solo', together: 'Ride together', paused: 'Paused', settings: 'Settings', development: 'Development',
+};
+
+export function frontPage(act: FrontActions, pieces: FrontPieces) {
+  let view: View = 'home';
+  /** Where Back leads from the settings. */
+  let before: View = 'home';
+  /** Join was pressed: off they go as soon as they are in. */
+  let joining = false;
+
+  const button = (label: string, test: string, click: () => void, type = '') =>
+    el('button', { type: 'button', class: type, 'data-test': test, click }, label);
+  const door = (label: string, text: string, test: string, click: () => void, type = '') =>
+    el('button', { type: 'button', class: `door ${type}`, 'data-test': test, click }, el('strong', {}, label), el('span', {}, text));
+
+  const title = el('h2', {});
+  const why = el('p', { class: 'why', role: 'status' });
+  const settings = button('Settings', 'open-settings', () => show('settings'));
+  const back = button('Back', 'menu-back', () => goBack());
+  back.dataset.back = '';
+
+  const solo = door('Ride solo', 'Pick a track and ride. Beat your own best laps.', 'solo', () => {
+    if (act.room() !== 'none') act.leave();
+    show('solo');
+  });
+  const doors = el('div', { class: 'doors' }, solo,
+    door('Ride together', 'Join the others at home, for a free ride or a race.', 'together', () => show('together')),
+    door('Development', 'Tuning, recordings, replays and what is new.', 'development', () => show('development'), 'quiet'));
+
+  const go = button('Ride', 'go', () => {
+    if (view !== 'together' || act.room() === 'joined') return act.ride();
+    if (act.room() === 'joining') return;
+    joining = true;
+    act.join();
+    refresh();
+  }, 'go');
+  const rest = el('div', { class: 'doors rest' },
+    button('Start over', 'restart', () => act.restart()),
+    button('Change track or help', 'change-track', () => show('solo')),
+    button('Main menu', 'main-menu', () => {
+      act.quit();
+      show('home');
+    }));
+  const heading = (text: string) => el('h3', {}, text);
+  const track = el('div', {}, heading('Track'), pieces.maps);
+  const help = el('div', {}, heading('How much help'), pieces.modes);
+  const ride = el('div', { class: 'row' }, go, pieces.rival);
+  const pages: [readonly View[], HTMLElement][] = [
+    [['home'], doors],
+    [['together'], el('div', {}, pieces.you)], [['together'], pieces.room],
+    [['solo'], track], [['solo', 'together'], help],
+    [['solo', 'together', 'paused'], ride], [['paused'], rest],
+    [['home', 'solo', 'together', 'paused'], pieces.career],
+    [['settings'], el('div', { class: 'page' }, ...pieces.settings)],
+    [['development'], el('div', { class: 'page' }, ...pieces.development)],
+  ];
+  const node = el('div', { class: 'panel sheet front' },
+    el('div', { class: 'front-head' }, title, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
+
+  function refresh(): void {
+    setText(title, TITLES[view]);
+    settings.hidden = view === 'settings' || view === 'development';
+    // On these two there is nothing to go back to: the ride goes on, or the first page is this one.
+    back.hidden = view === 'home' || view === 'paused';
+    pieces.rival.hidden = view !== 'solo';
+    const room = act.room();
+    // Who you are is settled before riding; after that the menu is about the room.
+    pieces.you.hidden = view !== 'together' || (room === 'joined' && act.riding());
+    setText(go, view === 'together' && room !== 'joined' ? (room === 'joining' ? 'Joining…' : 'Join') : act.riding() ? 'Resume' : 'Ride');
+  }
+  function focus(): void {
+    (view === 'home' ? solo : go.checkVisibility() ? go : back).focus();
+  }
+  function show(next: View): void {
+    if (next === 'settings') before = view;
+    joining = false;
+    setText(why, '');
+    view = next;
+    for (const [views, page] of pages) page.hidden = !views.includes(view);
+    refresh();
+    node.scrollTop = 0;
+    focus();
+  }
+  /** One step back. From a paused ride that is the ride itself; from the first page it is nothing. */
+  function goBack(): void {
+    if (view === 'home') return;
+    if (view === 'settings') return show(before);
+    if (view === 'paused') return act.ride();
+    show(act.riding() && act.room() === 'none' ? 'paused' : 'home');
+  }
+
+  return {
+    node, show, focus, refresh,
+    /** For Esc and Options, which also lead back to a ride with the others. */
+    back(): void {
+      if (view === 'together' && act.riding() && act.room() === 'joined') act.ride();
+      else goBack();
+    },
+    /** The menu has opened over a ride. */
+    paused(reason: string): void {
+      show(act.room() === 'none' ? 'paused' : 'together');
+      setText(why, reason);
+      act.ready();
+    },
+    /** Once a frame while the menu is open: the room changes by itself. */
+    frame(): void {
+      refresh();
+      if (!joining || act.room() === 'joining') return;
+      joining = false;
+      if (act.room() !== 'joined') return;
+      if (act.race()) act.ready();
+      else act.ride();
+    },
+  };
+}

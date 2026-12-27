@@ -45,7 +45,7 @@ export function saveGraphics(g: GraphicsSettings, open: () => KeyValueStore = ()
 }
 
 /** Writes into `settings` and tells `onChange`. */
-export function graphicsPanel(settings: GraphicsSettings, onChange: () => void, onCheck: () => void = () => {}): { say(text: string): void; node: HTMLElement; show(drawn: { width: number; height: number; step: number }): void } {
+export function graphicsPanel(settings: GraphicsSettings, onChange: () => void, onCheck: () => void = () => {}): { say(text: string): void; node: HTMLElement; tools: HTMLElement; show(drawn: { width: number; height: number; step: number }): void } {
   const quality = el('select', { 'data-test': 'quality' },
     ...(['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => el('option', { value: q }, NAMES[q])));
   quality.value = settings.quality;
@@ -74,11 +74,14 @@ export function graphicsPanel(settings: GraphicsSettings, onChange: () => void, 
   const node = el('div', { class: 'graphics' },
     el('label', { class: 'field' }, el('span', {}, 'Graphics'), quality), inUse,
     el('label', { class: 'field' }, el('span', {}, 'Feeling of speed'), rush), box('Camera shake', 'shake'), box('Motion blur (Ultra only)', 'blur'),
-    el('p', { class: 'marking' }, 'Ultra adds soft shading, glow and denser grass, and needs a strong graphics card. Auto never picks it.'),
+    el('p', { class: 'marking' }, 'Ultra adds soft shading, glow and denser grass, and needs a strong graphics card. Auto never picks it.'));
+  const tools = el('div', { class: 'graphics' },
     el('div', { class: 'row' }, check),
     el('p', { class: 'marking' }, 'The check rides by itself, leaves out one thing after another and saves what each costs on this computer with your rides. Keep this window in front.'), result);
   return {
     node,
+    /** The check, for the development page. */
+    tools,
     /** What the check found. */
     say(text) {
       result.hidden = false;
