@@ -5,8 +5,8 @@
 import { BIKES } from '../garage/bikes.ts';
 import type { Fitted } from '../contracts/upgrades.ts';
 import { ITEM_BY_ID, STARTER_ITEMS } from './catalog.ts';
-import { MAX_LEVEL } from './levels.ts';
-import type { Profile } from './profile.ts';
+import { levelForRep, MAX_LEVEL } from './levels.ts';
+import { knowsPicks, picksTo, type Profile } from './profile.ts';
 import { fittedOn } from './upgrades.ts';
 
 export const CAREER_FORMAT = 'moto-career';
@@ -42,6 +42,10 @@ export interface Career {
    */
   readonly rep: Readonly<Record<string, number>>;
   readonly claimedLevel: number;
+  /**
+   * Bikes, looks and upgrades, but also challenges done (`won/`) and the last level that brings a pick
+   * (`picks/`): an older page open in another tab keeps ids it does not know, and nothing else.
+   */
   readonly owned: readonly string[];
   readonly garage: GarageChoice;
 }
@@ -50,7 +54,7 @@ export const STARTER_BIKE = STARTER_ITEMS[0]!;
 
 /** `rode` is the bike of someone who played before there were careers: it waits for them in the open garage. */
 export const newCareer = (seed: number, rode: string | null = null): Career => ({
-  seed: seed >>> 0, rep: {}, claimedLevel: 1, owned: [...STARTER_ITEMS],
+  seed: seed >>> 0, rep: {}, claimedLevel: 1, owned: [...STARTER_ITEMS, picksTo(1)],
   garage: {
     rev: 0, mode: 'career', bikes: { career: STARTER_BIKE, open: rode ?? STARTER_BIKE }, parts: {}, looks: {},
     ...(rode === null ? {} : { veteran: true }),
@@ -100,13 +104,14 @@ export function readCareer(text: string): ReadCareer {
     const { seed, rep, claimedLevel, owned } = d;
     if (!whole(seed) || !whole(claimedLevel) || !object(rep) || !Object.values(rep).every(whole)) return { status: 'unreadable' };
     if (!Array.isArray(owned) || !owned.every((id) => typeof id === 'string')) return { status: 'unreadable' };
+    const reached = levelForRep(Object.values(rep as Record<string, number>).reduce((a, b) => a + b, 0));
     return {
       status: 'ok',
       career: {
         seed: seed >>> 0, rep: rep as Record<string, number>,
         claimedLevel: Math.max(1, Math.min(claimedLevel, MAX_LEVEL)),
         // Unknown ids are kept: they may belong to an item that comes back.
-        owned: [...new Set([...STARTER_ITEMS, ...(owned as string[])])].sort(),
+        owned: [...new Set([...STARTER_ITEMS, ...(owned as string[]), ...(knowsPicks(owned as string[]) ? [] : [picksTo(reached)])])].sort(),
         garage: readGarage(d.garage),
       },
     };

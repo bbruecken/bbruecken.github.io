@@ -68,20 +68,18 @@ export function rewardPanel(claim: (level: number, itemId?: string) => void) {
       setText(heading, waiting > 0 ? `Rewards (${waiting} waiting)` : 'Rewards');
       if (!reward) {
         body.replaceChildren(el('p', { class: 'small' },
-          p.rep >= repForLevel(MAX_LEVEL) ? 'You have claimed every reward.' : 'Bank rep to reach the next level. Every level gives you something.'));
+          p.rep >= repForLevel(MAX_LEVEL) ? 'You have claimed every reward.' : 'Bank rep to reach the next level. Levels bring bikes and looks.'));
         return;
       }
       const button = (label: string, name: string, id?: string) =>
         el('button', { type: 'button', class: 'claim', 'aria-label': `${label}: ${name}`, click: () => claim(reward.level, id) }, label);
-      const extra = reward.look ? [el('p', { class: 'small' }, `Also yours: ${reward.look.name}.`)] : [];
+      const extra = reward.look && reward.kind !== 'look' ? [el('p', { class: 'small' }, `Also yours: ${reward.look.name}.`)] : [];
       if (reward.kind === 'bike') {
         body.replaceChildren(
           el('p', {}, `Level ${reward.level}: a new bike. This one is yours.`),
           card(reward.bike, button('Claim', reward.bike.name)));
-      } else if (reward.choices.length === 0) {
-        body.replaceChildren(
-          el('p', {}, `Level ${reward.level}: every upgrade is yours already.`), ...extra,
-          button('Continue', `level ${reward.level}`));
+      } else if (reward.kind === 'look') {
+        body.replaceChildren(el('p', {}, `Level ${reward.level}: a new look.`), card(reward.look, button('Claim', reward.look.name)));
       } else {
         body.replaceChildren(
           el('p', {}, `Level ${reward.level}: pick one.`), ...extra,

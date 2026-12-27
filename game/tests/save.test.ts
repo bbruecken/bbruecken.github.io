@@ -102,7 +102,7 @@ describe('odd but valid saves', () => {
     const r = loadProfile(memory(save({ claimedLevel: 1, owned: ['from-the-future', '__proto__', 'forks-firm', 'forks-firm'] })), 5);
     expect(r.profile!.owned).toEqual([...STARTER_ITEMS, 'from-the-future', '__proto__', 'forks-firm']);
     const offer = nextReward(r.profile!);
-    expect(offer?.kind === 'pick' && offer.choices.length).toBe(3);
+    expect(offer).toMatchObject({ level: 2, kind: 'look' });
   });
   test('absurd values stay within the rules', () => {
     const huge = loadProfile(memory(save({ rep: Number.MAX_SAFE_INTEGER, seed: Number.MAX_SAFE_INTEGER, claimedLevel: 0 })), 5).profile!;

@@ -5,6 +5,8 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - **Reward for matching the landing slope.** A wrong angle costs little on a down slope today.
 - **Rep and levels, next**: the pace wants real riders (`data/scoring.json`, `data/tricks.json`). With scripted ones the first new
   bike comes after about 1.7 hours and the last after 14. Near misses and objectives pay in the rules but nothing reports them.
+- **Challenges**: the times in `data/challenges.json` come from scripted riders and want real ones, those of Iowa a first measuring.
+  Looks run out after about level 76, so few levels bring anything from there on.
 - **Complete bikes** (`UPGRADED=1`) miss 6 of 287 handling checks. Five are narrow or meant (125: power slide 12.5 degrees for 13, body gain
   at 100 km/h 1.611 for 1.62, bars out first at 15 km/h; 250: front wheel set down under braking; the lowest drops no longer bottom
   out). One is real: on sand, body 0.3 back lifts the Electric MX's front instead of adding drive.

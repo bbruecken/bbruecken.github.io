@@ -15,17 +15,27 @@ export interface Profile {
   readonly rep: number;
   /** Rewards have been taken for every level up to this one. */
   readonly claimedLevel: number;
-  /** Bikes, looks and upgrades. */
+  /** Bikes, looks, upgrades, challenges done, and how far levels still bring upgrades. */
   readonly owned: readonly string[];
-  /** The bike being ridden, which upgrades are offered for. By default the first one. */
+  /** The bike being ridden, which upgrades from before are offered for. By default the first one. */
   readonly bike?: string;
 }
 
 export type Reward = {
   level: number;
-  /** An extra that comes along now and then. */
+  /** On its own, or along with a pick. */
   look: CosmeticItem | null;
-} & ({ kind: 'bike'; bike: BikeItem } | { kind: 'pick'; choices: Upgrade[] });
+} & ({ kind: 'bike'; bike: BikeItem } | { kind: 'look'; look: CosmeticItem } | { kind: 'pick'; choices: Upgrade[] });
+
+const PICKS = 'picks/';
+/**
+ * Levels once brought upgrades; now tracks do. Those reached before that and not yet claimed still do: this
+ * says up to which level. Kept among what is owned, as an older version of the game hands on every id there.
+ */
+export const picksTo = (level: number): string => `${PICKS}${level}`;
+const picksEnd = (owned: readonly string[]): number =>
+  Math.max(0, ...owned.filter((id) => id.startsWith(PICKS)).map((id) => Number(id.slice(PICKS.length)) || 0));
+export const knowsPicks = (owned: readonly string[]): boolean => owned.some((id) => id.startsWith(PICKS));
 
 export const newProfile = (seed: number): Profile => ({
   seed: seed >>> 0, rep: 0, claimedLevel: 1, owned: [...STARTER_ITEMS],
@@ -36,33 +46,43 @@ export function awardRep(p: Profile, rep: number): Profile {
   return { ...p, rep: Math.min(Number.MAX_SAFE_INTEGER, p.rep + rep) };
 }
 
-/** The oldest reward not yet taken, or null when there is none. */
+/** The oldest reward not yet taken, or null when there is none. Levels that bring nothing are passed over. */
 export function nextReward(p: Profile): Reward | null {
-  const level = p.claimedLevel + 1;
-  if (level > levelForRep(p.rep)) return null;
+  const reached = levelForRep(p.rep);
+  for (let level = p.claimedLevel + 1; level <= reached; level++) {
+    const reward = rewardAt(p, level);
+    if (reward) return reward;
+  }
+  return null;
+}
+
+function rewardAt(p: Profile, level: number): Reward | null {
   const fixed = ITEM_BY_ID.get(MILESTONES.get(level) ?? '');
   if (fixed?.type === 'bike') return { level, look: null, kind: 'bike', bike: fixed };
   const random = mulberry32(p.seed ^ Math.imul(level, 0x9e3779b1));
-  const choices = drawUpgrades(p, random);
-  const look = fixed ?? (level % scoring.lookEvery === 0 || choices.length === 0 ? drawLook(p.owned, level, random) : null);
-  return { level, look, kind: 'pick', choices };
+  const choices = level <= picksEnd(p.owned) ? drawUpgrades(p, random) : [];
+  const look = fixed ?? (level % scoring.lookEvery === 0 ? drawLook(p.owned, level, random) : null);
+  if (choices.length > 0) return { level, look, kind: 'pick', choices };
+  return look && { level, look, kind: 'look' };
 }
 
 export function rewardsWaiting(p: Profile): number {
-  return Math.max(0, levelForRep(p.rep) - p.claimedLevel);
+  let count = 0;
+  for (let r = nextReward(p); r; r = nextReward(p)) {
+    p = claimReward(p, r.kind === 'pick' ? r.choices[0]!.id : undefined);
+    count++;
+  }
+  return count;
 }
 
-/** Takes the next reward. For a pick, `id` must be one of the choices. */
+/** Takes the next reward. For a pick, `id` must be one of the choices; otherwise it may be left out. */
 export function claimReward(p: Profile, id?: string): Profile {
   const reward = nextReward(p);
   if (!reward) throw new Error('no reward to claim');
-  const gained: string[] = reward.look ? [reward.look.id] : [];
-  if (reward.kind === 'bike') gained.push(reward.bike.id);
-  else if (reward.choices.length > 0) {
-    if (id === undefined || !reward.choices.some((c) => c.id === id)) throw new Error(`"${id}" was not offered`);
-    gained.push(id);
-  }
-  return { ...p, claimedLevel: reward.level, owned: [...new Set([...p.owned, ...gained])] };
+  const offered = reward.kind === 'pick' ? reward.choices : [reward.kind === 'bike' ? reward.bike : reward.look];
+  const taken = id === undefined && reward.kind !== 'pick' ? offered[0] : offered.find((o) => o.id === id);
+  if (!taken) throw new Error(`"${id}" was not offered`);
+  return { ...p, claimedLevel: reward.level, owned: [...new Set([...p.owned, ...(reward.look ? [reward.look.id] : []), taken.id])] };
 }
 
 /** Up to three next stages for the bike being ridden, filled up from the other bikes owned when it is nearly complete. */

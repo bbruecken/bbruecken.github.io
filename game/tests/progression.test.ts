@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { ITEM_BY_ID, ITEMS, parseItems, STARTER_ITEMS } from '../src/progression/catalog.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { nextStages, parsePaths, PATHS, UPGRADES } from '../src/progression/upgrades.ts';
-import { awardRep, claimReward, newProfile, nextReward, rewardsWaiting, type Profile, type Reward } from '../src/progression/profile.ts';
+import { awardRep, claimReward, newProfile, nextReward, picksTo, rewardsWaiting, type Profile, type Reward } from '../src/progression/profile.ts';
 
 function random(seed: number) {
   let a = seed + 1;
@@ -26,10 +26,11 @@ describe('levels', () => {
 });
 
 describe('rewards', () => {
-  /** A whole career; `ride` says which bike is ridden at each level. */
+  /** All levels reached before tracks gave upgrades and none claimed yet; `ride` says which bike is ridden at each. */
   function career(seed: number, ride: (owned: readonly string[], level: number) => string, each: (p: Profile, r: Reward) => void = () => {}) {
     const rnd = random(seed);
-    let p = awardRep(newProfile(Math.floor(rnd() * 2 ** 32)), FULL);
+    const fresh = newProfile(Math.floor(rnd() * 2 ** 32));
+    let p = awardRep({ ...fresh, owned: [...fresh.owned, picksTo(MAX_LEVEL)] }, FULL);
     const bikes: Record<number, string> = {};
     for (;;) {
       p = { ...p, bike: ride(p.owned, p.claimedLevel) };
@@ -42,7 +43,7 @@ describe('rewards', () => {
   }
   const owns = (owned: readonly string[]) => owned.filter((id) => PATHS.has(id));
 
-  test('through all levels: next stages only, for bikes owned, the one ridden first; bikes where the plan puts them; in the end everything', () => {
+  test('picks from before, through all levels: next stages only, for bikes owned, the one ridden first; bikes where the plan puts them; in the end everything', () => {
     const newest = (owned: readonly string[]) => owns(owned).at(-1)!;
     const first = () => 'bike-gas-125';
     const mixed = (owned: readonly string[], level: number) => owns(owned)[level % owns(owned).length]!;
@@ -51,7 +52,7 @@ describe('rewards', () => {
         const { p, bikes } = career(seed, ride, (now, r) => {
           expect(r.level).toBe(now.claimedLevel + 1);
           if (r.look) expect(now.owned).not.toContain(r.look.id);
-          if (r.kind === 'bike') return;
+          if (r.kind !== 'pick') return;
           const own = nextStages(now.owned, now.bike!), left = owns(now.owned).flatMap((id) => nextStages(now.owned, id));
           expect(r.choices).toHaveLength(Math.min(3, left.length));
           expect(new Set(r.choices).size).toBe(r.choices.length);
@@ -65,7 +66,7 @@ describe('rewards', () => {
       }
   });
 
-  test('a bike is mostly upgraded when the next one comes', () => {
+  test('with picks from before a bike is mostly upgraded when the next one comes', () => {
     const left: number[] = [];
     career(3, (owned) => owns(owned).at(-1)!, ({ owned }, r) => {
       if (r.kind === 'bike') left.push(21 - owned.filter((id) => id.startsWith(`${owns(owned).at(-1)}/`)).length);
@@ -74,9 +75,40 @@ describe('rewards', () => {
     for (const n of left) expect(n).toBeLessThanOrEqual(5);
   });
 
+  test('levels bring bikes and looks, never upgrades, and those with nothing are passed over', () => {
+    for (let seed = 0; seed < 60; seed++) {
+      let p = awardRep(newProfile(seed), FULL), seen = 0;
+      const waiting = rewardsWaiting(p), bikes: Record<number, string> = {};
+      for (let r = nextReward(p); r; r = nextReward(p), seen++) {
+        expect(r.kind).not.toBe('pick');
+        if (r.kind === 'bike') bikes[r.level] = r.bike.id;
+        else expect(p.owned).not.toContain(r.look!.id);
+        p = claimReward(p);
+        expect(p.claimedLevel).toBe(r.level);
+      }
+      expect(seen).toBe(waiting);
+      expect(bikes).toEqual({ 18: 'bike-electric-mx', 37: 'bike-gas-250', 60: 'bike-gas-450', 86: 'bike-electric-pro' });
+      expect(p.owned.toSorted()).toEqual(ITEMS.map((i) => i.id).toSorted());
+    }
+  });
+
+  test('levels reached before the change still bring their pick, later ones do not', () => {
+    const p = { ...awardRep(newProfile(5), repForLevel(8)), owned: [...STARTER_ITEMS, picksTo(4)] };
+    const kinds: string[] = [];
+    for (let now: Profile = p, r = nextReward(now); r; r = nextReward(now)) {
+      kinds.push(`${r.level} ${r.kind}`);
+      now = claimReward(now, r.kind === 'pick' ? r.choices[0]!.id : undefined);
+    }
+    expect(kinds).toEqual(['2 pick', '3 pick', '4 pick', '6 look', '8 look']);
+    expect(rewardsWaiting(p)).toBe(5);
+  });
+
+  /** One level reached with its pick from before. */
+  const before = (seed: number): Profile => ({ ...awardRep(newProfile(seed), 500), owned: [...STARTER_ITEMS, picksTo(2)] });
+
   test('an offer cannot be re-rolled by reloading, waiting or earning more', () => {
     for (let seed = 0; seed < 100; seed++) {
-      const p = awardRep(newProfile(seed), 500);
+      const p = before(seed);
       const offer = nextReward(p);
       expect(nextReward(JSON.parse(JSON.stringify(p)) as Profile)).toEqual(offer);
       expect(nextReward(awardRep(p, 100_000))).toEqual(offer);
@@ -84,33 +116,33 @@ describe('rewards', () => {
   });
 
   test('a reward cannot be taken twice, early, or from outside the offer', () => {
-    const p = awardRep(newProfile(7), 500);
+    const p = before(7);
     const r = nextReward(p);
     if (r?.kind !== 'pick') throw new Error('expected a pick');
     const id = r.choices[0]!.id;
     const after = claimReward(p, id);
-    expect(after.owned).toEqual([...STARTER_ITEMS, ...(r.look ? [r.look.id] : []), id]);
+    expect(after.owned).toEqual([...STARTER_ITEMS, picksTo(2), ...(r.look ? [r.look.id] : []), id]);
     expect(rewardsWaiting(after)).toBe(0);
     expect(() => claimReward(after, id)).toThrow();
     expect(() => claimReward(awardRep(after, 5000), id)).toThrow(); // a double click on a stale card
     expect(() => claimReward(p, 'bike-gas-125/engine/3')).toThrow();
     expect(() => claimReward(p)).toThrow();
     expect(() => claimReward(newProfile(7), id)).toThrow();
-    expect(p.owned).toEqual(STARTER_ITEMS); // inputs are not changed
+    expect(p.owned).toEqual([...STARTER_ITEMS, picksTo(2)]); // inputs are not changed
   });
 
-  test('with every upgrade taken a level brings a look, and with everything taken the player still moves on', () => {
-    const all = [...STARTER_ITEMS, ...UPGRADES.keys()], at = awardRep(newProfile(1), 500);
+  test('with every upgrade taken a pick from before is a look, and with everything taken nothing waits', () => {
+    const at = before(1), all = [...at.owned, ...UPGRADES.keys()];
     const r = nextReward({ ...at, owned: all });
-    expect(r).toMatchObject({ level: 2, kind: 'pick', choices: [], look: { type: 'cosmetic' } });
+    expect(r).toMatchObject({ level: 2, kind: 'look', look: { type: 'cosmetic' } });
     expect(claimReward({ ...at, owned: all }).owned).toContain(r!.look!.id);
     const p: Profile = { ...at, owned: [...all, ...ITEM_BY_ID.keys()] };
-    expect(nextReward(p)).toEqual({ level: 2, kind: 'pick', choices: [], look: null });
-    expect(claimReward(p).claimedLevel).toBe(2);
+    expect(nextReward(p)).toBeNull();
+    expect(rewardsWaiting(p)).toBe(0);
   });
 
   test('another bike brings other offers, a bike not owned those of the first', () => {
-    const p = { ...awardRep(newProfile(4), 500), owned: [...STARTER_ITEMS, 'bike-electric-mx'] };
+    const p = { ...before(4), owned: [...before(4).owned, 'bike-electric-mx'] };
     const bikes = (bike?: string) => {
       const r = nextReward({ ...p, bike })!;
       return r.kind === 'pick' ? new Set(r.choices.map((c) => c.bike)) : null;

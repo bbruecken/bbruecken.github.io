@@ -49,9 +49,18 @@ export const SETTINGS: readonly Setting[] = (raw as unknown as Raw).settings;
 export const UPGRADES: ReadonlyMap<string, Upgrade> = new Map(
   [...PATHS.values()].flatMap((paths) => paths.flatMap((p) => p.stages.map((u) => [u.id, u]))));
 
-/** The highest stage owned of a path, 0 if none. */
-export const stageOwned = (owned: readonly string[], bike: string, path: string): number =>
-  Math.max(0, ...owned.map((id) => UPGRADES.get(id)).map((u) => (u?.bike === bike && u.path === path ? u.stage : 0)));
+/** Begins the id under which a challenge done is kept with what is owned: `won/bike/path/map/challenge`. See `challenges.ts`. */
+export const WON = 'won/';
+
+/**
+ * How many stages of a path are owned: those picked at a level, before tracks gave them, and one for each
+ * challenge done. Counted anew each time, so copies of a career that did different challenges add up.
+ */
+export const stageOwned = (owned: readonly string[], bike: string, path: string): number => {
+  const picked = `${bike}/${path}/`, won = `${WON}${picked}`;
+  const all = PATHS.get(bike)?.find((p) => p.id === path)?.stages.length ?? 0;
+  return Math.min(all, owned.filter((id) => id.startsWith(won) || (id.startsWith(picked) && UPGRADES.has(id))).length);
+};
 
 /** What a stage changes against the one before it, in percent, the largest first. + = more. */
 export function gains({ bike, path, stage, effects }: Upgrade): { stat: Stat; percent: number }[] {
@@ -62,8 +71,13 @@ export function gains({ bike, path, stage, effects }: Upgrade): { stat: Stat; pe
 }
 
 /** The next stage of every path of a bike that is not complete. */
-export const nextStages = (owned: readonly string[], bike: string): Upgrade[] =>
-  (PATHS.get(bike) ?? []).flatMap((p) => p.stages[stageOwned(owned, bike, p.id)] ?? []);
+export function nextStages(owned: readonly string[], bike: string): Upgrade[] {
+  const paths = PATHS.get(bike);
+  if (!paths) return [];
+  // Most of what is owned is for other bikes: looked through once, not for every path.
+  const its = `${bike}/`, mine = owned.filter((id) => id.includes(its));
+  return paths.flatMap((p) => p.stages[stageOwned(mine, bike, p.id)] ?? []);
+}
 
 /** What of `wanted` makes sense on a bike, always in the same order, with nothing that is as it comes. */
 export function fittedOn(bike: string, wanted: Readonly<Record<string, unknown>>): Fitted {

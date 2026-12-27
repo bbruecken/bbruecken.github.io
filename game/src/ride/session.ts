@@ -195,6 +195,12 @@ export class RideSession {
     this.respawn();
   }
 
+  /** Standing on the start line, about to go. */
+  get onLine(): boolean {
+    const { x, z } = this.progress.spot, { position: p, velocity: v } = this.sim.view;
+    return this.fromLine && this.progress.index === 0 && Math.hypot(p.x - x, p.z - z) < 3 && Math.hypot(v.x, v.z) < 1;
+  }
+
   /** The other riders that can be bumped into, as seen now. Empty in single player. */
   meet(others: readonly Other[]): void {
     this.others = others;
