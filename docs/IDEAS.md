@@ -21,6 +21,9 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
   - Suspension upgrades and the soft/standard/firm setting should matter most here.
   - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
+- [ ] A Tricks page in the menu: every trick, what it pays and how to do it on the controller.
+- [ ] More tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip.
+- [ ] Tune how much rep each trick earns, after riding with the names on screen.
 - [ ] Several games at the same time, each with its own track.
 - [ ] Reward for matching the slope when landing.
 - [ ] More things that break: benches, planters, flags at the gates, branches higher up in the trees.
@@ -37,6 +40,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Air tricks on the left bumper and left stick, instead of the D-pad
+- [x] Tricks are named on screen, with the rep each pays, the combo and what was kept or lost
 - [x] The camera no longer tilts or looks aside with the sticks: it was too much motion
 - [x] Rides you do alone are saved by the host too, when the game is opened from its address
 - [x] Simple first page: ride solo, ride together, or Development for tuning and recordings; no color to pick

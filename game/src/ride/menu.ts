@@ -129,7 +129,8 @@ function controlList(labels: readonly string[], preset: PadPresetName): HTMLElem
     ['Gear up / down', `${b(...P.shiftUp)} / ${b(...P.shiftDown)}`, k(K.shiftUp, K.shiftDown)],
     ...(['no-hander', 'no-footer', 'superman'] as const).map((pose, i): [string, string, string] => [
       { 'no-hander': 'No-hander', 'no-footer': 'No-footer', superman: 'Superman' }[pose],
-      P.poses.filter((p) => p.pose === pose).map((p) => b(...p.hold)).join(', or '),
+      [...P.poses.filter((p) => p.pose === pose).map((p) => b(...p.hold)),
+        ...Object.entries(P.tricks).filter(([, p]) => p === pose).map(([way]) => `${b(P.trickHold)} in the air + left stick ${way}`)].join(', or '),
       ['J', 'K', 'L'][i]!,
     ]),
     ['Reset', b(...P.restart), k(K.restart)],

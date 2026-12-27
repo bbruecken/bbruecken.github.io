@@ -3,7 +3,7 @@ import { TICK_HZ } from '../src/contracts/sim.ts';
 import { DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, type PadPresetName } from '../src/input/bindings.ts';
 import { createInput, type PadLike } from '../src/input/input.ts';
 import { AXES, mapKeys, mapPad, ramp, shape, shapeStick } from '../src/input/mapping.ts';
-import { buttonLabels, isDualShock4 } from '../src/input/pads.ts';
+import { buttonLabels, isDualShock4, standardFromRawDs4 } from '../src/input/pads.ts';
 
 const DT = 1 / TICK_HZ;
 const BTN = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, up: 12 };
@@ -57,6 +57,73 @@ function rigWith(preset: PadPresetName, ...start: FakePad[]) {
   };
 }
 
+describe('tricks on the left bumper and the left stick', () => {
+  /** Reads for `s` seconds off the ground, or on it. */
+  const go = (r: ReturnType<typeof rig>, s: number, airborne = true) => {
+    let out = r.input.read(DT, airborne);
+    for (let i = 1; i < s * TICK_HZ; i++) out = r.input.read(DT, airborne);
+    return out;
+  };
+  const start = (preset: PadPresetName = 'body-stick') => {
+    const pad = new FakePad(), r = rigWith(preset, pad);
+    go(r, 0.1, false);
+    return { pad, r };
+  };
+
+  test.each(['body-stick', 'classic'] as const)('%s: held in the air, the stick picks the trick and does not steer', (preset) => {
+    const { pad, r } = start(preset);
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.05)).toMatchObject({ pose: 'seated', rearBrake: 0, clutch: 0 });
+    for (const [x, y, pose] of [[0, -1, 'superman'], [-1, 0, 'no-hander'], [1, 0, 'no-footer'], [0, 1, 'seated']] as const) {
+      pad.axes = [x, y, 0, 0];
+      expect(go(r, 0.4)).toMatchObject({ pose, steer: 0, leanForward: 0, rearBrake: 0, clutch: 0 });
+    }
+    // Whipping goes on with the right stick.
+    pad.axes = [0, -1, 1, 0];
+    expect(go(r, 0.1)).toMatchObject({ pose: 'superman', leanSide: -1 });
+    pad.set(BTN.l1, 0);
+    expect(go(r, 0.1).pose).toBe('seated');
+  });
+
+  test('stick and bumper pushed together count, and a diagonal does not flicker', () => {
+    const { pad, r } = start();
+    pad.axes = [0, -1, 0, 0];
+    go(r, 0.1);
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.02).pose).toBe('superman');
+    pad.axes = [0.72, -0.68, 0, 0];
+    expect(go(r, 0.1).pose).toBe('superman');
+    pad.axes = [0.9, -0.3, 0, 0];
+    expect(go(r, 0.1).pose).toBe('no-footer');
+  });
+
+  test('on the ground it is the rear brake, and stays so over a bump', () => {
+    const { pad, r } = start();
+    pad.set(BTN.l1, 1);
+    pad.axes = [-1, 0, 0, 0];
+    for (const airborne of [false, true, false]) expect(go(r, 0.5, airborne)).toMatchObject({ pose: 'seated', rearBrake: 1, steer: 1 });
+  });
+
+  test('braking while already steering, just before touching down, is no trick until the stick moves', () => {
+    const { pad, r } = start();
+    pad.axes = [-1, 0, 0, 0];
+    go(r, 0.4);
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.4)).toMatchObject({ pose: 'seated', rearBrake: 1, steer: 1 });
+    pad.axes = [0, -1, 0, 0];
+    expect(go(r, 0.4)).toMatchObject({ pose: 'superman', rearBrake: 0 });
+    // Touching down ends it at once: the bumper brakes again.
+    expect(go(r, 0.4, false)).toMatchObject({ pose: 'seated', rearBrake: 1 });
+  });
+
+  test('alone in the air it still brakes, after a moment', () => {
+    const { pad, r } = start();
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.1).rearBrake).toBe(0);
+    expect(go(r, 0.5).rearBrake).toBe(1);
+  });
+});
+
 describe('pad mapping', () => {
   test('signs match the contract', () => {
     expect(map(snap([1, 0, 0, 0])).controls.steer).toBe(-1); // stick right = steer right
@@ -99,10 +166,10 @@ describe('pad mapping', () => {
     expect(map(snap([], { [BTN.circle]: 1 }), 'classic').held.shiftDown).toBe(true);
   });
 
-  test('tricks: d-pad in both, face buttons only in classic', () => {
-    for (const [held, pose] of [[12, 'superman'], [14, 'no-hander'], [15, 'no-footer']] as const) {
-      expect(map(snap([], { [held]: 1 })).controls.pose).toBe(pose);
-      expect(map(snap([], { [held]: 1 }), 'classic').controls.pose).toBe(pose);
+  test('tricks: nothing on the d-pad, face buttons only in classic', () => {
+    for (const held of [12, 13, 14, 15]) {
+      expect(map(snap([], { [held]: 1 })).controls.pose).toBe('seated');
+      expect(map(snap([], { [held]: 1 }), 'classic').controls.pose).toBe('seated');
     }
     expect(map(snap([], { [BTN.square]: 1 })).controls.pose).toBe('seated');
     const chord = snap([], { [BTN.square]: 1, [BTN.triangle]: 1 });
@@ -213,10 +280,11 @@ describe('DualShock 4', () => {
       expect(r.run(0.5)).toMatchObject({ rearBrake: 1, clutch: 0 });
       pad.set(l.r1, 1);
       expect(r.run(0.5).clutch).toBe(1);
-      for (const [dir, pose] of [[l.up, 'superman'], [l.left, 'no-hander'], [l.right, 'no-footer']] as const) {
+      for (const [dir, button] of [[l.up, 12], [l.left, 14], [l.right, 15]] as const) {
         const before = [...pad.axes];
         for (const [a, v] of dir) pad.axes[a] = v;
-        expect(r.input.read(DT).pose).toBe(pose);
+        const { buttons } = standardFromRawDs4(pad.id, { axes: pad.axes, buttons: pad.buttons.map((b) => b.value) })!;
+        expect([12, 13, 14, 15].filter((i) => buttons[i])).toEqual([button]);
         pad.axes = before;
       }
     });

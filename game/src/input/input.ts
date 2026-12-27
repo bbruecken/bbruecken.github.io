@@ -10,15 +10,17 @@ import {
   type Controls, type PadSnapshot, type PressName,
 } from './mapping.ts';
 import { buttonLabels, standardFromRawDs4 } from './pads.ts';
+import { TrickHold } from './trick-hold.ts';
 
 export type Device = 'keyboard' | 'gamepad';
 
 export interface Input {
   /**
    * Controls for one sim tick. Call once per tick with the tick length: each
-   * shift press is true in exactly one returned value.
+   * shift press is true in exactly one returned value. `airborne`: both wheels
+   * are off the ground, where the trick button and the left stick do tricks.
    */
-  read(dt: number): RiderInput;
+  read(dt: number, airborne?: boolean): RiderInput;
   /** Samples the pads. Call once per display frame, so frames with no tick (or a paused sim) see presses. */
   poll(): void;
   /** True once per press of restart / respawn. */
@@ -71,12 +73,16 @@ export interface InputOptions {
   env?: InputEnv;
 }
 
+interface TrickPush { button: boolean; x: number; y: number; bindings: PadBindings }
+
 interface PadState {
   id: string;
   held: Record<PressName, boolean>;
   /** Button values then stick axes, as compared to spot deliberate input. */
   anchor: number[];
   controls: Controls;
+  /** For tricks: the button, and the left stick as it is. */
+  trick: TrickPush;
   /** Set after blur or tab hiding: take the next sample as the starting point, not as input. */
   stale: boolean;
   /** Set after an interruption: throttle stays off until seen released. */
@@ -129,6 +135,7 @@ export function createInput(options: InputOptions = {}): Input {
   let activePad: number | null = null;
   let labelId = '';
   let out = neutralControls();
+  const hold = new TrickHold();
   let blurred = false;
   /** Set once an interruption has happened, for pads that show up afterwards. */
   let lockNewPads = false;
@@ -183,6 +190,7 @@ export function createInput(options: InputOptions = {}): Input {
       seen.add(pad.index);
       const { snap, bindings } = read(pad);
       const mapped = mapPad(snap, bindings, tuning);
+      const trick: TrickPush = { button: (snap.buttons[bindings.trickHold] ?? 0) > 0.5, x: snap.axes[0] ?? 0, y: snap.axes[1] ?? 0, bindings };
       const sticks = [bindings.steer, bindings.leanForward, bindings.leanSide].filter((i) => i !== null);
       const buttonCount = snap.buttons.length;
       const raw = [...snap.buttons, ...sticks.map((i) => snap.axes[i] ?? 0)];
@@ -191,7 +199,7 @@ export function createInput(options: InputOptions = {}): Input {
       const released = mapped.controls.throttle === 0;
       if (!state || state.id !== pad.id) {
         state = {
-          id: pad.id, held: mapped.held, anchor: raw, controls: mapped.controls,
+          id: pad.id, held: mapped.held, anchor: raw, controls: mapped.controls, trick,
           stale: false, locked: lockNewPads && !released,
         };
         pads.set(pad.index, state);
@@ -204,7 +212,7 @@ export function createInput(options: InputOptions = {}): Input {
       }
       if (released) state.locked = false;
       if (state.stale) {
-        Object.assign(state, { held: mapped.held, anchor: raw, controls: mapped.controls, stale: false });
+        Object.assign(state, { held: mapped.held, anchor: raw, controls: mapped.controls, trick, stale: false });
         continue;
       }
 
@@ -229,6 +237,7 @@ export function createInput(options: InputOptions = {}): Input {
       }
       state.held = mapped.held;
       state.controls = mapped.controls;
+      state.trick = trick;
     }
 
     for (const index of pads.keys()) if (!seen.has(index)) drop(index);
@@ -245,7 +254,7 @@ export function createInput(options: InputOptions = {}): Input {
     if (pads.size === 0) use('keyboard');
   }
 
-  function update(dt: number): void {
+  function update(dt: number, airborne: boolean): void {
     if (blurred || env.document.hidden) {
       out = neutralControls();
       return;
@@ -262,10 +271,17 @@ export function createInput(options: InputOptions = {}): Input {
       return;
     }
     const { rearBrake, clutch } = out;
-    out = { ...state.controls };
+    const wanted = { ...state.controls }, { button, x, y, bindings: b } = state.trick;
+    const held = hold.step(button, x, y, airborne, b.tricks, dt);
+    if (held.pose !== 'seated') wanted.pose = held.pose;
+    if (held.stick) {
+      for (const a of ['steer', 'leanForward', 'leanSide'] as const) if (b[a] === 0 || b[a] === 1) wanted[a] = 0;
+    }
+    if (held.button) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === b.trickHold) wanted[a] = 0;
+    out = { ...wanted };
     // These are on/off on a standard pad, so ease them like keys.
-    out.rearBrake = ramp(rearBrake, state.controls.rearBrake, tuning.padButtons.rearBrake, dt);
-    out.clutch = ramp(clutch, state.controls.clutch, tuning.padButtons.clutch, dt);
+    out.rearBrake = ramp(rearBrake, wanted.rearBrake, tuning.padButtons.rearBrake, dt);
+    out.clutch = ramp(clutch, wanted.clutch, tuning.padButtons.clutch, dt);
     if (state.locked) out.throttle = 0;
   }
 
@@ -311,9 +327,9 @@ export function createInput(options: InputOptions = {}): Input {
   for (const [target, type, fn] of listeners) target.addEventListener(type, fn);
 
   return {
-    read(dt) {
+    read(dt, airborne = false) {
       poll();
-      update(dt);
+      update(dt, airborne);
       return { ...out, shiftUp: take('shiftUp'), shiftDown: take('shiftDown') };
     },
     poll,

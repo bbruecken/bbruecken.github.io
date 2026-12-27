@@ -1,5 +1,6 @@
 /** Control layout and feel, as plain data so they can be remapped and tuned later. */
 import type { RiderPose } from '../contracts/sim.ts';
+import type { StickTricks } from './trick-hold.ts';
 
 /** Every button in the list must be held. The longest matching chord wins. */
 export interface PoseBinding<T> { pose: Exclude<RiderPose, 'seated'>; hold: readonly T[] }
@@ -26,13 +27,15 @@ export interface PadBindings {
   markBad: readonly number[];
   markGood: readonly number[];
   poses: readonly PoseBinding<number>[];
+  /** Held in the air, the left stick does tricks. */
+  trickHold: number;
+  tricks: StickTricks;
 }
 
-const DPAD_TRICKS: readonly PoseBinding<number>[] = [
-  { pose: 'superman', hold: [12] }, // D-pad up
-  { pose: 'no-hander', hold: [14] }, // D-pad left
-  { pose: 'no-footer', hold: [15] }, // D-pad right
-];
+const STICK_TRICKS = {
+  trickHold: 4, // L1 / LB
+  tricks: { up: 'superman', left: 'no-hander', right: 'no-footer' },
+} as const;
 
 /** Layouts to offer in settings. Named as DualShock 4 / Xbox. */
 export const PAD_PRESETS = {
@@ -51,7 +54,8 @@ export const PAD_PRESETS = {
     pause: [9], // Options / Start
     markBad: [3], // Triangle / Y
     markGood: [1], // Circle / B
-    poses: DPAD_TRICKS,
+    poses: [],
+    ...STICK_TRICKS,
   },
   /** Left stick steers and leans forward and back; right stick only whips. */
   classic: {
@@ -72,8 +76,8 @@ export const PAD_PRESETS = {
       { pose: 'superman', hold: [2, 3] }, // Square + Triangle / X + Y
       { pose: 'no-hander', hold: [2] }, // Square / X
       { pose: 'no-footer', hold: [3] }, // Triangle / Y
-      ...DPAD_TRICKS,
     ],
+    ...STICK_TRICKS,
   },
 } as const satisfies Record<string, PadBindings>;
 

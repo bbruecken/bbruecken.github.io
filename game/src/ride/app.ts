@@ -28,6 +28,7 @@ import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPane
 import { lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
+import { trickFeed } from './trick-feed.ts';
 import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
@@ -58,6 +59,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: air tricks are on the left bumper and the left stick, no longer on the D-pad. In the air, hold L1 and push the stick: up for Superman, left for No-hander, right for No-footer. Let go before you land. On the ground L1 is still the rear brake.',
+  'NEW: your tricks are named on screen, with the rep each one pays and the combo building up. Ride on cleanly to keep it; a crash shows what you lost.',
   'The camera no longer tilts or looks to the side when you move the sticks. It only follows the bike.',
   'NEW: rides you do alone are now saved by the host too, as in Ride together (controls, bike motion, name, controller and browser version), to improve the game. Only when you play from the host\'s address.',
   'New map: Snowline. One long ride down a mountain, from a snowy summit through rock and pines to the valley.',
@@ -159,6 +162,7 @@ export function startRide(root: HTMLElement): void {
   const gear = el('div', { 'data-test': 'gear' });
   const engine = el('div', { class: 'bar' }, el('span'));
   const rep = repLine(career);
+  const tricks = trickFeed();
   const build = el('small', { class: 'build', 'data-test': 'build' }, `build ${capture.build}`);
   const laps = el('div', { class: 'laps', 'data-test': 'laps' });
   const rivalGap = el('strong');
@@ -397,7 +401,7 @@ export function startRide(root: HTMLElement): void {
   const replay = replayView(show, () => {
     pause('');
     rumble.stop();
-    for (const node of [menu, side, pauseButton, rep.node, banner, capture.dialog]) node.hidden = true;
+    for (const node of [menu, side, pauseButton, rep.node, tricks.node, banner, capture.dialog]) node.hidden = true;
     side.after(readout.node);
     readout.node.classList.add('floating');
     readout.node.hidden = false;
@@ -492,7 +496,7 @@ export function startRide(root: HTMLElement): void {
     el('div', { class: 'panel' }, sideSound.node),
     readout.node);
   const pauseButton = el('button', { type: 'button', class: 'pause', click: () => pause('') }, 'Pause');
-  root.append(drive, fps, banner, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
+  root.append(drive, fps, banner, tricks.node, toast, side, pauseButton, build, net.hud, menu, replay.node, replay.file, capture.dialog);
   const navigate = padNavigator(menu);
 
   function pause(reason: string): void {
@@ -558,6 +562,7 @@ export function startRide(root: HTMLElement): void {
     log.push(e);
     if (log.length > 500) log.shift();
     if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
+    tricks.on(e, performance.now());
     if (e.type === 'banked') rep.earn(e.rep, performance.now());
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
@@ -707,7 +712,8 @@ export function startRide(root: HTMLElement): void {
       blend = session.advance(dt, (step) => {
         ticks++;
         rival.tick(session);
-        return online.controls(input.read(step), session.spec);
+        const { frontGrounded, rearGrounded } = session.current;
+        return online.controls(input.read(step, !frontGrounded && !rearGrounded), session.spec);
       }, report);
       note(times.sim, performance.now() - from);
       vibrate(ticks * DT);
@@ -734,6 +740,7 @@ export function startRide(root: HTMLElement): void {
     updateHud(session, now);
     rivalFrame(blend);
     if (now > bannerUntil) banner.hidden = true;
+    tricks.frame(session.scorer, now, repWanted && !paused);
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
     gpu.begin();
