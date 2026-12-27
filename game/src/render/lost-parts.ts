@@ -1,5 +1,5 @@
 /** Parts knocked off a bike: they fly on, tumble and lie where they fell until the bike is as new again. Looks only. */
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, Quaternion, Vector3, type Texture } from 'three';
 import type { Ground, Vec3 } from '../contracts/bike.ts';
 import { BONE } from './bike-mesh.ts';
 import type { BikeModel } from './bike.ts';
@@ -7,7 +7,7 @@ import { LOOSENS } from './damage.ts';
 import type { LooseShade } from './loose-shade.ts';
 import { PART } from './model-kit.ts';
 import { seeded } from './rand.ts';
-import { decorate, type Shared } from './shade.ts';
+import { decorate, solidTexture, type Shared } from './shade.ts';
 import { heightAt } from './wreckage.ts';
 
 /** At once, of all bikes. */
@@ -25,6 +25,8 @@ interface Part {
   axis: Vector3;
   /** Half its sides, and what it falls on. */
   half: Vector3;
+  /** Of its bike as it was then. */
+  sheet: Texture;
   ground: Ground;
   spin: number;
   up: number;
@@ -32,10 +34,10 @@ interface Part {
   time: number;
 }
 
-/** One part cut out of a bike's shape, in its paint, about its own middle. */
+/** One part cut out of a bike's shape, in its paint and with what is printed on it, about its own middle. */
 function cut(model: BikeModel, part: number): { geometry: BufferGeometry; middle: Vector3 } | null {
-  const g = model.mesh.geometry, surf = g.getAttribute('surf'), index = g.index!;
-  const seen = new Map<number, number>(), at: number[] = [], normal: number[] = [], colour: number[] = [], faces: number[] = [];
+  const g = model.mesh.geometry, surf = g.getAttribute('surf'), decal = g.getAttribute('decal'), index = g.index!;
+  const seen = new Map<number, number>(), at: number[] = [], normal: number[] = [], colour: number[] = [], print: number[] = [], faces: number[] = [];
   const [p, n, c] = ['position', 'normal', 'color'].map((k) => g.getAttribute(k)!) as [BufferAttribute, BufferAttribute, BufferAttribute];
   const tints = model.uniforms.uTints.value;
   for (let i = 0; i < index.count; i++) {
@@ -48,6 +50,7 @@ function cut(model: BikeModel, part: number): { geometry: BufferGeometry; middle
       at.push(p.getX(v), p.getY(v), p.getZ(v));
       normal.push(n.getX(v), n.getY(v), n.getZ(v));
       colour.push(c.getX(v) * tint.r, c.getY(v) * tint.g, c.getZ(v) * tint.b);
+      print.push(decal.getX(v), decal.getY(v));
     }
     faces.push(k);
   }
@@ -56,6 +59,7 @@ function cut(model: BikeModel, part: number): { geometry: BufferGeometry; middle
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normal), 3));
   geometry.setAttribute('color', new BufferAttribute(new Float32Array(colour), 3));
+  geometry.setAttribute('decal', new BufferAttribute(new Float32Array(print), 2));
   geometry.setIndex(faces);
   geometry.computeBoundingBox();
   const middle = geometry.boundingBox!.getCenter(new Vector3());
@@ -63,6 +67,17 @@ function cut(model: BikeModel, part: number): { geometry: BufferGeometry; middle
   geometry.computeBoundingBox();
   return { geometry, middle };
 }
+
+/** All have the same shader, so that a part that comes off finds it ready; only what is printed differs. */
+const painted = (shared: Shared, sheet: Texture): MeshLambertMaterial => decorate(new MeshLambertMaterial({ vertexColors: true }), shared, {
+  key: 'lost', uniforms: { uDecals: { value: sheet } },
+  vertexHead: 'attribute vec2 decal; varying vec2 vDecal;',
+  vertex: [['#include <begin_vertex>', '$&\n vDecal = decal;']],
+  fragmentHead: 'uniform sampler2D uDecals; varying vec2 vDecal;',
+  fragment: [['#include <color_fragment>', `$&
+    vec4 print_ = texture2D( uDecals, vDecal );
+    if ( vDecal.x >= 0.0 ) diffuseColor.rgb = mix( diffuseColor.rgb, print_.rgb, print_.a );`]],
+});
 
 export class LostParts {
   readonly group = new Group();
@@ -72,11 +87,12 @@ export class LostParts {
   private count = 0;
   private first: Mesh;
 
-  constructor(shared: Shared, private under: LooseShade) {
-    this.material = decorate(new MeshLambertMaterial({ vertexColors: true }), shared, { key: 'lost' });
+  constructor(private shared: Shared, private under: LooseShade) {
+    this.material = painted(shared, solidTexture(0, 0, 0, 0));
     // Never seen: it is there for `Early` to get the paint ready before anything comes off.
     const none = new BufferGeometry();
     for (const k of ['position', 'normal', 'color']) none.setAttribute(k, new BufferAttribute(new Float32Array(9), 3));
+    none.setAttribute('decal', new BufferAttribute(new Float32Array(6), 2));
     const first = this.first = new Mesh(none.setIndex([0, 1, 2]), this.material);
     first.castShadow = first.receiveShadow = true;
     first.visible = false;
@@ -101,7 +117,7 @@ export class LostParts {
     if (this.parts.length >= MOST) this.drop((p) => p === this.parts[0]);
     const bone = model.mesh.skeleton.bones[BONE.steering]!, next = seeded(++this.count * 7 + bit);
     bone.updateWorldMatrix(true, false);
-    const mesh = new Mesh(made.geometry, this.material);
+    const sheet = model.uniforms.uDecals.value, mesh = new Mesh(made.geometry, painted(this.shared, sheet));
     mesh.castShadow = mesh.receiveShadow = true;
     // After the soft shade.
     mesh.renderOrder = 2;
@@ -117,7 +133,7 @@ export class LostParts {
       .multiply(new Quaternion().setFromAxisAngle(UP, next() * 7)).multiply(new Quaternion().setFromUnitVectors(flat, UP));
     this.parts.push({
       half: size.clone().multiplyScalar(0.5), ground,
-      model, bit, mesh, from, start, end, time, age: 0, to: new Vector3(x, ground.height(x, z) + least / 2, z), up: 1.4 + 2.2 * next(),
+      model, bit, mesh, sheet, from, start, end, time, age: 0, to: new Vector3(x, ground.height(x, z) + least / 2, z), up: 1.4 + 2.2 * next(),
       axis: new Vector3(next() - 0.5, next() - 0.5, next() - 0.5).normalize(), spin: (next() < 0.5 ? -1 : 1) * (5 + 9 * next()),
     });
     this.group.add(mesh);
@@ -137,13 +153,19 @@ export class LostParts {
   }
 
   private drop(which: (p: Part) => boolean): void {
+    const gone: Part[] = [];
     this.parts = this.parts.filter((p) => {
       if (!which(p)) return true;
+      gone.push(p);
       this.under.remove(p);
       p.mesh.removeFromParent();
       p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
       return false;
     });
+    // A bike that has been painted anew since has no use for its old sheet; these parts still had.
+    for (const { sheet, model } of gone)
+      if (sheet !== model.uniforms.uDecals.value && !this.parts.some((p) => p.sheet === sheet)) sheet.dispose();
   }
 
   /** A bike has left, or `null` for all of them, as on another map. */

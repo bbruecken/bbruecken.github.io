@@ -5,6 +5,7 @@
  */
 import { Vector3 } from 'three';
 import { BONE } from './bike-mesh.ts';
+import { onPage, SHEET } from './decals.ts';
 import type { P3 } from './kit.ts';
 import { smooth, type Finish, type ModelKit, type Weights } from './model-kit.ts';
 
@@ -51,10 +52,11 @@ export function buildRider(k: ModelKit, fine: boolean): void {
   k.sheet(n, 4, ring(body.slice(0, 5), 1), true);
   k.use(C.jersey).dirt('back', (p) => 0.35 + 0.5 * smooth(1.45, 1.05, p.y) * smooth(0.08, -0.08, p.z) + 0.1);
   // The back takes the big print, the chest a smaller one, and the sides stay plain.
+  const jersey = (u: number, v: number) => onPage(SHEET.jersey, u * 2 - 1, v);
   k.print((p) => {
     const across = p.x / 0.36, back = p.z < 0.004;
-    if (Math.abs(across) > 0.47) return [back ? 0.75 - Math.sign(across) * 0.247 : 0.75 + Math.sign(across) * 0.247, back ? 0.27 : 0.01];
-    return back ? [0.75 - across * 0.52, 0.255 + 0.74 * smoothLinear(1.03, 1.47, p.y)] : [0.75 + across * 0.5, 0.01 + 0.235 * smoothLinear(1.16, 1.43, p.y)];
+    if (Math.abs(across) > 0.47) return jersey(back ? 0.75 - Math.sign(across) * 0.247 : 0.75 + Math.sign(across) * 0.247, back ? 0.27 : 0.01);
+    return back ? jersey(0.75 - across * 0.52, 0.255 + 0.74 * smoothLinear(1.03, 1.47, p.y)) : jersey(0.75 + across * 0.5, 0.01 + 0.235 * smoothLinear(1.16, 1.43, p.y));
   });
   k.sheet(n, body.length - 4, ring([[1.0, 0.166, 0.13, -0.008] as const, ...body.slice(4)], 1.035), true).print(null);
   k.use(C.black).dirt('back', 0.2).loft([{ at: [0, 1.5, 0], w: 0.074, d: 0.074 }, { at: [0, 1.545, 0.004], w: 0.07, d: 0.072 }], n);

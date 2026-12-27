@@ -50,7 +50,7 @@ describe('rewards', () => {
         5: 'bike-electric-mx', 10: 'bike-gas-250', 18: 'bike-electric-pro', 25: 'bike-gas-450', 30: 'livery-gold',
       });
       expect(new Set(p.owned).size).toBe(p.owned.length);
-      expect(p.owned).toHaveLength(MAX_LEVEL);
+      expect(p.owned).toHaveLength(MAX_LEVEL - 1 + STARTER_ITEMS.length);
     }
   });
 

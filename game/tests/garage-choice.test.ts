@@ -2,13 +2,13 @@ import '../src/ride/same-math.ts';
 import { expect, test } from 'vitest';
 import type { RiderInput } from '../src/contracts/bike.ts';
 import { BIKES } from '../src/garage/bikes.ts';
-import { compare, gaugesOf, levelOfBike, partsInGarage, rideOf } from '../src/garage/choice.ts';
+import { compare, gaugesOf, levelOfBike, looksOf, partsInGarage, rideOf, usable } from '../src/garage/choice.ts';
 import { DEFAULT_TUNING } from '../src/input/bindings.ts';
 import { getMap } from '../src/maps/index.ts';
 import { ITEM_BY_ID, ITEMS } from '../src/progression/catalog.ts';
 import type { PartItem } from '../src/contracts/items.ts';
-import { newCareer, type Career } from '../src/progression/career.ts';
-import { lookOf, swatchOf } from '../src/ride/looks.ts';
+import { LOOK_SLOTS, newCareer, type Career } from '../src/progression/career.ts';
+import { codesOf, colorsOf, lookOf, lookText, readLook } from '../src/ride/looks.ts';
 import { parseSession, Recorder } from '../src/ride/record.ts';
 import { rerun, simBuild } from '../src/ride/rerun.ts';
 import { DT, RideSession } from '../src/ride/session.ts';
@@ -45,11 +45,50 @@ test('a part is compared with the one on the bike', () => {
 });
 
 test('every kit, paint job and plate changes how the rider looks', () => {
-  for (const i of ITEMS) if (i.type === 'cosmetic') expect(swatchOf(i.id), i.id).not.toBeNull();
+  for (const i of ITEMS) if (i.type === 'cosmetic') expect(colorsOf(i.id).length, i.id).toBeGreaterThan(0);
   const c = career('career', 'bike-gas-125');
   const worn = { ...c, garage: { ...c.garage, looks: { gear: 'gear-neon' } } };
   expect(lookOf(worn)).toEqual({});
   expect(lookOf({ ...worn, owned: [...c.owned, 'gear-neon'] }).jersey).toBeGreaterThan(0);
+});
+
+test('every kind of look has something free from the start, and most to earn', () => {
+  const c = newCareer(1);
+  for (const slot of LOOK_SLOTS) {
+    const all = looksOf(slot), free = all.filter((i) => usable(c, i.id));
+    expect(all.length, slot).toBeGreaterThanOrEqual(2);
+    expect(free.length, slot).toBeGreaterThanOrEqual(1);
+    expect(free.length, slot).toBeLessThanOrEqual(2);
+    expect(all.length, slot).toBeGreaterThan(free.length);
+  }
+  expect(LOOK_SLOTS.reduce((n, s) => n + looksOf(s).length, 0)).toBe(ITEMS.filter((i) => i.type === 'cosmetic').length);
+});
+
+/** Something of every kind, with the longest number. */
+const dressed = (n: number, number?: number): Career => {
+  const c = career('open', 'bike-gas-125');
+  const looks = Object.fromEntries(LOOK_SLOTS.map((s) => [s, looksOf(s)[n % looksOf(s).length]!.id]));
+  return { ...c, garage: { ...c.garage, looks, ...(number ? { number } : {}) } };
+};
+
+test('the look sent to others gives the same bike there, whatever is chosen', () => {
+  expect(new Set(codesOf()).size).toBe(codesOf().length);
+  expect(lookText(newCareer(1))).toBe('');
+  expect(readLook('')).toEqual({});
+  for (let n = 0; n < 7; n++) {
+    const c = dressed(n, 999 - n), text = lookText(c);
+    expect(text).toMatch(/^[0-9A-Za-z.]{1,80}$/);
+    expect(readLook(text)).toEqual(lookOf(c));
+  }
+  expect(readLook(lookText({ ...newCareer(1), garage: { ...newCareer(1).garage, number: 7 } }))).toEqual({ number: 7 });
+});
+
+test('a look that is damaged, too long or from another version is stock, and unknown parts of it are left out', () => {
+  for (const bad of [undefined, null, 7, {}, ['1.b1'], '2.b1', 'b1', '1 b1', `1.${'b1.'.repeat(30)}b1`, '1.<b>', '..'])
+    expect(readLook(bad), JSON.stringify(bad)).toEqual({});
+  expect(readLook('1.b2.zz.constructor.b99x.r5')).toEqual({ number: 5 });
+  expect(readLook('1.g2.zz.w5.r0')).toEqual({ style: { ...readLook('1.g2').style, ...readLook('1.w5').style } });
+  for (const r of ['r1000', 'r-1', 'r', 'r1e2', 'r1x']) expect(readLook(`1.${r}`).number, r).toBeUndefined();
 });
 
 test('someone who has played before is known by their settings', () => {

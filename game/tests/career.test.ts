@@ -49,7 +49,7 @@ test('rep, items and the garage survive a reload', async () => {
   await settle();
   const b = start(keeper(m));
   await settle();
-  expect(b.career).toEqual(a.career);
+  expect(b.career).toEqual({ ...a.career, owned: a.career.owned.toSorted() });
   expect(b.profile).toMatchObject({ rep: repForLevel(2), claimedLevel: 2 });
   expect(b.profile.owned).toContain(item.id);
   expect(b.career.garage).toMatchObject({ mode: 'open', bikes: { open: 'bike-gas-450' } });
@@ -187,4 +187,23 @@ test('garage choices that make no sense are dropped, the rest is kept', () => {
     expect(Object.keys(read.career.garage.parts['bike-gas-250']!)).toEqual(['forks']);
     expect(profileOf(read.career).rep).toBe(12);
   }
+});
+
+test('looks and the race number are kept; those of a version to come wait unworn', () => {
+  const base = JSON.parse(writeCareer(newCareer(3))) as Record<string, unknown>;
+  const read = (garage: unknown) => {
+    const r = readCareer(JSON.stringify({ ...base, garage }));
+    if (r.status !== 'ok') throw new Error(r.status);
+    return r.career.garage;
+  };
+  const looks = { bars: 'bars-low', seat: 'seat-from-the-future', horn: 'horn-loud', grips: 'forks-firm', tires: 4 };
+  const g = read({ rev: 1, looks, number: 412 });
+  expect(g.looks).toEqual({ bars: 'bars-low', seat: 'seat-from-the-future', horn: 'horn-loud' });
+  expect(g.number).toBe(412);
+  for (const number of [0, 1000, 2.5, '7', null]) expect(read({ number }).number).toBeUndefined();
+  // A career from before there was anything to customize: nothing lost, and the free looks are there.
+  const old = readCareer('{"format":"moto-career","version":1,"seed":5,"rep":{"a":900},"claimedLevel":2,"owned":["bike-gas-125","gear-neon"],"garage":{"rev":3,"mode":"career","bikes":{"career":"bike-gas-125","open":"bike-gas-450"},"parts":{},"looks":{"gear":"gear-neon"}}}');
+  if (old.status !== 'ok') throw new Error(old.status);
+  expect(old.career).toMatchObject({ seed: 5, rep: { a: 900 }, claimedLevel: 2, garage: { rev: 3, looks: { gear: 'gear-neon' } } });
+  expect(old.career.owned).toEqual(expect.arrayContaining(['gear-neon', 'bars-low', 'seat-stripe']));
 });

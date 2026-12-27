@@ -113,6 +113,8 @@ export interface RemoteRider {
   name: string;
   /** 0xRRGGBB. */
   colour: number;
+  /** As sent over the network: not to be trusted. */
+  look?: unknown;
   spec: BikeSpec;
   state: RiderState;
   /** Changes when they respawn: jump there, do not glide. */

@@ -289,6 +289,37 @@ describe('a race as one player sees it', () => {
   });
 });
 
+it('tells the room how the bike looks: at once on joining, and later when it has settled', () => {
+  const sent: { t: string; look?: string }[] = [];
+  let time = 1000, line!: { onopen: () => void; onmessage: (e: { data: string }) => void };
+  const map = getMap('test-track');
+  const online = createOnline({ mapId: () => map.id, useMap: () => true, place: () => {}, raceStarting: () => {} }, {
+    key: () => 'key-12345678', now: () => time,
+    socket: () => (line = {
+      binaryType: '', readyState: 1, bufferedAmount: 0, send: (d: string | Uint8Array) => void (typeof d === 'string' && sent.push(JSON.parse(d) as never)),
+      close: () => {}, onopen: null, onclose: null, onerror: null, onmessage: null,
+    } as never),
+  });
+  const looks = () => sent.filter((m) => m.look !== undefined).map((m) => m.look);
+  const frame = () => online.frame({ state: state(), respawns: 1, bike: 'bike-gas-125' }, 16);
+  online.setLook('1.b1');
+  online.join('192.168.1.2', { name: 'me', colour: 1 });
+  line.onopen();
+  line.onmessage({ data: JSON.stringify({ t: 'welcome', v: 1, id: 2, now: 0, addresses: [] }) });
+  expect(looks()).toEqual(['1.b1']);
+  for (const look of ['1.b2', '1.b3', '1.b4']) {
+    online.setLook(look);
+    time += 300;
+    frame();
+  }
+  expect(looks()).toEqual(['1.b1']);
+  time += 1500;
+  frame();
+  frame();
+  expect(looks()).toEqual(['1.b1', '1.b4']);
+  online.leave();
+});
+
 describe('what a RiderState means', () => {
   it('is the sim\'s own view of the bike, there and back through the wire', () => {
     const session = new RideSession(getMap('test-track'), defaultConfig());

@@ -151,6 +151,8 @@ export interface PlayerInfo {
   name: string;
   colour: number;
   bike: string;
+  /** How bike and rider look, as `readLook` in ride/looks.ts has it; an older host never sends it. */
+  look?: string;
   /** Round trip to the host, ms. */
   ping: number;
   ready: boolean;

@@ -11,7 +11,7 @@ import type { Profile } from './profile.ts';
 export const CAREER_FORMAT = 'moto-career';
 export const CAREER_VERSION = 1;
 
-export const LOOK_SLOTS = ['gear', 'paint', 'plate'] as const;
+export const LOOK_SLOTS = ['paint', 'stickers', 'plate', 'bars', 'grips', 'guards', 'seat', 'tires', 'rims', 'chain', 'pipe', 'gear'] as const;
 export type LookSlot = (typeof LOOK_SLOTS)[number];
 /** `career`: only what is earned. `open`: everything. Rep counts in both. */
 export type GarageMode = 'career' | 'open';
@@ -26,7 +26,11 @@ export interface GarageChoice {
   /** Parts on each bike, by slot. In a career only those earned are really fitted. */
   parts: Record<string, Fitted>;
   looks: Partial<Record<LookSlot, string>>;
+  /** The race number, 1 to 999, if the rider has picked one. */
+  number?: number;
 }
+
+export const raceNumber = (n: unknown): number | undefined => (Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999 ? (n as number) : undefined);
 
 export interface Career {
   readonly seed: number;
@@ -120,9 +124,12 @@ function readGarage(d: unknown): GarageChoice {
       return item?.type === 'part' && item.slot === slot;
     }));
   }
-  for (const slot of LOOK_SLOTS) {
-    const id = object(d.looks) ? d.looks[slot] : null;
-    if (typeof id === 'string' && ITEM_BY_ID.get(id)?.type === 'cosmetic') out.looks[slot] = id;
+  for (const [slot, id] of Object.entries(object(d.looks) ? d.looks : {})) {
+    // Unknown ones are kept here too, and simply not worn.
+    const known = ITEM_BY_ID.get(id as string);
+    if (typeof id === 'string' && (known ? known.type === 'cosmetic' : id.length <= 40)) out.looks[slot as LookSlot] = id;
   }
+  const number = raceNumber(d.number);
+  if (number !== undefined) out.number = number;
   return out;
 }

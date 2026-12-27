@@ -57,12 +57,18 @@ export const RARITY_NAMES = { common: 'Common', rare: 'Rare', epic: 'Epic' } as 
 const SLOT_NAMES: Record<string, string> = { ecu: 'ECU', forks: 'Fork', tyres: 'Tire' };
 export const slotName = (slot: string): string => SLOT_NAMES[slot] ?? slot[0]!.toUpperCase() + slot.slice(1);
 
+const LOOK_NAMES: Record<string, string> = {
+  paint: 'Paint', livery: 'Paint', stickers: 'Stickers', plate: 'Number', bars: 'Handlebars', grips: 'Grips', guards: 'Hand guards', seat: 'Seat',
+  tires: 'Tires', rims: 'Wheels', chain: 'Chain', pipe: 'Exhaust', gear: 'Riding gear',
+};
+/** Of a look's slot, or the first word of its id. */
+export const lookName = (what: string): string => LOOK_NAMES[what] ?? what;
+
 /** Type and slot, for example "Part · Exhaust slot, gas bikes". */
 export function kind(item: Item): string {
   if (item.type === 'bike') return `Bike · ${item.powertrain === 'gas' ? 'Gas' : 'Electric'}`;
   if (item.type === 'cosmetic') {
-    const what = item.id.startsWith('gear-') ? 'Riding gear' : item.id.startsWith('plate-') ? 'Number plate' : 'Paint job';
-    return `Cosmetic · ${what}`;
+    return `Look · ${lookName(item.id.split('-')[0]!)}`;
   }
   const slot = slotName(item.slot);
   const fits = item.powertrain ? `${item.powertrain} bikes` : 'any bike';

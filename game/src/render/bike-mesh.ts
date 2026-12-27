@@ -1,7 +1,9 @@
 /** The bike's shape, bone by bone. Each piece is written in the space of the bone that carries it. */
 import { Matrix4, Vector3 } from 'three';
+import { onPage, SHEET, type Page } from './decals.ts';
 import type { P3 } from './kit.ts';
 import { ModelKit, PART, type Finish } from './model-kit.ts';
+import { GRIP_AT, type BarShape, type GuardShape, type Tread } from './style.ts';
 
 export type Engine = 'two-stroke' | 'four-stroke' | 'electric';
 export const TYRE_SECTION = 0.05;
@@ -33,7 +35,8 @@ export function chainOffset(rearSpin: number): number {
 }
 
 /** Where each `PART` is bolted on, in the space of its bone. The first is the way the steering turns. */
-export function hingesOf(l: Layout): Vector3[] {
+export function hingesOf(l: Layout, bars: BarShape = 'stock'): Vector3[] {
+  const [gx, gy, gz] = GRIP_AT[bars];
   const at = (x: number, y: number, z: number) => new Vector3(x, y, z);
   const out = Object.keys(PART).map(() => at(0, 0, 0));
   out[0]!.copy(l.axis);
@@ -43,8 +46,8 @@ export function hingesOf(l: Layout): Vector3[] {
   out[PART.left]!.set(0.17, 0.8, 0.42);
   out[PART.right]!.set(-0.17, 0.8, 0.42);
   out[PART.tank]!.set(0, 0.89, 0.12);
-  out[PART.leverLeft]!.set(0.225, 0.158, -0.02);
-  out[PART.leverRight]!.set(-0.225, 0.158, -0.02);
+  out[PART.leverLeft]!.set(0.225 + gx, 0.158 + gy, -0.02 + gz);
+  out[PART.leverRight]!.set(-0.225 - gx, 0.158 + gy, -0.02 + gz);
   out[PART.chainRear]!.set(0, 0, -l.rearAxle.distanceTo(l.pivot));
   out[PART.chainFront]!.set(0, 0, 0.03);
   return out;
@@ -60,7 +63,8 @@ const F = {
   frame: { color: 0x8f959c, rough: 0.42, metal: 0.8 },
   steel: { color: 0xd3d7db, rough: 0.18, metal: 0.95 },
   cast: { color: 0x5b5f64, rough: 0.55, metal: 0.6 },
-  pipe: { color: 0xa39a8c, rough: 0.26, metal: 0.9 },
+  pipe: { color: 0xffffff, rough: 0.26, metal: 0.85, tint: 'pipe' },
+  can: { color: 0xffffff, rough: 0.34, metal: 0.8, tint: 'can' },
   gold: { color: 0xc9983a, rough: 0.28, metal: 0.85 },
   orange: { color: 0xff6a10, rough: 0.4 },
   brass: { color: 0xd0a24e, rough: 0.3, metal: 0.8 },
@@ -68,9 +72,19 @@ const F = {
   red: { color: 0xc4201c, rough: 0.45 },
   screen: { color: 0x0a1a24, rough: 0.08 },
   disc: { color: 0xa9adb2, rough: 0.3, metal: 0.9 },
+  // Painted as the rider has chosen.
+  bar: { color: 0xffffff, rough: 0.4, metal: 0.35, tint: 'bar' },
+  grip: { color: 0xffffff, rough: 0.85, tint: 'grip' },
+  gripRib: { color: 0xffffff, rough: 0.9, tint: 'gripRib' },
+  rim: { color: 0xffffff, rough: 0.36, metal: 0.4, tint: 'rim' },
+  hub: { color: 0xffffff, rough: 0.28, metal: 0.8, tint: 'hub' },
+  spokes: { color: 0xffffff, rough: 0.25, metal: 0.7, tint: 'spokes' },
+  seat: { color: 0xffffff, rough: 0.8, tint: 'seat' },
+  guard: { color: 0xffffff, rough: 0.36, tint: 'guard' },
+  chain: { color: 0xffffff, rough: 0.4, metal: 0.65, tint: 'chain' },
 } as const satisfies Record<string, Finish>;
 
-function wheel(k: ModelKit, radius: number, rear: boolean, fine: boolean): void {
+function wheel(k: ModelKit, radius: number, rear: boolean, tread: Tread, fine: boolean): void {
   const t = TYRE_SECTION, w = rear ? 0.062 : 0.044, seg = fine ? 44 : 22;
   const carcass = radius - 0.014, hoop = radius - t;
   k.use(F.rubber).dirt(rear ? 'rearWheel' : 'frontWheel', 1);
@@ -80,7 +94,8 @@ function wheel(k: ModelKit, radius: number, rear: boolean, fine: boolean): void 
     const a = -2.35 + (4.7 * i) / 10;
     round.push([Math.sin(a) * w, hoop - 0.006 + Math.cos(a) * (carcass - hoop + 0.006)]);
   }
-  k.turned(round, seg);
+  // Its edges fold in behind the rim, or one could look into it.
+  k.turned([[-w * 0.56, hoop - 0.016], ...round, [w * 0.56, hoop - 0.016]], seg);
   const sets = fine ? (rear ? 38 : 42) : 20;
   const m = new Matrix4(), tilt = new Matrix4();
   const knob = (a: number, x: number, lean: number, size: P3, r: number) => {
@@ -89,33 +104,79 @@ function wheel(k: ModelKit, radius: number, rear: boolean, fine: boolean): void 
     const c = new Vector3(Math.sin(lean) * r + x, hoop + Math.cos(lean) * r - size[1] / 2, 0).applyMatrix4(tilt.makeRotationX(a));
     k.add(knobShape(size), m.setPosition(c));
   };
-  for (let i = 0; i < sets; i++) {
-    const a = (i / sets) * Math.PI * 2, half = Math.PI / sets;
-    const deep = rear ? 0.03 : 0.022, long = (Math.PI * 2 * radius) / sets;
-    if (!fine) {
-      knob(a, 0, 0, [w * 1.7, 0.03, long * 0.5], t - 0.001);
-      continue;
+  if (tread === 'knobs' || !fine && tread === 'blocks')
+    for (let i = 0; i < sets; i++) {
+      const a = (i / sets) * Math.PI * 2, half = Math.PI / sets;
+      const deep = rear ? 0.03 : 0.022, long = (Math.PI * 2 * radius) / sets;
+      if (!fine) {
+        knob(a, 0, 0, [w * 1.7, 0.03, long * 0.5], t - 0.001);
+        continue;
+      }
+      // Middle row in twos and threes, shoulders and side knobs set back between them.
+      if (i % 2) knob(a, 0, 0, [w * 0.72, 0.022, deep], t - 0.0005);
+      else for (const s of [-1, 1]) knob(a, 0, s * 0.3, [w * 0.4, 0.022, deep], t);
+      for (const s of [-1, 1]) knob(a + half, 0, s * 0.72, [w * 0.34, 0.02, deep * 1.05], t + 0.002);
+      for (const s of [-1, 1]) knob(a + (i % 2) * half, 0, s * 1.16, [w * 0.26, 0.018, deep * 1.1], w + (rear ? -0.003 : 0.003));
     }
-    // Middle row in twos and threes, shoulders and side knobs set back between them.
-    if (i % 2) knob(a, 0, 0, [w * 0.72, 0.022, deep], t - 0.0005);
-    else for (const s of [-1, 1]) knob(a, 0, s * 0.3, [w * 0.4, 0.022, deep], t);
-    for (const s of [-1, 1]) knob(a + half, 0, s * 0.72, [w * 0.34, 0.02, deep * 1.05], t + 0.002);
-    for (const s of [-1, 1]) knob(a + (i % 2) * half, 0, s * 1.16, [w * 0.26, 0.018, deep * 1.1], w + (rear ? -0.003 : 0.003));
+  else if (tread === 'paddle' && rear) {
+    // Tall scoops right across, with bare rubber between them.
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      knob(a, 0, 0, [w * 0.9, 0.034, 0.013], t - 0.0008);
+      for (const s of [-1, 1]) knob(a - 0.02, 0, s * 0.62, [w * 0.62, 0.03, 0.013], t);
+      for (const s of [-1, 1]) knob(a - 0.04, 0, s * 1.12, [w * 0.4, 0.024, 0.013], w - 0.003);
+    }
+  } else if (tread === 'paddle') {
+    // Its partner in front steers with ribs that run round.
+    for (const [lean, wide] of [[0, 0.5], [0.72, 0.26], [-0.72, 0.26]] as const) {
+      const out = Math.cos(lean) * t + hoop, x = Math.sin(lean) * t, h = (w * wide) / 2;
+      k.turned([[x - h, out - 0.02], [x - h * 0.8, out - (lean < 0 ? 0.006 : 0.0012)], [x + h * 0.8, out - (lean > 0 ? 0.006 : 0.0012)], [x + h, out - 0.02]], seg);
+    }
+  } else {
+    // Big flat blocks, close together.
+    const n = rear ? 30 : 32;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, half = Math.PI / n, long = (Math.PI * 2 * radius) / n;
+      for (const s of [-1, 1]) {
+        knob(a, 0, s * 0.27, [w * 0.52, 0.022, long * 0.8], t);
+        knob(a + half, 0, s * 0.78, [w * 0.46, 0.022, long * 0.74], t + 0.001);
+        knob(a + half, 0, s * 1.2, [w * 0.26, 0.018, long * 0.74], w + (rear ? -0.003 : 0.003));
+      }
+    }
   }
+  // What is printed on its sides: three strips round each, a hair above the rubber. Bare ones do not show.
+  const strip = fine ? 14 : 7;
+  for (const s of [-1, 1])
+    for (let third = 0; third < 3; third++) {
+      const point = (i: number, j: number): P3 => {
+        const a = ((third + i / strip) / 3) * Math.PI * 2, b = 1.5 + 0.62 * (j / 3);
+        const r = hoop - 0.006 + Math.cos(b) * (carcass - hoop + 0.006);
+        return [s * (Math.sin(b) * w + 0.0012), Math.cos(a) * r, Math.sin(a) * r];
+      };
+      // Which third a point is in cannot be told from the point where two meet, so it is counted.
+      let n = 0;
+      k.print(() => {
+        const i = n % (strip + 1), j = Math.floor(n / (strip + 1));
+        n++;
+        return onPage(SHEET.strip, s > 0 ? 1 - i / strip : i / strip, 1 - j / 3);
+      }).sheet(strip, 3, point, false, new Vector3(s, 0, 0));
+    }
+  k.print(null);
   // Rim, spokes and hub.
   const rim = radius - (rear ? 0.082 : 0.074);
-  k.use(rear ? F.black : F.black).dirt(rear ? 'rearWheel' : 'frontWheel', 0.75);
+  k.use(F.rim).dirt(rear ? 'rearWheel' : 'frontWheel', 0.75);
   const rw = w * 0.62;
-  k.turned([[-rw, rim + 0.012], [-rw, rim - 0.004], [-rw * 0.6, rim - 0.014], [rw * 0.6, rim - 0.014], [rw, rim - 0.004], [rw, rim + 0.012]], seg);
+  // All the way round, as it is seen from the hub too.
+  k.turned([[-rw, rim + 0.014], [-rw * 0.4, rim + 0.014], [0, rim + 0.014], [rw * 0.4, rim + 0.014], [rw, rim + 0.014], [rw, rim - 0.006], [rw * 0.62, rim - 0.021], [-rw * 0.62, rim - 0.021], [-rw, rim - 0.006], [-rw, rim + 0.014]], seg);
   const hub = rear ? 0.045 : 0.032, wide = rear ? 0.055 : 0.05;
-  k.use(F.steel).dirt(rear ? 'rearWheel' : 'frontWheel', 0.6);
+  k.use(F.spokes).dirt(rear ? 'rearWheel' : 'frontWheel', 0.6);
   const spokes = fine ? 32 : 12;
   for (let i = 0; i < spokes; i++) {
     const a = (i / spokes) * Math.PI * 2, side = i % 2 ? 1 : -1, swing = (i % 4 < 2 ? 1 : -1) * 0.42;
     k.bar([side * wide * 0.75, Math.cos(a - swing) * hub, Math.sin(a - swing) * hub],
-      [side * rw * 0.2, Math.cos(a) * (rim - 0.012), Math.sin(a) * (rim - 0.012)], fine ? 0.0024 : 0.004, undefined, fine ? 4 : 3, true);
+      [side * rw * 0.2, Math.cos(a) * (rim - 0.02), Math.sin(a) * (rim - 0.02)], fine ? 0.0024 : 0.004, undefined, fine ? 4 : 3, true);
   }
-  k.use(F.gold).turned([[-wide, 0.012], [-wide, hub + 0.008], [-wide * 0.72, hub + 0.008], [-wide * 0.5, hub - 0.012], [wide * 0.5, hub - 0.012],
+  k.use(F.hub).turned([[-wide, 0.012], [-wide, hub + 0.008], [-wide * 0.72, hub + 0.008], [-wide * 0.5, hub - 0.012], [wide * 0.5, hub - 0.012],
     [wide * 0.72, hub + 0.008], [wide, hub + 0.008], [wide, 0.012]], fine ? 18 : 8);
   // Disc: on the left in front, on the right behind.
   const x = (rear ? -1 : 1) * (wide + 0.012), r = rear ? 0.115 : 0.132;
@@ -134,7 +195,7 @@ function wheel(k: ModelKit, radius: number, rear: boolean, fine: boolean): void 
   } else k.bar([x - 0.002, 0, 0], [x + 0.002, 0, 0], r, r, 14);
   if (rear) {
     // Sprocket on the left.
-    k.use(F.gold);
+    k.use(F.hub);
     const teeth = fine ? 48 : 16;
     for (const s of [-1, 1])
       k.sheet(teeth, 1, (i, j) => {
@@ -267,7 +328,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
   if (big) {
     // Slim header round the right side, and a fat silencer.
     k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.7, 0.2], [-0.03, 0.68, 0.3], [-0.1, 0.6, 0.31], [-0.135, 0.58, 0.18], [-0.125, 0.66, -0.02], [-0.12, 0.76, -0.2], [-0.13, 0.82, -0.36]], 0.021, fine ? 10 : 6, fine ? 6 : 3);
-    k.dirt('rear', 0.5).use(F.alloy).pipe([[-0.135, 0.82, -0.36], [-0.14, 0.84, -0.42], [-0.142, 0.87, -0.7], [-0.142, 0.875, -0.74]], (t) => (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.052), fine ? 14 : 8, 6);
+    k.dirt('rear', 0.5).use(F.can).pipe([[-0.135, 0.82, -0.36], [-0.14, 0.84, -0.42], [-0.142, 0.87, -0.7], [-0.142, 0.875, -0.74]], (t) => (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.052), fine ? 14 : 8, 6);
     k.use(F.black).bar([-0.142, 0.876, -0.735], [-0.142, 0.882, -0.79], 0.036, 0.026, fine ? 12 : 8);
     if (fine) {
       // Heat shield, the clamp that holds it, rivets and the mouth.
@@ -281,7 +342,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     // The two-stroke's swollen chamber sweeps out in front and back along the right side.
     k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.64, 0.17], [-0.02, 0.6, 0.27], [-0.07, 0.48, 0.32], [-0.125, 0.45, 0.22], [-0.135, 0.56, 0.08], [-0.12, 0.7, -0.06], [-0.12, 0.79, -0.24], [-0.125, 0.82, -0.38]],
       (t) => 0.02 + 0.046 * bump(0.08, 0.36, t) * (1 - bump(0.52, 0.86, t)), fine ? 14 : 7, fine ? 6 : 3);
-    k.dirt('rear', 0.5).use(F.alloy).pipe([[-0.125, 0.82, -0.36], [-0.13, 0.83, -0.41], [-0.135, 0.865, -0.64], [-0.135, 0.868, -0.67]], (t) => (t < 0.12 ? 0.018 : t > 0.94 ? 0.02 : 0.034), fine ? 12 : 7, 6);
+    k.dirt('rear', 0.5).use(F.can).pipe([[-0.125, 0.82, -0.36], [-0.13, 0.83, -0.41], [-0.135, 0.865, -0.64], [-0.135, 0.868, -0.67]], (t) => (t < 0.12 ? 0.018 : t > 0.94 ? 0.02 : 0.034), fine ? 12 : 7, 6);
     k.use(F.black).bar([-0.135, 0.868, -0.665], [-0.135, 0.874, -0.72], 0.017, 0.014, 8);
     if (fine) {
       // Springs that hold the chamber to the barrel, brackets, and the bands of the silencer.
@@ -295,9 +356,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
   k.use(F.matt).dirt('under', 0.5).pipe([[0, 0.66, -0.0], [0, 0.69, -0.09], [0, 0.74, -0.2]], 0.032, 8, 3);
 }
 
-/** Pages of the printed sheet, as [u0, v0, u1, v1]. */
-export const SHEET = { plate: [0, 0.5, 0.5, 1], shroud: [0, 0, 0.5, 0.5], back: [0.5, 0.25, 1, 1] } as const;
-
+/** All of it but what can be chosen: the bar, its guards and the wheels have builders of their own. */
 export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean): void {
   const n = fine ? 14 : 8;
   const { head } = l;
@@ -345,25 +404,28 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     k.use(F.black).bar([0, 0.955, 0.235], [0, 0.978, 0.24], 0.028, 0.026, n);
     if (fine) k.use(F.hose).pipe([[0, 0.978, 0.24], [0, 1.02, 0.27], [0, 1.03, 0.33], [0.01, 0.98, 0.37]], 0.004, 5, 4);
   }
-  k.use({ color: 0x1b1c1f, rough: 0.8 }).dirt('rear', 0.35).loft([
+  // Printed as seen from above, the front to the right, and on down its sides.
+  k.use(F.seat).dirt('rear', 0.35).print((p) => {
+    const down = Math.max(0, 0.962 - p.y) * 0.8, across = 0.5 + (p.x + Math.sign(p.x) * down) / 0.26;
+    return onPage(SHEET.seat, (p.z + 0.66) / 0.86, across);
+  }).loft([
     { at: [0, 0.95, 0.2], w: 0.035, d: 0.014, square: 2.6 }, { at: [0, 0.952, 0.14], w: 0.062, d: 0.026, square: 2.8 },
     { at: [0, 0.938, 0.0], w: 0.074, d: 0.034, square: 3 }, { at: [0, 0.926, -0.18], w: 0.085, d: 0.036, square: 3 },
     { at: [0, 0.932, -0.38], w: 0.092, d: 0.036, square: 3 }, { at: [0, 0.955, -0.58], w: 0.076, d: 0.03, square: 3 }, { at: [0, 0.968, -0.66], w: 0.05, d: 0.016, square: 3 },
-  ], fine ? 18 : 10, 'z');
-  if (fine) for (let i = 0; i < 7; i++) k.use(F.trim).box([0.15 + 0.004 * i, 0.004, 0.008], [0, 0.9725 - 0.0025 * i + (i > 4 ? 0.004 * (i - 4) : 0), -0.04 - i * 0.07], [0.02, 0, 0]);
+  ], fine ? 18 : 10, 'z').print(null);
 
   // Plastics.
   // Read from outside, forward is to the left on the left side and to the right on the other.
-  const page = ([u0, v0, u1, v1]: readonly number[], z0: number, z1: number, y0: number, y1: number) => (p: Vector3): [number, number] => {
+  const page = (left: Page, right: Page, z0: number, z1: number, y0: number, y1: number) => (p: Vector3): [number, number] => {
     const t = (p.z - z0) / (z1 - z0);
-    return [lerp(u0! + 0.004, u1! - 0.004, Math.min(1, Math.max(0, p.x > 0 ? 1 - t : t))), lerp(v0! + 0.004, v1! - 0.004, Math.min(1, Math.max(0, (p.y - y0) / (y1 - y0))))];
+    return p.x > 0 ? onPage(left, 1 - t, (p.y - y0) / (y1 - y0)) : onPage(right, t, (p.y - y0) / (y1 - y0));
   };
   const electric = engine === 'electric';
   /** The two sides are separate pieces: each has its own marks. */
   const both = (outline: readonly (readonly [number, number])[], out: number, thick?: number) => {
     for (const s of [1, -1]) k.part(s > 0 ? 'left' : 'right').panel(outline, (z, y) => flank(z, y) + out, thick, [s]);
   };
-  k.use(F.plastic).dirt('front', (p) => 0.35 + 0.5 * bump(0.85, 0.6, p.y)).print(page(SHEET.shroud, -0.1, 0.46, 0.56, 1));
+  k.use(F.plastic).dirt('front', (p) => 0.35 + 0.5 * bump(0.85, 0.6, p.y)).print(page(SHEET.shroudLeft, SHEET.shroudRight, -0.1, 0.46, 0.56, 1));
   // Swept wings round the radiators, or one smooth fairing down over the battery.
   both(electric
     ? [[0.46, 0.94], [0.44, 0.8], [0.37, 0.64], [0.3, 0.555], [0.16, 0.56], [0.06, 0.66], [-0.03, 0.8], [-0.09, 0.9], [0.06, 0.93], [0.2, 0.965], [0.36, 0.975]]
@@ -386,7 +448,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   }
   k.use(F.trim).dirt('rear', (p) => 0.4 + 0.5 * bump(0.9, 0.7, p.y));
   // Number side plates.
-  k.print(page(SHEET.plate, -0.6, -0.1, 0.55, 1.0));
+  k.print(page(SHEET.side, SHEET.side, -0.6, -0.1, 0.55, 1.0));
   both([[-0.08, 0.89], [-0.1, 0.78], [-0.24, 0.66], [-0.42, 0.7], [-0.55, 0.86], [-0.6, 0.93], [-0.36, 0.905]], 0.008);
   k.print(null);
   if (fine) {
@@ -420,41 +482,9 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     k.use(F.gold).bar(along(s * 0.1, 0.075), along(s * 0.1, 0.09), 0.024, undefined, n);
     k.use(F.alloy).dirt('front', 0.2).bar(along(s * 0.035, 0.05), [s * 0.035, 0.115, 0.018], 0.014, undefined, 8);
   }
-  k.part('bars');
-  const bend: P3[] = [[-0.4, 0.142, -0.062], [-0.24, 0.158, -0.035], [-0.13, 0.15, 0.012], [-0.06, 0.12, 0.022], [0.06, 0.12, 0.022], [0.13, 0.15, 0.012], [0.24, 0.158, -0.035], [0.4, 0.142, -0.062]];
-  k.use(F.black).pipe(bend, 0.0135, fine ? 10 : 6, 4);
-  k.use(F.plastic).loft([{ at: [0, 0.128, 0.02], w: 0.055, d: 0.024, square: 4 }, { at: [0, 0.185, 0.02], w: 0.075, d: 0.022, square: 4 }], 12);
-  for (const s of [-1, 1]) {
-    k.use(F.matt).bar([s * 0.265, 0.156, -0.04], [s * 0.4, 0.142, -0.063], 0.018, 0.017, n);
-    k.bar([s * 0.262, 0.1565, -0.039], [s * 0.27, 0.156, -0.04], 0.027, undefined, n);
-    k.part(s > 0 ? 'leverLeft' : 'leverRight').use(F.alloy).pipe([[s * 0.225, 0.158, -0.02], [s * 0.26, 0.152, 0.022], [s * 0.385, 0.134, 0.0]], (t) => 0.0065 + 0.0035 * bump(0.94, 1, t), fine ? 7 : 6, 4);
-    k.part('bars').use(F.black).box([0.035, 0.03, 0.035], [s * 0.225, 0.16, -0.022]);
-    if (fine) {
-      k.use(F.steel).bar([s * 0.232, 0.146, -0.004], [s * 0.232, 0.176, -0.004], 0.0055, undefined, 6);
-      // Ribs of the grip, the brake's little tank, a clutch's cable screw, the throttle's housing and a stop button.
-      for (let i = 0; i < 6; i++) k.use(F.rubber).bar([s * (0.288 + i * 0.018), 0.1532 - i * 0.0018, -0.0438 - i * 0.003], [s * (0.293 + i * 0.018), 0.1528 - i * 0.0018, -0.0446 - i * 0.003], 0.0196, undefined, 10);
-      if (s < 0 || electric) k.use(F.matt).box([0.045, 0.026, 0.036], [s * 0.19, 0.182, -0.004]).use(F.black).box([0.047, 0.006, 0.038], [s * 0.19, 0.198, -0.004]);
-      else k.use(F.brass).bar([0.205, 0.158, 0.004], [0.18, 0.156, 0.02], 0.006, undefined, 8);
-      if (s < 0) k.use(F.black).bar([-0.245, 0.158, -0.036], [-0.268, 0.1562, -0.0395], 0.024, undefined, 12);
-      else k.use(F.black).box([0.022, 0.026, 0.026], [0.165, 0.163, -0.008]).use(F.red).bar([0.165, 0.17, -0.02], [0.165, 0.172, -0.026], 0.006, undefined, 8);
-    }
-    // Hand guards.
-    k.part(s > 0 ? 'guardLeft' : 'guardRight').use(F.plastic).dirt('front', 0.6).sheet(6, 3, (i, j) => {
-      const t = i / 6;
-      return [s * (0.21 + 0.21 * t), 0.115 + 0.062 * (j / 3) + 0.02 * Math.sin(t * Math.PI), 0.03 + 0.045 * Math.sin((0.15 + t * 0.8) * Math.PI)];
-    }, false, new Vector3(0, 0, 1));
-    k.sheet(6, 3, (i, j) => {
-      const t = i / 6;
-      return [s * (0.21 + 0.21 * t), 0.115 + 0.062 * (j / 3) + 0.02 * Math.sin(t * Math.PI), 0.026 + 0.045 * Math.sin((0.15 + t * 0.8) * Math.PI)];
-    }, false, new Vector3(0, 0, -1));
-    k.part('bars').dirt('front', 0.2);
-  }
-  if (electric && fine) k.use(F.black).box([0.085, 0.014, 0.05], [0, 0.205, 0.0], [0.5, 0, 0]).use(F.screen).box([0.074, 0.004, 0.04], [0, 0.2125, -0.004], [0.5, 0, 0]);
-  k.part('none');
-  k.use(F.matt).pipe([[-0.2, 0.158, -0.01], [-0.1, 0.13, 0.09], [-0.05, 0.0, 0.1]], 0.005, 5, 4).pipe([[0.2, 0.158, -0.01], [0.12, 0.14, 0.09], [0.06, -0.05, 0.09]], 0.005, 5, 4);
   // Number plate.
   k.part('plate');
-  k.use(F.trim).dirt('front', 0.6).print((p) => [lerp(0.02, 0.48, (0.115 + p.x) / 0.23), lerp(0.52, 0.98, (p.y + 0.1) / 0.24)]);
+  k.use(F.trim).dirt('front', 0.6).print((p) => onPage(SHEET.plate, 0.04 + 0.92 * ((0.115 + p.x) / 0.23), 0.04 + 0.92 * ((p.y + 0.1) / 0.24)));
   const plate = (i: number, j: number, back: number): P3 => {
     const v = j / 4, w = 0.115 * (0.72 + 0.5 * Math.sin((0.2 + v * 0.62) * Math.PI)) * 0.86, s = i / 6 * 2 - 1;
     return [s * w, -0.1 + 0.24 * v, 0.125 - 0.05 * v - 0.028 * s * s - back];
@@ -517,7 +547,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   if (fine) {
     const run = Math.floor(long / CHAIN.pair), slope = (CHAIN.rear - CHAIN.front) / (long + 0.03);
     const one = (at: P3, turn: number, outer: boolean) => {
-      k.use(outer ? F.cast : F.steel);
+      k.use(outer ? F.chain : F.steel);
       for (const s of [-1, 1]) k.box([0.0022, 0.0125, link * (outer ? 1.32 : 1.12)], [X + s * (outer ? 0.0072 : 0.0045), at[1], at[2]], [turn, 0, 0]);
       if (outer) k.box([0.0165, 0.0062, 0.0062], at, [turn, 0, 0]);
     };
@@ -540,12 +570,14 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       one([0, Math.cos(a) * CHAIN.front, 0.03 + Math.sin(a) * CHAIN.front], -a, i % 2 === 0);
     }
     k.part('none').use(F.cast).turned([[X - 0.004, 0.012], [X - 0.004, CHAIN.front - 0.003], [X + 0.004, CHAIN.front - 0.003], [X + 0.004, 0.012]], 16, [0, 0, 0.03]);
-  } else
+  } else {
+    k.use(F.chain);
     for (const s of [1, -1])
       for (let i = 0; i < 6; i++) {
         const t = (i + 0.5) / 6;
         k.box([i % 2 ? 0.014 : 0.009, 0.011, (long / 6) * 0.8], [X, s * lerp(CHAIN.front, CHAIN.rear, t), 0.03 - (long + 0.03) * t], [s * 0.115, 0, 0]);
       }
+  }
   k.use(F.matt).box([0.03, 0.02, 0.2], [0.082, 0.052, -0.07], [0.12, 0, 0]).box([0.03, 0.06, 0.08], [0.075, -0.085, -long * 0.66]);
 
   // ---- Shock: from its lower eye along +Y, one unit long, stretched to fit ----
@@ -561,9 +593,81 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   }
   if (fine) k.pipe(coil, 0.0065 / Math.sqrt(rest), 5, 1);
   else k.bar([0, 0.14, 0], [0, 0.82, 0], 0.04, undefined, 8);
+}
 
-  k.on(BONE.frontWheel);
-  wheel(k, l.frontAxle.y, false, fine);
+/** The bar and all that is clamped to it, but for the hand guards, in the space of the steering. */
+export function buildBars(k: ModelKit, shape: BarShape, electric: boolean, fine: boolean): void {
+  const n = fine ? 14 : 8, [gx, gy, gz] = GRIP_AT[shape];
+  /** A place near the left grip, or its mirror image: it goes where the grip goes. */
+  const g = (x: number, y: number, z: number): P3 => [x + Math.sign(x) * gx, y + gy, z + gz];
+  k.on(BONE.steering).dirt('front', 0.2).part('bars');
+  // From the grip in to the clamp. All but the stock one run straight on past the levers, then turn down.
+  const half: P3[] = [g(0.4, 0.142, -0.062), g(0.24, 0.158, -0.035)];
+  const middle: P3 = shape === 'low' ? [0.12, 0.124, 0.012] : shape === 'high' ? [0.128, 0.176, 0.006] : shape === 'wide' ? [0.142, 0.158, 0.006] : [0.13, 0.15, 0.012];
+  if (shape !== 'stock') half.push(g(0.168, 0.1565, -0.006));
+  half.push(middle, [0.06, 0.12, 0.022]);
+  const thick = shape === 'fat' ? (t: number) => 0.0135 + 0.0055 * bump(0.16, 0.4, t < 0.5 ? t : 1 - t) : 0.0135;
+  k.use(F.bar).pipe([...half.map(([x, y, z]): P3 => [-x, y, z]), ...half.reverse()], thick, fine ? 10 : 6, 4);
+  if (shape === 'stock') k.use(F.plastic).loft([{ at: [0, 0.128, 0.02], w: 0.055, d: 0.024, square: 4 }, { at: [0, 0.185, 0.02], w: 0.075, d: 0.022, square: 4 }], 12);
+  else if (shape === 'low' || shape === 'fat') k.use(F.trim).loft([{ at: [0, 0.13, 0.02], w: 0.052, d: 0.03, square: 4 }, { at: [0, 0.152, 0.018], w: 0.05, d: 0.026, square: 4 }], 12);
+  else {
+    // A brace from side to side, with its pad; the rider can read what is on it, and its front is plain.
+    const [x, y, z] = middle, r = shape === 'wide' ? 0.03 : 0.02, reach = shape === 'wide' ? 0.088 : 0.062;
+    k.use(F.bar).bar([-x, y, z], [x, y, z], 0.0075, undefined, 8);
+    for (const s of [-1, 1]) k.use(F.alloy).bar([s * (x - 0.012), y, z], [s * (x + 0.006), y, z], 0.017, undefined, n);
+    k.use(F.plastic).print((p) => onPage(SHEET.pad, 0.5 - p.x / (2 * reach) * 0.98, p.z > z + 0.001 ? 0.98 : 0.5 + (p.y - y) / (2 * r) * 0.98)).bar([-reach, y, z], [reach, y, z], r, undefined, fine ? 16 : 8).print(null);
+  }
+  for (const s of [-1, 1]) {
+    k.use(F.grip).bar(g(s * 0.265, 0.156, -0.04), g(s * 0.4, 0.142, -0.063), 0.018, 0.017, n);
+    k.bar(g(s * 0.262, 0.1565, -0.039), g(s * 0.27, 0.156, -0.04), 0.027, undefined, n);
+    k.part(s > 0 ? 'leverLeft' : 'leverRight').use(F.alloy).pipe([g(s * 0.225, 0.158, -0.02), g(s * 0.26, 0.152, 0.022), g(s * 0.385, 0.134, 0)], (t) => 0.0065 + 0.0035 * bump(0.94, 1, t), fine ? 7 : 6, 4);
+    k.part('bars').use(F.black).box([0.035, 0.03, 0.035], g(s * 0.225, 0.16, -0.022));
+    if (!fine) continue;
+    k.use(F.steel).bar(g(s * 0.232, 0.146, -0.004), g(s * 0.232, 0.176, -0.004), 0.0055, undefined, 6);
+    // Ribs of the grip, the brake's little tank, a clutch's cable screw, the throttle's housing and a stop button.
+    for (let i = 0; i < 6; i++) k.use(F.gripRib).bar(g(s * (0.288 + i * 0.018), 0.1532 - i * 0.0018, -0.0438 - i * 0.003), g(s * (0.293 + i * 0.018), 0.1528 - i * 0.0018, -0.0446 - i * 0.003), 0.0196, undefined, 10);
+    if (s < 0 || electric) k.use(F.matt).box([0.045, 0.026, 0.036], g(s * 0.19, 0.182, -0.004)).use(F.black).box([0.047, 0.006, 0.038], g(s * 0.19, 0.198, -0.004));
+    else k.use(F.brass).bar(g(0.205, 0.158, 0.004), g(0.18, 0.156, 0.02), 0.006, undefined, 8);
+    if (s < 0) k.use(F.black).bar(g(-0.245, 0.158, -0.036), g(-0.268, 0.1562, -0.0395), 0.024, undefined, 12);
+    else k.use(F.black).box([0.022, 0.026, 0.026], g(0.165, 0.163, -0.008)).use(F.red).bar(g(0.165, 0.17, -0.02), g(0.165, 0.172, -0.026), 0.006, undefined, 8);
+  }
+  if (electric && fine) {
+    // The display sits on whatever is in the middle.
+    const up = shape === 'stock' ? 0 : shape === 'high' ? 0.008 : shape === 'wide' ? 0.002 : -0.034;
+    k.use(F.black).box([0.085, 0.014, 0.05], [0, 0.205 + up, 0], [0.5, 0, 0]).use(F.screen).box([0.074, 0.004, 0.04], [0, 0.2125 + up, -0.004], [0.5, 0, 0]);
+  }
+  k.part('none').dirt('front', 0.2);
+  k.use(F.matt).pipe([g(-0.2, 0.158, -0.01), [-0.1, 0.13, 0.09], [-0.05, 0.0, 0.1]], 0.005, 5, 4).pipe([g(0.2, 0.158, -0.01), [0.12, 0.14, 0.09], [0.06, -0.05, 0.09]], 0.005, 5, 4);
+}
+
+/** Hand guards: open shields, or closed ones braced to the ends of the bar. */
+export function buildGuards(k: ModelKit, guards: GuardShape, shape: BarShape, fine: boolean): void {
+  if (guards === 'none') return;
+  const [gx, gy, gz] = GRIP_AT[shape], full = guards === 'full';
+  const across = fine ? 10 : 6;
+  k.on(BONE.steering);
+  for (const s of [-1, 1]) {
+    k.part(s > 0 ? 'guardLeft' : 'guardRight').use(F.guard).dirt('front', 0.6);
+    for (const [back, dir] of [[0, 1], [0.004, -1]] as const)
+      k.sheet(full ? across : 6, 3, (i, j) => {
+        const t = i / (full ? across : 6), v = j / 3;
+        if (full) {
+          // Taller in the middle, and round to the end of the grip.
+          const low = 0.108 - 0.012 * Math.sin(t * Math.PI), high = 0.168 + 0.034 * Math.sin((0.12 + 0.88 * t) * Math.PI);
+          return [s * (0.2 + 0.232 * t + gx), lerp(low, high, v) + gy, 0.03 - back + 0.05 * Math.sin((0.2 + t * 0.66) * Math.PI) - 0.03 * bump(0.72, 1, t) - 0.012 * v + gz];
+        }
+        return [s * (0.21 + 0.21 * t + gx), 0.115 + 0.062 * v + 0.02 * Math.sin(t * Math.PI) + gy, 0.03 - back + 0.045 * Math.sin((0.15 + t * 0.8) * Math.PI) + gz];
+      }, false, new Vector3(0, 0, dir));
+    if (!full) continue;
+    k.use(F.alloy).pipe([[s * (0.195 + gx), 0.156 + gy, -0.012 + gz], [s * (0.225 + gx), 0.146 + gy, 0.05 + gz], [s * (0.32 + gx), 0.138 + gy, 0.056 + gz], [s * (0.402 + gx), 0.138 + gy, 0.018 + gz], [s * (0.424 + gx), 0.1395 + gy, -0.066 + gz]], 0.0085, fine ? 8 : 5, 4);
+    k.bar([s * (0.398 + gx), 0.1422 + gy, -0.0625 + gz], [s * (0.431 + gx), 0.1385 + gy, -0.068 + gz], 0.0165, undefined, 10);
+  }
+}
+
+/** Both wheels with their tires. */
+export function buildWheels(k: ModelKit, front: number, rear: number, tread: Tread, fine: boolean): void {
+  k.on(BONE.frontWheel).part('none');
+  wheel(k, front, false, tread, fine);
   k.on(BONE.rearWheel);
-  wheel(k, l.rearAxle.y, true, fine);
+  wheel(k, rear, true, tread, fine);
 }

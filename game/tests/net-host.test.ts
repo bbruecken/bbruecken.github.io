@@ -69,6 +69,22 @@ describe.skipIf(!python)('host.py', () => {
     expect(me!.bike).toMatch(/^bike-/);
   });
 
+  it('passes on how a bike looks, unless it cannot be a look', async () => {
+    const a = await joinRoom('A', { look: '1.b2.w5.r27' }), b = await joinRoom('B');
+    const seen = (id: number) => a.room!.players.find((p) => p.id === id)?.look;
+    await until(() => a.room!.players.length === 2);
+    expect([seen(a.id), seen(b.id)]).toEqual(['1.b2.w5.r27', '']);
+    for (const look of ['x'.repeat(81), 7, null, ['1.b1'], '1 <b>', '1.b1\n']) b.send({ t: 'profile', look });
+    b.send({ t: 'profile', look: '1.b3' });
+    await until(() => seen(b.id) !== '');
+    expect(seen(b.id)).toBe('1.b3');
+    b.send({ t: 'profile', bike: 'bike-gas-250' });
+    await until(() => a.room!.players.some((p) => p.bike === 'bike-gas-250'));
+    expect(seen(b.id)).toBe('1.b3');
+    b.send({ t: 'profile', look: '' });
+    await until(() => seen(b.id) === '');
+  });
+
   it('runs a race: ready, countdown, finishes, results, again', async () => {
     const a = await joinRoom('A');
     const b = await joinRoom('B');

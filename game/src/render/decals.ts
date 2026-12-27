@@ -1,6 +1,8 @@
-/** Printed graphics for one rider: number plate, shroud stripes and the back of the jersey, on one small sheet. */
+/** Printed graphics for one rider: number plates, stickers, seat cover, tire walls and the back of the jersey, on one small sheet. */
 import { CanvasTexture, SRGBColorSpace, type Texture } from 'three';
 import { solidTexture } from './shade.ts';
+import { paintPad, paintSeat, paintSide, paintSticker, paintWall } from './stickers.ts';
+import { STOCK, type Style } from './style.ts';
 
 export interface Livery {
   /** 0xRRGGBB each. */
@@ -12,17 +14,33 @@ export interface Livery {
   name: string;
   /** Ground of the number plate, if not white. */
   plate?: number;
+  /** What of the bike is not stock. */
+  style?: Partial<Style>;
 }
 
-const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
-const bright = (hex: number) => 0.3 * ((hex >> 16) & 255) + 0.59 * ((hex >> 8) & 255) + 0.11 * (hex & 255) > 140;
+const WIDE = 1024, HIGH = 768;
+/** Part of the sheet: left, top, width and height in its pixels. */
+export type Page = readonly [x: number, y: number, w: number, h: number];
+export const SHEET = {
+  plate: [0, 0, 256, 256], side: [0, 256, 256, 256], jersey: [256, 0, 256, 512], seat: [0, 512, 512, 160], pad: [0, 672, 256, 64],
+  shroudLeft: [512, 0, 512, 360], shroudRight: [512, 360, 512, 360], strip: [512, 720, 512, 48],
+} as const satisfies Record<string, Page>;
+/** A place on a page as the texture has it; `u` to the right and `v` up, 0 to 1. Kept off its edges, or the next page would show. */
+export function onPage([x, y, w, h]: Page, u: number, v: number): [number, number] {
+  const px = Math.min(w - 1.5, Math.max(1.5, u * w)), py = Math.min(h - 1.5, Math.max(1.5, (1 - v) * h));
+  return [(x + px) / WIDE, 1 - (y + py) / HIGH];
+}
+
+export const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
+export const bright = (hex: number) => 0.3 * ((hex >> 16) & 255) + 0.59 * ((hex >> 8) & 255) + 0.11 * (hex & 255) > 140;
 
 export function decalSheet(l: Livery): Texture {
   // Tests build bikes without a page to draw on.
   if (typeof document === 'undefined') return solidTexture(0, 0, 0, 0);
-  const S = 512, H = S / 2;
+  const S = 512, H = S / 2, style = { ...STOCK, ...l.style };
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = S;
+  canvas.width = WIDE;
+  canvas.height = HIGH;
   const c = canvas.getContext('2d')!;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -47,25 +65,31 @@ export function decalSheet(l: Livery): Texture {
   c.fillRect(0, H - 22, H, 22);
   text(number, H / 2, H / 2 + 8, 128, 170, l.plate === undefined || bright(l.plate) ? '#121315' : '#ffffff');
 
-  // Shroud, bottom left: slashes that follow the bodywork, the rest clear.
-  c.save();
-  c.beginPath();
-  c.rect(0, H, H, H);
-  c.clip();
-  const slash = (x: number, w: number, fill: string) => {
-    c.fillStyle = fill;
+  /** Draws on one page only, from its corner. */
+  const page = ([x, y, w, h]: Page, draw: (c: CanvasRenderingContext2D) => void) => {
+    c.save();
     c.beginPath();
-    c.moveTo(x, S);
-    c.lineTo(x + w, S);
-    c.lineTo(x + w + 120, H);
-    c.lineTo(x + 120, H);
-    c.fill();
+    c.rect(x, y, w, h);
+    c.clip();
+    c.translate(x, y);
+    draw(c);
+    c.restore();
   };
-  slash(-50, 40, css(l.trim));
-  slash(4, 12, '#101113');
-  slash(176, 30, css(l.trim));
-  text('MOTO', H * 0.5, H + H * 0.36, 46, 118, bright(l.plastic) ? '#101113' : '#ffffff');
-  c.restore();
+  page(SHEET.side, (c) => {
+    c.fillStyle = l.plate === undefined ? '#f4f2ec' : css(l.plate);
+    c.fillRect(0, 0, H, H);
+    paintSide(c, style.stickers, l);
+    text(number, H / 2, 119, 92, 112, l.plate === undefined || bright(l.plate) ? '#121315' : '#ffffff');
+  });
+  // The front of the bike is to the left on its left side; the other side is the same picture turned over, but for its letters.
+  for (const [at, flip] of [[SHEET.shroudLeft, false], [SHEET.shroudRight, true]] as const)
+    page(at, (c) => {
+      c.scale(at[2] / H, at[3] / H);
+      paintSticker(c, style.stickers, l, flip, () => text('MOTO', H * 0.5, H * 0.36, 46, 118, bright(l.plastic) ? '#101113' : '#ffffff'));
+    });
+  page(SHEET.seat, (c) => paintSeat(c, style, l, SHEET.seat[2], SHEET.seat[3]));
+  page(SHEET.strip, (c) => paintWall(c, style, SHEET.strip[2], SHEET.strip[3]));
+  page(SHEET.pad, (c) => paintPad(c, l, SHEET.pad[2], SHEET.pad[3]));
 
   // Back of the jersey, right.
   const light = bright(l.jersey);

@@ -1,11 +1,12 @@
 /** One material for a whole bike and rider: paint, printed graphics, and the dirt on top. */
 import { Color, MeshStandardMaterial, Vector3, type IUniform, type Texture } from 'three';
 import { HURTS } from './damage.ts';
-import type { Livery } from './decals.ts';
+import { onPage, SHEET, type Livery } from './decals.ts';
 import type { Mud } from './mud.ts';
-import { PART } from './model-kit.ts';
+import { PART, TINT } from './model-kit.ts';
 import { CHAIN } from './bike-mesh.ts';
 import { decorate, solidTexture, type Shared } from './shade.ts';
+import { STOCK } from './style.ts';
 import { ZONES } from './zones.ts';
 
 export interface BikeUniforms extends Record<string, IUniform> {
@@ -22,11 +23,13 @@ export interface BikeUniforms extends Record<string, IUniform> {
   uChain: IUniform<number>;
 }
 
-const N = ZONES.length, PARTS = Object.keys(PART).length;
+const N = ZONES.length, PARTS = Object.keys(PART).length, TINTS = Object.keys(TINT).length;
+/** Above this on the sheet is the print on the back of the jersey. */
+const BACK = onPage(SHEET.jersey, 0.5, 0.26)[1].toFixed(4);
 
 export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandardMaterial; uniforms: BikeUniforms } {
   const uniforms: BikeUniforms = {
-    uTints: { value: [new Color(1, 1, 1), new Color(), new Color(), new Color(), new Color()] },
+    uTints: { value: Array.from({ length: TINTS }, () => new Color(1, 1, 1)) },
     uDecals: { value: solidTexture(0, 0, 0, 0) },
     uCover: { value: mud.cover }, uWet: { value: mud.wet }, uSunlit: { value: 1 },
     uHurt: { value: new Float32Array(HURTS) }, uHinges: { value: Array.from({ length: PARTS }, () => new Vector3()) }, uChain: { value: 0 },
@@ -36,7 +39,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
     key: 'bike', uniforms, sunlight: 'float sunlit = uSunlit;',
     vertexHead: `
       attribute vec3 color; attribute vec4 surf; attribute vec2 grime; attribute vec2 decal;
-      uniform vec3 uTints[5]; uniform vec4 uCover[${N}]; uniform float uWet[${N}];
+      uniform vec3 uTints[${TINTS}]; uniform vec4 uCover[${N}]; uniform float uWet[${N}];
       varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth;
       uniform float uHurt[${HURTS}]; uniform vec3 uHinges[${PARTS}]; uniform float uChain; varying float vHurt; vec3 gBent;
       vec3 turnBy( vec3 v, vec3 w ) {
@@ -80,7 +83,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
       transformed = gBent;
       vPaint = color * uTints[ int( surf.z + 0.5 ) ];
       vSurf = surf.xy; vDecal = decal; vSpot = position; vLie = abs( normal );
-      vCloth = step( 2.5, surf.z ) * step( 0.7, surf.x );
+      vCloth = step( 2.5, surf.z ) * step( surf.z, 4.5 ) * step( 0.7, surf.x );
       int zone = int( grime.x + 0.5 );
       vMud = uCover[ zone ]; vGrime = vec2( grime.y, uWet[ zone ] );`]] as const,
     fragmentHead: `
@@ -105,7 +108,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
           else { edge = ( lie.x - 0.55 ) * 0.1 - 0.12 * abs( fract( vSpot.y * 3.1 + vSpot.z * 1.6 ) - 0.5 ) + 0.02; }
           panel = smoothstep( - soft, soft, edge );
           bool legs = vSpot.y < 0.985 && x < 0.17;
-          paint = mix( paint, legs ? mix( paint * 1.6, vec3( 0.42 ), 0.35 ) : paint * 0.3, panel * ( vDecal.x >= 0.0 && vDecal.y > 0.26 && abs( vSpot.x ) < 0.13 ? 0.0 : 0.85 ) );
+          paint = mix( paint, legs ? mix( paint * 1.6, vec3( 0.42 ), 0.35 ) : paint * 0.3, panel * ( vDecal.x >= 0.0 && vDecal.y > ${BACK} && abs( vSpot.x ) < 0.13 ? 0.0 : 0.85 ) );
           paint *= 1.0 - 0.3 * ( 1.0 - smoothstep( 0.0, 0.004 + soft, abs( edge ) ) );
         }
         // Dirt sits in patches fixed to the part it is on.
@@ -161,5 +164,10 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
 }
 
 export function paint(u: BikeUniforms, l: Livery): void {
-  [l.plastic, l.trim, l.jersey, l.trousers].forEach((hex, i) => u.uTints.value[i + 1]!.setHex(hex));
+  const s = { ...STOCK, ...l.style };
+  const colors: Record<Exclude<keyof typeof TINT, 'none'>, number> = {
+    plastic: l.plastic, trim: l.trim, jersey: l.jersey, trousers: l.trousers, bar: s.bar, grip: s.grip, gripRib: s.gripRib, rim: s.rim, hub: s.hub,
+    spokes: s.spokes, seat: s.seatColor, guard: s.guard ?? l.plastic, chain: s.chain, pipe: s.pipe, can: s.can,
+  };
+  for (const [name, hex] of Object.entries(colors)) u.uTints.value[TINT[name as keyof typeof TINT]]!.setHex(hex);
 }

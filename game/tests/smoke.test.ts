@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import type { SimStep } from '../src/contracts/sim.ts';
 import { awardRep, claimReward, newProfile, nextReward } from '../src/progression/profile.ts';
+import { STARTER_ITEMS } from '../src/progression/catalog.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { RideScript } from '../src/tricks/script.ts';
 import { RunScorer } from '../src/tricks/scorer.ts';
@@ -34,7 +35,7 @@ test('a whole career can be claimed, always with three choices', () => {
       p = claimReward(p, r.kind === 'pick' ? r.choices[0]!.id : undefined);
     }
     expect(p.claimedLevel).toBe(MAX_LEVEL);
-    expect(p.owned.length).toBe(MAX_LEVEL); // starter + one per level
+    expect(p.owned.length).toBe(STARTER_ITEMS.length + MAX_LEVEL - 1); // starters + one per level
   }
 });
 

@@ -11,6 +11,9 @@ const SLOTS = [
   'sprockets', 'forks', 'shock', 'tyres', 'brakes', 'wheels', 'frame',
 ];
 
+/** First words of the ids of looks: they say what a look is for. */
+const LOOKS = ['gear', 'livery', 'plate', 'stickers', 'bars', 'grips', 'guards', 'seat', 'tires', 'rims', 'chain', 'pipe'];
+
 /** Checks item data once at start-up, so a bad entry fails loudly. */
 export function parseItems(raw: unknown): Item[] {
   if (!Array.isArray(raw)) throw new Error('items: expected a list');
@@ -45,6 +48,7 @@ export function parseItems(raw: unknown): Item[] {
       }
       if (!drawback && best > MAX_FREE_GAIN + 1e-9) fail('a gain above 5% needs a drawback');
     } else if (it.type !== 'cosmetic') fail('unknown type');
+    else if (!LOOKS.includes((it.id as string).split('-')[0]!)) fail('unknown kind of look');
   }
   return raw as Item[];
 }

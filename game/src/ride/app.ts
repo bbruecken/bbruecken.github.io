@@ -17,6 +17,7 @@ import type { RemoteRider } from '../contracts/map.ts';
 import type { RiderInput } from '../contracts/bike.ts';
 import { browserKeeper } from './browser-keeper.ts';
 import { createCapture } from './capture.ts';
+import { customizePanel } from './customize.ts';
 import { createUploader, type RideFiles } from '../net/rides.ts';
 import { wheelGaps } from './gaps.ts';
 import { checkText, GraphicsCheck } from './check.ts';
@@ -24,7 +25,7 @@ import { garagePanel } from './garage.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { frontPage } from './front.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
-import { lookOf } from './looks.ts';
+import { lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
 import { replayView } from './replay-view.ts';
@@ -57,6 +58,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: customize your bike: handlebars, grips, tires, wheels, seat, stickers, hand guards, chain, exhaust and your own race number. Others see it in multiplayer. Looks only: the bike rides the same.',
   'NEW: a simple first page: ride solo, ride together, or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
@@ -204,6 +206,7 @@ export function startRide(root: HTMLElement): void {
     const livery = { ...playerLivery(who), ...lookOf(career.career) }, now = JSON.stringify(livery);
     if (now !== look) scene.setLivery(livery);
     look = now;
+    online.setLook(lookText(career.career));
   };
   /** The garage changed while riding, by another tab or an answer that came late: it has to wait. */
   let late = false;
@@ -217,11 +220,33 @@ export function startRide(root: HTMLElement): void {
   const garage = garagePanel(career, {
     opened: () => (sheet.hidden = true),
     closed: () => (sheet.hidden = false),
+    customize: (slot) => customize.open(slot),
+  });
+  /** Back to wherever it was opened from. */
+  let fromGarage = false;
+  const customize = customizePanel(career, {
+    color: () => who.colour,
+    opened: () => {
+      fromGarage = garage.open;
+      garage.node.hidden = sheet.hidden = true;
+      menu.classList.add('staged');
+      root.classList.add('staging');
+    },
+    closed: () => {
+      scene.strike();
+      menu.classList.remove('staged');
+      root.classList.remove('staging');
+      if (fromGarage) return garage.show();
+      sheet.hidden = false;
+      front.focus();
+    },
   });
   career.onChange = (changed) => {
     rep.update();
     if (changed) takeGarage();
-    if (paused) garage.update();
+    if (!paused) return;
+    garage.update();
+    customize.update();
   };
   const setup = setupPanel(() => config, change, input, remember, vibrationPanel(vibration, () => {
     rumble.strength = vibration.strength;
@@ -434,7 +459,8 @@ export function startRide(root: HTMLElement): void {
     ],
   });
   const sheet = front.node;
-  const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' }, sheet, garage.node);
+  const menu = el('div', { class: 'menu', role: 'dialog', 'aria-label': 'Setup', 'data-test': 'menu' }, sheet, garage.node, customize.node);
+  customize.drag(menu);
   const side = el('div', { class: 'side' }, el('div', { class: 'panel' }, sideStarts.node), feel.node,
     el('div', { class: 'panel row' },
       toggle('Telemetry', false, 'show-telemetry', (on) => (readout.node.hidden = !(telemetryWanted = on))),
@@ -460,6 +486,7 @@ export function startRide(root: HTMLElement): void {
     capture.flush();
   }
   function resume(): void {
+    customize.close();
     garage.close();
     capture.dialog.hidden = true;
     // Presses made in the menu are not for the bike. Cross, which pressed
@@ -640,7 +667,8 @@ export function startRide(root: HTMLElement): void {
       return;
     }
     if (input.takePause()) {
-      if (paused && garage.open) garage.close();
+      if (paused && customize.shown) customize.close();
+      else if (paused && garage.open) garage.close();
       else if (paused) front.back();
       else pause('');
     }
@@ -688,7 +716,8 @@ export function startRide(root: HTMLElement): void {
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
     gpu.begin();
-    scene.render(session, blend, paused && !online.active ? 0 : dt);
+    if (customize.shown) scene.stage(session.spec, customize.frame(dt, [pad?.axes[2] ?? 0, pad?.axes[3] ?? 0]), customize.covers());
+    else scene.render(session, blend, paused && !online.active ? 0 : dt);
     gpu.end();
     note(times.render, performance.now() - from);
     const heard = performance.now();

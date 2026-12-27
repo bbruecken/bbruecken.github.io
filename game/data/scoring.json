@@ -21,6 +21,12 @@
     "25": "bike-gas-450",
     "30": "livery-gold"
   },
-  "starterItems": ["bike-gas-125"],
+  "starterItems": [
+    "bike-gas-125",
+    "gear-classic", "livery-red", "plate-yellow", "bars-low", "bars-high",
+    "grips-gray", "grips-red", "tires-letters", "tires-line", "rims-silver",
+    "rims-blue", "seat-gray", "seat-stripe", "stickers-none", "stickers-bolts",
+    "guards-none", "guards-black", "chain-black", "pipe-black"
+  ],
   "rarityWeights": { "common": 6, "rare": 3, "epic": 1 }
 }

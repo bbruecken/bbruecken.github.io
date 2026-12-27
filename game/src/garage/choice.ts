@@ -34,11 +34,15 @@ export function partsInGarage(c: Career, bike: string): Map<PartSlot, PartItem[]
   return out;
 }
 
-export const lookSlot = (id: string): LookSlot =>
-  id.startsWith('gear-') ? 'gear' : id.startsWith('plate-') ? 'plate' : 'paint';
+/** A look's slot is the first word of its id; only paint has another name there. */
+export const lookSlot = (id: string): LookSlot => {
+  const word = id.split('-')[0]!;
+  return word === 'livery' ? 'paint' : (word as LookSlot);
+};
 
-export const looksInGarage = (c: Career, slot: LookSlot): CosmeticItem[] =>
-  ITEMS.filter((i): i is CosmeticItem => i.type === 'cosmetic' && lookSlot(i.id) === slot && usable(c, i.id));
+/** All looks of a slot, those still to be earned too. */
+export const looksOf = (slot: LookSlot): CosmeticItem[] =>
+  ITEMS.filter((i): i is CosmeticItem => i.type === 'cosmetic' && lookSlot(i.id) === slot);
 
 export interface Difference { stat: Stat; /** Of what it is now, + = more. */ percent: number; verdict: 'better' | 'worse' | 'feel' }
 

@@ -51,7 +51,7 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
-VERSION = "4"                 # of this program; the app restarts an older one
+VERSION = "5"                 # of this program; the app restarts an older one
 STATS_EVERY = 10.0            # how often the log notes each player's line quality
 SEND_HZ = 30
 IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
@@ -250,6 +250,11 @@ def ident(value):
     return value if isinstance(value, str) and re.match(r"^[a-z0-9][a-z0-9-]{0,31}\Z", value) else None
 
 
+def look_text(value):
+    """How a bike looks, for the other pages to read (`readLook` in looks.ts); None if it cannot be that."""
+    return value if isinstance(value, str) and re.match(r"^[0-9A-Za-z.]{0,80}\Z", value) else None
+
+
 def page_build(page):
     """The page's name for its own version (`pageBuild` in capture.ts): FNV-1a of its script."""
     found = re.search(rb'<script type="module"([^>]*)>(.*?)</script>', page, re.S)
@@ -270,6 +275,7 @@ class Player:
     def __init__(self, number_, key, address):
         self.id, self.key, self.address = number_, key, address
         self.name, self.colour, self.bike = "Rider", 0x1F6F8B, "bike-gas-125"
+        self.look = ""
         self.socket = None
         self.local = False         # plays on the hosting computer
         self.ready = False
@@ -354,6 +360,7 @@ class Room:
             event = "return"
         old, player.socket = player.socket, None
         player.address, player.local = address, is_host_machine
+        player.look = ""            # an older page has none
         self.profile(player, message)
         player.build = build_id(message.get("build"))
         player.state, player.transits, player.counted_from = None, [], self.clock()
@@ -386,6 +393,9 @@ class Room:
         bike = ident(message.get("bike"))
         if bike:
             player.bike = bike
+        look = look_text(message.get("look"))
+        if look is not None:
+            player.look = look
         self.changed = True
 
     def forget(self, player):
@@ -586,7 +596,7 @@ class Room:
                     "finished": [{"id": i, "time": t} for i, t in self.finished.items()], "results": self.results}
         return {"t": "room", "host": self.host, "phase": self.phase, "mode": self.mode, "map": self.map,
                 "laps": self.laps, "bump": self.bump, "race": race,
-                "players": [{"id": p.id, "name": p.name, "colour": p.colour, "bike": p.bike, "ping": p.ping,
+                "players": [{"id": p.id, "name": p.name, "colour": p.colour, "bike": p.bike, "look": p.look, "ping": p.ping,
                              "ready": p.ready, "online": p.online,
                              "away": p.online and self.clock() - p.seen_state > 1.5,
                              "distance": round(p.distance, 1)}

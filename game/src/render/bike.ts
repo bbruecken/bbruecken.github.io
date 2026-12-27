@@ -2,17 +2,18 @@
 import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import { JOINT, type FallenView } from '../contracts/bike.ts';
 import type { RiderPose } from '../contracts/sim.ts';
-import { BONE, buildBike, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
+import { BONE, buildBars, buildBike, buildGuards, buildWheels, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
 import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
 import { Damage } from './damage.ts';
 import { decalSheet, type Livery } from './decals.ts';
 import { bendJoint, face, hang } from './ik.ts';
-import { ModelKit } from './model-kit.ts';
+import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { ARM, buildRider, LEG, R, REST } from './rider-mesh.ts';
 import { createShared, type Shared } from './shade.ts';
+import { GRIP_AT, STOCK, type Style } from './style.ts';
 import { LOOKS, tonesOf } from './theme.ts';
 
 export { TYRE_SECTION } from './bike-mesh.ts';
@@ -70,17 +71,56 @@ function layoutOf(g: BikeGeometry): Layout {
   };
 }
 
-const shapes = new Map<string, BufferGeometry>();
-function shapeOf(g: BikeGeometry, fine: boolean): BufferGeometry {
-  const key = JSON.stringify([g.rearZ, g.frontZ, g.rearRadius, g.frontRadius, g.rake, g.engine, fine].map((n) => (typeof n === 'number' ? Math.round(n * 1e4) : n)));
-  let made = shapes.get(key);
+type Forms = Pick<Style, 'bars' | 'guards' | 'tread'>;
+/** What a bike is put together from. Kept, as they take long to build and there are few: a new look only joins them anew. */
+const pieces = new Map<string, BufferGeometry>();
+function piece(key: string, build: (k: ModelKit) => void): BufferGeometry {
+  let made = pieces.get(key);
   if (!made) {
     const kit = new ModelKit();
-    buildBike(kit, layoutOf(g), g.engine ?? 'two-stroke', fine);
-    buildRider(kit, fine);
-    shapes.set(key, (made = kit.build()));
+    build(kit);
+    pieces.set(key, (made = kit.build()));
   }
   return made;
+}
+
+/** Whole bikes, for all that have the same measurements and shapes; the last few are kept when nobody rides them any more. */
+const shapes = new Map<string, { geometry: BufferGeometry; users: number }>();
+const SPARE = 10;
+const keyOf = (g: BikeGeometry, f: Forms, fine: boolean): string =>
+  JSON.stringify([g.rearZ, g.frontZ, g.rearRadius, g.frontRadius, g.rake, g.engine, fine, f.bars, f.guards, f.tread].map((n) => (typeof n === 'number' ? Math.round(n * 1e4) : n)));
+
+function hold(g: BikeGeometry, f: Forms, fine: boolean): BufferGeometry {
+  const key = keyOf(g, f, fine);
+  let made = shapes.get(key);
+  if (made) shapes.delete(key);
+  else {
+    const electric = g.engine === 'electric';
+    made = {
+      users: 0,
+      geometry: joinShapes([
+        piece(keyOf(g, STOCK, fine), (k) => {
+          buildBike(k, layoutOf(g), g.engine ?? 'two-stroke', fine);
+          buildRider(k, fine);
+        }),
+        piece(`bars ${f.bars} ${electric} ${fine}`, (k) => buildBars(k, f.bars, electric, fine)),
+        ...(f.guards === 'none' ? [] : [piece(`guards ${f.guards} ${f.bars} ${fine}`, (k) => buildGuards(k, f.guards, f.bars, fine))]),
+        piece(`wheels ${f.tread} ${g.frontRadius} ${g.rearRadius} ${fine}`, (k) => buildWheels(k, g.frontRadius, g.rearRadius, f.tread, fine)),
+      ]),
+    };
+  }
+  made.users++;
+  shapes.set(key, made); // now the newest
+  return made.geometry;
+}
+
+function letGo(geometry: BufferGeometry): void {
+  for (const made of shapes.values()) if (made.geometry === geometry) made.users--;
+  const idle = [...shapes].filter(([, made]) => made.users <= 0);
+  for (const [key, made] of idle.slice(0, Math.max(0, idle.length - SPARE))) {
+    made.geometry.dispose();
+    shapes.delete(key);
+  }
 }
 
 // ---- How the rider sits ----
@@ -173,6 +213,11 @@ export class BikeModel {
   private layout: Layout;
   private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
   private livery: Livery = DEFAULT_LIVERY;
+  private forms: Forms = STOCK;
+  /** Of the left hand, from where a stock bar has it. */
+  private gripAt = new Vector3();
+  /** Nobody on it, to look at the bike alone. */
+  empty = false;
   private fine = true;
   /** How far the rider has stood up, 0 to 1, and hangs a leg out: + left, - right. */
   private stand = 0;
@@ -201,7 +246,6 @@ export class BikeModel {
     this.damage = this.seen;
     // A clean bike is a mended one.
     this.mud.onWash = () => this.seen.mend();
-    hingesOf(l).forEach((h, i) => uniforms.uHinges.value[i]!.copy(h));
 
     for (let i = 0; i < R.count; i++) this.bones.push(new Bone());
     const B = this.bones;
@@ -224,7 +268,7 @@ export class BikeModel {
       from(R.thigh + side, s * REST.hip[0], REST.hip[1]);
       from(R.shin + side, s * REST.hip[0], REST.hip[1] - LEG[0]);
     }
-    this.mesh = new SkinnedMesh(shapeOf(geometry, true), material);
+    this.mesh = new SkinnedMesh(hold(geometry, STOCK, true), material);
     this.mesh.bind(new Skeleton(B, rest), new Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     // Always near the middle of the bike, and never worth measuring.
@@ -256,8 +300,24 @@ export class BikeModel {
     return out.set(0, 0.7, 0.2).applyQuaternion(this.root.quaternion).add(this.root.position);
   }
 
+  private hinge(): void {
+    hingesOf(this.layout, this.forms.bars).forEach((h, i) => this.uniforms.uHinges.value[i]!.copy(h));
+  }
+
+  private reshape(forms: Forms, fine: boolean): void {
+    const old = this.mesh.geometry;
+    this.forms = forms;
+    this.fine = fine;
+    this.mesh.geometry = hold(this.geometry, forms, fine);
+    letGo(old);
+  }
+
   setLivery(l: Livery): void {
     this.livery = { ...l };
+    const { bars, guards, tread } = { ...STOCK, ...l.style }, was = this.forms;
+    if (bars !== was.bars || guards !== was.guards || tread !== was.tread) this.reshape({ bars, guards, tread }, this.fine);
+    this.gripAt.set(...GRIP_AT[bars]);
+    this.hinge();
     paint(this.uniforms, l);
     this.uniforms.uDecals.value.dispose();
     this.uniforms.uDecals.value = decalSheet(l);
@@ -269,14 +329,13 @@ export class BikeModel {
 
   /** A plainer shape for bikes far away. */
   setDetail(fine: boolean): void {
-    if (fine === this.fine) return;
-    this.fine = fine;
-    this.mesh.geometry = shapeOf(this.geometry, fine);
+    if (fine !== this.fine) this.reshape(this.forms, fine);
   }
 
-  /** Gives back what belongs to this bike alone; shapes are shared and stay. */
+  /** Gives back what belongs to this bike alone; shapes are shared. */
   dispose(): void {
     this.root.removeFromParent();
+    letGo(this.mesh.geometry);
     (this.mesh.material as { dispose(): void }).dispose();
     this.uniforms.uDecals.value.dispose();
     this.mesh.skeleton.dispose();
@@ -357,7 +416,14 @@ export class BikeModel {
     }
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     // Bent bars are held where they are.
+    for (let i = R.hips; i < R.count; i++) B[i]!.scale.setScalar(1);
     this.placeRider(p.steer + this.marks.get('barTurn'), lean);
+    if (!this.empty) return;
+    // Shrunk to nothing, all in one spot: else the skin between two bones would still be there as a line.
+    for (let i = R.hips; i < R.count; i++) {
+      B[i]!.scale.setScalar(0);
+      B[i]!.position.copy(l.pivot);
+    }
   }
 
   private placeRider(steer: number, moved: Vector3): void {
@@ -375,7 +441,7 @@ export class BikeModel {
     q.setFromAxisAngle(l.axis, steer * onBar);
     for (const side of [0, 1] as const) {
       const s = side ? -1 : 1;
-      const grip = grips[side].copy(J.hand);
+      const grip = grips[side].copy(J.hand).addScaledVector(this.gripAt, onBar);
       grip.x *= s;
       grip.sub(l.head).applyQuaternion(q).add(l.head).addScaledVector(moved, FOLLOW.hand * (1 - onBar));
       const ankle = ankles[side].copy(J.foot);

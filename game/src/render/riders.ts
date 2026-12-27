@@ -5,6 +5,7 @@ import {
 import type { BikeSpec, FallenView, Ground, Quat, Vec3 } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
 import type { RiderPose } from '../contracts/sim.ts';
+import { readLook } from '../ride/looks.ts';
 import { geometryOf } from '../ride/pose.ts';
 import { compressionAt } from '../sim/suspension.ts';
 import { Fall, separationOf } from '../sim/fall.ts';
@@ -28,8 +29,8 @@ const POSES: readonly string[] = ['seated', 'no-hander', 'no-footer', 'superman'
 const dim = (hex: number, k: number) =>
   [16, 8, 0].reduce((sum, s) => sum | (Math.round(((hex >> s) & 255) * k) << s), 0);
 
-export function remoteLivery(r: Pick<RemoteRider, 'id' | 'name' | 'colour'>): Livery {
-  return { plastic: r.colour, trim: 0xf0eee8, jersey: r.colour, trousers: dim(r.colour, 0.28), number: ((Math.abs(r.id) * 37) % 97) + 2, name: r.name || 'Rider' };
+export function remoteLivery(r: Pick<RemoteRider, 'id' | 'name' | 'colour' | 'look'>): Livery {
+  return { plastic: r.colour, trim: 0xf0eee8, jersey: r.colour, trousers: dim(r.colour, 0.28), number: ((Math.abs(r.id) * 37) % 97) + 2, name: r.name || 'Rider', ...readLook(r.look) };
 }
 
 /** The player's own colours, the same as the others see. */
@@ -93,6 +94,7 @@ interface Other {
   spec: BikeSpec;
   key: string;
   looks: string;
+  tagged: string;
   model: BikeModel;
   sag: { front: number; rear: number };
   tag: Sprite;
@@ -225,7 +227,7 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
   };
   const make = (r: RemoteRider, key: string): Other => {
     const o: Other = {
-      spec: r.spec, key, looks: '', model: new BikeModel(geometryOf(r.spec), shared), sag: sagOf(r.spec), tag: nameTag(r.name, r.colour),
+      spec: r.spec, key, looks: '', tagged: `${r.name}|${r.colour}`, model: new BikeModel(geometryOf(r.spec), shared), sag: sagOf(r.spec), tag: nameTag(r.name, r.colour),
       shadow: blob(), spray: roost.join(), respawns: r.respawns, seen: frame, tumble: new Tumble(), scrapes: roost.faller(),
     };
     o.model.mud.use(roost.tones);
@@ -256,9 +258,12 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
         const fresh = !o;
         o ??= make(r, JSON.stringify(geometryOf(r.spec)));
         o.seen = frame;
-        const looks = `${r.name}|${r.colour}`;
+        const named = `${r.name}|${r.colour}`, looks = `${named}|${typeof r.look === 'string' ? r.look : ''}`;
+        if (named !== o.tagged) {
+          retag(o, r);
+          o.tagged = named;
+        }
         if (looks !== o.looks) {
-          if (o.looks) retag(o, r);
           o.looks = looks;
           o.model.setLivery(remoteLivery(r));
         }

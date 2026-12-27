@@ -26,6 +26,7 @@ import { rotate } from '../sim/math.ts';
 import type { GraphicsSettings } from './graphics.ts';
 import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
+import { Studio, type StageView } from './studio.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
 export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & { sim: { view: BikeView } };
@@ -153,7 +154,25 @@ export class RideScene {
   /** The player's own name, number and colours, where they differ from the bike's. */
   setLivery(rider: Partial<Livery>): void {
     this.rider = rider;
-    this.bikeKey = '';
+    if (this.bike && this.fitted) this.bike.setLivery(this.liveryOf(this.fitted));
+  }
+  private liveryOf(spec: BikeSpec): Livery {
+    const [plastic, trim] = PLASTICS[spec.id] ?? [DEFAULT_LIVERY.plastic, DEFAULT_LIVERY.trim];
+    return { ...DEFAULT_LIVERY, plastic, trim, ...this.rider };
+  }
+
+  private studio: Studio | null = null;
+  /** Draws just the player's bike instead of the ride, for this frame. `covered` is what of the page lies under a panel. */
+  stage(spec: BikeSpec, view: StageView, covered: { right: number; bottom: number }): void {
+    if (this.unseen) return;
+    this.studio ??= new Studio(this.renderer, this.shared);
+    this.studio.dress(spec, this.liveryOf(spec));
+    this.studio.render(view, this.size.width, this.size.height, covered);
+  }
+  /** Puts it away again. */
+  strike(): void {
+    this.studio?.dispose();
+    this.studio = null;
   }
 
   /** A clean bike, for a new session. */
@@ -192,8 +211,7 @@ export class RideScene {
     if (this.bike && key === this.bikeKey) return this.bike;
     const old = this.bike;
     const bike = new BikeModel(geometryOf(session.spec), this.shared);
-    const [plastic, trim] = PLASTICS[session.spec.id] ?? [DEFAULT_LIVERY.plastic, DEFAULT_LIVERY.trim];
-    bike.setLivery({ ...DEFAULT_LIVERY, plastic, trim, ...this.rider });
+    bike.setLivery(this.liveryOf(session.spec));
     bike.mud.use(this.roost.tones);
     if (old) {
       bike.mud.cover.set(old.mud.cover);
@@ -395,6 +413,7 @@ export class RideScene {
   /** Gives everything back; the scene is of no use afterwards. */
   dispose(): void {
     this.view.dispose();
+    this.strike();
     this.post?.dispose();
     this.others.dispose();
     this.ghost.dispose();

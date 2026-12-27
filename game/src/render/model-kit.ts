@@ -3,8 +3,10 @@ import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2, Vector3 } from 't
 import { Kit, type P3 } from './kit.ts';
 import { ZONES, type Zone } from './zones.ts';
 
-/** Which of the rider's own colours paints a piece. */
-export const TINT = { none: 0, plastic: 1, trim: 2, jersey: 3, trousers: 4 } as const;
+/** Which of the rider's own colours paints a piece; the shader takes 3 and 4 for cloth. */
+export const TINT = {
+  none: 0, plastic: 1, trim: 2, jersey: 3, trousers: 4, bar: 5, grip: 6, gripRib: 7, rim: 8, hub: 9, spokes: 10, seat: 11, guard: 12, chain: 13, pipe: 14, can: 15,
+} as const;
 export interface Finish {
   color: number;
   rough: number;
@@ -257,5 +259,29 @@ export class ModelKit extends Kit {
     g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(this.weights), 4));
     return g;
   }
+}
+
+/** Several shapes as one. */
+export function joinShapes(shapes: readonly BufferGeometry[]): BufferGeometry {
+  const out = new BufferGeometry(), first = shapes[0]!;
+  for (const name of Object.keys(first.attributes)) {
+    const all = shapes.map((g) => g.getAttribute(name) as BufferAttribute), { array, itemSize } = all[0]!;
+    const joined = new (array.constructor as Float32ArrayConstructor)(all.reduce((n, a) => n + a.array.length, 0));
+    let at = 0;
+    for (const a of all) {
+      joined.set(a.array, at);
+      at += a.array.length;
+    }
+    out.setAttribute(name, new BufferAttribute(joined, itemSize));
+  }
+  const index = new Uint32Array(shapes.reduce((n, g) => n + g.index!.count, 0));
+  let at = 0, base = 0;
+  for (const g of shapes) {
+    const { array } = g.index!;
+    for (let i = 0; i < array.length; i++) index[at++] = array[i]! + base;
+    base += g.getAttribute('position').count;
+  }
+  out.setIndex(new BufferAttribute(index, 1));
+  return out;
 }
 export { smooth };

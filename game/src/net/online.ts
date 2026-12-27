@@ -68,6 +68,8 @@ interface Other { track: RemoteTrack; history: History; latest: Sample | null; p
 const SEND_EVERY = 1000 / SEND_HZ;
 /** Between messages about things broken, ms, and things in one: the host allows few messages. */
 const BREAKS_EVERY = 200, BREAKS_MOST = 64;
+/** A look is passed on when it has stayed the same for so long, ms: trying them on is nobody else's business. */
+const LOOK_SETTLES = 1200;
 /** No newer word of a rider than this and they cannot be bumped, ms. */
 const STALE = 700;
 /** Within this a rider is carried forward to now in full, and beyond the second not at all, m. */
@@ -97,6 +99,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
   let web = '';
   let profile: Profile = { name: 'Rider', colour: 0x1f6f8b };
   let bike = 'bike-gas-125';
+  let look = '', toldLook = '', lookAt = -Infinity;
   const others = new Map<number, Other>();
   let solid: Bump[] = [];
   let mine = new History();
@@ -304,7 +307,10 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       web = parsed.web;
       client = createClient({
         url: parsed.url, socket: options.socket, now,
-        hello: () => ({ v: PROTOCOL, key: options.key(), ...profile, bike, map: game.mapId(), build: options.build }),
+        hello: () => {
+          toldLook = look;
+          return { v: PROTOCOL, key: options.key(), ...profile, bike, look, map: game.mapId(), build: options.build };
+        },
         message: onMessage,
         samples: onSamples,
         status: (next, text) => {
@@ -338,6 +344,12 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     setProfile(who: Profile): void {
       profile = who;
       client?.send({ t: 'profile', ...who });
+    },
+    /** How this player's bike looks, for the others. */
+    setLook(text: string): void {
+      if (text === look) return;
+      look = text;
+      lookAt = now();
     },
     ready: (ready: boolean) => client?.send({ t: 'ready', ready }),
     setup: (mode: Mode, map: string, laps: number, bump?: boolean) => client?.send({ t: 'setup', mode, map, laps, bump }),
@@ -373,6 +385,10 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
       if (ride.bike !== bike) {
         bike = ride.bike;
         client?.send({ t: 'profile', bike });
+      }
+      if (look !== toldLook && status === 'open' && now() - lookAt > LOOK_SETTLES) {
+        toldLook = look;
+        client?.send({ t: 'profile', look });
       }
       const map = mapNow();
       if (!client || !room || !map) return [];
@@ -426,7 +442,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
         // were last heard of: else two side by side would each see the other far behind.
         const state = bumps ? nowOf(shown.state, (time - shown.time) / 1000, ride.state.position) : shown.state;
         other.position = state.position;
-        out.push({ id: p.id, name: p.name, colour: p.colour, spec, state, respawns: shown.respawns });
+        out.push({ id: p.id, name: p.name, colour: p.colour, look: p.look, spec, state, respawns: shown.respawns });
         // One who has stopped sending is a ghost until they are heard again.
         if (bumps && !holding() && other.latest && time - other.latest.time < STALE)
           solid.push({
