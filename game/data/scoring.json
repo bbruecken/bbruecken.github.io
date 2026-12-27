@@ -11,6 +11,8 @@
   "noCrashRep": 100,
   "bestLapRep": 150,
   "objectiveRep": 150,
+  "modePays": { "pro": 1.5, "weekend": 1.25, "training": 1 },
+  "roundTo": 5,
   "levelBase": 350,
   "levelExponent": 2.3,
   "steadyFrom": 6,

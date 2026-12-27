@@ -26,6 +26,17 @@ export function landingQuality(e: Extract<SimEvent, { type: 'landing' }>): numbe
   return landingMax - (landingMax - landingMin) * (Number.isNaN(fault) ? 1 : clamp(fault, 0, 1));
 }
 
+/** Rep comes in fives, trick by trick, so that what is shown adds up. The nudge stops summed tick times from turning a half into just under one. */
+export const roundRep = (rep: number): number => Math.round(rep / SCORING.roundTo + 1e-6) * SCORING.roundTo;
+
+/** The less help, the more everything pays. In between the modes, for the Assist slider, it goes evenly. */
+export function modePays(assist: number): number {
+  const { pro, weekend, training } = SCORING.modePays;
+  return assist >= 0.5
+    ? weekend + (training - weekend) * clamp((assist - 0.5) / 0.5, 0, 1)
+    : pro + (weekend - pro) * clamp((assist - 0.25) / 0.25, 0, 1);
+}
+
 const usable = (t: Telemetry) =>
   t.dt > 0 &&
   [t.dt, t.speed, t.pitchRate, t.yawRate, t.roll, t.yawOffset].every(Number.isFinite);
@@ -54,9 +65,19 @@ export class RunScorer {
   private crashes = 0;
   private over = false;
   private total = 0;
+  /** What tricks pay now, and the least since the lap began, which is what finishing it pays. */
+  private pays: number;
+  private lapPays: number;
 
-  constructor(carry: TrickCounts = new Map()) {
+  constructor(carry: TrickCounts = new Map(), pays = 1) {
     this.timesDone = new Map(carry);
+    this.pays = this.lapPays = pays;
+  }
+
+  /** Another mode from here on. `fresh`: the lap has not really begun, so all of it counts as ridden in this one. */
+  setPays(pays: number, fresh = false): void {
+    this.pays = pays;
+    this.lapPays = fresh ? pays : Math.min(this.lapPays, pays);
   }
 
   /** Trick counts for the next run: cleared by finishing, kept by abandoning. */
@@ -70,8 +91,7 @@ export class RunScorer {
   }
   /** Rep at stake right now. */
   get pending(): number {
-    // The nudge stops summed tick times from turning an exact .5 into .4999.
-    return Math.round(this.potPoints * this.multiplier + 1e-6);
+    return roundRep(this.potPoints * this.multiplier);
   }
   /** 0 to 1: how close the pot is to banking. */
   get bankProgress(): number {
@@ -117,7 +137,7 @@ export class RunScorer {
     for (const e of events)
       if (e.type === 'objective' && !this.objectives.has(e.id)) {
         this.objectives.add(e.id);
-        this.bank(SCORING.objectiveRep, 'objective', out);
+        this.bank(roundRep(SCORING.objectiveRep * this.pays), 'objective', out);
       }
     const finish = events.find((e) => e.type === 'finish');
     if (finish) {
@@ -151,11 +171,11 @@ export class RunScorer {
     const done = full ? 0 : this.timesDone.get(t.id) ?? 0;
     if (!full) this.timesDone.set(t.id, done + 1);
     const repeat = repeatFactor(done);
-    const points = def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1);
+    const points = roundRep(def.points * Math.min(t.amount, def.max) * repeat * (t.air ? quality : 1) * this.pays);
     this.potPoints += points;
     this.potTricks.add(t.id);
     this.cleanTime = 0;
-    out.push({ type: 'trick', id: t.id, points: Math.round(points), repeat });
+    out.push({ type: 'trick', id: t.id, points, repeat });
   }
 
   private finish(e: Extract<SimEvent, { type: 'finish' }>, out: ScoreEvent[]): void {
@@ -163,13 +183,13 @@ export class RunScorer {
       for (const t of this.detector.finish()) this.add(t, 1, out);
       this.bankPot(out);
     }
-    this.bank(SCORING.finishRep, 'finish', out);
+    this.bank(roundRep(SCORING.finishRep * this.lapPays), 'finish', out);
     // Full bonus at 25% under par, nothing at 25% over.
     if (e.time > 0 && e.parTime > 0) {
       const share = clamp((1.25 - e.time / e.parTime) / 0.5, 0, 1);
-      this.bank(Math.round(SCORING.speedRep * share), 'speed', out);
+      this.bank(roundRep(SCORING.speedRep * share * this.lapPays), 'speed', out);
     }
-    if (this.crashes === 0) this.bank(SCORING.noCrashRep, 'no-crash', out);
+    if (this.crashes === 0) this.bank(roundRep(SCORING.noCrashRep * this.lapPays), 'no-crash', out);
     this.over = true;
   }
 

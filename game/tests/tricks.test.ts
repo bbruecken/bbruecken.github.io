@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { SimEvent, SimStep, Telemetry } from '../src/contracts/sim.ts';
-import { RunScorer, type ScoreEvent } from '../src/tricks/scorer.ts';
+import { modePays, RunScorer, type ScoreEvent } from '../src/tricks/scorer.ts';
 
 // Telemetry is built here by hand on purpose: RideScript shares its author with
 // the scorer. Expected numbers are worked out from docs/PLAN.md section 4 and
@@ -96,7 +96,7 @@ describe('exact rep', () => {
   test('repeats pay 100, 70, 50, 30 percent and then fade by a fifth each time, across separate combos', () => {
     const r = new Ride();
     for (let i = 0; i < 6; i++) r.air(1).land().hold(2);
-    expect(play(r).of('banked').map((e) => e.rep)).toEqual([90, 63, 45, 27, 22, 17]);
+    expect(play(r).of('banked').map((e) => e.rep)).toEqual([90, 65, 45, 25, 20, 15]);
   });
 
   test('landing quality: the worst of angle, slip and bottom-out decides, x0.5 to x1.5', () => {
@@ -132,14 +132,14 @@ describe('exact rep', () => {
 
   test('a clean ride-away of just under 1.5 s keeps the combo, just over banks it', () => {
     const two = (gap: number) => play(new Ride().tick({}, NEAR).hold(gap).tick({}, NEAR).hold(2)).of('banked').map((e) => e.rep);
-    expect(two(1.45)).toEqual([43]); // 25 + 17.5
-    expect(two(1.55)).toEqual([25, 18]);
+    expect(two(1.45)).toEqual([45]); // 25 + 17.5, in fives
+    expect(two(1.55)).toEqual([25, 20]);
   });
 
   // A ground trick only counts as "busy" after its minimum time, so the pot banks underneath it.
   test('fixed: a wheelie begun 0.8 s after the last trick does not join the combo', () => {
     const r = play(new Ride().tick({}, NEAR).hold(0.8).hold(2, FRONT_UP).hold(2));
-    expect(r.of('banked').map((e) => e.rep)).toEqual([143]); // (25 + 70) x 1.5
+    expect(r.of('banked').map((e) => e.rep)).toEqual([145]); // (25 + 70) x 1.5, in fives
   });
 
   test('finish 200, speed 0 to 200 around par, no crash 100', () => {
@@ -313,9 +313,35 @@ describe('messy telemetry', () => {
       }
       const p = play(r.tick({}, FINISH));
       const reps = p.of('banked').map((e) => e.rep);
-      expect(reps.every((x) => Number.isSafeInteger(x) && x > 0)).toBe(true);
+      expect(reps.every((x) => Number.isSafeInteger(x) && x > 0 && x % 5 === 0)).toBe(true);
       expect(p.total).toBe(reps.reduce((s, x) => s + x, 0));
     }
+  });
+});
+
+describe('modes', () => {
+  const finish: SimEvent = { type: 'finish', time: 80, parTime: 80 };
+  test('Pro pays the most, then Weekend, then Training, for tricks and for laps', () => {
+    expect([1, 0.75, 0.5, 0.375, 0.25].map(modePays)).toEqual([1, 1.125, 1.25, 1.375, 1.5]);
+    const total = (assist: number, ride: Ride) => {
+      const s = new RunScorer(new Map(), modePays(assist));
+      for (const step of ride.steps) s.step(step);
+      return s.banked;
+    };
+    const flip = () => new Ride().air(1, { pitchRate: TURN }).land().hold(2);
+    // (60 + 250) x 1.5, two kinds: x 1.5
+    expect([1, 0.5, 0.25].map((a) => total(a, flip()))).toEqual([700, 870, 1050]);
+    expect([1, 0.5, 0.25].map((a) => total(a, new Ride().tick({}, finish)))).toEqual([400, 500, 600]);
+  });
+
+  test('changing to Pro just before the finish does not pay the lap as Pro; at its start it does', () => {
+    const lap = (fresh: boolean) => {
+      const s = new RunScorer(new Map(), 1);
+      s.setPays(1.5, fresh);
+      for (const step of new Ride().tick({}, finish).steps) s.step(step);
+      return s.banked;
+    };
+    expect([lap(false), lap(true)]).toEqual([400, 600]);
   });
 });
 

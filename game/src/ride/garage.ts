@@ -26,7 +26,7 @@ export function levelText(rep: number): { level: string; next: string; share: nu
   const n = levelForRep(rep);
   if (n >= MAX_LEVEL) return { level: `Level ${n}`, next: 'Top level', share: 1 };
   const [from, to] = [repForLevel(n), repForLevel(n + 1)];
-  return { level: `Level ${n}`, next: `${number(to - rep)} rep to level ${n + 1}`, share: (rep - from) / (to - from) };
+  return { level: `Level ${n}`, next: `${number(Math.ceil((to - rep) / 5) * 5)} rep to level ${n + 1}`, share: (rep - from) / (to - from) };
 }
 
 /** Level, how far to the next, and what can be done about it. */

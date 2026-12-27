@@ -14,7 +14,7 @@ import type { CrashReason, MotoSim } from '../sim/index.ts';
 import { clamp, rotate } from '../sim/math.ts';
 import { Damage } from '../render/damage.ts';
 import { TUNING, writeTuning } from '../sim/tuning.ts';
-import { RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
+import { modePays, RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import { RidingStyle } from '../tricks/style.ts';
 import type { Controller, Recorder } from './record.ts';
 import { LONG_AGO, mapHash } from './rerun.ts';
@@ -98,6 +98,7 @@ export class RideSession {
     private controller: () => Controller | null = () => null,
   ) {
     this.config = config;
+    this.scorer.setPays(modePays(config.assist), true);
     this.progress = new Progress(map);
     this.world = new World(map.ground);
     this.build();
@@ -163,7 +164,7 @@ export class RideSession {
     this.map = map;
     this.world = new World(map.ground);
     this.progress = new Progress(map);
-    this.scorer = new RunScorer(this.scorer.carry);
+    this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
     this.lapTime = 0;
     this.respawn();
   }
@@ -187,7 +188,7 @@ export class RideSession {
       this.damage.mend();
       if (!this.shared) this.world.restore();
     }
-    this.scorer = new RunScorer(this.scorer.carry);
+    this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
     this.progress.startAt(feature);
     this.lapTime = 0;
     this.fromLine = this.whole = feature === null;
@@ -232,6 +233,7 @@ export class RideSession {
     const other = lapClass(next) !== lapClass(old) || JSON.stringify(next.parts) !== JSON.stringify(old.parts);
     if (next.bike !== old.bike) this.damage.mend();
     this.config = next;
+    if (next.assist !== old.assist) this.scorer.setPays(modePays(next.assist), this.lapTime === 0 || this.progress.index === 0);
     if (!rebuild) {
       applyFeel(this.spec, this.base, next.feel);
       this.recorder?.change({ config: next, spec: this.spec });
@@ -301,7 +303,7 @@ export class RideSession {
     if (lapDone) {
       out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, full: this.fromLine });
       if (this.whole) this.style.lap();
-      this.scorer = new RunScorer(this.scorer.carry);
+      this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
       this.lapTime = 0;
       // On an open route the next lap begins with a reset to the line.
       this.fromLine = this.whole = this.map.route.closed;

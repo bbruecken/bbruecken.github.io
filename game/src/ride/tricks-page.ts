@@ -92,7 +92,12 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
 function scoringRules(): RuleLine[] {
   const repeats = SCORING.repeatFactors.map((f) => `${Math.round(f * 100)}%`).join(', ');
   const drop = Math.round((1 - SCORING.repeatTail) * 100);
+  const more = (pays: number) => `${Math.round((pays - 1) * 100)}%`;
   return [
+    {
+      title: 'Modes',
+      text: `The amounts here are for Training. Weekend pays ${more(SCORING.modePays.weekend)} more and Pro ${more(SCORING.modePays.pro)} more, for laps too.`,
+    },
     {
       title: 'Combos',
       text: `Each different trick adds +${SCORING.comboStep}x, up to ${SCORING.comboMax}x. Ride clean for ${SCORING.bankDelay} seconds to keep it, or a crash loses what is at stake.`,

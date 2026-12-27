@@ -7,6 +7,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 - [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
 - [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
+- [ ] **More rep with less help**: Pro pays the most, then Weekend, then Training; all rep in steps of 5.
 - [ ] **More forgiving whip landings**: two rides marked "felt wrong" were just past the limits.
 - [ ] **Quicker turning in a wheelie**: riders say it turns too slowly.
 - [ ] **Backflips that need timing**: in Training the flip finishes by itself; in Weekend and Pro the rider has to time it.
@@ -17,7 +18,11 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 - [ ] **Play from the home server**: always on, the same address for everyone, no app to start first.
 - [ ] **App icon on every computer** (PWA): opens in its own window.
-- [ ] **One rider per computer**, with a name given to each computer; the server keeps levels, upgrades and looks.
+- [ ] **Players kept on the server**: rep, levels, upgrades, bikes, looks, best laps and settings live there; the browser keeps only an ID that says whose they are.
+  - The owner can reset one player or everyone from the server.
+  - Everyone starts fresh with it: nothing is copied from the browsers.
+  - A new computer, or a browser that was cleared, picks its rider again by name.
+  - Comes right after the track upgrades, which change the same files.
 
 ## New
 

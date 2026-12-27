@@ -9,6 +9,7 @@ import { number } from '../lab/text.ts';
 import { rideOf } from '../garage/choice.ts';
 import { CareerStore } from '../progression/career-store.ts';
 import { SCORING } from '../tricks/catalog.ts';
+import { modePays, roundRep } from '../tricks/scorer.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { createOnline } from '../net/online.ts';
 import { riderState } from '../net/state.ts';
@@ -63,6 +64,7 @@ const CHANGES = [
   'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
   'NEW: bunny hop! Pull the right stick down and flick it up quickly: both wheels leave the ground. It works standing still too, and earns rep.',
   'Wheelies turn much quicker with the right stick to the side.',
+  'Tricks and laps earn more rep the less help you have: 25% more in Weekend, 50% more in Pro. Rep now comes in fives.',
   'Landing a whip is more forgiving, in every mode: you can come down further sideways and leaned over further.',
   'Backflips now need timing in Weekend and Pro: let go when you are most of the way round. Too early and you land short, too late and you go too far. Training still finishes them for you.',
   'NEW: air tricks are on the left bumper and the left stick, no longer on the D-pad. In the air, hold L1 and push the stick: up for Superman, left for No-hander, right for No-footer. Let go before you land. On the ground L1 is still the rear brake.',
@@ -579,7 +581,7 @@ export function startRide(root: HTMLElement): void {
       rival.lap(session, e.time);
       const record = noteLap(session.map.id, lapClass(config), e.time);
       if (record) showBests();
-      const bonus = record && before !== null ? SCORING.bestLapRep : 0;
+      const bonus = record && before !== null ? roundRep(SCORING.bestLapRep * modePays(config.assist)) : 0;
       if (bonus) rep.earn(bonus, performance.now());
       flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with upgrades'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
     }

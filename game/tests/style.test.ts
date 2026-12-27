@@ -71,8 +71,8 @@ test('a clean landing pays, more with the body used on the way, a rough one does
     const c = new Course().straight(1, 15).jump(0.55, 15, moving, ...land);
     return c.rep;
   };
-  expect(extra(0)).toBe(22);
-  expect(extra(1)).toBe(33);
+  expect(extra(0)).toBe(20);
+  expect(extra(1)).toBe(35);
   expect(extra(1, { ...PERFECT, bottomOut: 0.6 } as SimEvent)).toBe(0);
 });
 
