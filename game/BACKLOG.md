@@ -3,13 +3,19 @@
 Wanted, not started. Newest requests are not first in line: order is decided when a round is planned.
 
 - **Reward for matching the landing slope.** A wrong angle costs little on a down slope today.
-- **Rep and levels, next**: the pace wants real riders (`data/scoring.json`, `data/tricks.json`). Near misses and
-  objectives pay in the rules but nothing in the game reports them. Others in a room see neither parts nor looks.
+- **Rep and levels, next**: the pace wants real riders (`data/scoring.json`, `data/tricks.json`). With scripted ones the first new
+  bike comes after about 1.7 hours and the last after 14. Near misses and objectives pay in the rules but nothing reports them.
+- **Complete bikes** (`UPGRADED=1`) miss 6 of 287 handling checks. Five are narrow or meant (125: power slide 12.5 degrees for 13, body gain
+  at 100 km/h 1.611 for 1.62, bars out first at 15 km/h; 250: front wheel set down under braking; the lowest drops no longer bottom
+  out). One is real: on sand, body 0.3 back lifts the Electric MX's front instead of adding drive.
+- **The stock 250** is about 0.6 s slower to 100 km/h than a complete Electric MX, so getting it may feel like a step back at first.
+- **Snowline**: some banks under the hairpins are steep enough to stall on from below; cutting down the snow skips checkpoints, so that is not
+  timed; not raced by people yet, nor measured on a real computer.
+- **A new tread on another rider** takes 30 to 45 ms to build the first time it is seen.
 - **Careers on the home server**, one for each computer: a second `CareerKeeper` (`src/progression/keeper.ts`). Each visit
   leaves about 20 bytes in the document; after years they may want to be added up.
 - **Better bumps**: a fallen *rider* cannot be ridden into yet (only the fallen bike), and nobody's fall is
   pushed by a bike riding into it. Feel and knock-down speeds (`BUMP` in `src/sim/bump.ts`) want real riders.
-- **Engine sounds of other riders.**
 - **Breaking things, more of it**: benches and planters in the city, branches higher up in the crowns, and
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.

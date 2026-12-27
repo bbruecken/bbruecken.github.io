@@ -20,6 +20,7 @@ In parts, side by side: `npx vitest run --shard=1/12` and so on.
 - `npm run host-kit` builds one file, `dist/host/motox.html`, with everything in it.
 - `scripts/walk/run.sh solo` and `scripts/walk/run.sh together 8011` host it here and walk a browser through every page
   of the menu, with one and with two players. They need Playwright with Chromium. Anything after `ERR` or `FAILED` is a fault.
+- `node scripts/walk/look.cjs snowline high` rides one map and takes a picture, with draw calls and errors.
 - A build is named after the hash of its script; the Development page shows it.
 
 ## Publishing
@@ -31,6 +32,59 @@ The hosts fetch `game/builds/MotoX.html` from the branch at each start. So:
 3. Commit and push, and compare the file GitHub serves with the local one.
 
 What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `host.py` is not fetched: a server gets a new one with `git pull` and a restart.
+
+## The state of things
+
+The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
+All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
+
+Published last: the first page (ride solo, ride together, Development), Start a game and Join, the Snowline map, customizing
+the bike, upgrade paths with bikes earned one after another.
+
+**Next, in this order:**
+
+1. **The always-on host** on the home server ([SERVER.md](SERVER.md)). Another Claude there looks after that computer's network and
+   services: agree with it on the service, the name, the proxy, backups and the firewall. Not every computer in the house can be on
+   Tailscale, so the address has to work for those too, over HTTPS (a browser may keep the controller from a plain http page, and an
+   installed app needs it). Suggested: the Tailscale certificate, an HTTPS proxy on the home network, and a name the home DNS knows.
+   The firewall is opened for the home network only.
+2. **An icon on each computer** (PWA): manifest, icons, full window. Needs the HTTPS address.
+3. **One rider per computer**: the owner gives a name for each computer and the server keeps each one's career. `CareerKeeper` in
+   `src/progression/keeper.ts` is made for a second, server-side kind; careers live in the browser today (`src/ride/browser-keeper.ts`).
+   Everyone should use the one address from the start, or careers begin again there.
+4. The **rough terrain track** (see Ideas), suspension first. Wait until the owner asks: they want to talk it through.
+
+## How the owner likes to work
+
+- Plain words, short answers, no jargon. They ride, say "check", and expect the recordings to be read and the fault found and fixed
+  without being asked to explain it.
+- Fast rounds: publish as soon as it is tested, no repeated asking for approval. Ask only when it is truly their choice.
+- Bigger jobs: one lead who plans, merges and publishes, with several agents side by side in their own worktrees, and a cheaper model
+  for the easier ones. Usage limits are real: after a reset they say "go" and the work goes on.
+- Every idea goes into [IDEAS.md](IDEAS.md) at once. "Just captured" means: do not start on it.
+- Before anything on their own computers outside the game's folder: ask. Never ask for a password in the chat.
+- Riding is with a PlayStation 4 controller, on Macs with Chrome.
+
+## Reading rides
+
+A host writes `recordings/net-<date_time>/`: `summary.txt` (who, frame rate, network), `index.txt` (one line a ride), `session.jsonl`
+(events) and for each ride a `.txt` report and a `.json.gz`. The marks "felt wrong" and "felt good" (Triangle and Circle) come first.
+`node scripts/replay.mjs <ride.json.gz>` runs a ride again exactly, `--against` compares it with the code as it is now: that is how a
+fault is reproduced, turned into a test, and fixed. `node scripts/build-ids.mjs` tells which commit a recording's build came from.
+Recordings are private and never go into this repository.
+
+## What was learned the hard way
+
+- Browser tests of the host in a cloud container need `no_proxy=localhost,127.0.0.1,...` or the container's proxy cuts the connection.
+- "Site can't be reached" from another Mac, though ping works: Chrome lacks the Local Network permission in macOS.
+- The host program inside the Mac apps is a copy: a new `host.py` needs a new app or a `git pull`. An older one has no `/room`, and the page
+  then shows only Join.
+- Merging agents: `git merge-tree --write-tree --merge-base=<base> HEAD <theirs>`, check out the result without `game/builds`, then build.
+  Leave `CHANGES` and `game/builds` to the lead.
+- `UPGRADED=1 npx vitest run` rides every handling test on complete bikes. 281 of 287 pass; the misses are in BACKLOG.md.
+- Headless browsers show what is drawn, not how fast: frame rates come from recordings on real computers. The last long session with
+  two players held 60 frames a second with no network loss, on a build from before the newest features.
+- Riders like the camera calm and slides longer than real. Leaning to the outside was too weak three times before it felt right.
 
 ## Rules that hold
 
