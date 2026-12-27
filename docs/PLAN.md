@@ -188,12 +188,12 @@ there earn its three stages: finish under a relaxed time, a trick that suits the
 | Dust Bowl | engine / motor | backflip |
 | Concrete City | frame and wheels | wheelie, 5 s |
 | Snowline | brakes | stoppie, 1.5 s |
-| Iowa | exhaust / controller | superman, 0.5 s (to be measured, as are its times) |
+| Iowa | exhaust / controller | superman, 0.5 s |
 
 They are done for the bike being ridden, each with its own times, in any order, once: whichever is done brings the next
 missing stage. Only in Career, on full laps timed from the start line, in every ride mode, alone or in a room. A trick
 counts when its combo is kept. The easy time is 1.35 times that of an ordinary scripted rider on the stock bike; the
-fast one is what a clean, hard-riding one just makes *(start)*. `tests/challenges-ride.test.ts` rides them.
+fast one is about a good lap of the people who play: they need 0.7 of the time of the hardest-riding script *(start)*. `tests/challenges-ride.test.ts` rides them.
 A stage earned goes on the bike at the next start, so that the lap or race under way still counts. What was done is
 kept among the items (`won/bike/path/map/challenge`), as an older page in another tab hands on every id there;
 stages are counted from that, so copies of a career add up.

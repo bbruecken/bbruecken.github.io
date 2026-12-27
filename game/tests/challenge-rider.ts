@@ -36,6 +36,7 @@ const SCRIPTS: Record<string, () => Script> = {
   'stadium-cross': () => ({ spot: 'triple', pace: 15, act: ({ air }) => (air > 0.02 && air < 0.45 ? { steer: 1, leanSide: 1 } : {}) }),
   'dust-bowl': () => ({ spot: 'leap', pace: 24, act: ({ air, turned, rate }) =>
     (air < 0.03 ? {} : Math.abs(turned) < 3.9 ? { leanForward: -1, throttle: 1 } : { leanForward: Math.sign(rate) * 0.5, rearBrake: rate > 1.5 ? 0.4 : 0 }) }),
+  iowa: () => ({ spot: 'finish', pace: 20, act: ({ air }) => (air > 0.08 && air < 0.63 ? { pose: 'superman' } : {}) }),
   city: () => ({ spot: null, pace: 8, act: wheelie() }),
   snowline: () => ({ spot: null, pace: 18, act: stoppie() }),
 };

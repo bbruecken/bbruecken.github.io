@@ -63,6 +63,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: upgrades are earned on the tracks. Each track has three goals for each bike: an easy time, a trick and a fast time. Each one you make adds a part to that track\'s upgrade. The track cards and the garage show what is left. Everything you already have stays yours.',
   'NEW MAP: Iowa! Corn higher than your head, a red barn, tractors and a combine, cows, horses and pigs, and a pond to jump. Tires flatten the corn.',
   'NEW: MotoX can be an app with its own icon. Look for "Install MotoX on this computer" on the first page in Chrome.',
   'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
@@ -81,7 +82,7 @@ const CHANGES = [
   'NEW: a simple first page: ride solo; ride together, where you start a game or join the one that is on; or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
   'Move your body to the outside with the right stick and the bike turns much tighter at speed. In a berm, lean with the berm. A light buzz tells you when it is right.',
-  'NEW: earn rep for fast corners, clean landings, good laps and tricks. Body to the outside pays most. Every level brings an upgrade you pick for the bike you ride, and now and then a new look.',
+  'NEW: earn rep for fast corners, clean landings, good laps and tricks. Body to the outside pays most. Levels bring new bikes and looks.',
   'NEW: Career. Start on the 125, build it up in seven ways, and earn four more bikes one by one. The Garage shows what each upgrade brings; gearing, suspension feel and tire type are free to set. The Open garage still has every bike, with any upgrades. Changed bikes have their own best laps and ghost.',
   'Leaning hard into a turn right after a landing no longer makes you fall while both tires are down.',
   'NEW: race your best lap. A see-through rider replays your fastest lap on each map and bike, and you see how far ahead or behind you are. Switch it off in the menu.',

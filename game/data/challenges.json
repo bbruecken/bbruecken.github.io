@@ -3,78 +3,77 @@
   "paths": ["drivetrain", "battery"],
   "trick": { "id": "no-footer", "least": 0.5 },
   "times": {
-   "bike-gas-125": [65, 41],
-   "bike-electric-mx": [65, 41],
-   "bike-gas-250": [65, 40],
-   "bike-gas-450": [65, 39],
-   "bike-electric-pro": [65, 40]
+   "bike-gas-125": [65, 33],
+   "bike-electric-mx": [65, 33],
+   "bike-gas-250": [65, 32],
+   "bike-gas-450": [65, 31],
+   "bike-electric-pro": [65, 32]
   }
  },
  "pine-ridge": {
   "paths": ["tires"],
   "trick": { "id": "drift", "least": 1.5 },
   "times": {
-   "bike-gas-125": [135, 91],
-   "bike-electric-mx": [135, 92],
-   "bike-gas-250": [135, 91],
-   "bike-gas-450": [135, 90],
-   "bike-electric-pro": [135, 91]
+   "bike-gas-125": [135, 73],
+   "bike-electric-mx": [135, 74],
+   "bike-gas-250": [135, 73],
+   "bike-gas-450": [135, 72],
+   "bike-electric-pro": [135, 73]
   }
  },
  "stadium-cross": {
   "paths": ["suspension"],
   "trick": { "id": "whip", "least": 0.8 },
   "times": {
-   "bike-gas-125": [65, 46],
-   "bike-electric-mx": [70, 48],
-   "bike-gas-250": [65, 46],
-   "bike-gas-450": [65, 46],
-   "bike-electric-pro": [70, 47]
+   "bike-gas-125": [65, 37],
+   "bike-electric-mx": [70, 38],
+   "bike-gas-250": [65, 37],
+   "bike-gas-450": [65, 37],
+   "bike-electric-pro": [70, 38]
   }
  },
  "dust-bowl": {
   "paths": ["engine", "motor"],
   "trick": { "id": "backflip", "least": 1 },
   "times": {
-   "bike-gas-125": [95, 65],
-   "bike-electric-mx": [100, 66],
-   "bike-gas-250": [95, 65],
-   "bike-gas-450": [95, 64],
-   "bike-electric-pro": [95, 65]
+   "bike-gas-125": [95, 52],
+   "bike-electric-mx": [100, 53],
+   "bike-gas-250": [95, 52],
+   "bike-gas-450": [95, 51],
+   "bike-electric-pro": [95, 52]
   }
  },
  "iowa": {
-  "note": "To be measured: times and trick are a first guess, from the track while it was being built.",
   "paths": ["exhaust", "controller"],
   "trick": { "id": "superman", "least": 0.5 },
   "times": {
-   "bike-gas-125": [115, 77],
-   "bike-electric-mx": [115, 78],
-   "bike-gas-250": [115, 77],
-   "bike-gas-450": [115, 76],
-   "bike-electric-pro": [115, 77]
+   "bike-gas-125": [115, 65],
+   "bike-electric-mx": [115, 66],
+   "bike-gas-250": [115, 65],
+   "bike-gas-450": [115, 65],
+   "bike-electric-pro": [115, 65]
   }
  },
  "city": {
   "paths": ["chassis"],
   "trick": { "id": "wheelie", "least": 5 },
   "times": {
-   "bike-gas-125": [100, 64],
-   "bike-electric-mx": [100, 64],
-   "bike-gas-250": [100, 64],
-   "bike-gas-450": [100, 63],
-   "bike-electric-pro": [100, 63]
+   "bike-gas-125": [100, 54],
+   "bike-electric-mx": [100, 54],
+   "bike-gas-250": [100, 54],
+   "bike-gas-450": [100, 54],
+   "bike-electric-pro": [100, 54]
   }
  },
  "snowline": {
   "paths": ["brakes"],
   "trick": { "id": "stoppie", "least": 1.5 },
   "times": {
-   "bike-gas-125": [175, 112],
-   "bike-electric-mx": [175, 113],
-   "bike-gas-250": [175, 113],
-   "bike-gas-450": [175, 112],
-   "bike-electric-pro": [175, 112]
+   "bike-gas-125": [175, 90],
+   "bike-electric-mx": [175, 90],
+   "bike-gas-250": [175, 90],
+   "bike-gas-450": [175, 90],
+   "bike-electric-pro": [175, 90]
   }
  }
 }

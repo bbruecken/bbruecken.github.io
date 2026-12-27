@@ -5,7 +5,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
-- [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
 - [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and many more parts and looks you can see on the bike. The design is in [GARAGE.md](GARAGE.md); it is built after the track upgrades.
 - [ ] **Move to the home server**, and go on working from there.
 
@@ -38,6 +37,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
+- [ ] Are the easy and fast times on each track right, for children and for the quickest riders?
 - [ ] Iowa: does the corn slow you enough, do the jumps feel right, and does it hold 60 frames a second?
 - [ ] Do the heavy bikes feel heavy, without feeling slow to ride?
 - [ ] Do the engines of other riders sound right, and are they as loud as they should be?
@@ -46,6 +46,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Upgrades tied to tracks: each track has an easy time, a trick and a fast time for each bike, and each earns a stage of its upgrade. Nobody lost anything
 - [x] Iowa, a new map: corn and soybeans, a farm with machines and animals, a pond to jump
 - [x] An app icon: MotoX installs from Chrome and opens in its own window
 - [x] Bikes further apart: bigger ones are heavier and faster, light ones turn, hop and wheelie quicker. Some suit some tracks better, and that is fine
