@@ -29,6 +29,7 @@ import { lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
 import { trickFeed } from './trick-feed.ts';
+import { tricksPage } from './tricks-page.ts';
 import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
@@ -259,6 +260,8 @@ export function startRide(root: HTMLElement): void {
     rumble.strength = vibration.strength;
     remember();
   }, () => rumble.test()));
+  const tricksGuide = tricksPage();
+  tricksGuide.update(input.buttonLabels, input.preset);
   const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
   const graphics = loadGraphics();
   const applyGraphics = () => scene.setGraphics(graphics);
@@ -468,6 +471,7 @@ export function startRide(root: HTMLElement): void {
   }, {
     notes: [net.top], career: garage.strip, maps: maps.node, modes: modes.node, rival: rivalSwitch, you: net.you, room: net.panel,
     settings: [menuSound.node, graphicsBlock.node, setup.node],
+    tricks: [tricksGuide.node],
     development: [
       tools,
       el('p', { class: 'marking' }, 'Handling sliders, telemetry, frame rate and places to start, at the right of the screen.'),
@@ -719,6 +723,7 @@ export function startRide(root: HTMLElement): void {
       vibrate(ticks * DT);
     } else {
       setup.update(pad?.id ?? null, input.buttonLabels);
+      tricksGuide.update(input.buttonLabels, input.preset);
       feel.update();
       modes.update();
       front.frame();

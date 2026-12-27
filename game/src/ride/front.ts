@@ -1,7 +1,7 @@
 /** The front page: ride solo, ride together or development, and one clear step at a time after that. */
 import { el, setText } from '../lab/dom.ts';
 
-export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'development';
+export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'tricks' | 'development';
 
 export interface FrontActions {
   /** A ride is waiting behind the menu. */
@@ -25,11 +25,11 @@ export interface FrontActions {
 type Piece = HTMLElement | '';
 export interface FrontPieces {
   notes: Piece[]; career: HTMLElement; maps: HTMLElement; modes: HTMLElement; rival: HTMLElement;
-  you: HTMLElement; room: HTMLElement; settings: Piece[]; development: Piece[];
+  you: HTMLElement; room: HTMLElement; settings: Piece[]; tricks: Piece[]; development: Piece[];
 }
 
 const TITLES: Record<View, string> = {
-  home: 'MotoX', solo: 'Ride solo', together: 'Ride together', paused: 'Paused', settings: 'Settings', development: 'Development',
+  home: 'MotoX', solo: 'Ride solo', together: 'Ride together', paused: 'Paused', settings: 'Settings', tricks: 'Tricks', development: 'Development',
 };
 
 export function frontPage(act: FrontActions, pieces: FrontPieces) {
@@ -46,6 +46,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
 
   const title = el('h2', {});
   const why = el('p', { class: 'why', role: 'status' });
+  const tricks = button('Tricks', 'open-tricks', () => show('tricks'));
   const settings = button('Settings', 'open-settings', () => show('settings'));
   const back = button('Back', 'menu-back', () => goBack());
   back.dataset.back = '';
@@ -83,14 +84,16 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     [['solo', 'together', 'paused'], ride], [['paused'], rest],
     [['home', 'solo', 'together', 'paused'], pieces.career],
     [['settings'], el('div', { class: 'page' }, ...pieces.settings)],
+    [['tricks'], el('div', { class: 'page' }, ...pieces.tricks)],
     [['development'], el('div', { class: 'page' }, ...pieces.development)],
   ];
   const node = el('div', { class: 'panel sheet front' },
-    el('div', { class: 'front-head' }, title, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
+    el('div', { class: 'front-head' }, title, tricks, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
 
   function refresh(): void {
     setText(title, TITLES[view]);
-    settings.hidden = view === 'settings' || view === 'development';
+    const sub = view === 'settings' || view === 'tricks' || view === 'development';
+    tricks.hidden = settings.hidden = sub;
     // On these two there is nothing to go back to: the ride goes on, or the first page is this one.
     back.hidden = view === 'home' || view === 'paused';
     pieces.rival.hidden = view !== 'solo';
@@ -104,7 +107,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     (view === 'home' ? solo : go.checkVisibility() ? go : back).focus();
   }
   function show(next: View): void {
-    if (next === 'settings') before = view;
+    if (next === 'settings' || next === 'tricks') before = view;
     joining = false;
     setText(why, '');
     view = next;
@@ -116,7 +119,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
   /** One step back. From a paused ride that is the ride itself; from the first page it is nothing. */
   function goBack(): void {
     if (view === 'home') return;
-    if (view === 'settings') return show(before);
+    if (view === 'settings' || view === 'tricks') return show(before);
     if (view === 'paused') return act.ride();
     show(act.riding() && act.room() === 'none' ? 'paused' : 'home');
   }

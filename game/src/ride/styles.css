@@ -94,4 +94,9 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .doors.rest button { padding: 10px; }
 .page { display: flex; flex-direction: column; gap: 10px; }
 .front button.go { padding: 12px 44px; font-size: 1.15rem; }
+.tricks-table .trick-name, .tricks-table .trick-pays { white-space: nowrap; }
+.tricks-table .trick-name { font-weight: 600; }
+.tricks-table .trick-pays { font-variant-numeric: tabular-nums; }
+.tricks-table .tricks-group th { padding: 8px 0 2px; font-size: 0.95rem; border-bottom-color: rgba(22, 25, 29, 0.25); }
+.tricks-rules { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 .drive:has(~ .menu:not([hidden])) { visibility: hidden; }

@@ -1,0 +1,157 @@
+/** The tricks guide: every trick, what it pays, and how to do it on the controller. */
+import type { RiderPose } from '../contracts/sim.ts';
+import { PAD_PRESETS, type PadPresetName } from '../input/bindings.ts';
+import { el } from '../lab/dom.ts';
+import { number } from '../lab/text.ts';
+import { SCORING, TRICKS, type TrickDef, type TrickId } from '../tricks/catalog.ts';
+
+export type ShownTrickId = Exclude<TrickId, 'near-miss'>;
+
+export interface TrickRow {
+  id: ShownTrickId;
+  name: string;
+  pays: string;
+  how: string;
+}
+export interface TrickGroup {
+  title: string;
+  tricks: readonly TrickRow[];
+}
+export interface RuleLine {
+  title: string;
+  text: string;
+}
+export interface TricksGuide {
+  groups: readonly TrickGroup[];
+  rules: readonly RuleLine[];
+}
+
+const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
+  { title: 'Riding well', ids: ['corner', 'clean-landing'] },
+  { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift'] },
+  {
+    title: 'In the air',
+    ids: ['air-time', 'whip', 'scrub', 'backflip', 'frontflip', 'spin-360', 'no-hander', 'no-footer', 'superman'],
+  },
+];
+
+const stickName = (axis: number | null) => (axis === 2 || axis === 3 ? 'right stick' : 'left stick');
+
+function paysText(def: TrickDef): string {
+  const cap = def.points * def.max;
+  if (def.per === 'second') return `${number(def.points)}/s, max ${number(cap)}`;
+  if (def.per === 'second in the air') return `${number(def.points)}/s in air, max ${number(cap)}`;
+  if (def.per === 'rotation') return `${number(def.points)} each, max ${number(cap)}`;
+  return `up to ${number(cap)}`;
+}
+
+function poseHow(pose: Exclude<RiderPose, 'seated'>, labels: readonly string[], preset: PadPresetName): string {
+  const P = PAD_PRESETS[preset];
+  const button = (...ids: readonly number[]) => ids.map((n) => labels[n] ?? '').join(' + ');
+  const hold = Object.entries(P.tricks)
+    .filter(([, p]) => p === pose)
+    .map(([way]) => `Hold ${button(P.trickHold)} and push the left stick ${way}`);
+  const buttons = P.poses
+    .filter((p) => p.pose === pose)
+    .map((p) => `hold ${button(...p.hold)}`);
+  const [first = '', ...rest] = [...hold, ...buttons];
+  return `${rest.length ? `${first}, or ${rest.join(', or ')}` : first}. Let go before you land.`;
+}
+
+function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownTrickId, string> {
+  const P = PAD_PRESETS[preset];
+  const button = (n: number) => labels[n] ?? '';
+  const steer = stickName(P.steer);
+  const bodyFB = stickName(P.leanForward);
+  const bodySide = stickName(P.leanSide);
+  const gas = button(P.throttle);
+  const front = button(P.frontBrake);
+  const rear = button(P.rearBrake);
+  return {
+    corner: `Take a turn fast. Push the ${bodySide} outside on flat ground, or inside in a berm.`,
+    'clean-landing': `Land straight on the slope after a jump. Move the ${bodyFB} in the air for more.`,
+    wheelie: bodyFB === bodySide
+      ? `Pull the ${bodyFB} back with ${gas}. Move it side to side to steer.`
+      : `Pull the ${bodyFB} back with ${gas}. Use the ${bodySide} side to side to steer.`,
+    stoppie: `Squeeze ${front} hard while upright and push the ${bodyFB} forward.`,
+    drift: `Push the ${steer} all the way to one side and hold full ${gas} or ${rear}.`,
+    'air-time': 'Hit a jump fast and stay in the air, then land on your tires.',
+    whip: 'Push both sticks the same way, then let go to straighten before you land.',
+    scrub: 'Lean the bike far over sideways off a jump while keeping it pointed straight.',
+    backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}.`,
+    frontflip: `Off a big jump, push the ${bodyFB} all the way forward and hold ${rear}.`,
+    'spin-360': 'Spin a full turn in the air and land straight.',
+    'no-hander': poseHow('no-hander', labels, preset),
+    'no-footer': poseHow('no-footer', labels, preset),
+    superman: poseHow('superman', labels, preset),
+  };
+}
+
+function scoringRules(): RuleLine[] {
+  const repeats = SCORING.repeatFactors.map((f) => `${Math.round(f * 100)}%`).join(', ');
+  const drop = Math.round((1 - SCORING.repeatTail) * 100);
+  return [
+    {
+      title: 'Combos',
+      text: `Each different trick adds +${SCORING.comboStep}x, up to ${SCORING.comboMax}x. Ride clean for ${SCORING.bankDelay} seconds to keep it, or a crash loses what is at stake.`,
+    },
+    {
+      title: 'Repeats',
+      text: `Doing the same trick again pays ${repeats}, then ${drop}% less each time. Ride to new ground or finish a lap to freshen it up.`,
+    },
+    {
+      title: 'Landings',
+      text: `Tricks from a jump pay ${SCORING.landingMin}x for a rough landing up to ${SCORING.landingMax}x for a smooth, straight one.`,
+    },
+    {
+      title: 'Laps',
+      text: `${number(SCORING.finishRep)} rep to finish, up to +${number(SCORING.speedRep)} for a fast time, +${number(SCORING.noCrashRep)} with no crash, and +${number(SCORING.bestLapRep)} for a new best lap.`,
+    },
+  ];
+}
+
+/** Plain data for the Tricks page, with button names from the active pad and layout. */
+export function tricksGuide(labels: readonly string[], preset: PadPresetName): TricksGuide {
+  const how = howMap(labels, preset);
+  return {
+    groups: GROUPS.map((g) => ({
+      title: g.title,
+      tricks: g.ids.map((id) => ({
+        id,
+        name: TRICKS[id].name,
+        pays: paysText(TRICKS[id]),
+        how: how[id],
+      })),
+    })),
+    rules: scoringRules(),
+  };
+}
+
+/** Menu page listing every trick, what it pays, and how to do it. */
+export function tricksPage() {
+  const node = el('div', { class: 'page', 'data-test': 'tricks-page' });
+  let shown = '';
+  return {
+    node,
+    update(labels: readonly string[], preset: PadPresetName): void {
+      const key = `${labels.join()}|${preset}`;
+      if (key === shown) return;
+      shown = key;
+      const guide = tricksGuide(labels, preset);
+      const rows = guide.groups.flatMap((g) => [
+        el('tr', { class: 'tricks-group' }, el('th', { colspan: '3' }, g.title)),
+        ...g.tricks.map((t) => el('tr', { 'data-trick': t.id },
+          el('td', { class: 'trick-name' }, t.name),
+          el('td', { class: 'trick-pays' }, t.pays),
+          el('td', {}, t.how))),
+      ]);
+      node.replaceChildren(
+        el('table', { class: 'controls tricks-table' },
+          el('tr', {}, el('th', {}, 'Trick'), el('th', {}, 'Rep'), el('th', {}, 'How to do it')),
+          ...rows),
+        el('ul', { class: 'tricks-rules' },
+          ...guide.rules.map((r) => el('li', {}, el('strong', {}, `${r.title}: `), r.text))),
+      );
+    },
+  };
+}
