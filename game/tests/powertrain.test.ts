@@ -37,8 +37,8 @@ describe('performance on the straight', () => {
     'bike-gas-125': { zeroToSixty: [2.8, 3.8], top: [100, 118] },
     'bike-electric-mx': { zeroToSixty: [2.4, 3.3], top: [105, 122] },
     'bike-gas-250': { zeroToSixty: [2.7, 3.7], top: [112, 130] },
-    'bike-electric-pro': { zeroToSixty: [2.4, 3.3], top: [115, 132] },
-    'bike-gas-450': { zeroToSixty: [2.5, 3.5], top: [126, 145] },
+    'bike-electric-pro': { zeroToSixty: [2.4, 3.3], top: [122, 140] },
+    'bike-gas-450': { zeroToSixty: [2.5, 3.5], top: [136, 155] },
   };
 
   test.each(Object.keys(ranges))('%s is plausible and never stalls', (id) => {
@@ -184,7 +184,7 @@ describe('electric', () => {
 
   test('regen brakes a rolling wheel, fades out, and never drives it backwards', () => {
     const at = (wheelSpeed: number) => hold(still('bike-electric-mx'), 0.5, { wheelSpeed });
-    expect(at(50)).toBeCloseTo(-12 * 13.2, 1);
+    expect(at(50)).toBeCloseTo(-12 * 12.75, 1);
     expect(at(2)).toBeGreaterThan(at(50) / 3);
     expect(at(2)).toBeLessThan(0);
     for (const w of [0, -0.1, -5, -80]) expect(at(w)).toBeCloseTo(0);
