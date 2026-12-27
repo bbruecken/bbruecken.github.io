@@ -5,6 +5,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
+- [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
 - [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
 - [ ] **An app icon** to install the game on each computer.
 - [ ] **Move to the home server**, and go on working from there.
@@ -17,7 +18,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] **Upgrades tied to tracks**: tricks and lap times on each track unlock that track's upgrades, instead of only rep and levels. To agree on first: which track gives what, and what levels are still for.
 - [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
   - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
   - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
