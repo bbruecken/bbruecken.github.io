@@ -406,17 +406,14 @@ describe('the feeling of speed', () => {
     for (const x of Object.values(after('off', 25, { turn: 0.5, gas: 0.8 }))) expect(x).toBeCloseTo(0, 9);
   });
 
-  test('banks and looks into a turn, the same both ways, and settles within half a second', () => {
-    const l = after('normal', 16, { turn: 0.6 }), r = after('normal', 16, { turn: -0.6 });
-    expect(l.bank).toBeGreaterThan(0.05);
-    expect(l.bank).toBeLessThan(0.16);
-    expect(l.swing).toBeGreaterThan(0.4);
-    expect(r.bank).toBeCloseTo(-l.bank, 6);
-    expect(r.swing).toBeCloseTo(-l.swing, 6);
-    const feel = createFeel(), go = (x: number, z: number) => feel.update({ velocity: { x, z }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'normal', shake: false });
-    for (let i = 0; i < 120; i++) go(Math.sin(i * 0.01) * 16, Math.cos(i * 0.01) * 16);
-    for (let i = 0; i < 30; i++) go(Math.sin(1.2) * 16, Math.cos(1.2) * 16);
-    expect(Math.abs(go(Math.sin(1.2) * 16, Math.cos(1.2) * 16).bank)).toBeLessThan(0.01);
+  test('does nothing for a turn, either way: the view stays level and straight behind', () => {
+    const straight = after('strong', 16);
+    for (const turn of [0.6, -0.6]) {
+      const turning = after('strong', 16, { turn });
+      expect(Object.keys(turning)).toEqual(Object.keys(straight));
+      // Degrees of view, meters and radians: a hundredth or two is only the arithmetic of a turn in steps.
+      for (const [key, x] of Object.entries(turning)) expect(Math.abs(x - straight[key as keyof typeof straight]), key).toBeLessThan(0.02);
+    }
   });
 
   test('gas lets the bike pull away, brakes bring it close, and a blow into a wall does not throw the view', () => {
@@ -426,7 +423,6 @@ describe('the feeling of speed', () => {
     const feel = createFeel();
     for (let i = 0; i < 60; i++) feel.update({ velocity: { x: 0, z: 20 }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'strong', shake: true });
     const hit = feel.update({ velocity: { x: 9, z: 0 }, grounded: true, landing: 0, rough: 0 }, DT60, { rush: 'strong', shake: true });
-    expect(Math.abs(hit.bank)).toBeLessThan(0.21);
     expect(Math.abs(hit.tilt)).toBeLessThan(0.04);
   });
 

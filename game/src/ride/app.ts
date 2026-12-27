@@ -58,6 +58,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'The camera no longer tilts or looks to the side when you move the sticks. It only follows the bike.',
   'NEW: rides you do alone are now saved by the host too, as in Ride together (controls, bike motion, name, controller and browser version), to improve the game. Only when you play from the host\'s address.',
   'New map: Snowline. One long ride down a mountain, from a snowy summit through rock and pines to the valley.',
   'NEW: customize your bike: handlebars, grips, tires, wheels, seat, stickers, hand guards, chain, exhaust and your own race number. Others see it in multiplayer. Looks only: the bike rides the same.',
@@ -86,7 +87,7 @@ const CHANGES = [
   'NEW: leaning out pays more the faster the corner, most of all above 75 km/h. The camera is calmer.',
   'More grip, stronger brakes and sharper turns everywhere.',
   'On concrete the tires leave a mark only when they skid: in a burnout, a slide or under hard braking.',
-  'Speed feels faster: the camera moves in, opens up and leans with you. Choose Off, Normal or Strong under Graphics.',
+  'Speed feels faster: the camera moves in and opens up. Choose Off, Normal or Strong under Graphics.',
   'New graphics level Ultra, for strong graphics cards: soft shading, glow, sun rays and blur at speed. Auto never picks it.',
   'You hear the speed: wind that roars when you are fast, tires on dirt, sand and concrete, and a whoosh when you pass something close.',
   'Things beside the track break: posts, cones, flags, signs, banners, fences, barriers, hay bales and tire stacks. Light ones fly off at speed; heavy ones cost speed and can upset the bike, most on Pro.',

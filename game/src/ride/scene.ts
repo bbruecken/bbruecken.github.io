@@ -261,23 +261,22 @@ export class RideScene {
     }
     this.view.wreckage.update(session.world, blend);
     this.effects(session, dt);
-    const { landing, poised } = this.roost.main;
+    const { landing } = this.roost.main;
     const feel = this.feel.update({
-      velocity, grounded: !crashed && (b.frontGrounded || b.rearGrounded), landing: dt > 0 ? landing : 0, rough: bike.rough, poised,
+      velocity, grounded: !crashed && (b.frontGrounded || b.rearGrounded), landing: dt > 0 ? landing : 0, rough: bike.rough,
     }, dt, this.options);
     this.shared.uRush.value = feel.rush;
     this.streaks.update(velocity, Math.min(0.85, Math.max(0, feel.rush - 0.6) * 1.7));
     this.chase.update({
       position, velocity, forward: rotate(orientation, { x: 0, y: 0, z: 1 }),
       settled: !crashed && b.rearGrounded && up.y > 0.5,
-      bike: fallen ? machine : null, back: feel.back, rise: feel.rise, swing: feel.swing,
+      bike: fallen ? machine : null, back: feel.back, rise: feel.rise,
     }, ground, dt, snap);
     const { eye, target } = this.chase;
     this.shared.uClear.value.set(position.x, position.y + 0.2, position.z, fallen ? Math.min(1, fallen.time / 0.4) : 0);
 
     this.camera.position.set(eye.x, eye.y + feel.drop, eye.z);
     this.camera.lookAt(target.x, target.y, target.z);
-    if (feel.bank !== 0) this.camera.rotateZ(feel.bank);
     if (feel.tilt !== 0) this.camera.rotateX(feel.tilt);
     if (Math.abs(this.camera.fov - FOV - feel.widen) > 0.01) {
       this.camera.fov = FOV + feel.widen;

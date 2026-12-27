@@ -10,10 +10,9 @@ export interface ChaseSubject {
   settled: boolean;
   /** After a crash `position` is the rider's, off the bike, and this is where that is. */
   bike?: Vec3 | null;
-  /** From `feel.ts`: closer or lower, and how far to the left of the bike to look, m. */
+  /** From `feel.ts`: closer or lower, m. */
   back?: number;
   rise?: number;
-  swing?: number;
 }
 
 /** What it does not look through. */
@@ -74,7 +73,7 @@ export class ChaseCamera {
     const p = s.position;
     // Looking ahead of the bike; or at a fallen rider, a little towards a bike that is near.
     this.fall += ((fallen ? 1 : 0) - this.fall) * ease(3);
-    const f = this.fall, ahead = 1.4 * (1 - f), swing = (s.swing ?? 0) * (1 - f);
+    const f = this.fall, ahead = 1.4 * (1 - f);
     let tx = 0, tz = 0;
     if (fallen) {
       const far = Math.hypot(fallen.x - p.x, fallen.z - p.z);
@@ -84,7 +83,7 @@ export class ChaseCamera {
     }
     const slow = ease(4);
     this.towards = { x: this.towards.x + (tx - this.towards.x) * slow, y: 0, z: this.towards.z + (tz - this.towards.z) * slow };
-    this.target = { x: p.x + x * ahead + z * swing + this.towards.x, y: this.level + 0.25 + 0.15 * f, z: p.z + z * ahead - x * swing + this.towards.z };
+    this.target = { x: p.x + x * ahead + this.towards.x, y: this.level + 0.25 + 0.15 * f, z: p.z + z * ahead + this.towards.z };
     if (fallen) {
       this.watch(p, fallen, ground, dt, snap);
     } else this.round = this.low = this.toRound = this.toLow = this.hidden = this.rest = 0;

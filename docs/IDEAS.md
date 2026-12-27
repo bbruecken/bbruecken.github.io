@@ -37,6 +37,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] The camera no longer tilts or looks aside with the sticks: it was too much motion
 - [x] Rides you do alone are saved by the host too, when the game is opened from its address
 - [x] Simple first page: ride solo, ride together, or Development for tuning and recordings; no color to pick
 - [x] Start a game or join the one that is on: whoever starts it picks free ride or race, track and laps

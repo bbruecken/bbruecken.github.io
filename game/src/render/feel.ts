@@ -1,4 +1,4 @@
-/** The feeling of speed: what the camera does on top of following the bike. Read from how the bike moves, never the other way. No Three. */
+/** The feeling of speed: what the camera does on top of following the bike. It never leans or looks aside with the sticks: riders found that too much motion. Read from how the bike moves, never the other way. No Three. */
 export type Rush = 'off' | 'normal' | 'strong';
 const STRENGTH: Record<Rush, number> = { off: 0, normal: 1, strong: 1.45 };
 
@@ -8,13 +8,9 @@ export interface CameraFeel {
   /** Extra height, m, and tilt, rad, + = up. */
   drop: number;
   tilt: number;
-  /** Rolled to the left, rad. */
-  bank: number;
   /** To add to the camera's distance and height behind the bike, m. */
   back: number;
   rise: number;
-  /** How far to the left of the bike it looks, into the turn, m. */
-  swing: number;
   /** 0 below about 25 km/h, 1 at 90, a little more beyond: how strongly the ground rushes by. */
   rush: number;
 }
@@ -27,8 +23,6 @@ export interface Motion {
   landing: number;
   /** 0 to 1, how hard the wheels are being shaken. */
   rough: number;
-  /** 0 to 1, how right the body is for the turn. */
-  poised?: number;
 }
 
 const G = 9.81;
@@ -37,15 +31,15 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 export const rushAt = (speed: number): number => clamp((Math.abs(speed) - 6) / 19, 0, 1.18) ** 1.25;
 
 export function createFeel() {
-  const out: CameraFeel = { widen: 0, drop: 0, tilt: 0, bank: 0, back: 0, rise: 0, swing: 0, rush: 0 };
+  const out: CameraFeel = { widen: 0, drop: 0, tilt: 0, back: 0, rise: 0, rush: 0 };
   let fresh = true, vx = 0, vz = 0;
-  /** Smoothed: speed, m/s; push along and to the left, g; turning to the left, rad/s. */
-  let speed = 0, gas = 0, side = 0, turn = 0;
+  /** Smoothed: speed, m/s; push along, g. */
+  let speed = 0, gas = 0;
   let knock = 0, since = 9, clock = 0, shiver = 0;
   return {
     reset(): void {
       fresh = true;
-      speed = gas = side = turn = knock = shiver = 0;
+      speed = gas = knock = shiver = 0;
       since = 9;
       for (const k of Object.keys(out) as (keyof CameraFeel)[]) out[k] = 0;
     },
@@ -62,19 +56,15 @@ export function createFeel() {
       fresh = false;
       vx = x;
       vz = z;
-      // Along the way it goes, and to the left of that. A blow against a wall is not a corner.
+      // Along the way it goes.
       const on = v > 1.5 && m.grounded ? 1 / v : 0;
-      const along = clamp(((ax * x + az * z) * on) / G, -1.5, 1.5), left = clamp(((ax * z - az * x) * on) / G, -2, 2);
+      const along = clamp(((ax * x + az * z) * on) / G, -1.5, 1.5);
       speed = jump ? v : speed + (v - speed) * ease(2.6);
       gas += (along - gas) * ease(3.5);
-      side += (left - side) * ease(3.8);
-      turn += (clamp(left * G * on, -2.5, 2.5) - turn) * ease(3.2);
 
       const rush = rushAt(speed);
       out.rush = rush * Math.min(1.25, k);
       out.widen = Math.min(27, k * (17.5 * rush + 2 * clamp(gas, -0.7, 0.7) * Math.min(1, rush * 2)));
-      out.bank = clamp(side * 0.062 * (1 + 0.25 * (m.poised ?? 0)), -0.105, 0.105) * k * clamp(speed / 8, 0, 1);
-      out.swing = clamp(turn * 0.8, -1.05, 1.05) * k * clamp(speed / 6, 0, 1);
       // Falls back on hard gas, comes up close on the brakes.
       out.back = k * (-0.25 - 1.4 * Math.min(1, rush) + clamp(gas * 0.5, -0.45, 0.4));
       out.rise = -k * (0.08 + 0.24 * Math.min(1, rush));
