@@ -5,15 +5,10 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
-- [ ] **Simple first page**: ride solo, ride together, or Development for tuning and recordings. No color to pick: customization tells riders apart. *Built; goes live with the rest.*
-- [ ] **Rep and levels**: earn rep by riding, best with the body to the outside in fast corners. *Built; waits for the upgrade paths.*
-- [ ] **Upgrade paths**: start on a base bike, improve it stage by stage, slowly unlock new bikes and start again.
-- [ ] **Customize the bike**: handlebars, grips, tires, wheels, seat, stickers, race number; seen by the other players.
-- [ ] **Mountain map**: a long run from a snowy summit down to the valley.
+- [ ] **Move to the home server**, and go on working from there.
 
 ## Next
 
-- [ ] **Start or join a game**: whoever starts it picks free ride or race, the track and the laps; the others see it and join. *Being decided.*
 - [ ] **Play from the home server**: always on, the same address for everyone, no app to start first.
 - [ ] **App icon on every computer** (PWA): opens in its own window.
 - [ ] **One rider per computer**, with a name given to each computer; the server keeps levels, upgrades and looks.
@@ -26,6 +21,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
   - Suspension upgrades and the soft/standard/firm setting should matter most here.
   - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
+- [ ] Several games at the same time, each with its own track.
 - [ ] Reward for matching the slope when landing.
 - [ ] More things that break: benches, planters, flags at the gates, branches higher up in the trees.
 - [ ] Ride into a fallen rider, not only the fallen bike.
@@ -41,6 +37,11 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Simple first page: ride solo, ride together, or Development for tuning and recordings; no color to pick
+- [x] Start a game or join the one that is on: whoever starts it picks free ride or race, track and laps
+- [x] Rep and levels; seven upgrade paths for every bike; four more bikes earned one by one
+- [x] Customize the bike: handlebars, grips, tires, wheels, seat, stickers, race number; seen by the others
+- [x] Snowline: a mountain from the summit to the valley
 - [x] Race your best lap: a see-through rider of your fastest lap
 - [x] Shop windows shatter
 - [x] Hear other riders' engines
