@@ -11,7 +11,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## Next
 
 - [ ] **Play from the home server**: always on, the same address for everyone, no app to start first.
-- [ ] **Players kept on the server**: rep, levels, upgrades, bikes, looks, best laps and settings live there; the browser keeps only an ID that says whose they are.
   - The owner can reset one player or everyone from the server.
   - Everyone starts fresh with it: nothing is copied from the browsers.
   - A new computer, or a browser that was cleared, picks its rider again by name.
@@ -46,6 +45,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Players kept on the server: pick your name on any computer; one player or everyone can be reset from the server. Everyone starts fresh
 - [x] Upgrades tied to tracks: each track has an easy time, a trick and a fast time for each bike, and each earns a stage of its upgrade. Nobody lost anything
 - [x] Iowa, a new map: corn and soybeans, a farm with machines and animals, a pond to jump
 - [x] An app icon: MotoX installs from Chrome and opens in its own window

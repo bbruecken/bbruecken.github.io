@@ -1,6 +1,7 @@
 /** The front page: ride solo, ride together or development, and one clear step at a time after that. */
 import { el, setText } from '../lab/dom.ts';
 import { installButton } from './install.ts';
+import { changePlayer, hostPlayer } from './player-store.ts';
 
 export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'tricks' | 'development';
 
@@ -78,8 +79,10 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
   const track = el('div', {}, heading('Track'), pieces.maps);
   const help = el('div', {}, heading('How much help'), pieces.modes);
   const ride = el('div', { class: 'row' }, go, pieces.rival);
+  const player = hostPlayer();
+  const me = player && el('p', { class: 'install' }, button(`Riding as ${player.name}. Not you?`, 'change-player', changePlayer));
   const pages: [readonly View[], HTMLElement][] = [
-    [['home'], doors], [['home'], installButton()],
+    [['home'], doors], ...(me ? [[['home'], me] as [readonly View[], HTMLElement]] : []), [['home'], installButton()],
     [['together'], el('div', {}, pieces.you)], [['together'], pieces.room],
     [['solo'], track], [['solo', 'together'], help],
     [['solo', 'together', 'paused'], ride], [['paused'], rest],

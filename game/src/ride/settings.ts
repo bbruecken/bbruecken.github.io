@@ -11,6 +11,7 @@ import {
 import { DEFAULT_RUMBLE, type RumbleSettings } from '../input/rumble.ts';
 import { MAPS } from '../maps/index.ts';
 import type { KeyValueStore } from '../progression/save.ts';
+import { playerStore } from './player-store.ts';
 import { defaultConfig, type RideConfig } from './setup.ts';
 
 /** Raised when the physics changes what a stored value means. */
@@ -27,7 +28,7 @@ export interface Saved {
   map?: string;
 }
 
-const browser = (): KeyValueStore => window.localStorage;
+const browser = playerStore;
 
 /** Anything missing, damaged or refused by the browser falls back to the default. */
 export function loadSettings(open: () => KeyValueStore = browser): Saved {

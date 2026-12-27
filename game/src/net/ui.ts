@@ -4,9 +4,10 @@ import type { Online, Row } from './online.ts';
 import type { Room } from './protocol.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { parseGame, type GameOn, type Mode } from './protocol.ts';
+import { hostPlayer, playerStore, WHO_KEY } from '../ride/player-store.ts';
 import './styles.css';
 
-const STORE = 'moto.net';
+const STORE = WHO_KEY;
 export const COLOURS: readonly (readonly [string, number])[] = [
   ['Red', 0xd9372c], ['Orange', 0xf07a13], ['Yellow', 0xe8c11c], ['Green', 0x2f9e44],
   ['Teal', 0x1f8a8b], ['Blue', 0x2463c9], ['Purple', 0x7b3fb5], ['Pink', 0xd6438c],
@@ -15,9 +16,9 @@ export const COLOURS: readonly (readonly [string, number])[] = [
 interface Remembered { name: string; colour: number; address: string }
 
 function recall(): Remembered {
-  const out = { name: '', colour: COLOURS[Math.floor(Math.random() * COLOURS.length)]![1], address: '' };
+  const out = { name: hostPlayer()?.name ?? '', colour: COLOURS[Math.floor(Math.random() * COLOURS.length)]![1], address: '' };
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Remembered>;
+    const s = JSON.parse(playerStore().getItem(STORE) ?? '{}') as Partial<Remembered>;
     if (typeof s.name === 'string') out.name = s.name.slice(0, 16);
     if (COLOURS.some((c) => c[1] === s.colour)) out.colour = s.colour!;
     if (typeof s.address === 'string') out.address = s.address.slice(0, 80);
@@ -78,7 +79,7 @@ export function onlineUi(net: Online, { onColour, mapId, say }: {
   const who = () => ({ name: name.value.trim() || 'Rider', colour: saved.colour });
   const remember = () => {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ ...who(), address: address.value.trim() }));
+      playerStore().setItem(STORE, JSON.stringify({ ...who(), address: address.value.trim() }));
     } catch {
       // Lasts until the page is closed.
     }

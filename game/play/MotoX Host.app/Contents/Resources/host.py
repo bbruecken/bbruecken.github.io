@@ -33,6 +33,10 @@ import webbrowser
 from urllib.parse import parse_qsl
 
 import rides
+try:
+    import players
+except ImportError:           # a copy of this program without that file: the browser keeps everything
+    players = None
 
 PROTOCOL = 1
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -639,13 +643,15 @@ class Room:
 
 
 class Server:
-    def __init__(self, room, page, store=None, log=None, app=None):
+    def __init__(self, room, page, store=None, log=None, app=None, kept=None):
         # Read once: everyone gets the same game for as long as this runs.
         self.room, self.page = room, page
         self.app = app or {}
+        self.kept = kept
         self.build = page_build(page)
         self.store, self.log = store, log
         self.uploads = 0
+        self.keeping = asyncio.Lock()
         self.stop_at = None
         self.used_at = time.monotonic()
         self.addresses = []
@@ -706,6 +712,8 @@ class Server:
             return await self.ride(reader, method, query, headers, reply)
         if path == "/solo":
             return await self.solo(reader, method, headers, reply)
+        if path in ("/player", "/players") and self.kept is not None:
+            return await self.player(reader, method, path, query, headers, reply)
         if method not in ("GET", "HEAD"):
             return await reply("405 Method Not Allowed")
         if path == "/ws":
@@ -741,6 +749,38 @@ class Server:
         if token is None or self.store is None:
             return await reply("400 Bad Request")
         await reply("200 OK", json.dumps({"upload": token}).encode(), "application/json")
+
+    async def player(self, reader, method, path, query, headers, reply):
+        """Who plays here and what is theirs, only for the page this program serves itself."""
+        origin = headers.get("origin")
+        if origin is not None and origin.partition("://")[2].lower() != headers.get("host", "").lower():
+            return await reply("403 Forbidden", b"Only this game's own page.\n")
+        # Reading and writing files: not on the thread that relays positions, and one at a time.
+        async def do(work, *what):
+            async with self.keeping:
+                return await asyncio.get_running_loop().run_in_executor(None, work, *what)
+        try:
+            if method == "GET":
+                found = await do(self.kept.list) if path == "/players" else await do(
+                    self.kept.read, dict(parse_qsl(query)).get("id", ""))
+            elif method == "POST":
+                size = headers.get("content-length", "")
+                if not re.match(r"^[0-9]{1,7}\Z", size) or int(size) > players.MAX_BODY:
+                    return await reply("413 Too Large")
+                data = await asyncio.wait_for(reader.readexactly(int(size)), 20)
+                try:
+                    ask = json.loads(data.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError, RecursionError):
+                    raise players.Refused("400 Bad Request")
+                if path == "/player":
+                    found = await do(self.kept.save, ask)
+                else:
+                    found = await do(self.kept.add, ask.get("name") if isinstance(ask, dict) else None)
+            else:
+                return await reply("405 Method Not Allowed")
+        except players.Refused as refused:
+            return await reply(refused.status)
+        await reply("200 OK", json.dumps(found).encode(), "application/json")
 
     async def ride(self, reader, method, query, headers, reply):
         """One file of one player's rides. A player may be on their own app's page, hence CORS."""
@@ -1071,7 +1111,8 @@ async def amain(args, ready=None):
     store = rides.Store(home, None if home == beside else beside)
     log = rides.Log(store)
     server = Server(Room(args.countdown, args.grace, note=log.event), page, store, log,
-                    read_app_files(os.path.dirname(os.path.abspath(__file__))))
+                    read_app_files(os.path.dirname(os.path.abspath(__file__))),
+                    players.Players(home) if players else None)
     log.event("build", build=server.build)
     listener = await listen(server, args.bind, args.port)
     port = listener.sockets[0].getsockname()[1]

@@ -24,3 +24,16 @@ Run it as a service with that command; it stays in the foreground and stops on S
 - The proxy must be for the home network or tailnet only, never the public internet (Tailscale: Serve, not Funnel).
 - Rides are saved for everyone who plays from this address, in a room or alone.
 - Rides are in `~/motox/recordings`: worth backing up, and private.
+
+## Players
+
+What belongs to a player (rep, upgrades, bikes, looks, best laps, settings) is one file each in `players/` beside the
+recordings; `host.py` keeps them, the browser only remembers an id. Resetting works while the game is on, and open pages
+load themselves again:
+
+```bash
+python3 "game/play/MotoX Host.app/Contents/Resources/players.py" ~/motox list
+python3 "game/play/MotoX Host.app/Contents/Resources/players.py" ~/motox reset NAME        # or: reset --everyone
+```
+
+What was there is moved to `players/before/`, never deleted.

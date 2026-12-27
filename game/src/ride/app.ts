@@ -17,7 +17,6 @@ import { riderState } from '../net/state.ts';
 import { onlineUi, playerKey } from '../net/ui.ts';
 import type { RemoteRider } from '../contracts/map.ts';
 import type { RiderInput } from '../contracts/bike.ts';
-import { browserKeeper } from './browser-keeper.ts';
 import { createCapture } from './capture.ts';
 import { challengeList, wonText } from './challenges-view.ts';
 import { customizePanel } from './customize.ts';
@@ -37,6 +36,7 @@ import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
+import { careerKeeper } from './player-store.ts';
 import { bestLap, loadRival, loadSettings, loadSound, loadTools, noteLap, rodeBefore, saveRival, saveSettings, saveSound, saveTools } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, lapClass, type RideConfig } from './setup.ts';
@@ -63,6 +63,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: everything you earn is kept on the server under your name: rep, upgrades, bikes, looks, best laps and settings. Pick your name on any computer here and ride on. Everyone starts fresh.',
   'NEW: upgrades are earned on the tracks. Each track has three goals for each bike: an easy time, a trick and a fast time. Each one you make adds a part to that track\'s upgrade. The track cards and the garage show what is left. Everything you already have stays yours.',
   'NEW MAP: Iowa! Corn higher than your head, a red barn, tractors and a combine, cows, horses and pigs, and a pond to jump. Tires flatten the corn.',
   'NEW: MotoX can be an app with its own icon. Look for "Install MotoX on this computer" on the first page in Chrome.',
@@ -119,7 +120,7 @@ const CHANGES = [
 
 export function startRide(root: HTMLElement): void {
   const saved = loadSettings();
-  const career = new CareerStore(browserKeeper(), { rode: rodeBefore(), later: (again, ms) => void setTimeout(again, ms) });
+  const career = new CareerStore(careerKeeper(), { rode: rodeBefore(), later: (again, ms) => void setTimeout(again, ms) });
   /** The map on screen: the one being ridden, or that of a replay. */
   let shown = getMap(saved.map);
   // Always the ground of the map on screen, for the parts that outlive a change of map.

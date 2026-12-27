@@ -1,6 +1,7 @@
 /** "Race your best lap": keeps the fastest lap of each map and bike, and says where it is now. */
 import { store } from './folder.ts';
 import { gapTo, ghostAt, LapTape, packGhost, readGhost, type Ghost, type GhostMoment } from './ghost.ts';
+import { ownerMark } from './player-store.ts';
 import { mapHash } from './rerun.ts';
 import { DT } from './rig.ts';
 import type { RideSession } from './session.ts';
@@ -15,8 +16,8 @@ export interface GhostStore {
 }
 
 const browser: GhostStore = {
-  load: (key) => store('readonly', (s) => s.get(key), 'moto-ghosts', 'laps'),
-  save: (key, value) => store('readwrite', (s) => s.put(value, key), 'moto-ghosts', 'laps'),
+  load: (key) => store('readonly', (s) => s.get(ownerMark() + key), 'moto-ghosts', 'laps'),
+  save: (key, value) => store('readwrite', (s) => s.put(value, ownerMark() + key), 'moto-ghosts', 'laps'),
 };
 
 export class Rival {

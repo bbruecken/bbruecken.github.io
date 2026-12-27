@@ -3,6 +3,7 @@ import { el, setText } from '../lab/dom.ts';
 import type { KeyValueStore } from '../progression/save.ts';
 import type { Rush } from '../render/feel.ts';
 import { AUTO, PLAINER, type QualityName } from '../render/quality.ts';
+import { playerStore } from './player-store.ts';
 
 export interface GraphicsSettings {
   quality: QualityName;
@@ -20,7 +21,7 @@ const NAMES: Record<QualityName, string> = { auto: 'Auto', low: 'Low', medium: '
 const RUSHES: Record<Rush, string> = { off: 'Off', normal: 'Normal', strong: 'Strong' };
 
 /** Anything missing, damaged or refused by the browser falls back to the default. */
-export function loadGraphics(open: () => KeyValueStore = () => window.localStorage): GraphicsSettings {
+export function loadGraphics(open: () => KeyValueStore = playerStore): GraphicsSettings {
   const out = { ...DEFAULT_GRAPHICS };
   try {
     const { quality, rush, widen, shake, blur } = JSON.parse(open().getItem(GRAPHICS_KEY) ?? '{}') as Record<string, unknown>;
@@ -36,7 +37,7 @@ export function loadGraphics(open: () => KeyValueStore = () => window.localStora
   return out;
 }
 
-export function saveGraphics(g: GraphicsSettings, open: () => KeyValueStore = () => window.localStorage): void {
+export function saveGraphics(g: GraphicsSettings, open: () => KeyValueStore = playerStore): void {
   try {
     open().setItem(GRAPHICS_KEY, JSON.stringify(g));
   } catch {
