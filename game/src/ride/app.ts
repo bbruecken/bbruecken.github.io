@@ -60,6 +60,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
   'NEW: air tricks are on the left bumper and the left stick, no longer on the D-pad. In the air, hold L1 and push the stick: up for Superman, left for No-hander, right for No-footer. Let go before you land. On the ground L1 is still the rear brake.',
   'NEW: your tricks are named on screen, with the rep each one pays and the combo building up. Ride on cleanly to keep it; a crash shows what you lost.',
   'The camera no longer tilts or looks to the side when you move the sticks. It only follows the bike.',

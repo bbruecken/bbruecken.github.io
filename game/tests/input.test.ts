@@ -132,6 +132,15 @@ describe('tricks on the left bumper and the left stick', () => {
     expect(go(r, 0.1).pose).toBe('no-hander');
   });
 
+  test('with the body thrown forward the brake works at once, for a frontflip, and a trick can still follow', () => {
+    const { pad, r } = start();
+    pad.axes = [0, 0, 0, -1];
+    pad.set(BTN.l1, 1);
+    expect(go(r, 0.2)).toMatchObject({ pose: 'seated', rearBrake: 1, leanForward: 1 });
+    pad.axes = [0, -1, 0, -1];
+    expect(go(r, 0.2)).toMatchObject({ pose: 'superman', rearBrake: 0 });
+  });
+
   test('letting the stick go while braking keeps the brake; pushing it again is a trick', () => {
     const { pad, r } = start();
     pad.axes = [-1, 0, 0, 0];

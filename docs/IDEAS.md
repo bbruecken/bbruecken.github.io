@@ -6,7 +6,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## Being built
 
 - [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
-- [ ] **A Tricks page in the menu**, and **an app icon** to install the game on each computer.
+- [ ] **An app icon** to install the game on each computer.
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next
@@ -17,13 +17,14 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
+- [ ] **Upgrades tied to tracks**: tricks and lap times on each track unlock that track's upgrades, instead of only rep and levels. To agree on first: which track gives what, and what levels are still for.
 - [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
   - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
   - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
   - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
   - Suspension upgrades and the soft/standard/firm setting should matter most here.
   - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
-- [ ] A Tricks page in the menu: every trick, what it pays and how to do it on the controller.
+- [ ] Make a 360 and a scrub possible: they are in the rules, but the bike cannot be turned that far in the air.
 - [ ] More tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 - [ ] Several games at the same time, each with its own track.
@@ -42,6 +43,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] A Tricks page in the menu: every trick, what it pays and how to do it
 - [x] Air tricks on the left bumper and left stick, instead of the D-pad
 - [x] Tricks are named on screen, with the rep each pays, the combo and what was kept or lost
 - [x] The camera no longer tilts or looks aside with the sticks: it was too much motion

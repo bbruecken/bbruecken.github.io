@@ -283,7 +283,9 @@ export function createInput(options: InputOptions = {}): Input {
     if (held.stick) {
       for (const a of ['steer', 'leanForward', 'leanSide'] as const) if (b[a] === 0 || b[a] === 1) wanted[a] = 0;
     }
-    if (held.button) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === b.trickHold) wanted[a] = 0;
+    // Over the front with the body and the rear brake is a frontflip, for which the brake must not wait.
+    const flipping = held.pose === 'seated' && wanted.leanForward > 0.5;
+    if (held.button && !flipping) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === b.trickHold) wanted[a] = 0;
     out = { ...wanted };
     // These are on/off on a standard pad, so ease them like keys.
     out.rearBrake = ramp(rearBrake, wanted.rearBrake, tuning.padButtons.rearBrake, dt);

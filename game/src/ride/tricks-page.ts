@@ -5,7 +5,9 @@ import { el } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { SCORING, TRICKS, type TrickDef, type TrickId } from '../tricks/catalog.ts';
 
-export type ShownTrickId = Exclude<TrickId, 'near-miss'>;
+/** Left out: nothing reports a near miss, and the bike cannot be turned far enough in the air for a 360 or a scrub. */
+export type HiddenTrickId = 'near-miss' | 'spin-360' | 'scrub';
+export type ShownTrickId = Exclude<TrickId, HiddenTrickId>;
 
 export interface TrickRow {
   id: ShownTrickId;
@@ -31,7 +33,7 @@ const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
   { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift'] },
   {
     title: 'In the air',
-    ids: ['air-time', 'whip', 'scrub', 'backflip', 'frontflip', 'spin-360', 'no-hander', 'no-footer', 'superman'],
+    ids: ['air-time', 'whip', 'backflip', 'frontflip', 'no-hander', 'no-footer', 'superman'],
   },
 ];
 
@@ -77,10 +79,8 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     drift: `Push the ${steer} all the way to one side and hold full ${gas} or ${rear}.`,
     'air-time': 'Hit a jump fast and stay in the air, then land on your tires.',
     whip: 'Push both sticks the same way, then let go to straighten before you land.',
-    scrub: 'Lean the bike far over sideways off a jump while keeping it pointed straight.',
     backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}.`,
-    frontflip: `Off a big jump, push the ${bodyFB} all the way forward and hold ${rear}.`,
-    'spin-360': 'Spin a full turn in the air and land straight.',
+    frontflip: `Off a big jump, push the ${bodyFB} all the way forward and hold ${rear}. Let go to stop turning.`,
     'no-hander': poseHow('no-hander', labels, preset),
     'no-footer': poseHow('no-footer', labels, preset),
     superman: poseHow('superman', labels, preset),

@@ -8,15 +8,14 @@ const PS = buttonLabels('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Prod
 const XBOX = buttonLabels('Xbox Wireless Controller');
 
 describe('tricks page data', () => {
-  test('lists every trick except near-miss in the three groups, with names and rep from TRICKS', () => {
+  test('lists every trick that can be done in the three groups, with names and rep from TRICKS', () => {
     const guide = tricksGuide(PS, 'body-stick');
     expect(guide.groups.map((g) => g.title)).toEqual(['Riding well', 'On the ground', 'In the air']);
 
     const rows = guide.groups.flatMap((g) => g.tricks);
     const ids = rows.map((r) => r.id);
-    const expected = (Object.keys(TRICKS) as TrickId[]).filter((id) => id !== 'near-miss');
+    const expected = (Object.keys(TRICKS) as TrickId[]).filter((id) => !['near-miss', 'spin-360', 'scrub'].includes(id));
 
-    expect(ids).not.toContain('near-miss');
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual([...expected].sort());
 
