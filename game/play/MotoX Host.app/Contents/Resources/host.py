@@ -67,6 +67,14 @@ PRIVATE = [ipaddress.ip_network(n) for n in
             "100.64.0.0/10", "fd7a:115c:a1e0::/48")]      # the last two: Tailscale
 NAMES = set()                 # full names this host also goes by, given with --name
 NAME_PAGE = "motox.html"
+# What lets a browser install the game as an app: these files beside this one, under these paths and no others.
+APP_FILES = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/icon-maskable.png": ("icon-maskable.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+}
 
 
 def is_private(address):
@@ -631,9 +639,10 @@ class Room:
 
 
 class Server:
-    def __init__(self, room, page, store=None, log=None):
+    def __init__(self, room, page, store=None, log=None, app=None):
         # Read once: everyone gets the same game for as long as this runs.
         self.room, self.page = room, page
+        self.app = app or {}
         self.build = page_build(page)
         self.store, self.log = store, log
         self.uploads = 0
@@ -709,6 +718,8 @@ class Server:
                 {"app": "motox-host", "version": VERSION, "stopping": self.stop_at is not None}).encode())
         if path == "/room":
             return await reply("200 OK", json.dumps(dict(self.room.summary(), solo=self.store is not None)).encode(), "application/json")
+        if path in self.app:
+            return await reply("200 OK", *self.app[path])
         if path == "/favicon.ico":
             return await reply("204 No Content")
         await reply("404 Not Found", b"Not here.\n")
@@ -1003,6 +1014,18 @@ def bonjour_name():
     return None
 
 
+def read_app_files(folder):
+    """The install files that are there; a game without them still plays."""
+    found = {}
+    for path, (name, kind) in APP_FILES.items():
+        try:
+            with open(os.path.join(folder, name), "rb") as f:
+                found[path] = (f.read(), kind)
+        except OSError:
+            pass
+    return found
+
+
 def find_page(folder):
     """motox.html next to this file, or the newest page there that is the game."""
     exact = os.path.join(folder, NAME_PAGE)
@@ -1047,7 +1070,8 @@ async def amain(args, ready=None):
     home = os.path.abspath(args.home) if args.home else beside
     store = rides.Store(home, None if home == beside else beside)
     log = rides.Log(store)
-    server = Server(Room(args.countdown, args.grace, note=log.event), page, store, log)
+    server = Server(Room(args.countdown, args.grace, note=log.event), page, store, log,
+                    read_app_files(os.path.dirname(os.path.abspath(__file__))))
     log.event("build", build=server.build)
     listener = await listen(server, args.bind, args.port)
     port = listener.sockets[0].getsockname()[1]

@@ -1,5 +1,6 @@
 /** The front page: ride solo, ride together or development, and one clear step at a time after that. */
 import { el, setText } from '../lab/dom.ts';
+import { installButton } from './install.ts';
 
 export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'tricks' | 'development';
 
@@ -78,7 +79,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
   const help = el('div', {}, heading('How much help'), pieces.modes);
   const ride = el('div', { class: 'row' }, go, pieces.rival);
   const pages: [readonly View[], HTMLElement][] = [
-    [['home'], doors],
+    [['home'], doors], [['home'], installButton()],
     [['together'], el('div', {}, pieces.you)], [['together'], pieces.room],
     [['solo'], track], [['solo', 'together'], help],
     [['solo', 'together', 'paused'], ride], [['paused'], rest],
