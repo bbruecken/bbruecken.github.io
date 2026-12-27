@@ -149,11 +149,17 @@ const START = {
      * slope, the bike this far over to one side, or this far across the way it goes, throws the rider, rad. */
     noseLow: [27 * DEG, 38 * DEG, 60 * DEG],
     noseHigh: [42 * DEG, 52 * DEG, 80 * DEG],
-    leaned: [38 * DEG, 45 * DEG, 55 * DEG],
-    crossed: [32 * DEG, 48 * DEG, 65 * DEG],
+    leaned: [48 * DEG, 53 * DEG, 60 * DEG],
+    crossed: [42 * DEG, 54 * DEG, 68 * DEG],
+    /** How much of a backflip finishes itself: slows down for the landing though held on, and is brought
+     * round though let go of early. Without it the rider lets go at the right moment. */
+    flipSelf: [0, 0, 1],
+    /** Then: how fast it goes on round once let go, rad/s, and strength for catching it upright, N·m. */
+    flipOpen: [2.4, 3, 4],
+    flipCatch: [330, 520, 700],
     /** Size of a whip, as a share. */
     whip: [1.4, 1, 0.8],
-  } as { calmBrake: number } & Record<'bodyGain' | 'bodyHelp' | 'calm' | 'self' | 'catches' | 'brace' | 'noseLow' | 'noseHigh' | 'leaned' | 'crossed' | 'whip', [number, number, number]>,
+  } as { calmBrake: number } & Record<'bodyGain' | 'bodyHelp' | 'calm' | 'self' | 'catches' | 'brace' | 'noseLow' | 'noseHigh' | 'leaned' | 'crossed' | 'flipSelf' | 'flipOpen' | 'flipCatch' | 'whip', [number, number, number]>,
 
   steering: {
     maxAngle: 42 * DEG,
@@ -320,8 +326,10 @@ const START = {
     corner: [0.25, 0.6],
     /** Stick this far off its middle counts for nothing. */
     slip: 0.1,
-    /** Turning with the stick all the way to the side, G, and how far the bars turn, rad. */
-    curve: 1.15,
+    /** Turning with the stick over to the side, G; all of it at `full`, as held back too it does not
+     * reach the edge; and how far the bars turn, rad. (FEEL) */
+    curve: 1.7,
+    full: 0.8,
     bars: 30 * DEG,
     /** It is one after so long on the rear wheel, s, with the nose this high, rad; and then takes over in so long, s. */
     meant: [0.25, 8 * DEG],
@@ -355,6 +363,29 @@ const START = {
   /** Brake torque as a share of the bike's own; how fast a squeezed front bites, 1/s; and both stop
    * short of locking a wheel, at these shares of the grip, front and rear. (FEEL) */
   brakes: { front: 1.75, rear: 1.4, build: 9, grip: [0.9, 0.7] },
+
+  /**
+   * Bunny hop: body pulled back and flicked forward at once, both wheels down. The rider springs up and
+   * takes the bike along. Slower than this it is moving about on the bike, or a wheelie being put down. (FEEL)
+   */
+  bunnyHop: {
+    /** Where the body counts as pulled back and as pushed forward, of full lean. */
+    pulled: 0.6,
+    pushed: 0.5,
+    /** Longest pull, and longest time from pull to push, s; up to `quick` it is a full hop, at `flick` the smallest. */
+    pull: 0.45,
+    flick: 0.22,
+    quick: 0.1,
+    /** Speed upwards, m/s, smallest and full, and the time the legs take for it, s. */
+    speed: [2.4, 3.1],
+    spring: 0.09,
+    /** Hardest push, m/s². */
+    most: 70,
+    /** Nose no higher than this over the ground, rad: beyond, it is a wheelie. */
+    nose: 14 * DEG,
+    /** Before the next, s. */
+    rest: 0.5,
+  },
 
   /**
    * Hard on the front brake. The rider's arms and legs keep the rear down, unless the weight is
@@ -461,9 +492,7 @@ const START = {
       last: 1.2,
       /** Rate it is brought on round at once let go, or back out of it with the body, rad/s. */
       carry: 4,
-      /** Strength of the self-levelling after it, N·m. */
-      level: 700,
-      /** And that is there after having gone this far round. */
+      /** The self-levelling after it (modes.flipCatch) is there after having gone this far round. */
       wild: [40 * DEG, 80 * DEG],
       /** Held on past the landing by this, it goes round again. */
       again: 40 * DEG,

@@ -17,6 +17,8 @@ const MIN_AIR = 0.4;
  * use up the full-value repeats. */
 const MIN_AIR_TIME_TRICK = 0.6;
 const MIN_POSE = 0.25;
+/** A bunny hop flies this long, s; longer, it only helped over a jump. */
+const HOP_AIR = [0.2, 1] as const;
 /** A flip or spin still counts when it lands this much short of a full turn. */
 const ROTATION_TOLERANCE = 50 * DEG;
 const MIN_WHIP = 35 * DEG;
@@ -61,6 +63,7 @@ const newJump = (): Jump => ({
 /** Turns raw telemetry into tricks. Air tricks only count once landed. */
 export class TrickDetector {
   private jump: Jump | null = null;
+  private hopped = false;
   private held: Record<GroundTrick, { time: number; gap: number }> = {
     wheelie: { time: 0, gap: 0 },
     stoppie: { time: 0, gap: 0 },
@@ -69,6 +72,7 @@ export class TrickDetector {
 
   reset(): void {
     this.jump = null;
+    this.hopped = false;
     for (const id of GROUND_IDS) this.held[id] = { time: 0, gap: 0 };
   }
 
@@ -85,8 +89,9 @@ export class TrickDetector {
     return this.jump ? [...ground, ...airTricks(this.jump)] : ground;
   }
 
-  step({ telemetry: t }: SimStep): DetectedTrick[] {
+  step({ telemetry: t, events }: SimStep): DetectedTrick[] {
     const done: DetectedTrick[] = [];
+    if (events.some((e) => e.type === 'hop')) this.hopped = true;
 
     for (const id of GROUND_IDS) {
       const h = this.held[id];
@@ -113,6 +118,10 @@ export class TrickDetector {
     } else if (this.jump) {
       const j = this.jump;
       this.jump = null;
+      if (this.hopped && j.time >= HOP_AIR[0]) {
+        if (j.time <= HOP_AIR[1]) done.push({ id: 'bunny-hop', amount: 1, air: true });
+        this.hopped = false;
+      }
       const returned = Math.abs(t.yawOffset) <= WHIP_RETURN;
       for (const trick of airTricks(j)) {
         if (trick.id === 'whip' && !returned) continue;

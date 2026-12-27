@@ -30,7 +30,7 @@ export interface TricksGuide {
 
 const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
   { title: 'Riding well', ids: ['corner', 'clean-landing'] },
-  { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift'] },
+  { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift', 'bunny-hop'] },
   {
     title: 'In the air',
     ids: ['air-time', 'whip', 'backflip', 'frontflip', 'no-hander', 'no-footer', 'superman'],
@@ -44,6 +44,7 @@ function paysText(def: TrickDef): string {
   if (def.per === 'second') return `${number(def.points)}/s, max ${number(cap)}`;
   if (def.per === 'second in the air') return `${number(def.points)}/s in air, max ${number(cap)}`;
   if (def.per === 'rotation') return `${number(def.points)} each, max ${number(cap)}`;
+  if (def.max === 1) return `${number(cap)} each`;
   return `up to ${number(cap)}`;
 }
 
@@ -77,9 +78,10 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
       : `Pull the ${bodyFB} back with ${gas}. Use the ${bodySide} side to side to steer.`,
     stoppie: `Squeeze ${front} hard while upright and push the ${bodyFB} forward.`,
     drift: `Push the ${steer} all the way to one side and hold full ${gas} or ${rear}.`,
+    'bunny-hop': `Quickly pull the ${bodyFB} back, then flick it forward.`,
     'air-time': 'Hit a jump fast and stay in the air, then land on your tires.',
     whip: 'Push both sticks the same way, then let go to straighten before you land.',
-    backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}.`,
+    backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}. In Weekend and Pro, let go when you are most of the way round; Training finishes it for you.`,
     frontflip: `Off a big jump, push the ${bodyFB} all the way forward and hold ${rear}. Let go to stop turning.`,
     'no-hander': poseHow('no-hander', labels, preset),
     'no-footer': poseHow('no-footer', labels, preset),

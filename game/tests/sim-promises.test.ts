@@ -220,12 +220,13 @@ describe('cornering', () => {
 });
 
 /** The owner's lost jumps: off every lip of the stadium, the right stick never touched. */
-test.each(MODES)('assist %s: with the stick left alone every jump comes down in line with the landing, whatever gas and brake do', (assist) => {
+const HELD: Record<string, Partial<RiderInput>> = { gas: { throttle: 1 }, nothing: {}, 'front brake': { frontBrake: 1 } };
+test.each(MODES.flatMap((assist) => Object.keys(HELD).map((air) => [assist, air] as const)))('assist %s: with the stick left alone every jump comes down in line with the landing, on %s', (assist, air) => {
+  const held = HELD[air]!;
   const { ground, route } = getMap('stadium-cross');
   const straight = (s: number, on: number) => Math.abs(Math.sin(route.at(s + on).heading - route.at(s).heading)) < 0.1;
   const off: number[] = [];
-  for (const [air, held] of [['gas', { throttle: 1 }], ['nothing', {}], ['front brake', { frontBrake: 1 }]] as const)
-    for (const kmh of [40, 48, 56, 64, 75])
+  for (const kmh of [40, 48, 56, 64, 75])
       for (let s = 5; s < route.length - 60; s += 12) {
         if (!straight(s, 18) || !straight(s, 35)) continue;
         const b = bike(assist, ground, 'bike-electric-mx');
@@ -241,7 +242,7 @@ test.each(MODES)('assist %s: with the stick left alone every jump comes down in 
       }
   off.sort((x, y) => x - y);
   const middle = off[off.length >> 1]!;
-  measured.push(`${off.length} jumps left alone, assist ${assist}: off the slope by ${middle.toFixed(1)} deg, nine in ten under ${off[Math.floor(off.length * 0.9)]!.toFixed(1)}, worst ${off.at(-1)!.toFixed(1)}`);
+  measured.push(`${off.length} jumps left alone, assist ${assist}, ${air}: off the slope by ${middle.toFixed(1)} deg, nine in ten under ${off[Math.floor(off.length * 0.9)]!.toFixed(1)}, worst ${off.at(-1)!.toFixed(1)}`);
   expect(middle).toBeLessThan(12);
   expect(off.at(-1)).toBeLessThan(45);
 }, 120_000);

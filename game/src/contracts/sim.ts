@@ -32,6 +32,8 @@ export type SimEvent =
    * heading and travel. bottomOut: 0 = none, 1 = suspension fully bottomed.
    */
   | { type: 'landing'; slopeError: number; slip: number; bottomOut: number }
+  /** The rider springs into a bunny hop. */
+  | { type: 'hop' }
   | { type: 'crash' }
   | { type: 'respawn' }
   | { type: 'near-miss' }

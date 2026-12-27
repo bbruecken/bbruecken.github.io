@@ -7,6 +7,9 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 - [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
 - [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
+- [ ] **More forgiving whip landings**: two rides marked "felt wrong" were just past the limits.
+- [ ] **Quicker turning in a wheelie**: riders say it turns too slowly.
+- [ ] **Backflips that need timing**: in Training the flip finishes by itself; in Weekend and Pro the rider has to time it.
 - [ ] **An app icon** to install the game on each computer.
 - [ ] **Move to the home server**, and go on working from there.
 
@@ -36,13 +39,13 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
-- [ ] Do wheelie turns feel tight enough?
 - [ ] Do the engines of other riders sound right, and are they as loud as they should be?
 - [ ] Does a broken shop window break on every player's screen?
 - [ ] What looked wrong in the two city crashes marked "wrong" (hay bale, dumpster)?
 
 ## Done lately
 
+- [x] Bunny hop: pull the right stick down and flick it up quickly; it is a trick and earns rep
 - [x] A Tricks page in the menu: every trick, what it pays and how to do it
 - [x] Air tricks on the left bumper and left stick, instead of the D-pad
 - [x] Tricks are named on screen, with the rep each pays, the combo and what was kept or lost

@@ -3,6 +3,8 @@ import type { RiderInput } from '../src/contracts/bike.ts';
 import { TICK_HZ, type SimStep } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { createTestTrack, DEFAULT_ASSIST, flatGround, TEST_TRACK } from '../src/sim/index.ts';
+import { UNIT } from '../src/sim/bump.ts';
+import { IDLE } from './sim-fixture.ts';
 import { bike, cruise, DEG, flying, type Bike } from './sim-rider.ts';
 
 /**
@@ -196,13 +198,36 @@ describe('wheelies', () => {
   }, 180_000);
 });
 
+/** From two whip landings riders marked as wrong: 34 degrees across, and leaned over 54, both in Pro. */
+test('coming down across the way it goes is ridden away up to a limit, higher with more help', () => {
+  for (const [assist, limit] of [[0.25, 42], [0.5, 54], [1, 68]] as const) {
+    let [saved, lost] = [0, Infinity];
+    for (let spin = 0; spin <= 9; spin += 0.25) {
+      const b = bike(assist, flatGround(), 'bike-electric-mx');
+      b.sim.reset({ x: 0, y: 4, z: 0 }, 0);
+      b.sim.launch({ x: 0, y: 0, z: 18 });
+      while (b.sim.view.position.y >= 2) b.step({});
+      b.sim.step(IDLE, [0, 0, 0, 0, spin / UNIT, 0, 0]);
+      let slip: number | null = null;
+      for (let i = 0; i < 480 && !b.sim.view.crashed; i++)
+        for (const e of b.step({}).events) if (e.type === 'landing') slip ??= e.slip / DEG;
+      if (slip === null) continue;
+      if (b.sim.crashReason === null) saved = Math.max(saved, slip);
+      else lost = Math.min(lost, slip);
+    }
+    expect(lost, `assist ${assist}`).toBeGreaterThan(limit - 1);
+    if (assist < 1) expect(lost, `assist ${assist}`).toBeLessThan(limit + 8);
+    expect(saved, `assist ${assist}`).toBeGreaterThan(Math.min(limit, 50) - 8);
+  }
+});
+
 describe('backflips off the tabletop', () => {
   const track = createTestTrack();
   const { tabletop } = TEST_TRACK;
   const lip = tabletop.start + tabletop.up;
   const COMMIT: Input = { throttle: 1, leanForward: -1 };
-  function flip(id: string, kmh: number, air: (turned: number, furthest: number) => Input) {
-    const b = bike(DEFAULT_ASSIST, track, id);
+  function flip(id: string, kmh: number, air: (turned: number, furthest: number) => Input, assist = DEFAULT_ASSIST) {
+    const b = bike(assist, track, id);
     b.start(130, kmh / 3.6);
     let last: SimStep | null = null;
     let [time, turned, furthest, round, landed] = [0, 0, 0, 0, false];
@@ -219,12 +244,26 @@ describe('backflips off the tabletop', () => {
     return { crash: b.sim.crashReason, turned, round };
   }
 
-  test('body back and floored comes right round in 1.1 to 1.3 s and lands', () => {
+  test('Weekend and Pro have to let go in time: there is a moment for it, longer in Weekend, and holding on goes too far', () => {
+    for (const id of ids) {
+      const good = (assist: number) => [130, 170, 200, 230, 255, 280, 305, 330].filter((until) => {
+        const r = flip(id, 78, (_t, furthest) => (furthest < until ? COMMIT : {}), assist);
+        return r.crash === null && r.turned > 300;
+      });
+      const [pro, weekend] = [good(0.25), good(0.5)];
+      for (const until of [255, 280]) expect(pro, id).toContain(until);
+      expect(pro, id).not.toContain(130);
+      expect(weekend.length, id).toBeGreaterThan(pro.length);
+      for (const assist of [0.25, 0.5]) expect(flip(id, 78, () => COMMIT, assist).crash, `${id} ${assist}`).not.toBeNull();
+    }
+  });
+
+  test('in Training, body back and floored comes right round in 1.1 to 1.3 s and lands', () => {
     const times: number[] = [];
     for (const id of ids)
       for (const kmh of [60, 70, 80])
         for (const until of [330, 999]) {
-          const r = flip(id, kmh, (turned) => (turned < until ? COMMIT : {}));
+          const r = flip(id, kmh, (_t, furthest) => (furthest < until ? COMMIT : {}), 1);
           expect(r.crash, `${id} ${kmh}`).toBeNull();
           expect(r.round, `${id} ${kmh}`).toBeGreaterThan(1.05);
           expect(r.round, `${id} ${kmh}`).toBeLessThan(1.3);

@@ -61,6 +61,10 @@ const CRASHES: Record<string, string> = {
 /** Shown on the start screen. */
 const CHANGES = [
   'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
+  'NEW: bunny hop! Pull the right stick down and flick it up quickly: both wheels leave the ground. It works standing still too, and earns rep.',
+  'Wheelies turn much quicker with the right stick to the side.',
+  'Landing a whip is more forgiving, in every mode: you can come down further sideways and leaned over further.',
+  'Backflips now need timing in Weekend and Pro: let go when you are most of the way round. Too early and you land short, too late and you go too far. Training still finishes them for you.',
   'NEW: air tricks are on the left bumper and the left stick, no longer on the D-pad. In the air, hold L1 and push the stick: up for Superman, left for No-hander, right for No-footer. Let go before you land. On the ground L1 is still the rear brake.',
   'NEW: your tricks are named on screen, with the rep each one pays and the combo building up. Ride on cleanly to keep it; a crash shows what you lost.',
   'The camera no longer tilts or looks to the side when you move the sticks. It only follows the bike.',

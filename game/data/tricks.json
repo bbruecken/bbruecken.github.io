@@ -3,6 +3,7 @@
   "wheelie":    { "name": "Wheelie",    "points": 35,  "per": "second", "max": 10 },
   "stoppie":    { "name": "Stoppie",    "points": 80,  "per": "second", "max": 4 },
   "drift":      { "name": "Drift",      "points": 40,  "per": "second", "max": 5 },
+  "bunny-hop":  { "name": "Bunny hop",  "points": 40,  "per": "hop", "max": 1 },
   "whip":       { "name": "Whip",       "points": 120, "per": "45 degrees", "max": 2 },
   "scrub":      { "name": "Scrub",      "points": 100, "per": "45 degrees", "max": 2 },
   "backflip":   { "name": "Backflip",   "points": 250, "per": "rotation", "max": 4 },

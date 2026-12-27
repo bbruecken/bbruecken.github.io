@@ -177,9 +177,9 @@ describe('wheelies', () => {
             last = heading(side);
             bend = Math.max(bend, Math.abs(s.telemetry.roll) / DEG);
           }
-          expect(sum / G, what).toBeGreaterThan(0.9);
-          expect(sum / G, what).toBeLessThan(1.35);
-          expect(bend, what).toBeLessThan(55);
+          expect(sum / G, what).toBeGreaterThan(1.3);
+          expect(sum / G, what).toBeLessThan(1.9);
+          expect(bend, what).toBeLessThan(58);
           // Let go, it rights itself and runs straight.
           for (let i = 0; i < TICK_HZ; i++) side.step({ throttle: 0.5, leanForward: -0.7 });
           const straight = heading(side);
@@ -196,6 +196,20 @@ describe('wheelies', () => {
           expect(Math.abs(heading(steered) - before) / DEG, what).toBeLessThan(1.5);
           expect(way * steered.sim.view.steerAngle, what).toBeGreaterThan(20 * DEG);
         }
+  });
+
+  test.each(MODES)('assist %d: held back and to the side at once, as far as a round stick goes, it still turns quickly', (assist) => {
+    const b = up('bike-gas-250', assist, 35, 0.7, 0.5);
+    const heading = () => Math.atan2(b.sim.view.velocity.x, b.sim.view.velocity.z);
+    let last = heading(), turned = 0;
+    for (let i = 0; i < 2 * TICK_HZ; i++) {
+      b.step({ throttle: 0.5, leanForward: -0.7, leanSide: 0.7 });
+      turned += Math.atan2(Math.sin(heading() - last), Math.cos(heading() - last));
+      last = heading();
+    }
+    expect(b.sim.crashReason).toBeNull();
+    // It was 45 before.
+    expect(turned / DEG).toBeGreaterThan(75);
   });
 
   test('the front lands with either stick held over without a jerk or a fall', () => {
