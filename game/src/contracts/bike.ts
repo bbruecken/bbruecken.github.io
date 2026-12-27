@@ -24,6 +24,8 @@ export interface Ground {
 export type SolidKind = 'tree' | 'rock' | 'pole' | 'gate' | 'stand' | 'tent' | 'fence' | 'sign' | 'bale' | 'tyres'
   | 'building' | 'wall' | 'car' | 'container' | 'barrier' | 'bench' | 'planter' | 'skip' | 'plank' | 'rail'
   | 'cone' | 'post' | 'flag' | 'banner' | 'cactus' | 'bush' | 'branch' | 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot'
+  /** On a farm: tractors and what they pull, and hay in rolls of half a ton. */
+  | 'machine' | 'roundbale'
   /** Only a pane in a wall: it breaks, but stands in nobody's way. */
   | 'glass';
 

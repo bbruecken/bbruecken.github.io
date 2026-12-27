@@ -3,6 +3,7 @@ import { DirectionalLight, FogExp2, HemisphereLight, type Object3D, Scene, Vecto
 import type { MapDef } from '../contracts/map.ts';
 import { SAPLING } from '../maps/solids.ts';
 import { createBackdrop } from './backdrop.ts';
+import { createFarm, type FarmView } from './farm.ts';
 import { createFlora } from './flora.ts';
 import { readGround } from './ground-maps.ts';
 import type { LooseShade } from './loose-shade.ts';
@@ -32,6 +33,8 @@ export interface MapView {
   motes: Object3D;
   sun: DirectionalLight;
   wear: Wear;
+  /** Crops, animals and machines, where there are any. */
+  farm: FarmView | null;
   /** What is broken, and its pieces. */
   wreckage: Wreckage;
   /** Height of whatever is drawn, on the map or past it. */
@@ -62,6 +65,8 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const terrain = new Terrain(map.ground, maps, material);
   const backdrop = createBackdrop(map, look, shared, maps, material);
   const props = createProps(renderer, map, look, shared, backdrop);
+  const farm = map.farm ? createFarm(map, look, shared, place, backdrop.height) : null;
+  if (farm) props.group.add(...farm.meshes);
   const wreckage = createWreckage(map, look, shared, props.standIns, under);
   const flora = createFlora(look, shared, place);
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
@@ -81,7 +86,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   scene.environmentIntensity = look.indoors ? 0.95 : 1.05;
   renderer.toneMappingExposure = look.exposure;
   return {
-    look, scene, sun, wear, wreckage,
+    look, scene, sun, wear, farm, wreckage,
     terrain: terrain.group, backdrop: backdrop.group, props: props.group, flora: flora.group, sky: sky.mesh, motes: motes.mesh,
     height: backdrop.height,
     sunAt: (x, z) => 1 - shade.at(x, z),
@@ -91,6 +96,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       uniforms.uClose!.value = q.extras ? 1 : 0;
       terrain.view(eye, q.detail);
       props.view(eye, q.detail);
+      farm?.view(eye, ahead, q);
       flora.update(eye, ahead, q.flora);
       if (shafts) shafts.mesh.visible = q.extras;
       motes.mesh.visible = q.extras;
@@ -104,6 +110,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       disposePlace(place);
       backdrop.dispose();
       props.dispose();
+      farm?.dispose();
       wreckage.dispose();
       flora.dispose();
       shafts?.dispose();

@@ -8,7 +8,7 @@ export type Stuff = 'wood' | 'plastic' | 'metal' | 'straw' | 'rubber' | 'leaves'
 export const STUFF: Partial<Record<SolidKind, Stuff>> = {
   cone: 'plastic', post: 'wood', flag: 'plastic', banner: 'wood', sign: 'metal', fence: 'wood', barrier: 'metal', bale: 'straw',
   tyres: 'rubber', bench: 'wood', cactus: 'leaves', bush: 'leaves', branch: 'wood', crate: 'wood', pallet: 'wood', bin: 'plastic',
-  carton: 'paper', barrel: 'plastic', pot: 'clay', tree: 'leaves', glass: 'glass',
+  carton: 'paper', barrel: 'plastic', pot: 'clay', tree: 'leaves', glass: 'glass', roundbale: 'straw',
 };
 /** Gives before it hurts anything. */
 const SOFT: ReadonlySet<Stuff> = new Set<Stuff>(['straw', 'rubber', 'leaves', 'paper']);

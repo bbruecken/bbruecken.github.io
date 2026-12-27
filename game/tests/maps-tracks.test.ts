@@ -8,6 +8,7 @@ import type { BuiltMap } from '../src/maps/build.ts';
 import { city } from '../src/maps/city.ts';
 import { desert, PLAYGROUND } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
+import { iowa } from '../src/maps/iowa.ts';
 import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
@@ -25,6 +26,7 @@ const BUILDERS: readonly (readonly [string, () => BuiltMap, { length: [number, n
   ['dust-bowl', desert, { length: [1000, 1300], rise: [10, 25], steep: 1.3 }],
   ['city', city, { length: [900, 1000], rise: [3, 5], steep: 1.9 }],
   ['snowline', mountain, { length: [1800, 2100], rise: [160, 190], steep: 1.45 }],
+  ['iowa', iowa, { length: [1100, 1300], rise: [7, 16], steep: 1.3 }],
 ];
 
 test('every map on the list is tested here', () => {
@@ -207,7 +209,7 @@ test('the desert jumps away from the loop can be rolled and jumped', () => {
 }, 180_000);
 
 /** The map, and the fastest a rider meets its jumps at who saves speed only for bends, km/h. */
-const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]];
+const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]];
 
 test.each(JUMPED.flatMap(([id, build]) => [[id, 'Weekend', 0.5, build], [id, 'Pro', 0.25, build]] as const))('%s: jumps catch every speed riders arrive with, %s', (_id, _mode, assist, build) => {
   const built = build();

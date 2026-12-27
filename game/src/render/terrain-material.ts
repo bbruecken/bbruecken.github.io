@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
+import { ROADS } from '../maps/iowa.ts';
 import { SNOWLINE } from '../maps/mountain.ts';
 import { KERB_SPAN, type Grid, type GroundMaps } from './ground-maps.ts';
 import { decorate, BAKED_SHADE, type Shared } from './shade.ts';
@@ -260,19 +261,48 @@ const put = (text: string, from: string, to: string): string => {
   return text.replace(from, () => to);
 };
 
-/** A mountain: the same dirt, with snow where that has loam, rock where it is steep, and past the edge of the map whatever grows that high. */
-const alpine = (snowline: number): string => {
-  let text = put(ALBEDO, '  // Where the track runs:', `  // Seen from a kilometre off, small patterns would only show how they repeat.
+const VAST = `  // Seen from a kilometre off, small patterns would only show how they repeat.
   float vast = smoothstep( 160.0, 600.0, far );
   if ( vast > 0.0 ) {
     vec4 even = textureLod( uDetail, vec2( 0.5 ), 12.0 );
     fine = mix( fine, even, vast ); mid = mix( mid, texture2D( uDetail, at.yx / 233.0 ), vast );
     broad = mix( broad, texture2D( uDetail, at / 760.0 ), vast * 0.8 );
   }
-  // Where the track runs:`);
+  // Where the track runs:`;
+/** Metres past the edge of the map on each side. */
+const EDGE = `  vec2 past = max( abs( ( at - uSurfaceRect.xy ) * uSurfaceRect.zw - 0.5 ) - 0.5, 0.0 ) / uSurfaceRect.zw;
+`;
+
+/** Open country: past the edge of the map gravel roads on a square grid, with fields between them as `fieldBeyond` in `maps/iowa.ts` has them. */
+const farmland = (): string => {
+  const at = `vec2( ${ROADS.x.toFixed(1)}, ${ROADS.z.toFixed(1)} )`, every = ROADS.every.toFixed(1);
+  let text = put(ALBEDO, '  // Where the track runs:', VAST);
+  text = put(text, '  // Grass gives way to bare soil', `${EDGE}  float afar = smoothstep( 0.0, 3.0, max( past.x, past.y ) );
+  w[0] *= 1.0 - afar; w[1] *= 1.0 - afar; w[2] *= 1.0 - afar; w[3] *= 1.0 - afar; w[4] = mix( w[4], 1.0, afar );
+  // Grass gives way to bare soil`);
+  return put(text, '  gWet = clamp( w[3]', `  if ( afar > 0.0 ) {
+    vec2 grid = ( at - ${at} ) / ${every}, field = floor( grid * 2.0 );
+    vec2 off_ = abs( grid - floor( grid + 0.5 ) ) * ${every};
+    float road = min( off_.x, off_.y ), kind = mod( field.x + 2.0 * field.y, 5.0 ), own = fract( sin( dot( field, vec2( 12.99, 78.23 ) ) ) * 43758.5 );
+    // Rows, until they are too fine to see.
+    float rows = 1.0 + 0.3 * sin( at.x * 7.854 ) * ( 1.0 - smoothstep( 30.0, 110.0, far ) );
+    vec3 grown = kind < 0.5 ? mix( vec3( 0.2, 0.23, 0.07 ), vec3( 0.33, 0.3, 0.12 ), broad.b ) : kind > 3.5 ? vec3( 0.09, 0.19, 0.035 ) * rows : vec3( 0.075, 0.125, 0.028 ) * rows;
+    grown *= ( 0.8 + 0.35 * own ) * ( 0.72 + 0.56 * ( mid.b * 0.5 + broad.r * 0.5 ) );
+    // Waterways are left in grass, and trees stand along the creeks.
+    float creek = abs( texture2D( uDetail, at / 1900.0 + 0.37 ).b - 0.5 );
+    grown = mix( vec3( 0.035, 0.065, 0.022 ) * ( 0.7 + 0.7 * mid.r ), mix( soil, grown, smoothstep( 0.012, 0.018, creek ) ), smoothstep( 0.006, 0.01, creek ) );
+    grown = mix( soil, grown, smoothstep( 7.0, 9.5, road ) );
+    grown = mix( mix( uDark[0], uLight[0], 0.45 + 0.5 * mid.b ), grown, smoothstep( ${(ROADS.half - 0.5).toFixed(1)}, ${(ROADS.half + 0.5).toFixed(1)}, road ) );
+    soil = mix( soil, grown, afar );
+  }
+  gWet = clamp( w[3]`);
+};
+
+/** A mountain: the same dirt, with snow where that has loam, rock where it is steep, and past the edge of the map whatever grows that high. */
+const alpine = (snowline: number): string => {
+  let text = put(ALBEDO, '  // Where the track runs:', VAST);
   text = put(text, '  // Grass gives way to bare soil', `  // Past the edge of the map nothing is known but the height.
-  vec2 past = max( abs( ( at - uSurfaceRect.xy ) * uSurfaceRect.zw - 0.5 ) - 0.5, 0.0 ) / uSurfaceRect.zw;
-  float afar = smoothstep( 0.0, 14.0, max( past.x, past.y ) );
+${EDGE}  float afar = smoothstep( 0.0, 14.0, max( past.x, past.y ) );
   // Snow reaches lower where it is shaded, and lies in tongues down the gullies.
   float high = vWorld.y + ( broad.b - 0.5 ) * 34.0 + ( mid.b - 0.5 ) * 9.0 - up.z * 26.0;
   if ( vast > 0.0 ) high += ( texture2D( uDetail, at / 97.0 ).r - 0.5 ) * 16.0 * vast;
@@ -493,18 +523,18 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
     uSunLight: { value: linear(look.sun).multiplyScalar(look.sunPower) },
   };
   const material = decorate(new MeshLambertMaterial(), shared, {
-    key: city ? 'streets' : snowy ? 'mountain' : 'terrain',
+    key: city ? 'streets' : snowy ? 'mountain' : map.farm ? 'fields' : 'terrain',
     uniforms,
     vertexHead: 'attribute float hollow; varying float vHollow;',
     vertex: [['#include <begin_vertex>', '$&\nvHollow = hollow;']],
     fragmentHead: city ? HEAD + PAVED_HEAD : HEAD,
     fragment: [
-      ['#include <color_fragment>', city ? PAVED : snowy ? alpine(SNOWLINE) : ALBEDO],
+      ['#include <color_fragment>', city ? PAVED : snowy ? alpine(SNOWLINE) : map.farm ? farmland() : ALBEDO],
       ['#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( normalize( up + gSlope ), 0.0 ) ).xyz );'],
       ['vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', SHINE],
     ],
-    // Shade is only known on the map; beyond a city or a mountain it would be smeared out from the edge.
-    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;${city || snowy ? ' sunlit = max( sunlit, smoothstep( 0.0, 1.0, max( past.x, past.y ) ) );' : ''}`,
+    // Shade is only known on the map; beyond a city, a mountain or a farm it would be smeared out from the edge.
+    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;${city || snowy || map.farm ? ' sunlit = max( sunlit, smoothstep( 0.0, 1.0, max( past.x, past.y ) ) );' : ''}`,
   });
   return { material, uniforms };
 }

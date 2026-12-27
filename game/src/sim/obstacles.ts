@@ -77,6 +77,8 @@ export const OBSTACLES = {
     carton: light('a box', 30),
     barrel: light('a barrel', 300),
     pot: light('a plant pot', 500),
+    machine: { ...hard('a farm machine', 0.25), wheel: 7.5 },
+    roundbale: { ...hard('a round bale', 0.4), wheel: 9, bars: 8, rider: 7 },
     // The wall round it is what is hit.
     glass: light('a shop window', 0),
   } satisfies Record<SolidKind, Material> as Record<SolidKind, Material>,
@@ -115,7 +117,8 @@ export type HitReason =
   | 'hit a sign' | 'hit a hay bale' | 'hit a tire stack' | 'hit a building' | 'hit a wall' | 'hit a car'
   | 'hit a cone' | 'hit a marker post' | 'hit a flag' | 'hit a banner' | 'hit a cactus' | 'hit a bush' | 'hit a branch'
   | 'hit a crate' | 'hit a pallet' | 'hit a bin' | 'hit a box' | 'hit a barrel' | 'hit a plant pot'
-  | 'hit a container' | 'hit a barrier' | 'hit a bench' | 'hit a planter' | 'hit a skip' | 'hit a plank' | 'hit a rail';
+  | 'hit a container' | 'hit a barrier' | 'hit a bench' | 'hit a planter' | 'hit a skip' | 'hit a plank' | 'hit a rail'
+  | 'hit a farm machine' | 'hit a round bale';
 
 interface Ball {
   /** Moves with the suspension: which wheel. */

@@ -18,6 +18,7 @@ const OUT: Record<Theme, readonly Out[]> = {
   stadium: [['carton', 0, 3], ['bin', 1, 2], ['crate', 2, 2], ['barrel', 2, 1]],
   desert: [['barrel', 2, 3], ['crate', 0, 2], ['pallet', 2, 2]],
   alpine: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 1, 1]],
+  farm: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 1, 1]],
   city: [['bin', 0, 3], ['carton', 2, 3], ['pot', 0, 3], ['crate', 2, 1], ['pallet', 0, 1]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
@@ -35,6 +36,8 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
   const clear = (x: number, z: number, room: number) => {
     if (x < region.x0 + 3 || x > region.x1 - 3 || z < region.z0 + 3 || z > region.z1 - 3) return false;
     if (ground.normal(x, z).y < 0.94) return false;
+    // Nothing hides in the corn.
+    if (map.farm?.crop(x, z)) return false;
     if (kept.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) return false;
     const { s, off } = route.locate(x, z);
     if (off < route.halfWidth(s) + FROM - 0.4) return false;

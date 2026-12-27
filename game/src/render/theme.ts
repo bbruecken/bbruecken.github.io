@@ -120,6 +120,18 @@ export const LOOKS: Record<Theme, Look> = {
     soil: { ...SOIL, hardpack: [0x6e6d69, 0x9e9b94] },
     grass: [0x466024, 0x9cac56], grassAmount: 0.6,
   },
+  farm: {
+    ...BASE,
+    sunHeading: 214, sunHeight: 38, sun: 0xffe2ae, sunPower: 4.4, skyLight: 0xacd0f8, bounce: 0x84804a, skyPower: 1.15,
+    zenith: 0x2a72c0, horizon: 0xd2e2e4, glow: 0xffefc8, clouds: 0.62, wisps: 0.35, haze: 0.00125,
+    hills: [0x5d7a3c, 0x86a05c, 0xa8bda0], hillHeight: 0.03, hillKind: 0,
+    // Black prairie soil; hard ground is crushed limestone, and sand here is a tilled field.
+    soil: {
+      hardpack: [0x857a68, 0xbfb49e], loam: [0x33231a, 0x644631], sand: [0x34251b, 0x604834],
+      mud: [0x241a13, 0x4a3828], grass: [0x47662a, 0x7f9a45], concrete: CONCRETE,
+    },
+    grass: [0x44661f, 0xa6b858], leaves: [0x3f6428, 0x4c7030, 0x5e7c38],
+  },
   alpine: {
     ...BASE,
     sunHeading: 62, sunHeight: 33, sun: 0xfff1da, sunPower: 4.5, skyLight: 0x9fc2f4, bounce: 0x8f98a4, skyPower: 1.05,

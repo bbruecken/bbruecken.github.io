@@ -7,6 +7,7 @@ import { city } from '../src/maps/city.ts';
 import { desert } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
 import { random } from '../src/maps/noise.ts';
+import { iowa } from '../src/maps/iowa.ts';
 import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { solidsFrom, trunk } from '../src/maps/solids.ts';
@@ -54,6 +55,8 @@ const KINDS: Record<Heavy, Solid> = {
   skip: solid('skip', { shape: 'box', heading: WALL, radius: 0.9, half: 1.8, top: 1.3, deck: true }),
   plank: solid('plank', { shape: 'box', heading: WALL, radius: 0.4, half: 3, top: 0.5, deck: true }),
   rail: solid('rail', { shape: 'box', heading: WALL, radius: 0.03, half: 2, top: 0.9 }),
+  machine: solid('machine', { shape: 'box', radius: 1.2, half: 2.2, z: 22.2, top: 2.6 }),
+  roundbale: solid('roundbale', { shape: 'box', heading: WALL, radius: 0.72, half: 0.65, z: 20.5, top: 1.4 }),
 };
 const world = (...solids: Solid[]): Ground => ({ ...flatGround('loam'), solids: solidsFrom(solids) });
 
@@ -189,7 +192,7 @@ test('a handlebar on a tree turns the bike when slow and brings it down when fas
 });
 
 test('trunks are as thick and tall as they are drawn', () => {
-  for (const theme of ['forest', 'coast', 'desert', 'stadium', 'training'] as const)
+  for (const theme of ['forest', 'coast', 'desert', 'stadium', 'training', 'farm'] as const)
     for (let variant = 0; variant < 5; variant++) {
       if (theme === 'desert' && variant % 2 === 0) continue; // a cactus
       const p = treeShape(theme, variant).getAttribute('position');
@@ -200,7 +203,7 @@ test('trunks are as thick and tall as they are drawn', () => {
     }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]] as const)('%s', (id, build) => {
+describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const)('%s', (id, build) => {
   const built = build();
   const { map } = built;
   const { solids } = map.ground;

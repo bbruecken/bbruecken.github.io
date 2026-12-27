@@ -22,7 +22,7 @@ export interface Route {
 /** Where to start practising one thing: at `s` along the route, or `at` a place away from it that is nearest `s`. */
 export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
-export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine';
+export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine' | 'farm';
 
 /**
  * Built things of any size, for cities. A block with a flat or evenly sloping top unless
@@ -31,6 +31,25 @@ export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'ci
  */
 export type BuiltKind = 'building' | 'block' | 'ramp' | 'plank' | 'car' | 'container' | 'barrier' | 'bench'
   | 'planter' | 'skip' | 'streetlight' | 'rail';
+
+/**
+ * What stands about on a farm. Sizes of the solid ones are in `maps/solids.ts`; the models face along their
+ * heading. Animals, cattails and flowers stand in nobody's way.
+ */
+export type FarmKind = 'barn' | 'farmhouse' | 'grainbin' | 'silo' | 'shed' | 'windmill' | 'church' | 'turbine' | 'watertower'
+  | 'tractor' | 'combine' | 'wagon' | 'seeder' | 'disk' | 'pickup' | 'roundbale' | 'utility' | 'mailbox' | 'trough' | 'dock' | 'rowboat'
+  | 'cattail' | 'sunflower' | Animal;
+export type Animal = 'cow' | 'pig' | 'chicken' | 'horse' | 'sheep' | 'dog' | 'duck' | 'finch';
+
+/** The rest of a farm. Only to look at: what the ground is made of and what is solid follow the same plan. */
+export interface Farm {
+  /** What grows at a spot, on the map and far beyond it: 0 nothing tall, 1 corn, 2 soybeans. */
+  crop(x: number, z: number): 0 | 1 | 2;
+  /** Water, an ellipse at a height. */
+  pond: { x: number; z: number; rx: number; rz: number; level: number };
+  /** Past the edge of the map, where nobody rides. */
+  far: readonly Prop[];
+}
 
 /** Light things that stand about to be ridden into. */
 export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot' | 'roadsign';
@@ -42,7 +61,7 @@ export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot'
  */
 export interface Prop {
   kind: 'sign' | 'gate' | 'cone' | 'post' | 'flag' | 'banner' | 'bale' | 'tyres' | 'fence' | 'tree' | 'bush' | 'rock'
-    | 'stand' | 'light' | 'tent' | 'arrow' | 'bough' | LooseKind | BuiltKind;
+    | 'stand' | 'light' | 'tent' | 'arrow' | 'bough' | LooseKind | BuiltKind | FarmKind;
   x: number;
   z: number;
   heading: number;
@@ -72,6 +91,8 @@ export interface MapDef {
   kerb?(x: number, z: number): number;
   /** Height of the land past the region, where that has a shape of its own; it meets the region's edge. Only to look at. */
   beyond?(x: number, z: number): number;
+  /** Fields, animals and water. */
+  farm?: Farm;
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;
