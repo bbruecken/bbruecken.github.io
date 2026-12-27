@@ -4,6 +4,7 @@ import {
   Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SRGBColorSpace, TorusGeometry, Vector3, type BufferGeometry, type Material, type WebGLRenderer,
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
+import { woodenFences } from '../maps/solids.ts';
 import { BARK, foliageTexture } from './foliage-texture.ts';
 import { boughShape } from './bough.ts';
 import { builtShape, SkinKit } from './built.ts';
@@ -79,7 +80,7 @@ export const tyreColour = (i: number, n: number): number => ((i + n) % 2 ? 0x1c1
 /** One panel 2.5 m long, along the heading. */
 function fence(theme: Theme, n: number): BufferGeometry {
   const k = new Kit();
-  if (theme === 'forest' || theme === 'coast' || theme === 'training') {
+  if (woodenFences(theme)) {
     k.color(0x8a6d4b).box([0.1, 1.25, 0.1], [0, 0.55, -1.25]);
     for (const [y, t] of [[0.42, 0.01], [0.92, -0.012]] as const) k.color(0xa08562, 0.9 + 0.1 * (n % 2)).box([0.045, 0.13, 2.52], [0.06, y, 0], [t, 0, 0]);
     return k.build();
@@ -94,7 +95,8 @@ function fence(theme: Theme, n: number): BufferGeometry {
 
 function rock(n: number, theme: Theme): BufferGeometry {
   const next = seeded(n * 7 + 2);
-  const g = new IcosahedronGeometry(0.62, 2);
+  const alpine = theme === 'alpine';
+  const g = new IcosahedronGeometry(0.62, alpine ? 1 : 2);
   const p = g.getAttribute('position') as BufferAttribute;
   const cuts = Array.from({ length: 7 }, () => new Vector3(next() - 0.5, next() * 0.8 - 0.2, next() - 0.5).normalize());
   const reach = cuts.map(() => 0.36 + next() * 0.16);
@@ -110,8 +112,14 @@ function rock(n: number, theme: Theme): BufferGeometry {
     p.setXYZ(i, a.x, a.y * 0.85 + 0.16, a.z);
   }
   g.computeVertexNormals();
-  const tone = theme === 'desert' ? 0xb07850 : 0x8f8b82;
-  return new Kit().color(tone).add(g).build();
+  const tone = theme === 'desert' ? 0xb07850 : alpine ? 0x83868c : 0x8f8b82;
+  const out = new Kit().color(tone).add(g).build();
+  if (alpine && n >= 2) {
+    // Snow lies on whatever faces up.
+    const colour = out.getAttribute('color'), up = out.getAttribute('normal');
+    for (let i = 0; i < colour.count; i++) if (up.getY(i) > 0.55) colour.setXYZ(i, 0.86, 0.91, 0.97);
+  }
+  return out;
 }
 
 function mast(): BufferGeometry {
@@ -376,15 +384,22 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     }
     return [...out].map(([key, list]) => ({ variant: Number(key.split('|')[0]), list }));
   };
-  const simple = (kind: Prop['kind'], variants: number, shape: (v: number) => BufferGeometry, material: Material = solid) => {
-    for (const { variant, list } of heaps(kind, variants)) instance(keep(shape(variant)), material, list, true);
+  const simple = (kind: Prop['kind'], variants: number, shape: (v: number) => BufferGeometry, material: Material = solid, patch?: number) => {
+    const shapes = new Map<number, BufferGeometry>();
+    for (const { variant, list } of heaps(kind, variants, patch)) {
+      const g = shapes.get(variant) ?? keep(shape(variant));
+      shapes.set(variant, g);
+      instance(g, material, list, true);
+    }
   };
+  // On a long way down most bales are out of sight.
+  const parted = map.beyond ? PATCH * 1.4 : undefined;
 
   simple('cone', 1, cone);
   simple('post', TEAM.length, post);
   simple('flag', TEAM.length, flag, cloth);
   const straw = keep(decorate(strawMaterial(), shared, { ...lit, key: 'straw' }));
-  simple('bale', BALES, baleShape, straw);
+  simple('bale', BALES, baleShape, straw, parted);
   simple('tyres', STACKS, tyres);
   for (const kind of LOOSE_LOOKS) simple(kind, LOOSE_SETS, (n) => looseShape(kind, n));
   simple('rock', 4, (n) => rock(n, theme));
@@ -401,6 +416,8 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
   const leafTint = (p: Prop) => {
     const h = hash2(Math.round(p.x * 13), Math.round(p.z * 13), 4);
     const c = new Color(look.leaves[Math.floor(h * look.leaves.length)]!);
+    // Rime on those high up.
+    if (look.snow) c.lerp(new Color(0xffffff), 0.45 * Math.min(1, Math.max(0, (scenery.height(p.x, p.z) - 55) / 40)));
     // The picture of the leaves is mid grey-green, so tints are turned up to match.
     return c.multiplyScalar(LEAF_LIGHT * (0.82 + 0.4 * hash2(Math.round(p.x * 7), Math.round(p.z * 7), 9)));
   };

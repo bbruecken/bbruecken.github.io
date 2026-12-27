@@ -7,8 +7,12 @@ export interface FrontActions {
   /** A ride is waiting behind the menu. */
   riding(): boolean;
   room(): 'none' | 'joining' | 'joined';
-  /** The room is one for racing: its riders get ready first. */
+  /** There is something to do before riding: get ready for a race, or choose the game. */
+  waits(): boolean;
+  /** A race is being waited for. */
   race(): boolean;
+  /** What joining comes to: starting a game where nobody rides, or joining the one that is on. */
+  offer(): 'start' | 'join';
   join(): void;
   leave(): void;
   ride(): void;
@@ -51,7 +55,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     show('solo');
   });
   const doors = el('div', { class: 'doors' }, solo,
-    door('Ride together', 'Join the others at home, for a free ride or a race.', 'together', () => show('together')),
+    door('Ride together', 'Start a game or join the one at home: free ride or race.', 'together', () => show('together')),
     door('Development', 'Tuning, recordings, replays and what is new.', 'development', () => show('development'), 'quiet'));
 
   const go = button('Ride', 'go', () => {
@@ -93,7 +97,8 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     const room = act.room();
     // Who you are is settled before riding; after that the menu is about the room.
     pieces.you.hidden = view !== 'together' || (room === 'joined' && act.riding());
-    setText(go, view === 'together' && room !== 'joined' ? (room === 'joining' ? 'Joining…' : 'Join') : act.riding() ? 'Resume' : 'Ride');
+    setText(go, view === 'together' && room !== 'joined' ? (room === 'joining' ? 'One moment…' : act.offer() === 'start' ? 'Start the game' : 'Join')
+      : act.riding() ? 'Resume' : view === 'together' && act.race() ? 'Warm up' : 'Ride');
   }
   function focus(): void {
     (view === 'home' ? solo : go.checkVisibility() ? go : back).focus();
@@ -135,7 +140,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
       if (!joining || act.room() === 'joining') return;
       joining = false;
       if (act.room() !== 'joined') return;
-      if (act.race()) act.ready();
+      if (act.waits()) act.ready();
       else act.ride();
     },
   };

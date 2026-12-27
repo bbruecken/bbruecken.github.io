@@ -1,7 +1,7 @@
 /** `host.py` as it runs on a server at home: always on, behind an HTTPS proxy, under a name of its own. */
 import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROTOCOL } from '../src/net/protocol.ts';
+import { parseGame, PROTOCOL } from '../src/net/protocol.ts';
 import { folder, get, host, open, python, sleep, sockets, startHost, until } from './net-peer.ts';
 
 const NAME = 'games.home-net.example';
@@ -35,6 +35,24 @@ describe.skipIf(!python)('host.py behind a proxy', () => {
       expect((await open(from(good))).status, good).toBe(101);
     for (const bad of ['8.8.8.8', '100.128.0.1', '2001:db8::1', '192.168.1.7, 8.8.8.8'])
       expect((await open(from(bad))).status, bad).toBe(403);
+  });
+
+  it('tells a page whose game it is before anyone joins, and one who starts afresh gets the lead', async () => {
+    const room = async () => JSON.parse(String((await get('/room', 'GET', NAME)).body)) as Record<string, unknown>;
+    expect((await room()).riders).toEqual([]);
+    const first = await join('192.168.1.7');
+    first.send({ t: 'setup', mode: 'race', map: 'pine-ridge', laps: 2, bump: true });
+    await until(() => first.room?.mode === 'race' && first.room, 'race');
+    const second = await join('192.168.1.8');
+    second.send({ t: 'setup', mode: 'free', map: 'test-track', laps: 1 });
+    await sleep(300);
+    const now = await room();
+    expect(now).toMatchObject({ mode: 'race', map: 'pine-ridge', laps: 2, racing: false });
+    expect(now.riders).toHaveLength(2);
+    expect(now.host).toBe((now.riders as string[])[0]);
+    expect(parseGame(now)).toEqual(now);
+    for (const s of sockets.splice(0)) s.destroy();
+    await until(async () => ((await room()).riders as string[]).length === 0, 'everyone gone');
   });
 
   it('lets nobody pass for the hosting computer, so nobody can stop it', async () => {

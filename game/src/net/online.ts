@@ -298,7 +298,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     serverNow,
 
     /** Returns what is wrong with the address, or null once connecting. */
-    join(address: string, who: Profile): string | null {
+    join(address: string, who: Profile, starts = false): string | null {
       const parsed = parseAddress(address, globalThis.location);
       if ('error' in parsed) return (why = parsed.error);
       this.leave();
@@ -309,7 +309,10 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
         url: parsed.url, socket: options.socket, now,
         hello: () => {
           toldLook = look;
-          return { v: PROTOCOL, key: options.key(), ...profile, bike, look, map: game.mapId(), build: options.build };
+          const start = starts;
+          // Coming back after a dropped line is not starting again.
+          starts = false;
+          return { v: PROTOCOL, key: options.key(), ...profile, bike, look, map: game.mapId(), build: options.build, ...(start && { start }) };
         },
         message: onMessage,
         samples: onSamples,

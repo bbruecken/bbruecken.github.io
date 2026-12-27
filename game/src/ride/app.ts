@@ -58,6 +58,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'New map: Snowline. One long ride down a mountain, from a snowy summit through rock and pines to the valley.',
   'NEW: customize your bike: handlebars, grips, tires, wheels, seat, stickers, hand guards, chain, exhaust and your own race number. Others see it in multiplayer. Looks only: the bike rides the same.',
   'NEW: a simple first page: ride solo, ride together, or Development, where the tuning, recordings and replays went. Sound, graphics and controls are under Settings.',
   'NEW RIDING, first version: you no longer fall or slide out from leaning, braking or gas, in any mode. Come in too fast and you run wide.',
@@ -167,10 +168,10 @@ export function startRide(root: HTMLElement): void {
   let repWanted = true;
   const toast = el('div', { class: 'toast', role: 'status', hidden: '', 'data-test': 'toast' });
   let toastUntil = 0;
-  const say = (text: string) => {
+  const say = (text: string, seconds = 1.5) => {
     toast.textContent = text;
     toast.hidden = false;
-    toastUntil = performance.now() + 1500;
+    toastUntil = performance.now() + seconds * 1000;
   };
   const toggle = (label: string, on: boolean, test: string, set: (on: boolean) => void) => {
     const box = el('input', { type: 'checkbox', 'data-test': test });
@@ -285,9 +286,13 @@ export function startRide(root: HTMLElement): void {
   session.onBreak = (b) => online.broke(b);
   const uploader = createUploader({ say: (text) => say(text) });
   const sendRides = (files: RideFiles) => uploader.add(files);
-  const net = onlineUi(online, (player) => {
-    who = player;
-    dress();
+  const net = onlineUi(online, {
+    onColour: (player) => {
+      who = player;
+      dress();
+    },
+    mapId: () => session.map.id,
+    say,
   });
   let others = 0;
   /** Those whose engines can be heard this frame. */
@@ -369,7 +374,8 @@ export function startRide(root: HTMLElement): void {
     lastLap = null;
     showBests();
     remember();
-    started = false;
+    // Moved along by the one who runs the game, a rider in the middle of a ride stays in it.
+    started = !paused;
     front.refresh();
   }
   menuStarts.show(shown.spots);
@@ -428,8 +434,11 @@ export function startRide(root: HTMLElement): void {
   });
   const front = frontPage({
     riding: () => started,
-    room: () => (online.status === 'off' || online.status === 'stopped' ? 'none' : online.active && online.room ? 'joined' : 'joining'),
-    race: () => online.room?.mode === 'race',
+    room: () => (online.status === 'off' || online.status === 'stopped' ? 'none' : online.active && online.room && !net.busy ? 'joined' : 'joining'),
+    offer: () => net.offer,
+    race: () => online.room?.mode === 'race' && (online.room.phase === 'lobby' || online.room.phase === 'results'),
+    // Alone in charge without having chosen, as after typing an address: choose first.
+    waits: () => online.room?.mode === 'race' || (online.isHost && net.offer === 'join'),
     join: net.join,
     leave: () => online.leave(),
     ride: () => resume(),

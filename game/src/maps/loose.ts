@@ -17,6 +17,7 @@ const OUT: Record<Theme, readonly Out[]> = {
   coast: [['crate', 1, 3], ['pallet', 1, 1], ['barrel', 1, 2]],
   stadium: [['carton', 0, 3], ['bin', 1, 2], ['crate', 2, 2], ['barrel', 2, 1]],
   desert: [['barrel', 2, 3], ['crate', 0, 2], ['pallet', 2, 2]],
+  alpine: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 1, 1]],
   city: [['bin', 0, 3], ['carton', 2, 3], ['pot', 0, 3], ['crate', 2, 1], ['pallet', 0, 1]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
@@ -85,11 +86,13 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
         }
     }
   // Young trees in the grass, that go over.
-  if (theme === 'forest' || theme === 'training' || theme === 'coast')
+  if (theme === 'forest' || theme === 'alpine' || theme === 'training' || theme === 'coast')
     for (let s = 5; s < route.length; s += 26 * (0.6 + 0.8 * pick())) {
       const p = route.at(s), side = pick() < 0.5 ? -1 : 1, off = side * (route.halfWidth(s) + 3 + 8 * pick());
       const x = p.x + off * Math.cos(p.heading), z = p.z - off * Math.sin(p.heading), variant = Math.floor(pick() * 5), size = 0.19 + 0.08 * pick(), heading = pick() * 6;
-      if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant, scale: size });
+      // On a mountain only where grass grows.
+      if (theme === 'alpine' && ground.surface(x, z) !== 'grass') continue;
+      if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant: theme === 'alpine' ? variant % 3 : variant, scale: size });
     }
 
   if (theme === 'desert')

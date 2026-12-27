@@ -22,7 +22,7 @@ export interface Route {
 /** Where to start practising one thing: at `s` along the route, or `at` a place away from it that is nearest `s`. */
 export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
-export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city';
+export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine';
 
 /**
  * Built things of any size, for cities. A block with a flat or evenly sloping top unless
@@ -70,6 +70,8 @@ export interface MapDef {
   ground: Ground;
   /** In a city: metres from the kerb, + on the road and - on what is paved for walking. Only to look at. */
   kerb?(x: number, z: number): number;
+  /** Height of the land past the region, where that has a shape of its own; it meets the region's edge. Only to look at. */
+  beyond?(x: number, z: number): number;
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;

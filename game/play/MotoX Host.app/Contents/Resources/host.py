@@ -366,15 +366,18 @@ class Room:
         player.state, player.transits, player.counted_from = None, [], self.clock()
         self.note(event, player=player.name, bike=player.bike, build=(player.build or "?").split(".")[0],
                   this_computer=is_host_machine)
+        # Someone starts a game where nobody is riding: nothing is left of the last one.
+        if message.get("start") is True and self.phase != "lobby" and not any(p.online for p in self.players.values()):
+            self.to_lobby()
         # An empty room takes the map its first player has on screen.
         track = ident(message.get("map"))
         if track and self.phase == "lobby" and not any(p.online for p in self.players.values()):
             if track != self.map:
                 self.mend()
-            self.map, self.laps = track, 1
+                self.map, self.laps = track, 1
         host = self.players.get(self.host)
-        # The player on the hosting computer leads; otherwise whoever came first.
-        if host is None or not (host.online or host is player) or (is_host_machine and not host.local):
+        # Whoever started the game leads it.
+        if host is None or not (host.online or host is player):
             self.host = player.id
         self.changed = True
         return player, old
@@ -589,6 +592,13 @@ class Room:
         self.note("results", race=self.race, map=self.map, laps=self.laps, order=[
             {"player": r["name"], "time": None if r["time"] is None else r["time"] / 1000} for r in rows])
 
+    def summary(self):
+        """For someone who has not joined yet: is there a game, whose is it and what is it?"""
+        riders = [p.name for p in sorted(self.players.values(), key=lambda p: p.id) if p.online]
+        host = self.players.get(self.host)
+        return {"riders": riders, "host": host.name if host and host.online else "", "mode": self.mode, "map": self.map,
+                "laps": self.laps, "racing": self.phase in ("countdown", "racing")}
+
     def snapshot(self):
         race = None
         if self.phase != "lobby":
@@ -678,6 +688,8 @@ class Server:
             # How the app finds a host that is already running.
             return await reply("200 OK", json.dumps(
                 {"app": "motox-host", "version": VERSION, "stopping": self.stop_at is not None}).encode())
+        if path == "/room":
+            return await reply("200 OK", json.dumps(self.room.summary()).encode(), "application/json")
         if path == "/favicon.ico":
             return await reply("204 No Content")
         await reply("404 Not Found", b"Not here.\n")

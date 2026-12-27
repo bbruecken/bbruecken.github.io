@@ -7,6 +7,7 @@ import { DEFAULT_TUNING } from '../src/input/bindings.ts';
 import { city } from '../src/maps/city.ts';
 import { desert } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
+import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
 import { analyse } from '../src/ride/analyse.ts';
@@ -118,7 +119,7 @@ test('two computers told of the same breaks have the same world, in whatever ord
     expect(new Set(pack(a.list).join().match(/\d+,\d+,\d+,\d+/g))).toEqual(new Set(pack(b.list).join().match(/\d+,\d+,\d+,\d+/g)));
     for (const x of list) {
       const p = a.rest(x);
-      const near = (w: World) => JSON.stringify([...w.ground.solids!.near(p.x, p.z)].sort((k, l) => k.thing! - l.thing! || k.x - l.x));
+      const near = (w: World) => JSON.stringify([...w.ground.solids!.near(p.x, p.z)].map((k) => JSON.stringify(k)).sort());
       expect(near(a)).toBe(near(b));
       const litter = (w: World) => JSON.stringify([...w.litter(p.x, p.z)].sort((k, l) => k.x - l.x || k.z - l.z));
       expect(litter(a)).toBe(litter(b));
@@ -126,7 +127,7 @@ test('two computers told of the same breaks have the same world, in whatever ord
   }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city]] as const)('%s', (id, make) => {
+describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]] as const)('%s', (id, make) => {
   test('a lap with everything beside the track broken', () => {
     const built = make();
     const world = new World(built.map.ground);

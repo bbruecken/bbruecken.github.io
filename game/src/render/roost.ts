@@ -67,7 +67,7 @@ const SURFACES: Record<Surface, Kind> = {
   concrete: { clods: { rate: 0, size: 0.03 }, dust: { rate: 70, size: 0.5, alpha: 0.26, life: 1.3 } },
 };
 
-export type Tones = Record<Surface, number>;
+export type Tones = Record<Surface, number> & { earth: number };
 
 /** Lightens (k > 1) or darkens a 0xrrggbb colour. */
 export function shade(colour: number, k: number): number {
@@ -127,7 +127,7 @@ export function createEmitter(first: Tones, scale = 1) {
     Object.assign(out.dust, stream(), { gravity: 0.6, drag: 2.2, life: 0.7, alpha: 0.3, soft: 1, spread: 0.45 }, k.dust);
     // Dirt turned over is darker than the ground; dust is paler.
     out.clods.colour = shade(tone, 0.78);
-    out.clods.speck = surface === 'grass' ? tones.loam : shade(tone, 1.25);
+    out.clods.speck = surface === 'grass' ? tones.earth : shade(tone, 1.25);
     out.dust.colour = shade(tone, 1.05);
     out.dust.speck = shade(tone, 1.35);
   }

@@ -174,6 +174,19 @@ const HILLS = `${HEAD}
     gl_FragColor = vec4( mix( c, air, haze ) * a, a );
   }`;
 
+/** Far peaks: the same land, drawn up into ridges, with rock showing through the snow. */
+const PEAKS = ([
+  [/float a = cloudy\( p \/ 21\.0[^;]*;/, 'float a = cloudy( p / 26.0 + 0.13 ), b = cloudy( vec2( p.y, - p.x ) / 9.4 + 0.31 ), c = cloudy( p / 3.1 + 0.57 ), d = cloudy( p.yx / 1.1 + 0.2 );'],
+  [/float r = 1\.0 - abs[^;]*;\s*h = [^;]*;/, 'float r = 1.0 - abs( b * 2.0 - 1.0 ), q = 1.0 - abs( c * 2.0 - 1.0 ); h = 0.05 + ( 0.3 + 0.5 * a ) * r * r + 0.42 * r * q * q + 0.11 * ( 1.0 - abs( d * 2.0 - 1.0 ) );'],
+  [/float woods = [^;]*;/, 'float rock = 1.0 - smoothstep( 0.52, 0.72, n.y + 0.25 * ( cloudy( p / 0.7 ) - 0.5 ) );'],
+  [/c = mix\( c, mix\( c, uHills\[1\], 0\.55 \) \* 1\.1, 1\.0 - woods \);/, 'c = mix( uHills[1], uHills[0], rock * 0.85 ); c = mix( uHills[2], c, smoothstep( 0.1, 0.3, h / ( uHillHeight * ( 1.6 + 0.62 * hit ) ) + 0.12 * ( grain( p ) - 0.5 ) ) );'],
+  // The valleys between them lie in mist.
+  [/float a = 1\.0 - smoothstep\( 12\.5/, 'haze = max( haze, 1.0 - smoothstep( 0.012, 0.1, slope ) );\n    float a = 1.0 - smoothstep( 12.5'],
+] as const).reduce<string>((text, [from, to]) => {
+  if (!from.test(text)) throw new Error(`no ${String(from)} in the hills`);
+  return text.replace(from, () => to);
+}, HILLS);
+
 /** A town beyond the town: blocks and towers, three rows deep, before low hills. */
 const SKYLINE = `${HEAD}
   void main() {
@@ -246,7 +259,7 @@ export function bakePanorama(
     });
     return target;
   };
-  const hills = look.hills.length ? paint(look.hillKind === 3 ? SKYLINE : HILLS, 8192, 256) : null;
+  const hills = look.hills.length ? paint(look.hillKind === 3 ? SKYLINE : look.hillKind === 4 ? PEAKS : HILLS, 8192, 256) : null;
   const clouds = look.clouds > 0 || look.wisps > 0 ? paint(CLOUDS, 2048, 512) : null;
   let next = 0;
   return {

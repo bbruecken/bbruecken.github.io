@@ -32,12 +32,15 @@ const box = (kind: SolidKind, wide: number, long: number, top: number, bottom = 
 const pine = (height: number) => height * 0.022 + 0.05;
 const leafy = (height: number) => height * 0.03 + 0.04;
 
+/** Heights of the pines on a mountain. */
+export const ALPINE: readonly number[] = [11, 13.5, 9];
 /** Trunk of a tree: radius and height. Species follow the theme, as in `render/trees.ts`. */
 export function trunk(theme: Theme, variant: number): { radius: number; height: number } {
   const n = variant % 5;
   const of = (heights: readonly number[], thick: (h: number) => number, i = n) =>
     ({ radius: thick(heights[i]!), height: heights[i]! * 0.6 });
   if (theme === 'forest') return n === 4 ? of([8], leafy, 0) : of([11, 14, 9, 12.5], pine);
+  if (theme === 'alpine') return of(ALPINE, pine, n % 3);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
   if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
@@ -137,7 +140,7 @@ export const SAPLING = 0.4;
 /** Cactuses smaller than this go over. */
 export const SMALL_CACTUS = 0.8;
 /** Elsewhere fences are crowd barriers of steel. */
-export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training';
+export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine';
 
 /** Feet are sunk this far, so that a slope leaves no gap under them. */
 const SUNK = 0.5;

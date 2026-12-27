@@ -166,6 +166,16 @@ export interface PlayerInfo {
 export type Phase = 'lobby' | 'countdown' | 'racing' | 'results';
 export type Mode = 'free' | 'race';
 
+/** What the host tells a page that has not joined yet. No riders: no game. */
+export interface GameOn { riders: string[]; host: string; mode: Mode; map: string; laps: number; racing: boolean }
+
+export function parseGame(value: unknown): GameOn | null {
+  if (!isObject(value)) return null;
+  const ok = Array.isArray(value.riders) && value.riders.every((r) => typeof r === 'string') && typeof value.host === 'string' &&
+    (value.mode === 'free' || value.mode === 'race') && typeof value.map === 'string' && num(value.laps) && typeof value.racing === 'boolean';
+  return ok ? (value as unknown as GameOn) : null;
+}
+
 export interface ResultRow { id: number; name: string; colour: number; time: number | null }
 
 export interface Race {

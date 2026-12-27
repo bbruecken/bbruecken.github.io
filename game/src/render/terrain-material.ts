@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
+import { SNOWLINE } from '../maps/mountain.ts';
 import { KERB_SPAN, type Grid, type GroundMaps } from './ground-maps.ts';
 import { decorate, BAKED_SHADE, type Shared } from './shade.ts';
 import { dirtTextures } from './textures.ts';
@@ -254,6 +255,61 @@ const ALBEDO = `
   gSlope = vec3( tilt.x, 0.0, tilt.y );
 `;
 
+const put = (text: string, from: string, to: string): string => {
+  if (!text.includes(from)) throw new Error(`no "${from}" in the ground`);
+  return text.replace(from, () => to);
+};
+
+/** A mountain: the same dirt, with snow where that has loam, rock where it is steep, and past the edge of the map whatever grows that high. */
+const alpine = (snowline: number): string => {
+  let text = put(ALBEDO, '  // Where the track runs:', `  // Seen from a kilometre off, small patterns would only show how they repeat.
+  float vast = smoothstep( 160.0, 600.0, far );
+  if ( vast > 0.0 ) {
+    vec4 even = textureLod( uDetail, vec2( 0.5 ), 12.0 );
+    fine = mix( fine, even, vast ); mid = mix( mid, texture2D( uDetail, at.yx / 233.0 ), vast );
+    broad = mix( broad, texture2D( uDetail, at / 760.0 ), vast * 0.8 );
+  }
+  // Where the track runs:`);
+  text = put(text, '  // Grass gives way to bare soil', `  // Past the edge of the map nothing is known but the height.
+  vec2 past = max( abs( ( at - uSurfaceRect.xy ) * uSurfaceRect.zw - 0.5 ) - 0.5, 0.0 ) / uSurfaceRect.zw;
+  float afar = smoothstep( 0.0, 14.0, max( past.x, past.y ) );
+  // Snow reaches lower where it is shaded, and lies in tongues down the gullies.
+  float high = vWorld.y + ( broad.b - 0.5 ) * 34.0 + ( mid.b - 0.5 ) * 9.0 - up.z * 26.0;
+  if ( vast > 0.0 ) high += ( texture2D( uDetail, at / 97.0 ).r - 0.5 ) * 16.0 * vast;
+  if ( afar > 0.0 ) {
+    float snowy = smoothstep( ${(snowline - 5).toFixed(1)}, ${(snowline + 5).toFixed(1)}, high ), stony = smoothstep( ${(snowline - 28).toFixed(1)}, ${(snowline - 12).toFixed(1)}, high );
+    w[0] = mix( w[0], stony * ( 1.0 - snowy ), afar ); w[1] = mix( w[1], snowy, afar ); w[2] *= 1.0 - afar; w[3] *= 1.0 - afar;
+    w[4] = mix( w[4], 1.0 - max( stony, snowy ), afar );
+  }
+  // Grass gives way to bare soil`);
+  text = put(text, 'w[4] -= bare; w[1] += bare;', 'w[4] -= bare; w[0] += bare;');
+  text = put(text, 'soil = mix( soil, uDark[1] * ( 0.7 + 0.5 * fine.r ), floor_ * 0.38 * ( w[0] + w[1] ) );', 'soil = mix( soil, uDark[0] * ( 0.7 + 0.5 * fine.r ), floor_ * 0.38 * ( w[0] + w[1] ) );');
+  text = put(text, 'soil = mix( soil, uDark[1] * 0.9, w[4]', 'soil = mix( soil, uDark[0] * 0.9, w[4]');
+  // Snow gives under a wheel and shows no grain.
+  text = put(text, 'float loose = w[1] * 0.8', 'float loose = w[1] * 0.34');
+  return put(text, '  gWet = clamp( w[3]', `  // Clean snow is one smooth white, blue only where it is hollow; what is ridden goes grey.
+  vec3 white = mix( uDark[1], uLight[1], clamp( 0.8 + ( broad.b - 0.5 ) * 0.35 + ( mid.b - 0.5 ) * 0.25 - max( damp, 0.0 ) * 0.5, 0.0, 1.0 ) );
+  soil = mix( soil, white * ( 1.0 - 0.1 * onTrack ), w[1] * ( 1.0 - 0.55 * floor_ ) * ( 0.86 - 0.3 * worn ) );
+  // Dirt is ridden through the snow along the line.
+  soil = mix( soil, mix( uDark[0], uLight[0], 0.35 + 0.4 * fine.r ), w[1] * worn * smoothstep( 0.4, 0.62, mid.b * 0.6 + broad.b * 0.4 ) * 0.4 );
+  // Woods on the lower slopes far off, each tree no more than a speck.
+  float woods = afar * w[4] * smoothstep( 0.4, 0.52, broad.b * 0.55 + mid.b * 0.45 );
+  soil = mix( soil, vec3( 0.03, 0.055, 0.034 ) * ( 0.7 + 0.8 * mid.r ), woods * 0.85 );
+  // Nothing holds on where it is steep: rock, in layers that lie a little askew.
+  float craggy = smoothstep( 0.115, 0.2, 1.0 - up.y + ( mid.b - 0.5 ) * 0.09 + ( broad.r - 0.5 ) * 0.07 ) * ( 1.0 - onTrack );
+  if ( craggy > 0.0 ) {
+    float seen_ = smoothstep( 500.0, 60.0, far );
+    float layer = texture2D( uDetail, vec2( dot( at, vec2( 0.013, 0.009 ) ), ( vWorld.y + at.x * 0.13 ) / 11.0 ) ).b;
+    layer = mix( layer, broad.b, vast );
+    float cracks = texture2D( uDetail, vec2( dot( at, vec2( 0.8, 0.6 ) ) / 6.0, vWorld.y / 3.4 ) ).r;
+    vec3 stone = mix( vec3( 0.115, 0.118, 0.128 ), vec3( 0.36, 0.355, 0.35 ), clamp( 0.12 + 0.75 * layer + ( cracks - 0.5 ) * 0.8 * seen_ + ( fine.r - 0.5 ) * 0.3, 0.0, 1.0 ) );
+    // Ledges keep some of what lies above.
+    stone = mix( stone, soil, 0.75 * smoothstep( 0.55, 0.75, layer * 0.6 + mid.b * 0.4 ) );
+    soil = mix( soil, stone, craggy );
+  }
+  gWet = clamp( w[3]`);
+};
+
 /** Streets, pavements and bare concrete. Everything else in a city is the dirt above. */
 const PAVED_HEAD = `
   uniform sampler2D uPaving; uniform vec4 uCrossings;
@@ -421,6 +477,7 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
   const { normal, ruts } = dirtTextures();
   const routeLength = map.route.length;
   const city = place.uPaving.value !== null;
+  const snowy = look.snow;
   const linear = (hex: number) => new Color(hex);
   const uniforms: Record<string, IUniform> = {
     ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
@@ -436,18 +493,18 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
     uSunLight: { value: linear(look.sun).multiplyScalar(look.sunPower) },
   };
   const material = decorate(new MeshLambertMaterial(), shared, {
-    key: city ? 'streets' : 'terrain',
+    key: city ? 'streets' : snowy ? 'mountain' : 'terrain',
     uniforms,
     vertexHead: 'attribute float hollow; varying float vHollow;',
     vertex: [['#include <begin_vertex>', '$&\nvHollow = hollow;']],
     fragmentHead: city ? HEAD + PAVED_HEAD : HEAD,
     fragment: [
-      ['#include <color_fragment>', city ? PAVED : ALBEDO],
+      ['#include <color_fragment>', city ? PAVED : snowy ? alpine(SNOWLINE) : ALBEDO],
       ['#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( normalize( up + gSlope ), 0.0 ) ).xyz );'],
       ['vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;', SHINE],
     ],
-    // Shade is only known on the map; beyond a city it would be smeared out from the edge.
-    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;${city ? ' sunlit = max( sunlit, smoothstep( 0.0, 1.0, max( past.x, past.y ) ) );' : ''}`,
+    // Shade is only known on the map; beyond a city or a mountain it would be smeared out from the edge.
+    sunlight: `${BAKED_SHADE} sunlit *= 1.0 - gDent;${city || snowy ? ' sunlit = max( sunlit, smoothstep( 0.0, 1.0, max( past.x, past.y ) ) );' : ''}`,
   });
   return { material, uniforms };
 }

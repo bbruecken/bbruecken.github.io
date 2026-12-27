@@ -57,7 +57,7 @@ function createSlider(points: readonly Point[], tools: DustTools) {
   let known = false, owed = 0, sparks = 0, rested = 1, away = 0;
 
   function throwUp(surface: Surface, n: number, strength: number, x: number, y: number, z: number, vx: number, vz: number, dt: number): void {
-    const k = KICK[surface], tone = tools.tones()[surface], earth = surface === 'grass' ? tools.tones().loam : tone;
+    const k = KICK[surface], tone = tools.tones()[surface], earth = surface === 'grass' ? tools.tones().earth : tone;
     for (let some = n * (k.dust + k.lumps) + tools.random(); some >= 1; some--) {
       const lump = tools.random() * (k.dust + k.lumps) < k.lumps, a = tools.random() * Math.PI * 2, out = (0.4 + 2 * strength) * (0.4 + tools.random());
       const goes = lump ? 0.55 : 0.3;

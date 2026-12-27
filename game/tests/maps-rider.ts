@@ -149,7 +149,7 @@ export function rideMap(built: BuiltMap, id: string, how: Manner, assist = 0.5, 
     const most = (how.stick?.most ?? 0.78) * (how.body ? spare : 1);
     // Full stick asks for more than the tyres hold, so this rider stays short of it.
     stick += (clamp(want, -most, most) - stick) * Math.min(1, 10 * DT);
-    const pace = v[Math.min(v.length - 1, Math.floor(s))]!;
+    const pace = v[clamp(Math.floor(s), 0, v.length - 1)]!;
     const rolled = Math.max(0.25, 1 - Math.abs(last?.telemetry.roll ?? 0) / ((how.gasLean ?? 55) * DEG));
     const brake = clamp((speed - pace - 0.6) * 0.3 * ((how.slowing ?? 3.2) / 3.2), 0, 1);
     /** How far the nose is up from the ground, rad, and where it is going. */

@@ -160,11 +160,11 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
   g.setAttribute('normal', stone.getAttribute('position'));
   g.setIndex(stone.getIndex());
   add(g, 3600, STONES, 'stones', {
-    uA: { value: new Color(look.soil.loam[0]) }, uB: { value: new Color(look.soil.hardpack[1]) }, uAmount: { value: 1 },
+    uA: { value: new Color(look.soil[look.snow ? 'hardpack' : 'loam'][look.snow ? 1 : 0]) }, uB: { value: new Color(look.soil.hardpack[1]) }, uAmount: { value: look.snow ? 0.3 : 1 }, // of those on loam, as snow covers most
     // Nobody leaves stones lying in the streets.
     uHard: { value: place.uPaving?.value ? 0 : 0.6 },
   }, `
-      float dirt = clamp( four.r * uHard + four.g + four.b * 0.25 + four.a * 0.5, 0.0, 1.0 );
+      float dirt = clamp( four.r * uHard + four.g * uAmount + four.b * 0.25 + four.a * 0.5, 0.0, 1.0 );
       // Swept off the line and piled up along the edges.
       float swept = 0.12 + 0.88 * smoothstep( 0.3, 0.95, edge );
       float lies = inside * reach * step( fract( seed.w * 19.0 ), dirt * swept );

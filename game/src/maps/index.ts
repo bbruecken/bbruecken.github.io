@@ -3,6 +3,7 @@ import '../ride/same-math.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { CITY_INFO, city } from './city.ts';
 import { DESERT_INFO, desert } from './desert.ts';
+import { MOUNTAIN_INFO, mountain } from './mountain.ts';
 import { NATIONAL_INFO, national } from './national.ts';
 import { SUPERCROSS_INFO, supercross } from './supercross.ts';
 import { TEST_TRACK_INFO, testTrack } from './test-track.ts';
@@ -15,6 +16,7 @@ const ALL: readonly { info: MapInfo; build: () => MapDef }[] = [
   { info: SUPERCROSS_INFO, build: () => supercross().map },
   { info: DESERT_INFO, build: () => desert().map },
   { info: CITY_INFO, build: () => city().map },
+  { info: MOUNTAIN_INFO, build: () => mountain().map },
 ];
 export const MAPS: readonly MapInfo[] = ALL.map((m) => m.info);
 

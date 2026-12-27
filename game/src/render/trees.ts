@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { Theme } from '../contracts/map.ts';
 import { BARK, LEAVES, NEEDLES } from './foliage-texture.ts';
+import { ALPINE } from '../maps/solids.ts';
 import { Kit, type P3 } from './kit.ts';
 import { seeded } from './rand.ts';
 
@@ -121,6 +122,8 @@ export function treeShape(theme: Theme, variant: number): BufferGeometry {
     if (n === 4) return broadleaf(40, 8, 2.5, 7, 8, true);
     return conifer(10 + n, [11, 14, 9, 12.5][n]!, [2.3, 2.6, 2.1, 1.9][n]!, [1.1, 2.6, 0.5, 3.4][n]!, 1);
   }
+  // Slender, for snow to slide off.
+  if (theme === 'alpine') return conifer(110 + (n % 3), ALPINE[n % 3]!, [1.9, 2.2, 1.8][n % 3]!, [0.9, 2.2, 0.5][n % 3]!, 1);
   if (theme === 'coast') return broadleaf(60 + n, [6, 7, 5, 6.5, 8][n]!, [2.5, 2.9, 2.2, 2.4, 3][n]!, 7, 8, true, 0.5);
   if (theme === 'desert') return broadleaf(80 + n, [3.4, 4, 3, 3.8, 3.2][n]!, 1.7, 5, 6, true, 0.55);
   if (n < 2) return conifer(20 + n, [9, 7][n]!, [2.1, 1.9][n]!, 0.7, 1.1);

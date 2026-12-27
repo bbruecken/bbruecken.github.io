@@ -7,6 +7,7 @@ import { city } from '../src/maps/city.ts';
 import { desert } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
 import { random } from '../src/maps/noise.ts';
+import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { solidsFrom, trunk } from '../src/maps/solids.ts';
 import { supercross } from '../src/maps/supercross.ts';
@@ -199,7 +200,7 @@ test('trunks are as thick and tall as they are drawn', () => {
     }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city]] as const)('%s', (id, build) => {
+describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]] as const)('%s', (id, build) => {
   const built = build();
   const { map } = built;
   const { solids } = map.ground;

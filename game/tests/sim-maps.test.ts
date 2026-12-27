@@ -5,6 +5,7 @@ import type { TrackPoint } from '../src/contracts/map.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { desert } from '../src/maps/desert.ts';
+import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
 import { DEFAULT_ASSIST, groundFromHeight } from '../src/sim/index.ts';
@@ -12,7 +13,7 @@ import { bike, clamp, cruise, DEG, type Bike } from './sim-rider.ts';
 
 const DT = 1 / TICK_HZ;
 const ids = [...BIKES.keys()];
-const MAPS = [national(), supercross(), desert()].map((built) => [built.map.id, built] as const);
+const MAPS = [national(), supercross(), desert(), mountain()].map((built) => [built.map.id, built] as const);
 
 /** The ground as seen from `p`, looking along its heading with `p` at the origin. */
 function seenFrom(g: Ground, p: TrackPoint) {

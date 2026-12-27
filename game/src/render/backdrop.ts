@@ -30,7 +30,7 @@ export interface Backdrop {
 }
 
 /** Points round the edge of the map, each with the way out. */
-function perimeter(r: GroundMaps['region'], step: number): { x: number; z: number; nx: number; nz: number }[] {
+function perimeter(r: GroundMaps['region'], step: number, fan = 5): { x: number; z: number; nx: number; nz: number }[] {
   const out: { x: number; z: number; nx: number; nz: number }[] = [];
   const corners = [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]] as const;
   corners.forEach(([x, z], k) => {
@@ -38,8 +38,8 @@ function perimeter(r: GroundMaps['region'], step: number): { x: number; z: numbe
     const length = Math.hypot(x2 - x, z2 - z), n = Math.round(length / step);
     const dx = (x2 - x) / length, dz = (z2 - z) / length;
     // Turning into this side from the last, then along it.
-    for (let a = 1; a < 5; a++) {
-      const t = ((a / 5 - 1) * Math.PI) / 2;
+    for (let a = 1; a < fan; a++) {
+      const t = ((a / fan - 1) * Math.PI) / 2;
       out.push({ x, z, nx: dz * Math.cos(t) + dx * Math.sin(t), nz: -dx * Math.cos(t) + dz * Math.sin(t) });
     }
     for (let i = 0; i <= n; i++) out.push({ x: x + (dx * length * i) / n, z: z + (dz * length * i) / n, nx: dz, nz: -dx });
@@ -74,6 +74,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     const edge = map.ground.height(cx, cz);
     const t = Math.hypot(x - cx, z - cz);
     if (t === 0) return edge;
+    if (map.beyond) return map.beyond(x, z) + (edge - map.beyond(cx, cz)) * (1 - ramp(0, 30, t));
     const settle = ramp(0, 70, t);
     if (look.indoors) return edge + (base - edge) * ramp(0, 3.5, t);
     const hills = (fbm2(x / 85 + 40, z / 85 + 40, 3, 21) - 0.42) * (look.hillKind === 2 ? 10 : 26) * ramp(8, 150, t);
@@ -87,31 +88,37 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   // ---- Land ----
   const out = perimeter(r, 2);
-  const reach = look.indoors ? [0, 2, 4] : [0, 1, 3, 7, 13, 21, 32, 46, 64, 88, 120, 165, 230, 330];
-  const at: number[] = [], index: number[] = [];
+  const reach = look.indoors ? [0, 2, 4] : map.beyond ? [0, 1, 3, 7, 13, 21, 32, 46, 64] : [0, 1, 3, 7, 13, 21, 32, 46, 64, 88, 120, 165, 230, 330];
   const row = out.length;
-  for (const t of reach)
-    for (const p of out) {
-      const x = p.x + p.nx * t, z = p.z + p.nz * t;
-      at.push(x, height(x, z) - (t === 0 ? 0.03 : 0), z);
-    }
-  for (let j = 0; j + 1 < reach.length; j++)
-    for (let i = 0; i < row; i++) {
-      const a = j * row + i, b = j * row + ((i + 1) % row);
-      index.push(a, b, a + row, a + row, b, b + row);
-    }
-  const land = keep(new BufferGeometry());
-  land.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-  land.setAttribute('hollow', new BufferAttribute(new Float32Array(at.length / 3), 1));
-  land.setIndex(index);
-  land.computeVertexNormals();
-  const apron = new Mesh(land, ground);
-  apron.receiveShadow = true;
-  group.add(apron);
+  const lay = (from: typeof out, rings: readonly number[], sunk: number) => {
+    const at: number[] = [], index: number[] = [], n = from.length;
+    rings.forEach((t, j) => {
+      for (const p of from) {
+        const x = p.x + p.nx * t, z = p.z + p.nz * t;
+        at.push(x, height(x, z) - (j === 0 ? sunk : 0), z);
+      }
+    });
+    for (let j = 0; j + 1 < rings.length; j++)
+      for (let i = 0; i < n; i++) {
+        const a = j * n + i, b = j * n + ((i + 1) % n);
+        index.push(a, b, a + n, a + n, b, b + n);
+      }
+    const land = keep(new BufferGeometry());
+    land.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
+    land.setAttribute('hollow', new BufferAttribute(new Float32Array(at.length / 3), 1));
+    land.setIndex(index);
+    land.computeVertexNormals();
+    const apron = new Mesh(land, ground);
+    apron.receiveShadow = true;
+    group.add(apron);
+  };
+  lay(out, reach, 0.03);
+  // Whole mountains: coarser, and as far as the eye is drawn. Its near edge hides under what is above.
+  if (map.beyond) lay(perimeter(r, 18, 16), [48, 64, 90, 125, ...Array.from({ length: 27 }, (_, i) => 165 + i * 44)], 3);
 
   // ---- Trees out there ----
   const trees: Prop[] = [];
-  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60 }[map.theme];
+  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620 }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
     const p = out[Math.floor(next() * row)]!;
@@ -120,12 +127,13 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     if (x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3) continue;
     if (fbm2(x / 40, z / 40, 2, 5) < (map.theme === 'forest' ? 0.3 : 0.47)) continue;
     if (look.sea && height(x, z) < seaLevel + 2) continue;
-    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * 2) + (map.theme === 'training' ? 1 : 0) });
+    if (look.snow && height(x, z) > 74 + 14 * next()) continue;
+    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * (look.snow ? 3 : 2)) + (map.theme === 'training' ? 1 : 0) });
   }
 
   // ---- On the map: bushes well off the track, and flags at each gate ----
   const dressing: Prop[] = [];
-  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0 }[map.theme];
+  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150 }[map.theme];
   for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
     const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);
     if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;

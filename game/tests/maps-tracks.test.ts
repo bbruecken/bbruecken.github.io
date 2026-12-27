@@ -8,6 +8,7 @@ import type { BuiltMap } from '../src/maps/build.ts';
 import { city } from '../src/maps/city.ts';
 import { desert, PLAYGROUND } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
+import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
 import { supercross } from '../src/maps/supercross.ts';
 import { mapHash } from '../src/ride/rerun.ts';
@@ -23,6 +24,7 @@ const BUILDERS: readonly (readonly [string, () => BuiltMap, { length: [number, n
   ['stadium-cross', supercross, { length: [450, 620], rise: [0, 3.5], steep: 1.9 }],
   ['dust-bowl', desert, { length: [1000, 1300], rise: [10, 25], steep: 1.3 }],
   ['city', city, { length: [900, 1000], rise: [3, 5], steep: 1.9 }],
+  ['snowline', mountain, { length: [1800, 2100], rise: [160, 190], steep: 1.45 }],
 ];
 
 test('every map on the list is tested here', () => {
@@ -91,7 +93,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
   });
 
   test('the route finds its way back to every point of itself', () => {
-    const apart = (a: number, b: number) => Math.abs(a - b - route.length * Math.round((a - b) / route.length));
+    const apart = (a: number, b: number) => Math.abs(a - b - (route.closed ? route.length * Math.round((a - b) / route.length) : 0));
     for (let s = 0; s < route.length; s += 1.3)
       for (const off of [-route.halfWidth(s), -2, 0, 3, route.halfWidth(s)]) {
         for (const near of [undefined, s - 10, s + 10]) {
@@ -101,6 +103,11 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
           expect(at.s).toBeLessThan(route.length);
         }
       }
+    if (!route.closed) {
+      // Goes on straight past both ends.
+      for (const s of [-8, route.length + 30]) expect(route.locate(...beside(s, 2))).toMatchObject({ s: expect.closeTo(s, 6), off: expect.closeTo(2, 6) });
+      return;
+    }
     const [a, b] = [route.at(route.length - 1e-6), route.at(0)];
     expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.001);
     expect(route.at(route.length + 5)).toEqual(route.at(5));
@@ -114,7 +121,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
     expect(map.grid.length).toBeGreaterThanOrEqual(8);
     for (const p of map.grid) {
       const at = route.locate(p.x, p.z);
-      expect(route.length - at.s).toBeLessThan(12);
+      expect(route.closed ? route.length - at.s : -at.s).toBeLessThan(12);
       expect(at.off).toBeLessThan(route.halfWidth(at.s));
       expect(straightOver(map, 'bike-gas-125', p, 8, 6).along).toBeGreaterThanOrEqual(8);
     }
@@ -175,7 +182,7 @@ describe.each(BUILDERS)('%s', (id, build, want) => {
   });
 
   test.each(['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'])('%s laps it, easy and brisk', (bike) => {
-    const laps = bike === 'bike-gas-125' ? 2 : 1;
+    const laps = bike === 'bike-gas-125' && route.closed ? 2 : 1;
     const easy = rideMap(built, bike, EASY);
     const brisk = rideMap(built, bike, BRISK, 0.5, laps, -8);
     console.log(`${id} ${bike}: easy ${easy.time} s, brisk ${brisk.time / laps} s`);
@@ -200,7 +207,7 @@ test('the desert jumps away from the loop can be rolled and jumped', () => {
 }, 180_000);
 
 /** The map, and the fastest a rider meets its jumps at who saves speed only for bends, km/h. */
-const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city]];
+const JUMPED: readonly (readonly [string, () => BuiltMap])[] = [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain]];
 
 test.each(JUMPED.flatMap(([id, build]) => [[id, 'Weekend', 0.5, build], [id, 'Pro', 0.25, build]] as const))('%s: jumps catch every speed riders arrive with, %s', (_id, _mode, assist, build) => {
   const built = build();

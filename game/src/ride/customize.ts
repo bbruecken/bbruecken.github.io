@@ -21,7 +21,7 @@ const VIEWS: Record<LookSlot, StageView> = {
   chain: see(98, 8, 1.7, [0, 0.42, -0.4]), pipe: see(-78, 10, 2.9, [0, 0.62, -0.1]), gear: see(38, 9, 4.1, [0, 0.9, 0], true),
 };
 const TILT = [-4 * DEG, 75 * DEG] as const;
-const STOCK_NAMES: Partial<Record<LookSlot, string>> = { paint: 'My color', gear: 'My color', plate: 'White plate', stickers: 'Slashes' };
+const STOCK_NAMES: Partial<Record<LookSlot, string>> = { paint: 'Starter color', gear: 'Starter color', plate: 'White plate', stickers: 'Slashes' };
 
 export function customizePanel(store: CareerStore, { opened, closed, color }: { opened(): void; closed(): void; /** The player's own. */ color(): number }) {
   let slot: LookSlot = 'paint', drawn = '', live = false;

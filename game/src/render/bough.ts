@@ -16,7 +16,7 @@ export function boughShape(theme: Theme, variant: number): BufferGeometry {
     const roll = (next() - 0.5) * 1.1, side = new Vector3(-out.z, 0, out.x).normalize().applyAxisAngle(out, roll).multiplyScalar(size * 0.42);
     const p = (s: number, t: number): P3 => [from[0] + side.x * s + out.x * size * t, from[1] + side.y * s + out.y * size * t, from[2] + side.z * s + out.z * size * t];
     const light = 0.8 + 0.3 * next();
-    crown.card(p(-1, 0), p(1, 0), p(1, 1), p(-1, 1), theme === 'forest' ? NEEDLES : LEAVES,
+    crown.card(p(-1, 0), p(1, 0), p(1, 1), p(-1, 1), theme === 'forest' || theme === 'alpine' ? NEEDLES : LEAVES,
       new Vector3(out.x * 0.5, 0.85, out.z * 0.5).normalize(), 0.7 * light, light, (next() - 0.5) * 0.12, false);
   };
   for (let i = 0; i < 9; i++) {

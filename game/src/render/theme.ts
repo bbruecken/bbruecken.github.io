@@ -30,8 +30,8 @@ export interface Look {
   /** Far hills, nearest first, and how high they stand. */
   hills: readonly number[];
   hillHeight: number;
-  /** 0 fields and woods, 1 forest, 2 flat-topped rock, 3 a town. */
-  hillKind: 0 | 1 | 2 | 3;
+  /** 0 fields and woods, 1 forest, 2 flat-topped rock, 3 a town, 4 high peaks with snow on them. */
+  hillKind: 0 | 1 | 2 | 3 | 4;
   soil: Record<Surface, Tone>;
   /** Grass blades: at the root and at the tip. */
   grass: readonly [number, number];
@@ -41,6 +41,8 @@ export interface Look {
   /** Strength of the beams between the trees; 0 for none. */
   shafts: number;
   indoors: boolean;
+  /** Loam here is snow: earth under the grass is hardpack instead. */
+  snow: boolean;
   sea: boolean;
 }
 
@@ -59,7 +61,7 @@ const BASE: Look = {
   exposure: 1.0, zenith: 0x2468b8, horizon: 0xcfdfe6, glow: 0xfff0d0, clouds: 0.5, cloud: 0xfffdf8, wisps: 0.5, haze: 0.0026,
   hills: [0x5f7a52, 0x7d9a86, 0xa3bbbb], hillHeight: 0.085, hillKind: 0,
   soil: SOIL, grass: [0x47571f, 0xa3ad58], grassAmount: 1, leaves: [0x4c6230, 0x5c7038, 0x707d42],
-  shafts: 0, indoors: false, sea: false,
+  shafts: 0, indoors: false, snow: false, sea: false,
 };
 
 export const LOOKS: Record<Theme, Look> = {
@@ -118,6 +120,17 @@ export const LOOKS: Record<Theme, Look> = {
     soil: { ...SOIL, hardpack: [0x6e6d69, 0x9e9b94] },
     grass: [0x466024, 0x9cac56], grassAmount: 0.6,
   },
+  alpine: {
+    ...BASE,
+    sunHeading: 62, sunHeight: 33, sun: 0xfff1da, sunPower: 4.5, skyLight: 0x9fc2f4, bounce: 0x8f98a4, skyPower: 1.05,
+    zenith: 0x17539f, horizon: 0xc3d8ea, glow: 0xfff3dc, clouds: 0.3, wisps: 0.8, haze: 0.00095,
+    hills: [0x59636f, 0xe6eef6, 0x8094a2], hillHeight: 0.15, hillKind: 4, snow: true,
+    soil: {
+      hardpack: [0x6a5641, 0xa58d6e], loam: [0xaabdd6, 0xf6f9fc], sand: [0x8f8878, 0xc0b8a6],
+      mud: [0x2c2a28, 0x55504a], grass: [0x44562a, 0x788846], concrete: CONCRETE,
+    },
+    grass: [0x40541f, 0xa2ac58], grassAmount: 0.8, leaves: [0x2f4a34, 0x3a573c, 0x486444],
+  },
 };
 
 export function sunDirection(look: Look): Vector3 {
@@ -126,8 +139,8 @@ export function sunDirection(look: Look): Vector3 {
 }
 
 const c1 = new Color(), c2 = new Color();
-/** One typical colour for each surface, for dust, clods and mud. */
-export function tonesOf(look: Look): Record<Surface, number> {
+/** One typical colour for each surface, for dust, clods and mud, and for the earth under grass. */
+export function tonesOf(look: Look): Record<Surface, number> & { earth: number } {
   const mix = (s: Surface) => c1.setHex(look.soil[s][0]).lerp(c2.setHex(look.soil[s][1]), 0.45).getHex();
-  return { hardpack: mix('hardpack'), loam: mix('loam'), sand: mix('sand'), mud: mix('mud'), grass: mix('grass'), concrete: mix('concrete') };
+  return { hardpack: mix('hardpack'), loam: mix('loam'), sand: mix('sand'), mud: mix('mud'), grass: mix('grass'), concrete: mix('concrete'), earth: mix(look.snow ? 'hardpack' : 'loam') };
 }

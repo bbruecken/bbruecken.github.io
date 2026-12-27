@@ -116,9 +116,14 @@ export interface Stretch { from: number; to: number; amount: number; ease?: numb
 /** A shape standing by itself, away from the track: it starts at a point and runs along `heading`. */
 export interface Loose extends TrackPoint { shape: Shape; halfWidth: number; /** Width of its sloping sides, m. */ sides: number }
 
+/** A shape on part of the lane only, `from` and `to` metres to the left of its middle: a jump with a way round it. */
+export interface PartLane { at: number; shape: Shape; from: number; to: number; ease: number }
+
 export interface TrackPlan {
   line: Line;
   region: Region;
+  /** How far past the region the terrain goes on, m, where its edge is a slope. */
+  margin?: number;
   natural: Height;
   /** Lane from centre to edge, m, and where it differs. */
   halfWidth: number;
@@ -128,6 +133,7 @@ export interface TrackPlan {
   /** Length of terrain averaged into the bed's own height, m. */
   smoothing: number;
   shapes: readonly { at: number; shape: Shape }[];
+  partly?: readonly PartLane[];
   berms: readonly Berm[];
   /** Metres higher per metre to the left. */
   camber?: readonly Stretch[];
@@ -182,7 +188,8 @@ function bank(u: number): number {
 const bankWidth = (half: number) => half / CREST;
 
 /** The terrain on a net, smoothed between its knots by a cubic B-spline: cheap, and with no edges. */
-function spread(height: Height, region: Region): Height {
+function spread(height: Height, inner: Region, margin: number): Height {
+  const region = { x0: inner.x0 - margin, x1: inner.x1 + margin, z0: inner.z0 - margin, z1: inner.z1 + margin };
   const nx = Math.ceil((region.x1 - region.x0) / NET) + 4;
   const nz = Math.ceil((region.z1 - region.z0) / NET) + 4;
   const net = new Float64Array(nx * nz);
@@ -247,23 +254,25 @@ function withLoose(bare: Height, loose: readonly Loose[], region: Region): Heigh
 
 export function buildTrack(plan: TrackPlan): BuiltTrack {
   const { line, region } = plan;
-  const { pieces, length } = line;
-  const bare = spread(plan.natural, region);
+  const { pieces, length, closed, from: begin, to: finish } = line;
+  const long = finish - begin;
+  const bare = spread(plan.natural, region, plan.margin ?? 0);
   const natural = plan.loose ? withLoose(bare, plan.loose, region) : bare;
-  const n = Math.round(length / STEP);
-  const step = length / n;
-  const round = (i: number) => ((i % n) + n) % n;
+  const n = Math.round(long / STEP);
+  const step = long / n;
+  /** Index into the tables: on round the loop, or no further than the ends. */
+  const round = closed ? (i: number) => ((i % n) + n) % n : (i: number) => (i < 0 ? 0 : i >= n ? n - 1 : i);
 
-  /** Distance from a stretch along the closed track: 0 on it. */
+  /** Distance from a stretch along the track: 0 on it. */
   const outside = (s: number, from: number, to: number) => {
     const middle = (from + to) / 2;
-    const d = s - middle - length * Math.round((s - middle) / length);
+    const d = closed ? s - middle - length * Math.round((s - middle) / length) : s - middle;
     return Math.max(0, Math.abs(d) - (to - from) / 2);
   };
-  const table = (value: (s: number) => number) => Float64Array.from({ length: n }, (_, i) => value(i * step));
+  const table = (value: (s: number) => number) => Float64Array.from({ length: n }, (_, i) => value(begin + i * step));
   const total = (list: readonly Stretch[] = [], ease = 8) => table((s) =>
     list.reduce((sum, p) => sum + p.amount * (1 - smoothstep(0, p.ease ?? ease, outside(s, p.from, p.to))), 0));
-  /** Running average over `metres`, twice, round the closed track. */
+  /** Running average over `metres`, twice. */
   const smooth = (values: Float64Array, metres: number): Float64Array => {
     const reach = Math.round(metres / 2 / step);
     let from = values;
@@ -323,7 +332,20 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
   });
   const rise = smooth(centre, plan.smoothing);
   for (const { at, shape } of plan.shapes)
-    for (let i = Math.ceil(at / step); i * step < at + shape.length; i++) rise[round(i)]! += shape.height(i * step - at);
+    for (let i = Math.ceil((at - begin) / step); begin + i * step < at + shape.length; i++) rise[round(i)]! += shape.height(begin + i * step - at);
+  const partly = (plan.partly ?? []).map((p) => ({ ...p, heights: Float64Array.from({ length: Math.ceil(p.shape.length / STEP) + 2 }, (_, i) => p.shape.height(i * STEP)) }));
+  /** What the shapes on part of the lane add. */
+  const added = (at: number, across: number): number => {
+    let sum = 0;
+    for (const { at: from, shape, from: a, to: b, ease, heights } of partly) {
+      if (at <= from || at >= from + shape.length || across < a - ease || across > b + ease) continue;
+      const u = (at - from) / STEP, k = Math.floor(u);
+      sum += (heights[k]! + (heights[k + 1]! - heights[k]!) * (u - k)) * smoothstep(a - ease, a, across) * (1 - smoothstep(b, b + ease, across));
+    }
+    return sum;
+  };
+  /** 1 where the track is laid, 0 at the ends of an open one, where it has become the bare terrain. */
+  const laid = (at: number) => (closed ? 1 : smoothstep(begin, begin + 14, at) * (1 - smoothstep(finish - 20, finish, at)));
   const camber = total(plan.camber, 12);
   const rut = total(plan.ruts);
   const berms = ([1, -1] as const).map((side) => total(plan.berms.filter((b) => b.side === side)
@@ -337,7 +359,7 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
     const free = new Float64Array(n);
     const every = Math.round(1 / step);
     for (let i = 0; i < n; i += every) {
-      const at = i * step;
+      const at = begin + i * step;
       const p = line.at(at);
       let d = 2;
       for (; d < 30; d += 0.5) {
@@ -360,28 +382,29 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
   const [left, right] = sides as [typeof sides[0], typeof sides[0]];
 
   const kinds: Surface[] = Array.from({ length: n }, (_, i) =>
-    plan.surfaces.findLast((p) => outside(i * step, p.from, p.to) === 0)?.surface ?? plan.surface);
+    plan.surfaces.findLast((p) => outside(begin + i * step, p.from, p.to) === 0)?.surface ?? plan.surface);
 
   // ---- The ground -------------------------------------------------------------
   const height: Height = (x, z) => {
     if (!find(x, z)) return natural(x, z);
-    const at = s / step;
+    const at = (s - begin) / step;
     const whole = Math.floor(at);
     const u = at - whole;
-    const i = whole >= n ? whole - n : whole;
-    const next = i + 1 >= n ? 0 : i + 1;
+    const i = whole >= n ? round(whole) : whole;
+    const next = round(i + 1);
     const mix = (t: Float64Array) => t[i]! + (t[next]! - t[i]!) * u;
     const side = off >= 0 ? left : right;
     const away = off >= 0 ? off : -off;
     const end = mix(side.end);
     if (away >= end) return natural(x, z);
 
-    const a = rise[i === 0 ? n - 1 : i - 1]!;
+    const a = rise[round(i - 1)]!;
     const b = rise[i]!;
     const c = rise[next]!;
-    const d = rise[next + 1 >= n ? 0 : next + 1]!;
+    const d = rise[round(next + 1)]!;
     let bed = b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
     bed += mix(camber) * off;
+    if (partly.length > 0) bed += added(s, off);
     const berm = mix(berms[off >= 0 ? 0 : 1]!);
     const lane = mix(half);
     if (berm > 0) bed += berm * bank(away / bankWidth(lane));
@@ -392,19 +415,24 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
       const drift = 0.35 * Math.sin(s * 0.11);
       bed -= depth * (1 - across * across) * 0.5 * (1 - Math.cos((2 * Math.PI * (off + drift)) / GROOVE));
     }
+    const here = laid(s);
+    if (here < 1) {
+      const bare = natural(x, z);
+      bed = bare + (bed - bare) * here;
+    }
     const edge = mix(side.edge);
     if (away <= edge) return bed;
     return bed + (natural(x, z) - bed) * smoothstep(edge, end, away);
   };
   const wild = plan.wild ?? (() => plan.offTrack);
   const surface = (x: number, z: number): Surface => {
-    if (!find(x, z)) return wild(x, z);
-    const i = Math.min(n - 1, Math.floor(s / step));
+    if (!find(x, z) || (!closed && (s <= begin || s >= finish))) return wild(x, z);
+    const i = Math.min(n - 1, Math.floor((s - begin) / step));
     return Math.abs(off) < (off >= 0 ? left : right).edge[i]! ? kinds[i]! : wild(x, z);
   };
 
   // ---- The route ----------------------------------------------------------------
-  const halfWidth = (distance: number) => half[round(Math.floor(distance / step))]!;
+  const halfWidth = (distance: number) => half[round(Math.floor((distance - begin) / step))]!;
   const locate = (x: number, z: number, last?: number) => {
     let best = Infinity;
     let here = Infinity;
@@ -424,7 +452,7 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
       }
     }
     const found = here < halfWidth(close.s) + 6 ? close : out;
-    if (found.s >= length) found.s -= length;
+    if (closed && found.s >= length) found.s -= length;
     return found;
   };
   const beside = (distance: number, away: number): TrackPoint => {
@@ -435,13 +463,13 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
     ground: groundFromHeight(height, surface),
     natural,
     route: {
-      length, closed: true, halfWidth, locate, checkpoints: plan.checkpoints,
+      length, closed, halfWidth, locate, checkpoints: plan.checkpoints,
       at: (distance) => beside(distance, 0),
     },
     beside,
     clearOf(x, z) {
       if (!find(x, z)) return FAR;
-      const i = Math.min(n - 1, Math.floor(s / step));
+      const i = Math.min(n - 1, Math.floor((s - begin) / step));
       return Math.abs(off) - (off >= 0 ? left : right).edge[i]!;
     },
   };
