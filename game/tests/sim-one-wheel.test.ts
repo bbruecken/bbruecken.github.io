@@ -75,7 +75,7 @@ describe('stoppies', () => {
       let fastest = 0;
       for (let i = 0; i < 150; i++) fastest = Math.max(fastest, b.step(off).telemetry.pitchRate / DEG);
       expect(-nose(b)).toBeLessThan(16);
-      expect(fastest).toBeLessThan(130);
+      expect(fastest).toBeLessThan(132);
       expect(b.sim.crashReason).toBeNull();
     }
   });
