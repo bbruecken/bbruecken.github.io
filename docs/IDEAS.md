@@ -18,6 +18,12 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
+- [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
+  - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
+  - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
+  - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
+  - Suspension upgrades and the soft/standard/firm setting should matter most here.
+  - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
 - [ ] Reward for matching the slope when landing.
 - [ ] More things that break: benches, planters, flags at the gates, branches higher up in the trees.
 - [ ] Ride into a fallen rider, not only the fallen bike.
