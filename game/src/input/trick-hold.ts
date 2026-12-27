@@ -14,8 +14,8 @@ const PUSHED = { begin: 0.5, go: 0.35 };
 const CLEARLY = 1.3;
 /** Stick over for longer than this before the button: that was steering, s. */
 const STEERING = 0.25;
-/** The button alone for this long in the air is meant as itself, s. */
-const ALONE = 0.15;
+/** The button alone for this long in the air is meant as itself, and stays so until it is pressed again, s. */
+const ALONE = 0.5;
 
 export interface Held {
   pose: RiderPose;
@@ -30,9 +30,19 @@ export class TrickHold {
   private over = 0;
   private down = false;
   private armed = false;
+  /** Pushed since before the button: no trick until the stick goes another way, or back and out again. */
   private steering: StickWay | null = null;
+  private back = false;
   private used = false;
   private since = 0;
+
+  /** After an interruption: a button still down is not a new press. */
+  reset(): void {
+    this.way = this.steering = null;
+    this.over = 0;
+    this.down = true;
+    this.armed = false;
+  }
 
   /** `x` is + to the right and `y` + towards the rider, as pads have it. */
   step(button: boolean, x: number, y: number, airborne: boolean, tricks: StickTricks, dt: number): Held {
@@ -47,16 +57,24 @@ export class TrickHold {
     }
     if (pressed) {
       this.armed = true;
-      this.used = false;
+      this.used = this.back = false;
       this.since = 0;
       this.steering = this.over > STEERING ? way : null;
     }
     if (!this.armed) return FREE;
-    if (this.steering !== way) this.steering = null;
-    if (this.steering) return FREE;
+    if (this.steering) {
+      if (way === null) this.back = true;
+      if (way === null || (way === this.steering && !this.back)) return FREE;
+      this.steering = null;
+    }
+    const pose = way && tricks[way];
+    this.used ||= !!pose;
     this.since += dt;
-    this.used ||= way !== null;
-    return { pose: (way && tricks[way]) ?? 'seated', stick: true, button: this.used || this.since < ALONE };
+    if (!this.used && this.since > ALONE) {
+      this.armed = false;
+      return FREE;
+    }
+    return { pose: pose ?? 'seated', stick: true, button: true };
   }
 
   private push(x: number, y: number): StickWay | null {

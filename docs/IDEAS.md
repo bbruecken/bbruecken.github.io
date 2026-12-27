@@ -5,6 +5,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
+- [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
+- [ ] **A Tricks page in the menu**, and **an app icon** to install the game on each computer.
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next

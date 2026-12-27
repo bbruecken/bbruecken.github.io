@@ -20,8 +20,9 @@ export class TrickFeed {
 
   on(e: RideEvent, now: number): void {
     if (e.type === 'trick') {
+      if (e.points <= 0) return;
       if (this.end) this.clear();
-      if (e.points > 0) this.tricks.push({ name: TRICKS[e.id].name, points: e.points, again: e.repeat < 1 });
+      this.tricks.push({ name: TRICKS[e.id].name, points: e.points, again: e.repeat < 1 });
       if (this.tricks.length > MOST) this.tricks.shift();
     } else if (e.type === 'banked' && e.reason === 'combo') this.end = { total: `+${number(e.rep)} rep`, tone: 'good', until: now + STAYS };
     else if (e.type === 'lost') this.end = { total: `Lost ${number(e.rep)} rep`, tone: 'bad', until: now + STAYS };

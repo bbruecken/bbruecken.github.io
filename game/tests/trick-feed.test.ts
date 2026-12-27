@@ -23,6 +23,9 @@ describe('the tricks named on screen', () => {
     f.on(trick('whip', 120), 0);
     f.on({ type: 'lost', rep: 120 }, 100);
     expect(f.view(pot(0), 101)).toMatchObject({ total: 'Lost 120 rep', tone: 'bad' });
+    // Worth nothing any more: it does not wipe the message.
+    f.on(trick('drift', 0), 200);
+    expect(f.view(pot(0), 201)).toMatchObject({ total: 'Lost 120 rep' });
     f.on(trick('drift', 40), 300);
     expect(f.view(pot(40), 301)).toEqual({ tricks: [{ name: 'Drift', points: 40, again: false }], total: 'At stake 40', tone: '' });
   });
