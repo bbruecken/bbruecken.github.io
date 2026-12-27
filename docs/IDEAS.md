@@ -7,6 +7,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 - [ ] **Upgrades tied to tracks**: each track owns one upgrade path, with an easy time, a trick and a hard time to earn its three stages, for each bike. Levels are for bikes and looks. Nobody loses what they have.
 - [ ] **Iowa, a new map**: corn fields, farm equipment, animals, a pond, and whatever else is common in Iowa.
+- [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and many more parts and looks you can see on the bike. Gemini designs it first; it is built after the track upgrades.
+- [ ] **Bikes further apart**: bigger bikes are heavier, turn, lean, hop and wheelie accordingly, and top speeds are more spread. Some bikes suit some tracks better, and that is fine.
 - [ ] **More rep with less help**: Pro pays the most, then Weekend, then Training; all rep in steps of 5.
 - [ ] **More forgiving whip landings**: two rides marked "felt wrong" were just past the limits.
 - [ ] **Quicker turning in a wheelie**: riders say it turns too slowly.

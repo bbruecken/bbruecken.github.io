@@ -64,6 +64,7 @@ const CHANGES = [
   'NEW: a Tricks page in the menu: every trick, what it pays and how to do it.',
   'NEW: bunny hop! Pull the right stick down and flick it up quickly: both wheels leave the ground. It works standing still too, and earns rep.',
   'Wheelies turn much quicker with the right stick to the side.',
+  'The bikes are further apart now. Bigger bikes are heavier: they turn, lean over, hop and wheelie more slowly, and have a higher top speed, from 109 km/h on the 125 to 148 on the 450. Pick the bike that suits the track.',
   'Tricks and laps earn more rep the less help you have: 25% more in Weekend, 50% more in Pro. Rep now comes in fives.',
   'Landing a whip is more forgiving, in every mode: you can come down further sideways and leaned over further.',
   'Backflips now need timing in Weekend and Pro: let go when you are most of the way round. Too early and you land short, too late and you go too far. Training still finishes them for you.',

@@ -51,9 +51,10 @@ describe('tricks page data', () => {
 
   test('includes rules for combos, repeats, landings and laps with numbers from SCORING', () => {
     const { rules } = tricksGuide(PS, 'body-stick');
-    expect(rules.map((r) => r.title)).toEqual(['Combos', 'Repeats', 'Landings', 'Laps']);
-    const [combos, repeats, landings, laps] = rules.map((r) => r.text);
+    expect(rules.map((r) => r.title)).toEqual(['Modes', 'Combos', 'Repeats', 'Landings', 'Laps']);
+    const [modes, combos, repeats, landings, laps] = rules.map((r) => r.text);
 
+    expect(modes).toContain('Weekend pays 25% more and Pro 50% more');
     expect(combos).toContain(String(SCORING.comboStep));
     expect(combos).toContain(String(SCORING.comboMax));
     expect(combos).toContain(String(SCORING.bankDelay));

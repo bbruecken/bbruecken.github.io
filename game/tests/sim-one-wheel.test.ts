@@ -178,7 +178,7 @@ describe('wheelies', () => {
             bend = Math.max(bend, Math.abs(s.telemetry.roll) / DEG);
           }
           expect(sum / G, what).toBeGreaterThan(1.3);
-          expect(sum / G, what).toBeLessThan(1.9);
+          expect(sum / G, what).toBeLessThan(2.1);
           expect(bend, what).toBeLessThan(58);
           // Let go, it rights itself and runs straight.
           for (let i = 0; i < TICK_HZ; i++) side.step({ throttle: 0.5, leanForward: -0.7 });
@@ -208,8 +208,8 @@ describe('wheelies', () => {
       last = heading();
     }
     expect(b.sim.crashReason).toBeNull();
-    // It was 45 before.
-    expect(turned / DEG).toBeGreaterThan(75);
+    // It was 45 before, on every bike.
+    expect(turned / DEG).toBeGreaterThan(55);
   });
 
   test('the front lands with either stick held over without a jerk or a fall', () => {

@@ -150,6 +150,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const [pro, weekend, training] = TUNING.modes[name];
     return lerp(lerp(pro, weekend, safe), training, guard);
   };
+  /** What is left with this bike's weight of something the lightest does in full. */
+  const nimble = (name: Exclude<keyof typeof TUNING.weight, 'of'>) => (TUNING.weight.of / spec.mass) ** TUNING.weight[name];
   /** Picks from a [raw, learner] pair. */
   const mix = (pair: readonly [number, number]) => lerp(pair[0], pair[1], help);
 
@@ -342,7 +344,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const meant = lean > H.pushed && pulling > 0 && pulling <= H.pull && since <= H.flick;
     if (meant || since > H.flick) pulling = 0;
     if (!meant || hopRest > 0 || crashed || (!front.grounded && !rear.grounded) || slopeError(a) > H.nose) return false;
-    spring = lerp(H.speed[1]!, H.speed[0]!, smoothstep(H.quick, H.flick, since));
+    spring = lerp(H.speed[1]!, H.speed[0]!, smoothstep(H.quick, H.flick, since)) * nimble('hop') ** 0.5;
     springing = H.spring;
     hopRest = H.rest;
     return true;
@@ -463,7 +465,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     // held mostly fore and aft is a slip of the thumb.
     const W = T.whip;
     const meant = meantSide(input);
-    const time = mode('whip') * room * (1 - flip) * smoothstep(W.back[0], W.back[1], landingIn);
+    const time = mode('whip') * nimble('whip') * room * (1 - flip) * smoothstep(W.back[0], W.back[1], landingIn);
     let y: number;
     let z: number;
     if (upright) {
@@ -525,18 +527,19 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     // One curve for all speeds: the bars set the tightest circle at walking pace, and the
     // faster it goes the more it is the cornering force that does.
     const surface = Math.min(1.1, (Math.min(front.grip, rear.grip) / C.grip) ** C.surface);
-    const most = G * clamp(felt / G, 0.5, 1) * (C.pull * surface * gain * (1 - C.braking * Math.min(1, frontPressure)) + C.bank * Math.sin(bank));
+    const most = G * clamp(felt / G, 0.5, 1) * (C.pull * nimble('pull') * surface * gain * (1 - C.braking * Math.min(1, frontPressure)) + C.bank * Math.sin(bank));
     const brisk = smoothstep(C.slow[0], C.slow[1], v);
-    const wanted = (v * v * steerInput) / (C.tightest * (1 - brisk) + (v * v) / Math.max(0.2 * G, most));
+    const wanted = (v * v * steerInput) / ((C.tightest / nimble('tight')) * (1 - brisk) + (v * v) / Math.max(0.2 * G, most));
     // A front that only gets light on the way out of a corner steers on.
     const alone = rear.grounded ? lerp(1, C.oneWheel, onRear) : C.oneWheel;
     // On the front wheel the bars steer, gently; on the rear one the body does.
     const oneWheel = lerp(alone, C.onNose, stoppie * uprightness(a) * smoothstep(0.05, 0.2, input.leanForward));
     const W = TUNING.wheelie;
     const far = clamp((Math.abs(input.leanSide) - W.slip) / (W.full - W.slip), 0, 1);
-    const curve = onRear * Math.sign(input.leanSide) * far ** 1.4 * W.curve * G * smoothstep(1.5, 9, v);
+    const curve = onRear * Math.sign(input.leanSide) * far ** 2.4 * W.curve * nimble('curve') * G * smoothstep(1.5, 9, v);
     const give = clamp(leaned * C.yield[1]!, -C.yield[2]! * G, C.yield[2]! * G);
-    turning += clamp(wanted * oneWheel + curve + give - turning, -C.build * G * DT, C.build * G * DT);
+    const build = C.build * nimble('build') * G * DT;
+    turning += clamp(wanted * oneWheel + curve + give - turning, -build, build);
     // How right the body is, for the rider's hands to feel.
     bodyRight = fast * smoothstep(0.35, 0.8, Math.abs(steerInput)) * clamp(right, 0, 1);
 
@@ -585,7 +588,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
     const roll = Math.atan2(-a.left.y, a.up.y);
     const rollRate = -dot(spinW, a.ahead);
-    const tip = clamp(B.stiffness * (lying - roll), -B.tipRate, B.tipRate);
+    const tipRate = B.tipRate * nimble('tip');
+    const tip = clamp(B.stiffness * (lying - roll), -tipRate, tipRate);
     const quicken = B.damping * (tip - rollRate);
     const hold = whole.z * quicken + dot(against, a.ahead);
     // The bike pivots on its tyres, not about its middle: that would kick them out sideways
@@ -1135,7 +1139,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
           // The stick sets the height, and body, arms and gas together hold it there: whatever else
           // turns the bike is made up for. It rises and comes down at a steady rate, the last of it slower.
           const fall = lerp(W.fall, W.drop, Math.max(0, input.leanForward)) * lerp(W.gentle, 1, smoothstep(0, 25 * DEG, nose));
-          const goes = clamp(W.stiffness * (wheelieAim - nose), -fall, W.rise);
+          const goes = clamp(W.stiffness * (wheelieAim - nose), -fall, W.rise * nimble('rise'));
           const turns = whole.x * W.damping * (goes - rate) + dot(torque, a.left);
           torque = addScaled(torque, a.left, -real * clamp(turns, -W.torque, input.throttle > 0.05 ? W.torque : 0.5 * W.torque));
         }

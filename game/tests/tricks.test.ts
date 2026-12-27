@@ -61,7 +61,7 @@ const TURN = 2 * Math.PI;
 
 describe('exact rep', () => {
   // [name, ride, tricks, rep]. An air trick comes with 60/s of air time, a perfect
-  // landing pays x1.5 and two different tricks x1.5.
+  // landing pays x1.5 and two different tricks x1.5. Each trick is rounded to 5, and so is the sum.
   const cases: [string, Ride, string[], number][] = [
     ['air time 1 s: 60 x 1.5', new Ride().air(1).land(), ['air-time'], 90],
     ['wheelie 2 s: 35 x 2', new Ride().hold(2, FRONT_UP), ['wheelie'], 70],
@@ -70,13 +70,13 @@ describe('exact rep', () => {
     ['near miss: 25', new Ride().tick({}, NEAR), ['near-miss'], 25],
     ['whip 90 deg: (60 + 240) x 2.25', new Ride().jump(0.4, { yawOffset: -90 * DEG }).land(), ['air-time', 'whip'], 675],
     ['scrub 45 deg: (60 + 100) x 2.25', new Ride().jump(0.4, { roll: 45 * DEG }).land(), ['air-time', 'scrub'], 360],
-    ['backflip: (60 + 250) x 2.25 = 697.5', new Ride().air(1, { pitchRate: TURN }).land(), ['air-time', 'backflip'], 698],
+    ['backflip: (60 + 250) x 2.25 = 697.5', new Ride().air(1, { pitchRate: TURN }).land(), ['air-time', 'backflip'], 700],
     ['frontflip: (60 + 320) x 2.25', new Ride().air(1, { pitchRate: -TURN }).land(), ['air-time', 'frontflip'], 855],
     ['360 left: (60 + 280) x 2.25', new Ride().air(1, { yawRate: TURN }).land(), ['air-time', 'spin-360'], 765],
     ['360 right pays the same', new Ride().air(1, { yawRate: -TURN }).land(), ['air-time', 'spin-360'], 765],
-    ['no-hander 0.5 s: (60 + 75) x 2.25 = 303.75', new Ride().jump(0.5, { pose: 'no-hander' }).land(), ['air-time', 'no-hander'], 304],
-    ['no-footer 0.5 s: (60 + 65) x 2.25 = 281.25', new Ride().jump(0.5, { pose: 'no-footer' }).land(), ['air-time', 'no-footer'], 281],
-    ['superman 0.5 s: (60 + 130) x 2.25 = 427.5', new Ride().jump(0.5, { pose: 'superman' }).land(), ['air-time', 'superman'], 428],
+    ['no-hander 0.5 s: (60 + 75) x 2.25 = 303.75', new Ride().jump(0.5, { pose: 'no-hander' }).land(), ['air-time', 'no-hander'], 310],
+    ['no-footer 0.5 s: (60 + 65) x 2.25 = 281.25', new Ride().jump(0.5, { pose: 'no-footer' }).land(), ['air-time', 'no-footer'], 285],
+    ['superman 0.5 s: (60 + 130) x 2.25 = 427.5', new Ride().jump(0.5, { pose: 'superman' }).land(), ['air-time', 'superman'], 430],
   ];
   test.each(cases)('%s', (_name, ride, ids, rep) => {
     const r = play(ride.hold(2));
@@ -127,7 +127,7 @@ describe('exact rep', () => {
   test('ten different tricks are capped at x5', () => {
     const r = play(everything().hold(2));
     expect(new Set(r.ids).size).toBe(10);
-    expect(r.of('banked').map((e) => e.rep)).toEqual([9613]); // 1922.5 x 5
+    expect(r.of('banked').map((e) => e.rep)).toEqual([9625]); // 1922.5 x 5, in fives
   });
 
   test('a clean ride-away of just under 1.5 s keeps the combo, just over banks it', () => {
@@ -177,7 +177,7 @@ describe('crashes', () => {
       .hold(3, FRONT_UP).air(2, { pitchRate: TURN }).land().tick({}, NEAR).hold(2)
       .tick({}, RESPAWN).hold(0.9, FRONT_UP).hold(2));
     expect(r.events).toEqual([]);
-    expect(play(new Ride().tick({}, CRASH, RESPAWN).hold(1.2, FRONT_UP).hold(2)).total).toBe(42);
+    expect(play(new Ride().tick({}, CRASH, RESPAWN).hold(1.2, FRONT_UP).hold(2)).total).toBe(40);
   });
 
   test('fixed: a respawn in mid-air without a crash pays out the unlanded jump', () => {
@@ -269,7 +269,7 @@ describe('messy telemetry', () => {
 
   test('the tick length hardly matters', () => {
     for (const dt of [1 / 2400, 1 / 240, 1 / 30, 1 / 10])
-      expect(play(new Ride(dt).air(1, { pitchRate: TURN }).land().hold(2)).total, `dt ${dt}`).toBe(698);
+      expect(play(new Ride(dt).air(1, { pitchRate: TURN }).land().hold(2)).total, `dt ${dt}`).toBe(700);
     expect(play(new Ride().tick({ ...AIR, dt: 1e9, pitchRate: 1e9 }).land().hold(2)).total).toBe(2925); // all ceilings
   });
 
@@ -278,7 +278,7 @@ describe('messy telemetry', () => {
     for (const bad of [NaN, Infinity, -Infinity])
       for (const key of ['dt', 'speed', 'pitchRate', 'yawRate', 'roll', 'yawOffset'] as const) r.tick({ ...AIR, [key]: bad });
     r.tick({ dt: 0 }).tick({ dt: -1 });
-    expect(play(r.air(0.5, { pitchRate: TURN }).land().hold(2)).total).toBe(698);
+    expect(play(r.air(0.5, { pitchRate: TURN }).land().hold(2)).total).toBe(700);
   });
   // scorer.ts checks telemetry but not event values: Math.max(NaN, ...) is NaN.
   test('fixed: one landing with an invalid number turns the whole run\'s rep into NaN', () => {
@@ -330,7 +330,7 @@ describe('modes', () => {
     };
     const flip = () => new Ride().air(1, { pitchRate: TURN }).land().hold(2);
     // (60 + 250) x 1.5, two kinds: x 1.5
-    expect([1, 0.5, 0.25].map((a) => total(a, flip()))).toEqual([700, 870, 1050]);
+    expect([1, 0.5, 0.25].map((a) => total(a, flip()))).toEqual([700, 880, 1050]); // Weekend: 115 + 470, x 1.5
     expect([1, 0.5, 0.25].map((a) => total(a, new Ride().tick({}, finish)))).toEqual([400, 500, 600]);
   });
 
@@ -355,7 +355,7 @@ describe('exploits', () => {
   test('chopping a wheelie below its ceiling pays less than holding it', () => {
     const r = new Ride();
     for (let i = 0; i < 10; i++) r.hold(1.2, FRONT_UP).hold(0.2);
-    expect(play(r.hold(2)).total).toBe(142); // 42 x (2.5 + .3 x (.8 + .8^2 ... .8^6)) = 142.2, against 350
+    expect(play(r.hold(2)).total).toBe(145); // 40 + 30 + 20 + 15 + 10 + 10 + 4 x 5, against 350
   });
 
   test('repeating one pose inside a jump is one trick', () => {
@@ -370,7 +370,7 @@ describe('exploits', () => {
     for (const s of jump) quit.step(s);
     const again = new RunScorer(quit.carry);
     for (const s of jump) again.step(s);
-    expect([quit.banked, again.banked]).toEqual([90, 63]);
+    expect([quit.banked, again.banked]).toEqual([90, 65]);
     for (const s of new Ride().tick({}, FINISH).steps) again.step(s);
     const fresh = new RunScorer(again.carry);
     for (const s of jump) fresh.step(s);
@@ -382,7 +382,7 @@ describe('exploits', () => {
     for (let i = 0; i < 50; i++) r.tick({}, NEAR).hold(1);
     const p = play(r.tick({}, CRASH));
     expect(p.total).toBe(0);
-    expect(p.of('lost')).toEqual([{ type: 'lost', rep: 92 }]); // 25 x (2.5 + .3 x .8 / .2) = 92.5, less a sliver
+    expect(p.of('lost')).toEqual([{ type: 'lost', rep: 90 }]); // 25 + 20 + 15 + 10 + 4 x 5, then nothing
   });
 
   test('closed exploit: one 3.5 s trick loop repeated for eleven minutes is worth the whole career', () => {

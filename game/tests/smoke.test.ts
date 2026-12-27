@@ -15,8 +15,8 @@ const play = (steps: readonly SimStep[]) => {
 
 test('a perfect one-second backflip banks exactly the expected rep', () => {
   const { events } = play(new RideScript().ride(0.1).jump(1, { flips: 1 }).ride(2).steps);
-  // (60 air + 250 flip) x 1.5 landing x 1.5 for two different tricks
-  expect(events.filter((e) => e.type === 'banked')).toEqual([{ type: 'banked', rep: 698, reason: 'combo' }]);
+  // (60 air + 250 flip) x 1.5 landing x 1.5 for two different tricks, in fives
+  expect(events.filter((e) => e.type === 'banked')).toEqual([{ type: 'banked', rep: 700, reason: 'combo' }]);
 });
 
 test('a crash loses the pot but not banked rep', () => {

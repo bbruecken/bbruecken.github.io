@@ -84,7 +84,7 @@
  {
   "id": "bike-electric-mx",
   "name": "Electric MX",
-  "mass": 112,
+  "mass": 114,
   "riderMass": 75,
   "wheelbase": 1.48,
   "comHeight": 0.86,
@@ -93,9 +93,9 @@
   "front": {
    "suspension": {
     "travel": 0.3,
-    "springRate": 8800,
-    "compression": 710,
-    "rebound": 1160,
+    "springRate": 8900,
+    "compression": 720,
+    "rebound": 1170,
     "bottomOutRate": 3
    },
    "wheel": {
@@ -115,9 +115,9 @@
   "rear": {
    "suspension": {
     "travel": 0.3,
-    "springRate": 9500,
-    "compression": 770,
-    "rebound": 1250,
+    "springRate": 9600,
+    "compression": 780,
+    "rebound": 1260,
     "bottomOutRate": 3
    },
    "wheel": {
@@ -139,7 +139,7 @@
    "peakTorque": 42,
    "peakPower": 30000,
    "limitRpm": 12500,
-   "gear": 13.2,
+   "gear": 12.75,
    "inertia": 0.006,
    "regenTorque": 12,
    "batteryEnergy": 18000000,
@@ -150,7 +150,7 @@
  {
   "id": "bike-gas-250",
   "name": "250 four-stroke",
-  "mass": 104,
+  "mass": 108,
   "riderMass": 75,
   "wheelbase": 1.48,
   "comHeight": 0.87,
@@ -159,9 +159,9 @@
   "front": {
    "suspension": {
     "travel": 0.3,
-    "springRate": 8400,
-    "compression": 680,
-    "rebound": 1100,
+    "springRate": 8600,
+    "compression": 700,
+    "rebound": 1120,
     "bottomOutRate": 3
    },
    "wheel": {
@@ -181,9 +181,9 @@
   "rear": {
    "suspension": {
     "travel": 0.3,
-    "springRate": 9100,
-    "compression": 740,
-    "rebound": 1200,
+    "springRate": 9300,
+    "compression": 760,
+    "rebound": 1230,
     "bottomOutRate": 3
    },
    "wheel": {
@@ -218,20 +218,14 @@
    "inertia": 0.009,
    "engineBraking": 9,
    "clutchCapacity": 40,
-   "gears": [
-    30,
-    23,
-    18.5,
-    15.5,
-    13.6
-   ],
+   "gears": [30, 22.6, 18, 14.9, 12.95],
    "throttleResponse": 18
   }
  },
  {
   "id": "bike-electric-pro",
   "name": "Electric Pro",
-  "mass": 122,
+  "mass": 128,
   "riderMass": 75,
   "wheelbase": 1.485,
   "comHeight": 0.87,
@@ -240,9 +234,75 @@
   "front": {
    "suspension": {
     "travel": 0.3,
+    "springRate": 9600,
+    "compression": 770,
+    "rebound": 1260,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.35,
+    "inertia": 0.62,
+    "grip": {
+     "hardpack": 1.07,
+     "loam": 1.13,
+     "sand": 0.7,
+     "mud": 0.6,
+     "grass": 0.86,
+     "concrete": 1.12
+    },
+    "brakeTorque": 550
+   }
+  },
+  "rear": {
+   "suspension": {
+    "travel": 0.3,
+    "springRate": 10300,
+    "compression": 830,
+    "rebound": 1360,
+    "bottomOutRate": 3
+   },
+   "wheel": {
+    "radius": 0.33,
+    "inertia": 0.78,
+    "grip": {
+     "hardpack": 1.07,
+     "loam": 1.13,
+     "sand": 0.7,
+     "mud": 0.6,
+     "grass": 0.86,
+     "concrete": 1.12
+    },
+    "brakeTorque": 320
+   }
+  },
+  "powertrain": {
+   "kind": "electric",
+   "peakTorque": 52,
+   "peakPower": 43000,
+   "limitRpm": 13000,
+   "gear": 11.6,
+   "inertia": 0.007,
+   "regenTorque": 16,
+   "batteryEnergy": 23400000,
+   "heatRate": 1,
+   "throttleResponse": 32
+  }
+ },
+ {
+  "id": "bike-gas-450",
+  "name": "450 four-stroke",
+  "mass": 122,
+  "riderMass": 75,
+  "wheelbase": 1.485,
+  "comHeight": 0.88,
+  "comForward": 0.48,
+  "stability": 1,
+  "front": {
+   "suspension": {
+    "travel": 0.3,
     "springRate": 9300,
     "compression": 750,
-    "rebound": 1220,
+    "rebound": 1210,
     "bottomOutRate": 3
    },
    "wheel": {
@@ -282,72 +342,6 @@
    }
   },
   "powertrain": {
-   "kind": "electric",
-   "peakTorque": 52,
-   "peakPower": 43000,
-   "limitRpm": 13000,
-   "gear": 12.6,
-   "inertia": 0.007,
-   "regenTorque": 16,
-   "batteryEnergy": 23400000,
-   "heatRate": 1,
-   "throttleResponse": 32
-  }
- },
- {
-  "id": "bike-gas-450",
-  "name": "450 four-stroke",
-  "mass": 110,
-  "riderMass": 75,
-  "wheelbase": 1.485,
-  "comHeight": 0.88,
-  "comForward": 0.48,
-  "stability": 1,
-  "front": {
-   "suspension": {
-    "travel": 0.3,
-    "springRate": 8700,
-    "compression": 700,
-    "rebound": 1140,
-    "bottomOutRate": 3
-   },
-   "wheel": {
-    "radius": 0.35,
-    "inertia": 0.62,
-    "grip": {
-     "hardpack": 1.07,
-     "loam": 1.13,
-     "sand": 0.7,
-     "mud": 0.6,
-     "grass": 0.86,
-     "concrete": 1.12
-    },
-    "brakeTorque": 550
-   }
-  },
-  "rear": {
-   "suspension": {
-    "travel": 0.3,
-    "springRate": 9400,
-    "compression": 760,
-    "rebound": 1240,
-    "bottomOutRate": 3
-   },
-   "wheel": {
-    "radius": 0.33,
-    "inertia": 0.78,
-    "grip": {
-     "hardpack": 1.07,
-     "loam": 1.13,
-     "sand": 0.7,
-     "mud": 0.6,
-     "grass": 0.86,
-     "concrete": 1.12
-    },
-    "brakeTorque": 320
-   }
-  },
-  "powertrain": {
    "kind": "gas",
    "torqueCurve": [
     [1500, 28],
@@ -365,13 +359,7 @@
    "inertia": 0.02,
    "engineBraking": 16,
    "clutchCapacity": 62,
-   "gears": [
-    21,
-    16.5,
-    13.6,
-    11.6,
-    10.3
-   ],
+   "gears": [21, 16, 13, 10.9, 9.4],
    "throttleResponse": 15
   }
  }

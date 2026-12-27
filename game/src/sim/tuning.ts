@@ -174,6 +174,26 @@ const START = {
    * tight turn when slow and a wide one when fast, so the speed brought into a corner decides
    * the line. (FEEL)
    */
+  /**
+   * What a heavy bike is like to throw about. Each goes with this power of its weight over that of the
+   * lightest, `of`, kg: 0 not at all, 1 twice the weight half as much. (FEEL)
+   */
+  weight: {
+    of: 94,
+    /** Holding a turn, going into it and from one side to the other, and leaning over. */
+    pull: 0.25,
+    build: 1.5,
+    tip: 1,
+    /** Tightest circle at walking pace. */
+    tight: 0.6,
+    /** How high it hops, how fast a wheelie comes up, and how sharply it turns in one. */
+    hop: 1.2,
+    rise: 1,
+    curve: 0.7,
+    /** Size of a whip. */
+    whip: 0.5,
+  },
+
   corner: {
     /** Cornering force at full stick on hardpack without any help of the body, as a share of the weight. */
     pull: 1.5,
@@ -328,7 +348,7 @@ const START = {
     slip: 0.1,
     /** Turning with the stick over to the side, G; all of it at `full`, as held back too it does not
      * reach the edge; and how far the bars turn, rad. (FEEL) */
-    curve: 1.7,
+    curve: 2,
     full: 0.8,
     bars: 30 * DEG,
     /** It is one after so long on the rear wheel, s, with the nose this high, rad; and then takes over in so long, s. */
