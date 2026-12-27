@@ -51,7 +51,7 @@ KEEP_GONE = 120.0             # how long a dropped player's place is kept, s
 BACKLOG_DROP = 16 * 1024      # unsent bytes above which positions are skipped
 BACKLOG_KILL = 512 * 1024
 PORTS_TRIED = 20
-VERSION = "3"                 # of this program; the app restarts an older one
+VERSION = "4"                 # of this program; the app restarts an older one
 STATS_EVERY = 10.0            # how often the log notes each player's line quality
 SEND_HZ = 30
 IDLE = 30 * 60.0              # with nobody connected for this long, it ends, s
@@ -62,7 +62,9 @@ MAX_BREAKS = 64               # of them in one message
 LEFT_MAY_SEND = 60.0          # a player who just left may still send rides, s
 
 PRIVATE = [ipaddress.ip_network(n) for n in
-           ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
+           ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+            "100.64.0.0/10", "fd7a:115c:a1e0::/48")]      # the last two: Tailscale
+NAMES = set()                 # full names this host also goes by, given with --name
 NAME_PAGE = "motox.html"
 
 
@@ -71,15 +73,24 @@ def is_private(address):
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return ip.version == 4 and any(ip in net for net in PRIVATE)
+    return any(ip in net for net in PRIVATE)
 
 
 def local_name(host):
     """Whether a Host or Origin header names something on this network."""
     host = host.lower().rstrip(".")
-    if host == "localhost" or host.endswith(".local") or is_private(host):
+    if host == "localhost" or host.endswith(".local") or host in NAMES or is_private(host):
         return True
     return host == socket.gethostname().lower().split(".")[0]
+
+
+def forwarded(header):
+    """The player's address as the proxy in front adds it, last; "" when it says nothing usable."""
+    last = header.rsplit(",", 1)[-1].strip()
+    try:
+        return str(ipaddress.ip_address(last))
+    except ValueError:
+        return ""
 
 
 def strip_port(value):
@@ -593,6 +604,8 @@ class Server:
         self.used_at = time.monotonic()
         self.addresses = []
         self.own = {"127.0.0.1"}
+        # Behind a proxy on this computer everyone seems to be at it: then nobody counts as being so.
+        self.proxied = False
         self.open = 0
 
     async def serve(self, reader, writer):
@@ -635,6 +648,11 @@ class Server:
             writer.write(head.encode() + (b"" if method == "HEAD" else body))
             await asyncio.wait_for(writer.drain(), 30)
 
+        near = peer.startswith("127.")
+        if self.proxied and near:
+            peer = forwarded(headers.get("x-forwarded-for", ""))
+            if peer and not is_private(peer):
+                return await reply("403 Forbidden", b"Only this network may play.\n")
         # A web page elsewhere that points a name of its own here is turned away.
         if not local_name(strip_port(headers.get("host", ""))):
             return await reply("403 Forbidden", b"Use this computer's local address.\n")
@@ -646,7 +664,7 @@ class Server:
             return await self.websocket(reader, writer, peer, headers, reply)
         if path in ("/", "/index.html"):
             return await reply("200 OK", self.page, "text/html; charset=utf-8")
-        if path == "/host" and peer.startswith("127."):
+        if path == "/host" and near and (not self.proxied or not peer):
             # How the app finds a host that is already running.
             return await reply("200 OK", json.dumps(
                 {"app": "motox-host", "version": VERSION, "stopping": self.stop_at is not None}).encode())
@@ -781,7 +799,7 @@ class Server:
         elif player is None:
             if kind != "hello":
                 raise Closed(1008, "say hello first")
-            player, old = self.room.join(message, peer, peer in self.own)
+            player, old = self.room.join(message, peer, peer in self.own and not self.proxied)
             if old is not None:
                 old.close(4003, "replaced")
             player.socket = sock
@@ -868,7 +886,7 @@ class Server:
             now = time.monotonic()
             if any(p.online for p in self.room.players.values()):
                 self.used_at = now
-            elif now - self.used_at > idle:
+            elif 0 < idle < now - self.used_at:
                 self.log_event("stop", why="nobody connected")
                 break
             if now - noted >= STATS_EVERY:
@@ -908,7 +926,7 @@ def lan_addresses():
         pass
     usable = [a for a in dict.fromkeys(found) if is_private(a) and not a.startswith("127.")]
     # A self-assigned 169.254 address is the last one worth giving out.
-    return sorted(usable, key=lambda a: a.startswith("169.254."))
+    return sorted(usable, key=lambda a: a.startswith(("169.254.", "100.")))
 
 
 def bonjour_name():
@@ -974,7 +992,10 @@ async def amain(args, ready=None):
     port = listener.sockets[0].getsockname()[1]
     addresses = lan_addresses() if args.bind == "0.0.0.0" else [args.bind]
     server.own.update(addresses)
-    urls = ["http://%s:%d" % (a, port) for a in addresses]
+    server.proxied = args.proxy
+    NAMES.update(n.lower().rstrip(".") for n in args.name)
+    urls = ["https://%s" % n for n in args.name] if args.proxy else []
+    urls += ["http://%s:%d" % (a, port) for a in addresses]
     name = bonjour_name() if args.bind == "0.0.0.0" else None
     if name:
         urls.append("http://%s:%d" % (name.lower(), port))
@@ -1014,7 +1035,10 @@ def arguments(argv=None):
     parser.add_argument("--open", action="store_true", help="open the game in the browser")
     parser.add_argument("--countdown", type=float, default=5.0, help=argparse.SUPPRESS)
     parser.add_argument("--grace", type=float, default=90.0, help="seconds after the winner before a race ends")
-    parser.add_argument("--idle", type=float, default=IDLE, help="stop after this long with nobody connected, s")
+    parser.add_argument("--idle", type=float, default=IDLE, help="stop after this long with nobody connected, s; 0: never")
+    parser.add_argument("--name", action="append", default=[], help="a full name this host also goes by; may be repeated")
+    parser.add_argument("--proxy", action="store_true",
+                        help="an HTTPS proxy on this computer passes players on: take their addresses from X-Forwarded-For")
     args = parser.parse_args(argv)
     if args.bind != "0.0.0.0" and not is_private(args.bind):
         parser.error("--bind must be a local network address")

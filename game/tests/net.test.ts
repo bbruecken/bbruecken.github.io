@@ -193,11 +193,23 @@ describe('race positions', () => {
 
 describe('addresses', () => {
   it('accepts only this network', () => {
-    expect(parseAddress('192.168.1.20')).toEqual({ url: 'ws://192.168.1.20:8000/ws', host: '192.168.1.20:8000' });
+    expect(parseAddress('192.168.1.20')).toEqual({ url: 'ws://192.168.1.20:8000/ws', host: '192.168.1.20:8000', web: 'http://192.168.1.20:8000' });
     expect(parseAddress(' http://Theos-Air.local:8003/#join ')).toMatchObject({ host: 'theos-air.local:8003' });
     for (const ok of ['10.1.2.3', '172.31.0.1', 'localhost', '169.254.3.4', 'macbook']) expect(isLocalHost(ok)).toBe(true);
     for (const no of ['8.8.8.8', '172.32.0.1', 'example.com', '192.168.1.300', ''])
       expect('error' in parseAddress(no)).toBe(true);
+  });
+
+  it('joins the host its page came from the same way, whatever it is called', () => {
+    const page = { protocol: 'https:', host: 'games.home-net.example' };
+    expect(parseAddress('games.home-net.example', page))
+      .toEqual({ url: 'wss://games.home-net.example/ws', host: 'games.home-net.example', web: 'https://games.home-net.example' });
+    expect(parseAddress('192.168.1.20:8000', { protocol: 'http:', host: '192.168.1.20:8000' })).toMatchObject({ url: 'ws://192.168.1.20:8000/ws' });
+    // A browser lets a secure page open nothing else, and another name is as strange as ever.
+    expect(parseAddress('192.168.1.20', page)).toHaveProperty('error');
+    expect(parseAddress('elsewhere.example', { protocol: 'http:', host: 'games.home-net.example' })).toHaveProperty('error');
+    expect(parseAddress('', { protocol: 'file:', host: '' })).toHaveProperty('error');
+    expect([isLocalHost('100.101.2.3'), isLocalHost('100.128.0.1'), isLocalHost('100.63.0.1')]).toEqual([true, false, false]);
   });
 });
 

@@ -94,6 +94,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
   let me = 0;
   let addresses: string[] = [];
   let host = '';
+  let web = '';
   let profile: Profile = { name: 'Rider', colour: 0x1f6f8b };
   let bike = 'bike-gas-125';
   const others = new Map<number, Other>();
@@ -269,7 +270,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     /** This player is on the hosting computer, so may stop it. */
     get local() { return local; },
     /** Where this player's rides go, once the host has said. */
-    get upload() { return upload && host ? { url: `http://${host}/ride`, token: upload } : null; },
+    get upload() { return upload && web ? { url: `${web}/ride`, token: upload } : null; },
     /** True if the host serves another version of the game than this page. */
     get otherVersion() {
       const mine = options.build?.split('.')[0];
@@ -281,6 +282,8 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     /** The addresses the host says others can use. */
     get addresses() { return addresses; },
     get host() { return host; },
+    /** Its page, to open in a browser. */
+    get web() { return web; },
     get isHost() { return !!room && room.host === me; },
     get holding() { return holding(); },
     get racing() { return racing(); },
@@ -293,11 +296,12 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
 
     /** Returns what is wrong with the address, or null once connecting. */
     join(address: string, who: Profile): string | null {
-      const parsed = parseAddress(address);
+      const parsed = parseAddress(address, globalThis.location);
       if ('error' in parsed) return (why = parsed.error);
       this.leave();
       profile = who;
       host = parsed.host;
+      web = parsed.web;
       client = createClient({
         url: parsed.url, socket: options.socket, now,
         hello: () => ({ v: PROTOCOL, key: options.key(), ...profile, bike, map: game.mapId(), build: options.build }),

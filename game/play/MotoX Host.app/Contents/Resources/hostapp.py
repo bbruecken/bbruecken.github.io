@@ -72,7 +72,8 @@ def fetch(home, source):
 def serve(a):
     path = fetch(a.home, a.source)
     args = host.arguments(["--port", str(a.port), "--page", path, "--rides", a.folder, "--home", a.home,
-                           "--idle", str(a.idle), "--bind", a.bind])
+                           "--idle", str(a.idle), "--bind", a.bind,
+                           *(["--proxy"] if a.proxy else []), *(x for n in a.name for x in ("--name", n))])
 
     def ready(port):
         play.put(os.path.join(a.home, STATE), json.dumps({"port": port}).encode())
@@ -110,6 +111,8 @@ def parser():
     p.add_argument("--idle", type=float, default=host.IDLE)
     p.add_argument("--bind", default="0.0.0.0")
     p.add_argument("--no-show", action="store_true")
+    p.add_argument("--name", action="append", default=[])
+    p.add_argument("--proxy", action="store_true")
     return p
 
 

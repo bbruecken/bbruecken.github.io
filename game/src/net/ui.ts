@@ -226,7 +226,7 @@ export function onlineUi(net: Online, onColour: (who: { name: string; colour: nu
     hostCard.hidden = !(joined && net.local);
     version.hidden = !net.otherVersion;
     if (!version.hidden)
-      setText(version, `Your game is a different version from the host's. For the same one, open http://${net.host} ` +
+      setText(version, `Your game is a different version from the host's. For the same one, open ${net.web} ` +
         'in Chrome, or close this and open your MotoX app again (and the host its MotoX Host app).');
     status.classList.toggle('bad', net.status !== 'open' && net.why !== '');
     if (net.status === 'off') amReady = false;

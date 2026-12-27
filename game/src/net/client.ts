@@ -30,7 +30,7 @@ export interface ClientOptions {
 const SILENT = 5000;
 
 export function explain(url: string, code: number, wasOpen: boolean, everOpen: boolean): string {
-  const host = url.replace(/^ws:\/\/|\/ws$/g, '');
+  const host = url.replace(/^wss?:\/\/|\/ws$/g, '');
   if (code === 4001) return 'The host has a different version of the game. Reload the page from the host, or copy the same file to both.';
   if (code === 4002) return 'The room is full (8 players).';
   if (code === 4003) return 'This player joined again from another tab or window, so this one has left.';
