@@ -1,5 +1,5 @@
 /**
- * What lava does to riders, and the small volcano that erupts on a rhythm. No DOM.
+ * What lava does to riders, and the volcano that erupts on a rhythm. No DOM.
  * Burning reaches the sim as a push, which recordings keep: a replay burns at the same tick without a clock.
  */
 import type { Vec3 } from '../contracts/bike.ts';
@@ -8,8 +8,8 @@ import type { Push } from '../sim/bump.ts';
 
 /** Seconds from one eruption to the next, how long one burns, and how long before it the smoke thickens. */
 export const ERUPTION = { every: 8, burns: 2.8, warns: 1.7 } as const;
-/** Fire stands this high over the crater, m, and this wide around it. */
-const FIRE = { high: 16, wide: 5 };
+/** Fire stands this high over the crater, m, and fills this share of its width. */
+const FIRE = { high: 45, wide: 0.8 };
 /** The middle of a bike whose wheels stand in lava is no higher over it than this, m. */
 const WHEELS = 0.55;
 /** What tells the sim. */
@@ -33,11 +33,20 @@ export function burns(map: Pick<MapDef, 'waters' | 'ground' | 'volcano'>, at: Ve
   if (level !== null && at.y < level + WHEELS) return true;
   const v = map.volcano;
   if (!v) return false;
-  const away = Math.hypot(at.x - v.x, at.z - v.z);
-  // Its glowing sides, and the fire over it.
-  if (away < v.radius && at.y < v.base + v.height * (1 - away / v.radius) + WHEELS) return true;
-  return away < FIRE.wide && at.y < v.base + v.height + FIRE.high && sinceEruption(clock) < ERUPTION.burns;
+  if (inStream(v, at.x, at.z) && at.y < map.ground.height(at.x, at.z) + STREAM.over) return true;
+  return Math.hypot(at.x - v.x, at.z - v.z) < v.radius * FIRE.wide && at.y < v.level + FIRE.high && sinceEruption(clock) < ERUPTION.burns;
 }
+
+/** Streams of lava down the two steep sides, m: from and to, across the way riders jump; half as wide as `wide`. */
+export const STREAM = { from: 13, to: 47, wide: 2.6, over: 1 } as const;
+/** The four of them, as which side and which half. */
+export const STREAMS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+/** How far along the volcano a stream has got where it is `out` m from the middle. */
+export const streamAt = (half: number, out: number): number => half * (4 + (out - STREAM.from) * 0.55) + 1.6 * Math.sin(out * 0.3 + half);
+const inStream = (v: Volcano, x: number, z: number): boolean => {
+  const out = Math.abs(x - v.x);
+  return out > STREAM.from && out < STREAM.to && [1, -1].some((half) => Math.abs(z - v.z - streamAt(half, out)) < STREAM.wide / 2);
+};
 
 /** Tells when a rider has flown over the crater and landed. */
 export class Crossing {
@@ -59,5 +68,5 @@ export class Crossing {
 /** Whether one who lies there fell in lava or at the volcano, as far as another can tell. */
 export const onFire = (map: Pick<MapDef, 'waters' | 'ground' | 'volcano'>, at: Vec3): boolean => {
   const level = overLava(map, at.x, at.z), v = map.volcano;
-  return (level !== null && at.y < level + 1.2) || (!!v && Math.hypot(at.x - v.x, at.z - v.z) < v.radius + 3);
+  return (level !== null && at.y < level + 1.2) || (!!v && Math.hypot(at.x - v.x, at.z - v.z) < v.radius + 3 && at.y < v.level + 5) || (!!v && inStream(v, at.x, at.z));
 };

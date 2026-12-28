@@ -24,7 +24,7 @@ export const EMBER_PEAK_INFO: Pick<MapDef, 'id' | 'name' | 'blurb' | 'theme'> = 
   theme: 'volcano',
 };
 
-const REGION: Region = { x0: -288, x1: 416, z0: -288, z1: 416 };
+const REGION: Region = { x0: -340, x1: 416, z0: -288, z1: 416 };
 const CRATER = { x: 65, z: 68 } as const;
 
 /** 18 corners spiralling up the NW-N-E flanks to the crater rim, then dropping down the S-SE ash face. */
@@ -46,26 +46,39 @@ const CORNERS: readonly Corner[] = [
   [196, -184, 24], // 14 bottom of ash face into the lava tunnel (left)
   [68, -216, 26], // 15 out of the lava tunnel onto hot-spring terraces (left)
   [-56, -166, 26], // 16 pale-stone terrace exit (right)
-  [-192, -196, 30], // 17 final corner onto the start/finish straight (left)
+  [-192, -236, 30], // 17 final corner onto the start/finish straight (left)
 ];
 
-/** The small volcano on the ash plain right of the last straight, standing in its own lava: the big jump that ends the lap. */
-export const VOLCANO: Volcano = { x: -240, z: -76, base: 4.6, height: 5.4, radius: 7 };
-/** The ramp up to it and the hill to land on, m: `high` at the lip, a gap, then a long steady way down. */
-export const RAMP = { lip: 26, high: 5.2, gap: 23, wall: 4.5, deck: 5, slope: 0.17 } as const;
-const overVolcano: Shape = {
-  length: RAMP.lip + RAMP.gap + RAMP.deck + RAMP.high / RAMP.slope + 8,
+/**
+ * The second volcano, right of the last straight: the big jump that ends the lap. Up its side, off the
+ * rim, over the lava lake in its crater and down the far side.
+ */
+const HILL = { foot: 4.5, high: 28, crater: 12.5, slope: 0.4, ease: 16, top: 17, sides: 46, deep: 4.6 } as const;
+export const VOLCANO: Volcano = { x: -276, z: -125, level: HILL.foot + HILL.high - 3.3, radius: 10 };
+/** From its middle to where its long sides meet the plain, m. */
+export const HILL_LONG = HILL.crater + HILL.high / HILL.slope + HILL.ease / 2;
+
+/** How much of the volcano stands at a place, m over the plain, crater and all. */
+function hill(x: number, z: number): number {
+  const across = Math.abs(x - VOLCANO.x), along = Math.abs(z - VOLCANO.z);
+  if (across >= HILL.sides || along >= HILL_LONG) return 0;
+  // A steady climb to the rim, eased in at its foot.
+  const up = HILL_LONG - along, { ease, slope } = HILL;
+  const height = Math.min(HILL.high, up < ease ? (slope * up * up) / (2 * ease) : slope * (up - ease / 2));
+  const lake = 1 - smoothstep(0.55, 1.05, Math.hypot((x - VOLCANO.x) / 10.5, (z - VOLCANO.z) / HILL.crater));
+  return height * (1 - smoothstep(HILL.top, HILL.sides, across)) - HILL.deep * lake;
+}
+
+/** The sharp edges on its rim: a kicker up to the crater, and a lip beyond it to come down on. */
+export const KICKER = { up: 17, high: 2.4, gap: 2 * HILL.crater, wall: 4, land: 1.5, down: 18 } as const;
+const overCrater: Shape = {
+  length: KICKER.up + KICKER.gap + KICKER.down,
   height(u) {
-    const { lip, high, gap, wall, deck, slope } = RAMP;
-    if (u <= lip) return high * (u / lip) ** 2;
-    const t = u - lip - gap;
-    if (t <= 0) return high * Math.max(1 - smoothstep(0, wall, u - lip), smoothstep(-wall, 0, t));
-    // Rounded off where it begins to fall and where it ends.
-    const down = Math.max(0, t - deck), all = high / slope, ease = 8;
-    if (down < ease) return high - (slope * down * down) / (2 * ease);
-    if (down < all) return high - slope * (down - ease / 2);
-    const left = Math.max(0, all + ease - down);
-    return (slope * left * left) / (2 * ease);
+    const { up, high, gap, wall, land, down } = KICKER;
+    if (u <= up) return high * (u / up) ** 2;
+    const t = u - up - gap;
+    if (t <= 0) return Math.max(high * (1 - smoothstep(0, wall, u - up)), land * smoothstep(-wall, 0, t));
+    return land * (1 - smoothstep(0, down, t));
   },
 };
 
@@ -77,8 +90,6 @@ export const BASINS: readonly Basin[] = [
   { kind: 'lava', x: 117, z: 173, rx: 16, rz: 16, level: 75.0, deep: 0.36 },
   { kind: 'lava', x: 142, z: 212, rx: 14, rz: 16, level: 50.5, deep: 0.36 },
   { kind: 'lava', x: 164, z: 254, rx: 16, rz: 18, level: 27.0, deep: 0.38 },
-  // The moat the small volcano stands in, under the last jump.
-  { kind: 'lava', x: VOLCANO.x, z: VOLCANO.z, rx: 9.5, rz: 11.5, level: 4.9, deep: 0.38 },
   // Two stepped turquoise hot-spring terrace pools beside the pale travertine lane.
   { kind: 'lagoon', x: 32, z: -228, rx: 16, rz: 13, level: 11.4, deep: 0.38 },
   { kind: 'lagoon', x: -28, z: -210, rx: 17, rz: 13, level: 8.0, deep: 0.38 },
@@ -88,7 +99,7 @@ export const CRATER_LAKE = BASINS[0]!;
 
 /** Freeride jumps scattered around the ash plain, flanks and lava flats for exploring off the track. */
 export const FREERIDE: readonly Loose[] = [
-  { x: VOLCANO.x, z: VOLCANO.z - RAMP.lip - RAMP.gap / 2, heading: 0, halfWidth: 5.5, sides: 4.5, shape: overVolcano },
+  { x: VOLCANO.x, z: VOLCANO.z - KICKER.up - KICKER.gap / 2, heading: 0, halfWidth: 9, sides: 5, shape: overCrater },
   { x: -136, z: 42, heading: 0.25, halfWidth: 4.5, sides: 4.5, shape: mound(1.9, 13, 2, 14) },
   { x: -42, z: 18, heading: -2.4, halfWidth: 5, sides: 5, shape: mound(1.8, 12, 1.5, 13) },
   { x: 268, z: 86, heading: Math.PI, halfWidth: 5, sides: 5, shape: together([0, mound(2.0, 14, 0.6, 10)], [22, mound(1.9, 9, 2, 15)]) },
@@ -120,7 +131,7 @@ function natural(x: number, z: number): number {
 
   let h = 4.0 + cone + eastShoulder + seRidge + terraceShelf + noise;
   // Flatten the western black ash plain and research camp pad smoothly.
-  h += (4.5 - h) * campFlat;
+  h += (4.5 - h) * campFlat + hill(x, z);
 
   // Crater bowl inside the summit rim (slopes at <= 0.27 so any bike climbs right out).
   if (r < 54) {
@@ -156,6 +167,7 @@ function wildSurface(x: number, z: number): Surface {
   for (const b of BASINS) {
     if (Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz) < 1.05) return 'mud';
   }
+  if (Math.abs(x - VOLCANO.x) < HILL.sides - 4 && Math.abs(z - VOLCANO.z) < HILL_LONG - 6) return 'hardpack';
   // Research camp concrete pad.
   if (x > -174 && x < -126 && z > -124 && z < 4) return 'concrete';
   // Pale mineral travertine hot-spring terraces.
@@ -168,7 +180,7 @@ function wildSurface(x: number, z: number): Surface {
 }
 
 export function emberPeak(): BuiltMap {
-  const line = closedLine(CORNERS, 198);
+  const line = closedLine(CORNERS, 255);
   const { straight, bend, length } = line;
   const from = (i: number, m: number) => straight(i).from + m;
   const outside = (i: number, height: number, ease = 12) => {
@@ -286,11 +298,12 @@ export function emberPeak(): BuiltMap {
     ],
   });
 
-  const waters: Water[] = BASINS.map((b) => ({
+  const lake: Water = { kind: 'lava', level: VOLCANO.level, x0: VOLCANO.x - 11, x1: VOLCANO.x + 11, z0: VOLCANO.z - 13, z1: VOLCANO.z + 13 };
+  const waters: Water[] = [lake, ...BASINS.map((b) => ({
     kind: b.kind, level: b.level,
     x0: b.x - b.rx * 1.12, x1: b.x + b.rx * 1.12,
     z0: b.z - b.rz * 1.12, z1: b.z + b.rz * 1.12,
-  }));
+  }))];
 
   const jump = (shape: { at: number }, lip: number, land: number, kind: Feature['kind'] = 'table'): Feature =>
     ({ kind, from: shape.at, lip: shape.at + lip, land: shape.at + land });
@@ -328,7 +341,7 @@ export function emberPeak(): BuiltMap {
         { id: 'ash-downhill', name: 'Ash downhill', s: bend(11).to + 2 },
         { id: 'lava-tunnel', name: 'Lava tunnel', s: bend(14).to + 2 },
         { id: 'hot-springs', name: 'Hot springs', s: bend(15).to + 2 },
-        { id: 'volcano-jump', name: 'Volcano jump', s: bend(17).to + 4, at: { x: VOLCANO.x, z: VOLCANO.z - RAMP.lip - RAMP.gap / 2 - 58, heading: 0 } },
+        { id: 'volcano-jump', name: 'Volcano jump', s: bend(17).to + 4, at: { x: VOLCANO.x, z: VOLCANO.z - 112, heading: 0 } },
       ],
       props: d.props,
       laps: 2,

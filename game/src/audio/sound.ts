@@ -150,7 +150,7 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
       const view = src.sim.view, hill = src.map?.volcano;
       if (hill && src.clock !== undefined) {
         const since = sinceEruption(src.clock);
-        const loud = Math.max(0, 1 - Math.hypot(hill.x - view.position.x, hill.z - view.position.z) / 260) ** 2;
+        const loud = Math.max(0, 1 - Math.hypot(hill.x - view.position.x, hill.z - view.position.z) / 420) ** 2;
         if (since < erupted && loud > 0.02) synth.erupt(loud, ERUPTION.burns);
         erupted = since;
       }

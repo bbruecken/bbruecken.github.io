@@ -49,14 +49,12 @@ export interface Water {
   z1: number;
 }
 
-/** A small volcano to jump over: a cone standing in lava, erupting on a rhythm. Touching it, or its fire, burns. */
+/** A volcano to jump over, erupting on a rhythm: its fire burns, and so do the streams of lava down its sides. */
 export interface Volcano {
   x: number;
   z: number;
-  /** Height of its foot, m, and of the crater over that. */
-  base: number;
-  height: number;
-  /** Of its foot, m. */
+  /** Height of the lava in its crater, and how wide that is, m. */
+  level: number;
   radius: number;
 }
 

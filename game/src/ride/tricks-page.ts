@@ -86,7 +86,7 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     'no-hander': poseHow('no-hander', labels, preset),
     'no-footer': poseHow('no-footer', labels, preset),
     superman: poseHow('superman', labels, preset),
-    volcano: `At the end of Ember Peak, take the big ramp on the right. Thick smoke means it is about to erupt: fly over between two eruptions. All that is at stake pays ${SCORING.volcanoPays}x.`,
+    volcano: `At the end of Ember Peak, ride up the second volcano on the right. Thick smoke means it is about to erupt: fly over between two eruptions. All that is at stake pays ${SCORING.volcanoPays}x.`,
   };
 }
 

@@ -30,8 +30,6 @@ export const PARTS = {
   rib: [box('wall', 3.0, 2.8, 8.0, 0, 0), box('wall', 3.0, 2.8, 8.0, -21, 0)],
   bridge: [box('wall', 2.6, 1.4, 6.2, 0, -12.5), box('wall', 2.6, 1.4, 6.2, 0, 12.5)],
   geyser: [round('rock', 2.0, 1.6)],
-  // Inside its shape: whoever touches it is on fire before being stopped.
-  smallVolcano: [round('rock', 5.4, 1.1), round('rock', 3.6, 2.8), round('rock', 2.3, 4.2), round('rock', 1.7, 5.1)],
 } as const satisfies Record<string, readonly SolidPart[]>;
 
 export interface Basin {
@@ -60,6 +58,7 @@ export interface DressContext {
 /** Keeps scattered props out of water basins and freeride jump corridors. */
 function isClearOffTrack(x: number, z: number, ctx: DressContext, pad: number): boolean {
   if (ctx.track.clearOf(x, z) < pad) return false;
+  if (Math.abs(x - ctx.volcano.x) < 52 && Math.abs(z - ctx.volcano.z) < 104) return false;
   for (const b of ctx.basins) {
     if (Math.hypot((x - b.x) / (b.rx + 4), (z - b.z) / (b.rz + 4)) < 1.15) return false;
   }
@@ -311,11 +310,11 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
     }
   }
 
-  // The small volcano, and signs and arrows that lead to its ramp from the last corner.
-  d.props.push({ kind: 'made', make: 'smallVolcano', x: ctx.volcano.x, z: ctx.volcano.z, heading: 0, parts: PARTS.smallVolcano });
+  // Signs and flags that lead to the second volcano from the last corner, and flags along its rim.
+  const { x: vx, z: vz } = ctx.volcano;
   for (const side of [1, -1]) {
-    d.props.push({ kind: 'sign', x: ctx.volcano.x + side * 8.5, z: ctx.volcano.z - 58, heading: 0, text: 'VOLCANO JUMP' });
-    for (const z of [-46, -40, -16]) d.props.push({ kind: 'flag', x: ctx.volcano.x + side * 6.6, z: ctx.volcano.z + z, heading: 0, variant: 1 });
+    d.props.push({ kind: 'sign', x: vx + side * 13, z: vz - 100, heading: 0, text: 'VOLCANO JUMP' });
+    for (const z of [-88, -64, -40, -13, 14, 40, 66]) d.props.push({ kind: 'flag', x: vx + side * 12.5, z: vz + z, heading: 0, variant: 1 });
   }
 
   researchCamp(d.props, track);
