@@ -8,6 +8,7 @@ import { createFlora } from './flora.ts';
 import { readGround } from './ground-maps.ts';
 import type { LooseShade } from './loose-shade.ts';
 import { createMotes } from './motes.ts';
+import { createPlace, PLACES } from './places.ts';
 import { createProps } from './props.ts';
 import type { Quality } from './quality.ts';
 import { bakeShade } from './shade-bake.ts';
@@ -67,6 +68,10 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const props = createProps(renderer, map, look, shared, backdrop);
   const farm = map.farm ? createFarm(map, look, shared, place, backdrop.height) : null;
   if (farm) props.group.add(...farm.meshes);
+  const placeView = PLACES[map.theme] || map.waters?.length || map.props.some((p) => p.kind === 'made')
+    ? createPlace(map, look, shared, backdrop.height)
+    : null;
+  if (placeView) props.group.add(...placeView.meshes);
   const wreckage = createWreckage(map, look, shared, props.standIns, under);
   const flora = createFlora(look, shared, place);
   const sky = createSky(renderer, look, shared, backdrop.seaward, quality.shade <= 1024);
@@ -80,6 +85,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const middle = new Vector3((maps.region.x0 + maps.region.x1) / 2, 0, (maps.region.z0 + maps.region.z1) / 2);
   terrain.view(middle, 100);
   props.view(middle, 100);
+  placeView?.view(middle, 100);
   const shade = bakeShade(renderer, shared, maps, terrain.group, props.group, quality.shade);
   const environment = environmentFor(renderer, look);
   scene.environment = environment.texture;
@@ -96,6 +102,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       uniforms.uClose!.value = q.extras ? 1 : 0;
       terrain.view(eye, q.detail);
       props.view(eye, q.detail);
+      placeView?.view(eye, q.detail);
       farm?.view(eye, ahead, q);
       flora.update(eye, ahead, q.flora);
       if (shafts) shafts.mesh.visible = q.extras;
@@ -110,6 +117,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
       disposePlace(place);
       backdrop.dispose();
       props.dispose();
+      placeView?.dispose();
       farm?.dispose();
       wreckage.dispose();
       flora.dispose();

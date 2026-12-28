@@ -1,4 +1,4 @@
-import type { BikeSpec, FallKind, Ground, Quat, Surface, Vec3 } from './bike.ts';
+import type { BikeSpec, FallKind, Ground, Quat, Solid, SolidKind, Surface, Vec3 } from './bike.ts';
 
 /** `heading` 0 faces +Z and grows towards +X, the rider's left. */
 export interface TrackPoint { x: number; z: number; heading: number }
@@ -22,7 +22,32 @@ export interface Route {
 /** Where to start practising one thing: at `s` along the route, or `at` a place away from it that is nearest `s`. */
 export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
-export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine' | 'farm';
+export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine' | 'farm'
+  | 'island' | 'volcano' | 'jungle' | 'mine' | 'funpark';
+
+/** One solid part of a prop of natural size, `x` to its left and `z` ahead of it. */
+export interface SolidPart {
+  kind: SolidKind;
+  shape: Solid['shape'];
+  x: number;
+  z: number;
+  radius: number;
+  half: number;
+  bottom: number;
+  top: number;
+  rise?: number;
+  deck?: boolean;
+}
+
+/** A level sheet of water or lava; ground higher than `level` hides it. `'sea'` also reaches to the horizon. */
+export interface Water {
+  kind: 'sea' | 'river' | 'lava' | 'lagoon';
+  level: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
 
 /**
  * Built things of any size, for cities. A block with a flat or evenly sloping top unless
@@ -61,7 +86,7 @@ export type LooseKind = 'crate' | 'pallet' | 'bin' | 'carton' | 'barrel' | 'pot'
  */
 export interface Prop {
   kind: 'sign' | 'gate' | 'cone' | 'post' | 'flag' | 'banner' | 'bale' | 'tyres' | 'fence' | 'tree' | 'bush' | 'rock'
-    | 'stand' | 'light' | 'tent' | 'arrow' | 'bough' | LooseKind | BuiltKind | FarmKind;
+    | 'stand' | 'light' | 'tent' | 'arrow' | 'bough' | 'made' | LooseKind | BuiltKind | FarmKind;
   x: number;
   z: number;
   heading: number;
@@ -76,6 +101,10 @@ export interface Prop {
   rise?: number;
   /** Height above the ground at its middle where it starts, m; what is under it is open. */
   lift?: number;
+  /** For `'made'`: name of the model from the map's own place. */
+  make?: string;
+  /** For `'made'`: what of it is solid, at natural size; absent = only to look at. */
+  parts?: readonly SolidPart[];
 }
 
 /** A place to ride. All of it is a pure function of `id`: every computer builds the same one. */
@@ -93,6 +122,8 @@ export interface MapDef {
   beyond?(x: number, z: number): number;
   /** Fields, animals and water. */
   farm?: Farm;
+  /** Level sheets of water or lava, hidden wherever the ground rises above them. */
+  waters?: readonly Water[];
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;

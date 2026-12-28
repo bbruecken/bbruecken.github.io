@@ -9,6 +9,8 @@ export const TILE = 8;
 export const CELL = 0.5;
 /** Spacing of the route grid: distances along and across change evenly, so coarse is enough. */
 const ROUTE_CELL = 1;
+/** Maps larger than this, m², step both grids up one size to keep load time and texture memory bounded. */
+const BIG_AREA = 300_000;
 /** The route is known this far past its edge, m. */
 export const VERGE = 8;
 
@@ -136,13 +138,16 @@ const nearest = (g: Grid, x: number, z: number) =>
 export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route' | 'kerb'>): GroundMaps {
   const region = tiled(map.region);
   const { ground } = map;
-  const grid = gridOver(region, CELL);
+  const big = (region.x1 - region.x0) * (region.z1 - region.z0) > BIG_AREA;
+  const cell = big ? 1 : CELL;
+  const routeCell = big ? 2 : ROUTE_CELL;
+  const grid = gridOver(region, cell);
   const n = grid.width * grid.depth;
   const heights = new Float32Array(n);
   const surfaces = new Uint8Array(n * 4);
   for (let j = 0, k = 0; j < grid.depth; j++)
     for (let i = 0; i < grid.width; i++, k++) {
-      const x = region.x0 + i * CELL, z = region.z0 + j * CELL;
+      const x = region.x0 + i * cell, z = region.z0 + j * cell;
       heights[k] = ground.height(x, z);
       // Concrete shares the place of hardpack, which a city gives concrete colours.
       const on = ground.surface(x, z);
@@ -153,15 +158,16 @@ export function readGround(map: Pick<MapDef, 'ground' | 'region' | 'route' | 'ke
   if (map.kerb) {
     paving = new Uint8Array(n * 2);
     for (let k = 0; k < n; k++) {
-      const d = map.kerb(region.x0 + (k % grid.width) * CELL, region.z0 + Math.floor(k / grid.width) * CELL);
+      const d = map.kerb(region.x0 + (k % grid.width) * cell, region.z0 + Math.floor(k / grid.width) * cell);
       paving[k * 2] = Math.round(255 * Math.min(1, Math.max(0, 0.5 + d / (2 * KERB_SPAN))));
     }
     footShade(grid, heights, ground.solids?.all ?? [], paving);
   }
-  const near = blurred(heights, grid, 2), wide = blurred(heights, grid, 7);
+  const near = blurred(heights, grid, Math.max(1, Math.round(1 / cell)));
+  const wide = blurred(heights, grid, Math.max(2, Math.round(3.5 / cell)));
   const hollow = near;
   for (let k = 0; k < n; k++) hollow[k] = (near[k]! - heights[k]!) * 1.5 + (wide[k]! - heights[k]!) * 0.5;
-  const routeGrid = gridOver(region, ROUTE_CELL);
+  const routeGrid = gridOver(region, routeCell);
   return { region, grid, heights, hollow, surfaces, paving, routeGrid, route: routeField(map.route, routeGrid) };
 }
 

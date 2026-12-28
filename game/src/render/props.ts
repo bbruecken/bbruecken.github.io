@@ -114,7 +114,14 @@ function rock(n: number, theme: Theme): BufferGeometry {
     p.setXYZ(i, a.x, a.y * 0.85 + 0.16, a.z);
   }
   g.computeVertexNormals();
-  const tone = theme === 'desert' ? 0xb07850 : alpine ? 0x83868c : 0x8f8b82;
+  const tone = theme === 'desert' ? 0xb07850
+    : alpine ? 0x83868c
+    : theme === 'volcano' ? 0x2a2628
+    : theme === 'mine' ? 0x9c6242
+    : theme === 'jungle' ? 0x5c6452
+    : theme === 'island' ? 0x9e9a8e
+    : theme === 'funpark' ? 0x7e7a80
+    : 0x8f8b82;
   const out = new Kit().color(tone).add(g).build();
   if (alpine && n >= 2) {
     // Snow lies on whatever faces up.

@@ -35,10 +35,11 @@ export function bakeShade(
   light.position.set(...middle).addScaledVector(shared.uSun.value, reach + 40);
   light.target.position.set(...middle);
   light.castShadow = true;
-  light.shadow.mapSize.setScalar(Math.min(size * 2, renderer.capabilities.maxTextureSize));
+  const shadowSize = Math.min(size * 2, renderer.capabilities.maxTextureSize);
+  light.shadow.mapSize.setScalar(shadowSize);
   Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2 * reach + 80 });
   light.shadow.bias = -0.0006;
-  light.shadow.normalBias = 0.12;
+  light.shadow.normalBias = Math.max(0.12, reach / shadowSize);
   light.shadow.radius = 2;
   scene.add(light, light.target);
 

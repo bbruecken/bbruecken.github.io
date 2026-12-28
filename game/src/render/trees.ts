@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { Theme } from '../contracts/map.ts';
 import { BARK, LEAVES, NEEDLES } from './foliage-texture.ts';
-import { ALPINE, OAKS } from '../maps/solids.ts';
+import { ALPINE, BURNT, JUNGLE_TREES, MINE_PINES, OAKS, PALMS, PARK_TREES } from '../maps/solids.ts';
 import { Kit, type P3 } from './kit.ts';
 import { seeded } from './rand.ts';
 
@@ -115,6 +115,67 @@ function broadleaf(seed: number, height: number, wide: number, lobes: number, ea
   return crown.build();
 }
 
+/** A slender curved palm with arching feathery fronds at the top. */
+function palm(seed: number, height: number): BufferGeometry {
+  const next = seeded(seed), crown = new Crown();
+  const r0 = height * 0.02 + 0.06, r1 = height * 0.011 + 0.03, top = height * 0.88;
+  const dir = next() * Math.PI * 2, bend = (0.45 + 0.55 * next()) * (height / 8);
+  const lx = Math.cos(dir) * bend, lz = Math.sin(dir) * bend;
+  // Straight foot so the buried base ring matches `trunk()`.
+  crown.wood.bar([0, -0.3, 0], [0, 0.35, 0], r0, r0 * 0.94, 7, true);
+  const segs = 5;
+  let prev: P3 = [0, 0.35, 0], pr = r0 * 0.94;
+  for (let i = 1; i <= segs; i++) {
+    const t = i / segs, curve = t * t;
+    const cur: P3 = [lx * curve, 0.35 + (top - 0.35) * t, lz * curve];
+    const r = r0 * 0.94 + (r1 - r0 * 0.94) * t;
+    crown.wood.bar(prev, cur, pr, r, 7, true);
+    prev = cur;
+    pr = r;
+  }
+  const head = new Vector3(lx, top, lz);
+  const fronds = 10;
+  for (let i = 0; i < fronds; i++) {
+    const upper = i < 4;
+    const a = (i / fronds) * Math.PI * 2 + (next() - 0.5) * 0.35;
+    const reach = (2.1 + 0.7 * next()) * (upper ? 0.85 : 1.05) * (height / 8.5);
+    const dirXZ = new Vector3(Math.cos(a), 0, Math.sin(a));
+    const side = new Vector3(-Math.sin(a), 0, Math.cos(a));
+    const pts = [0, 0.35, 0.72, 1].map((t) => {
+      const lift = upper ? 0.85 * t - 0.55 * t * t : 0.45 * t - 1.15 * t * t;
+      return head.clone().addScaledVector(dirXZ, reach * t).add(new Vector3(0, lift * reach * 0.55, 0));
+    });
+    for (let s = 0; s < 3; s++) {
+      const from = pts[s]!, to = pts[s + 1]!;
+      const w0 = (0.28 + 0.24 * Math.sin((s / 3) * Math.PI)) * (reach / 2.2);
+      const w1 = (0.28 + 0.24 * Math.sin(((s + 1) / 3) * Math.PI)) * (reach / 2.2);
+      const drop = 0.08 * w0;
+      const n = new Vector3(dirXZ.x * 0.35, 0.9, dirXZ.z * 0.35).normalize();
+      const near = 0.65 + 0.1 * s, far = 0.78 + 0.12 * s;
+      const p = (at: Vector3, k: number, w: number): P3 => [at.x + side.x * k * w, at.y - drop, at.z + side.z * k * w];
+      crown.card(p(from, -1, w0), p(from, 1, w0), p(to, 1, w1), p(to, -1, w1), NEEDLES, n, near, far, 0.08, false);
+    }
+  }
+  return crown.build();
+}
+
+/** A bare charred trunk with broken stubs, for a volcano. */
+function burnt(seed: number, height: number): BufferGeometry {
+  const next = seeded(seed), crown = new Crown();
+  const r0 = height * 0.03 + 0.04, top = height * 0.9;
+  const leanX = (next() - 0.5) * 0.5, leanZ = (next() - 0.5) * 0.5;
+  crown.wood.color(0xd8c8c0, 0.75)
+    .bar([0, -0.3, 0], [0, 0.4, 0], r0, r0 * 0.92, 7, true)
+    .bar([0, 0.4, 0], [leanX * 0.45, top * 0.55, leanZ * 0.45], r0 * 0.92, r0 * 0.55, 6, true)
+    .bar([leanX * 0.45, top * 0.55, leanZ * 0.45], [leanX, top, leanZ], r0 * 0.55, 0.03, 5, true);
+  for (let i = 0; i < 3; i++) {
+    const t = 0.45 + i * 0.2, a = i * 2.3 + next(), reach = 0.5 + 0.6 * next();
+    const bx = leanX * t, by = top * t, bz = leanZ * t;
+    crown.wood.bar([bx, by, bz], [bx + Math.cos(a) * reach, by + 0.25 + 0.35 * next(), bz + Math.sin(a) * reach], r0 * 0.35, 0.02, 4, true);
+  }
+  return crown.build();
+}
+
 /** The tree itself, for near by. From far off it is a picture of this one: see `tree-pictures.ts`. */
 export function treeShape(theme: Theme, variant: number): BufferGeometry {
   const n = variant % 5;
@@ -127,12 +188,21 @@ export function treeShape(theme: Theme, variant: number): BufferGeometry {
   if (theme === 'farm') return n === 4 ? conifer(24, 11, 2.3, 0.6, 1) : broadleaf(140 + n, OAKS[n]!, [3.4, 3.9, 2.8, 3.1][n]!, 8, 8, true, 0.85);
   if (theme === 'coast') return broadleaf(60 + n, [6, 7, 5, 6.5, 8][n]!, [2.5, 2.9, 2.2, 2.4, 3][n]!, 7, 8, true, 0.5);
   if (theme === 'desert') return broadleaf(80 + n, [3.4, 4, 3, 3.8, 3.2][n]!, 1.7, 5, 6, true, 0.55);
+  if (theme === 'island') return palm(160 + n, PALMS[n]!);
+  if (theme === 'volcano') return burnt(170 + n, BURNT[n]!);
+  if (theme === 'jungle') return broadleaf(180 + n, JUNGLE_TREES[n]!, [4.2, 5.0, 3.8, 5.6, 4.5][n]!, 9, 9, true, 0.78);
+  if (theme === 'mine') return conifer(190 + (n % 3), MINE_PINES[n % 3]!, [1.8, 2.1, 1.6][n % 3]!, [1.0, 1.8, 0.7][n % 3]!, 0.9);
+  if (theme === 'funpark') return broadleaf(200 + n, PARK_TREES[n]!, [2.8, 3.3, 2.6, 3.5, 3.0][n]!, 8, 8, true, 1.0);
   if (n < 2) return conifer(20 + n, [9, 7][n]!, [2.1, 1.9][n]!, 0.7, 1.1);
   return broadleaf(30 + n, [7, 8.5, 6][n - 2]!, [2.3, 2.7, 2.1][n - 2]!, 7, 8, true);
 }
 
 export const bushShape = (theme: Theme, variant: number): BufferGeometry =>
-  broadleaf(100 + (variant % 5), 1, theme === 'desert' ? 0.55 : 0.75 + 0.08 * (variant % 5), 3, 6, false, 0.8);
+  broadleaf(
+    100 + (variant % 5), 1,
+    theme === 'desert' || theme === 'volcano' ? 0.55 : theme === 'jungle' ? 1.0 + 0.1 * (variant % 5) : 0.75 + 0.08 * (variant % 5),
+    3, 6, false, 0.8,
+  );
 
 /** A saguaro, for the desert's odd tree: ribbed, paler on the ribs, round at the ends. */
 export function cactus(kit: Kit): BufferGeometry {

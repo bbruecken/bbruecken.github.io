@@ -2,6 +2,11 @@
 import { Color, Vector3 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
 import type { Theme } from '../contracts/map.ts';
+import { FUNPARK } from './places/funpark.ts';
+import { ISLAND } from './places/island.ts';
+import { JUNGLE } from './places/jungle.ts';
+import { MINE } from './places/mine.ts';
+import { VOLCANO } from './places/volcano.ts';
 
 /** Damp and dry shades of a surface, 0xRRGGBB. */
 export type Tone = readonly [dark: number, light: number];
@@ -143,6 +148,11 @@ export const LOOKS: Record<Theme, Look> = {
     },
     grass: [0x40541f, 0xa2ac58], grassAmount: 0.8, leaves: [0x2f4a34, 0x3a573c, 0x486444],
   },
+  island: ISLAND.look,
+  volcano: VOLCANO.look,
+  jungle: JUNGLE.look,
+  mine: MINE.look,
+  funpark: FUNPARK.look,
 };
 
 export function sunDirection(look: Look): Vector3 {

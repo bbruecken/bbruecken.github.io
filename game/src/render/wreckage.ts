@@ -378,6 +378,10 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         leaves(b, home, next, 14, 0.2, 0.9, 1);
         return false;
       case 'tree':
+        if (theme === 'volcano') {
+          splinters(8, 0x2e2624, 1.2, 0.22);
+          return false;
+        }
         if (theme !== 'desert') {
           leaves(b, home, next, 12, 0.3 / (prop.scale ?? 1), 1.8 / (prop.scale ?? 1), 1 / (prop.scale ?? 1));
           return false;
@@ -645,7 +649,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
 
   /** A trunk that holds lets go of leaves. */
   function shake(x: number, z: number, speed: number, at: number, hit: Vec3): void {
-    if (theme === 'desert') return;
+    if (theme === 'desert' || theme === 'volcano') return;
     const next = seeded(Math.round(x * 31 + z * 17 + at));
     const home = new Matrix4().makeTranslation(x, ground.height(x, z), z);
     const b: Break = { n: 0, stage: 2, dir: Math.round((Math.atan2(hit.x - x, hit.z - z) * 128) / Math.PI) & 255, hard: 4, at };

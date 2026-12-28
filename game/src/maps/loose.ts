@@ -20,6 +20,11 @@ const OUT: Record<Theme, readonly Out[]> = {
   alpine: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 1, 1]],
   farm: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 1, 1]],
   city: [['bin', 0, 3], ['carton', 2, 3], ['pot', 0, 3], ['crate', 2, 1], ['pallet', 0, 1]],
+  island: [['crate', 1, 3], ['barrel', 1, 2], ['pallet', 1, 2]],
+  volcano: [['barrel', 2, 3], ['crate', 0, 2], ['pallet', 2, 1]],
+  jungle: [['crate', 1, 3], ['barrel', 0, 2], ['pallet', 1, 2]],
+  mine: [['barrel', 2, 3], ['crate', 0, 3], ['pallet', 2, 2]],
+  funpark: [['bin', 1, 3], ['carton', 0, 3], ['crate', 2, 2], ['pot', 0, 2]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
 const EVERY = 34;
@@ -36,8 +41,9 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
   const clear = (x: number, z: number, room: number) => {
     if (x < region.x0 + 3 || x > region.x1 - 3 || z < region.z0 + 3 || z > region.z1 - 3) return false;
     if (ground.normal(x, z).y < 0.94) return false;
-    // Nothing hides in the corn.
+    // Nothing hides in the corn, or sits under water.
     if (map.farm?.crop(x, z)) return false;
+    if (map.waters?.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && ground.height(x, z) < w.level + 0.15)) return false;
     if (kept.some((p) => Math.hypot(p.x - x, p.z - z) < 6)) return false;
     const { s, off } = route.locate(x, z);
     if (off < route.halfWidth(s) + FROM - 0.4) return false;
@@ -89,13 +95,13 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
         }
     }
   // Young trees in the grass, that go over.
-  if (theme === 'forest' || theme === 'alpine' || theme === 'training' || theme === 'coast')
+  if (theme === 'forest' || theme === 'alpine' || theme === 'training' || theme === 'coast' || theme === 'jungle' || theme === 'mine')
     for (let s = 5; s < route.length; s += 26 * (0.6 + 0.8 * pick())) {
       const p = route.at(s), side = pick() < 0.5 ? -1 : 1, off = side * (route.halfWidth(s) + 3 + 8 * pick());
       const x = p.x + off * Math.cos(p.heading), z = p.z - off * Math.sin(p.heading), variant = Math.floor(pick() * 5), size = 0.19 + 0.08 * pick(), heading = pick() * 6;
       // On a mountain only where grass grows.
       if (theme === 'alpine' && ground.surface(x, z) !== 'grass') continue;
-      if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant: theme === 'alpine' ? variant % 3 : variant, scale: size });
+      if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant: theme === 'alpine' || theme === 'mine' ? variant % 3 : variant, scale: size });
     }
 
   if (theme === 'desert')
@@ -106,7 +112,7 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
     }
 
   // Boughs at the height of bars and chest, on the side the track is, short of it.
-  if (theme !== 'desert')
+  if (theme !== 'desert' && theme !== 'island' && theme !== 'volcano')
     for (const t of props) {
       if (t.kind !== 'tree' || (t.scale ?? 1) < 0.5) continue;
       const { s, off } = route.locate(t.x, t.z);

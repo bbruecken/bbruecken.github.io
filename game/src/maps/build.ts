@@ -294,19 +294,60 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
   const rows = Math.ceil((region.z1 - region.z0) / CELL);
   const FAR = 34;
   const HALF_CELL = (CELL * Math.SQRT2) / 2;
-  const near: Piece[][] = [];
+  const pad = FAR + 2 * HALF_CELL + 0.01;
   const none: Piece[] = [];
+  const cand: Piece[][] = Array.from({ length: cols * rows }, () => none);
+  for (const p of pieces) {
+    let x0 = p.x, x1 = p.x, z0 = p.z, z1 = p.z;
+    const grow = (px: number, pz: number) => {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (pz < z0) z0 = pz;
+      if (pz > z1) z1 = pz;
+    };
+    if (p.turn === 0) {
+      grow(p.x + p.length * p.dx, p.z + p.length * p.dz);
+    } else {
+      const h0 = p.heading, h1 = h0 + (p.turn * p.length) / p.radius;
+      const at = (h: number) => grow(p.cx - p.turn * p.radius * Math.cos(h), p.cz + p.turn * p.radius * Math.sin(h));
+      at(h1);
+      const q = Math.PI / 2, lo = Math.min(h0, h1), hi = Math.max(h0, h1);
+      for (let k = Math.ceil(lo / q); k <= Math.floor(hi / q); k++) at(k * q);
+    }
+    const i0 = Math.max(0, Math.floor((x0 - pad - region.x0) / CELL));
+    const i1 = Math.min(cols - 1, Math.floor((x1 + pad - region.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((z0 - pad - region.z0) / CELL));
+    const j1 = Math.min(rows - 1, Math.floor((z1 + pad - region.z0) / CELL));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const c = j * cols + i;
+        if (cand[c] === none) cand[c] = [p];
+        else cand[c]!.push(p);
+      }
+  }
+  const near: Piece[][] = Array.from({ length: cols * rows }, () => none);
+  const dists = new Float64Array(pieces.length);
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < cols; i++) {
+      const c = j * cols + i, list = cand[c]!;
+      if (list === none) { near[c] = none; continue; }
       const x = region.x0 + (i + 0.5) * CELL;
       const z = region.z0 + (j + 0.5) * CELL;
-      const d = pieces.map((p) => (nearest(p, x, z), hit.distance));
-      const least = Math.min(...d);
-      near.push(least > FAR ? none : pieces.filter((_, k) => d[k]! <= least + 2 * HALF_CELL + 1e-6));
+      let least = Infinity;
+      for (let k = 0; k < list.length; k++) {
+        nearest(list[k]!, x, z);
+        dists[k] = hit.distance;
+        if (hit.distance < least) least = hit.distance;
+      }
+      if (least > FAR) { near[c] = none; continue; }
+      const keep: Piece[] = [];
+      for (let k = 0; k < list.length; k++) if (dists[k]! <= least + 2 * HALF_CELL + 1e-6) keep.push(list[k]!);
+      near[c] = keep;
     }
-  /** Leaves the nearest point of the track in `s` and `off`; false when it is far away. */
+  /** Leaves the nearest point of the track in `s`, `off` and `dist`; false when it is far away. */
   let s = 0;
   let off = 0;
+  let dist = 0;
   const find = (x: number, z: number): boolean => {
     const i = Math.floor((x - region.x0) / CELL);
     const j = Math.floor((z - region.z0) / CELL);
@@ -321,6 +362,7 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
         off = hit.off;
       }
     }
+    dist = best;
     return best < FAR;
   };
 
@@ -434,6 +476,7 @@ export function buildTrack(plan: TrackPlan): BuiltTrack {
   // ---- The route ----------------------------------------------------------------
   const halfWidth = (distance: number) => half[round(Math.floor((distance - begin) / step))]!;
   const locate = (x: number, z: number, last?: number) => {
+    if (last === undefined && find(x, z)) return { s: closed && s >= length ? s - length : s, off: dist };
     let best = Infinity;
     let here = Infinity;
     const out = { s: 0, off: 0 };
