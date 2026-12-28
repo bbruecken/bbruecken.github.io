@@ -1,10 +1,10 @@
 import type { Ears } from '../audio/others.ts';
 /** Draws a ride or a replay on a map. It only reads what it is given. */
-import { Color, type Material, type Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
+import { Color, type Material, type Mesh, MeshBasicMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, type SkinnedMesh, Vector3, WebGLRenderer } from 'three';
 import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
 import type { Part } from './check.ts';
 import type { MapDef, RemoteRider } from '../contracts/map.ts';
-import { BikeModel, DEFAULT_LIVERY } from '../render/bike.ts';
+import { BikeModel, bikeModelOf, DEFAULT_LIVERY } from '../render/bike.ts';
 import { ChaseCamera } from '../render/chase.ts';
 import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
@@ -158,6 +158,16 @@ export class RideScene {
   setLivery(rider: Partial<Livery>): void {
     this.rider = rider;
     if (this.bike && this.fitted) this.bike.setLivery(this.liveryOf(this.fitted));
+    this.dressGhost();
+  }
+  /** Gives the ghost the rider's own shapes so fitted parts show on it too. */
+  private dressGhost(): void {
+    const root = this.ghost.group.children[0];
+    const model = root && bikeModelOf(root);
+    if (!model) return;
+    model.setShapes(this.rider.style);
+    for (const child of model.mesh.parent?.children ?? [])
+      if ((child as SkinnedMesh).isSkinnedMesh) (child as SkinnedMesh).geometry = model.mesh.geometry;
   }
   private liveryOf(spec: BikeSpec): Livery {
     const [plastic, trim] = PLASTICS[spec.id] ?? [DEFAULT_LIVERY.plastic, DEFAULT_LIVERY.trim];
@@ -295,6 +305,7 @@ export class RideScene {
     this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail);
     this.ghost.update(this.racing, position, this.eye, this.ahead, this.map.ground, dt);
     this.ghost.prepare(session.spec);
+    this.dressGhost();
     this.roost.flush();
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun } = this.view;

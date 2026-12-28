@@ -2,7 +2,7 @@
 import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import { JOINT, type FallenView } from '../contracts/bike.ts';
 import type { RiderPose } from '../contracts/sim.ts';
-import { BONE, buildBars, buildBike, buildFenders, buildGuards, buildPipe, buildSeat, buildWheels, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
+import { BONE, buildBars, buildBike, buildCalipers, buildDamper, buildFenders, buildGuards, buildPack, buildPipe, buildReservoir, buildSeat, buildWheels, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
 import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
 import { Damage } from './damage.ts';
 import { decalSheet, type Livery } from './decals.ts';
@@ -73,7 +73,7 @@ function layoutOf(g: BikeGeometry): Layout {
 }
 
 /** What of the looks is built and not just painted. */
-const SHAPES = ['bars', 'guards', 'tread', 'fender', 'seatShape', 'pipeShape', 'helmet'] as const satisfies readonly (keyof Style)[];
+const SHAPES = ['bars', 'guards', 'tread', 'fender', 'seatShape', 'pipeShape', 'pipeCap', 'helmet', 'rotors', 'reservoir', 'spokeSet', 'damper', 'pack'] as const satisfies readonly (keyof Style)[];
 type Forms = Pick<Style, (typeof SHAPES)[number]>;
 /** What a bike is put together from. Kept, as they take long to build and there are few: a new look only joins them anew. */
 const pieces = new Map<string, BufferGeometry>();
@@ -99,6 +99,7 @@ function hold(g: BikeGeometry, f: Forms, fine: boolean): BufferGeometry {
   if (made) shapes.delete(key);
   else {
     const engine = g.engine ?? 'two-stroke', electric = engine === 'electric', bare = keyOf(g, STOCK, fine);
+    const cap = f.pipeCap && (f.pipeShape === 'stock' || f.pipeShape === 'torque' || f.pipeShape === 'screamer');
     made = {
       users: 0,
       geometry: joinShapes([
@@ -109,10 +110,15 @@ function hold(g: BikeGeometry, f: Forms, fine: boolean): BufferGeometry {
         piece(`bars ${f.bars} ${electric} ${fine}`, (k) => buildBars(k, f.bars, electric, fine)),
         piece(`seat ${f.seatShape} ${fine}`, (k) => buildSeat(k, f.seatShape, fine)),
         piece(`fenders ${f.fender} ${bare}`, (k) => buildFenders(k, layoutOf(g), f.fender, fine)),
-        ...(electric ? [] : [piece(`pipe ${f.pipeShape} ${engine} ${fine}`, (k) => buildPipe(k, engine, f.pipeShape, fine))]),
+        ...(electric
+          ? [piece(`pack ${f.pack} ${fine}`, (k) => buildPack(k, f.pack, fine))]
+          : [piece(`pipe ${f.pipeShape} ${cap} ${engine} ${fine}`, (k) => buildPipe(k, engine, f.pipeShape, fine, cap))]),
         piece(`helmet ${f.helmet} ${fine}`, (k) => buildHelmet(k, f.helmet, fine)),
         ...(f.guards === 'none' ? [] : [piece(`guards ${f.guards} ${f.bars} ${fine}`, (k) => buildGuards(k, f.guards, f.bars, fine))]),
-        piece(`wheels ${f.tread} ${g.frontRadius} ${g.rearRadius} ${fine}`, (k) => buildWheels(k, g.frontRadius, g.rearRadius, f.tread, fine)),
+        piece(`wheels ${f.tread} ${f.rotors} ${f.spokeSet} ${g.frontRadius} ${g.rearRadius} ${fine}`, (k) => buildWheels(k, g.frontRadius, g.rearRadius, f.tread, fine, f.rotors, f.spokeSet)),
+        piece(`calipers ${f.rotors === 'wave'} ${bare}`, (k) => buildCalipers(k, layoutOf(g), f.rotors === 'wave')),
+        ...(f.reservoir && fine ? [piece('reservoir', (k) => buildReservoir(k, true))] : []),
+        ...(f.damper && fine ? [piece(`damper ${bare}`, (k) => buildDamper(k, layoutOf(g)))] : []),
       ]),
     };
   }
@@ -203,6 +209,10 @@ function twistOf(body: Quaternion, limb: Quaternion): number {
   return t > Math.PI ? t - 2 * Math.PI : t < -Math.PI ? t + 2 * Math.PI : t;
 }
 
+const MODELS = new WeakMap<Object3D, BikeModel>();
+/** The model that owns a root group, for views that only hold its scene node. */
+export const bikeModelOf = (root: Object3D): BikeModel | undefined => MODELS.get(root);
+
 export class BikeModel {
   readonly root = new Group();
   /** Sits at the pivot point and carries the rotation. */
@@ -287,6 +297,7 @@ export class BikeModel {
     this.body.add(this.inner);
     this.body.rotation.order = 'YXZ';
     this.root.add(this.body);
+    MODELS.set(this.root, this);
     this.setLivery(DEFAULT_LIVERY);
     this.placeRider(0, ZERO);
   }
@@ -321,12 +332,18 @@ export class BikeModel {
     letGo(old);
   }
 
-  setLivery(l: Livery): void {
-    this.livery = { ...l };
-    const style = { ...STOCK, ...l.style }, was = this.forms;
+  /** Updates only the built shapes, without repainting or redrawing decals. */
+  setShapes(given?: Partial<Style>): void {
+    const style = { ...STOCK, ...given }, was = this.forms;
     if (SHAPES.some((s) => style[s] !== was[s])) this.reshape(Object.fromEntries(SHAPES.map((s) => [s, style[s]])) as unknown as Forms, this.fine);
     this.gripAt.set(...GRIP_AT[style.bars]);
     this.hinge();
+  }
+
+  setLivery(l: Livery): void {
+    this.livery = { ...l };
+    const style = { ...STOCK, ...l.style };
+    this.setShapes(l.style);
     paint(this.uniforms, l, this.geometry.engine === 'electric');
     this.show.use(style);
     this.uniforms.uDecals.value.dispose();

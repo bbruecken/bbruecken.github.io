@@ -1,8 +1,10 @@
 /** What each look changes on the bike and rider, and the short text that tells the other players. */
 import { raceNumber, type Career } from '../progression/career.ts';
-import { usable } from '../garage/choice.ts';
+import { BIKES } from '../garage/bikes.ts';
+import { rideOf, usable } from '../garage/choice.ts';
 import type { Livery } from '../render/decals.ts';
 import { STOCK, type Style } from '../render/style.ts';
+import { packParts, partsSeen, unhiddenParts, unpackParts } from './visible.ts';
 
 interface Look {
   /** Its name between players. Never changes, and is never given to another. */
@@ -148,31 +150,48 @@ export const stockColors = (slot: string): readonly number[] => ({
   num: [0x121315], lens: [STOCK.lens], boots: [STOCK.boots], gloves: [STOCK.gloves],
 } as Record<string, readonly number[]>)[slot] ?? [];
 
-function wearAll(looks: readonly (Look | undefined)[], number: number | undefined): Partial<Livery> {
-  const style: Partial<Style> = {}, out: Partial<Livery> = {};
+function wearAll(looks: readonly (Look | undefined)[], number: number | undefined, seen: Partial<Style> = {}): Partial<Livery> {
+  const chosen: Partial<Style> = {}, out: Partial<Livery> = {};
   for (const look of looks) {
     if (!look) continue;
     const { style: more, ...rest } = look.wear;
     Object.assign(out, rest);
-    Object.assign(style, more);
+    Object.assign(chosen, more);
   }
+  const style: Partial<Style> = { ...unhiddenParts(seen, chosen), ...chosen };
   if (Object.keys(style).length > 0) out.style = style;
   if (number !== undefined) out.number = number;
   return out;
 }
 
 const worn = (c: Career): Look[] => Object.values(c.garage.looks).flatMap((id) => (usable(c, id) && LOOKS[id] ? [LOOKS[id]] : []));
+const wornOn = (c: Career, electric: boolean): Look[] => worn(c).filter((l) => !electric || l.code[0] !== 'x');
 
-/** What the rider has chosen, over their own colors. */
-export const lookOf = (c: Career): Partial<Livery> => wearAll(worn(c), c.garage.number);
+/** What the rider has chosen, over their own colors and fitted parts. */
+export function lookOf(c: Career): Partial<Livery> {
+  const { bike, parts } = rideOf(c), electric = BIKES.get(bike)?.powertrain.kind === 'electric';
+  return wearAll(wornOn(c, electric), c.garage.number, partsSeen(bike, parts));
+}
 
-/** The version of the text below, and the most characters it may have; `host.py` checks the same. */
+/** The version of the text below, the code prefix for fitted parts, and the most characters it may have; `host.py` checks the same. */
 const VERSION = '1', LONGEST = 80;
-/** For the other players: the version, then a code for each look and `r` with the race number, as in "1.b2.w5.r27". */
+export const PARTS_PREFIX = 'U';
+/** For the other players: the version, then a code for each look, `U` for fitted parts, and `r` with the race number, as in "1.b2.w5.U01.r27". */
 export function lookText(c: Career): string {
-  const codes = worn(c).map((l) => l.code), { number } = c.garage;
+  const { bike, parts } = rideOf(c), electric = BIKES.get(bike)?.powertrain.kind === 'electric';
+  const looks = wornOn(c, electric);
+  const chosen: Partial<Style> = {};
+  for (const l of looks) Object.assign(chosen, l.wear.style);
+  const codes = looks.map((l) => l.code), { number } = c.garage;
+  const packed = packParts(unhiddenParts(partsSeen(bike, parts), chosen));
+  if (packed) codes.push(`${PARTS_PREFIX}${packed}`);
   if (number !== undefined) codes.push(`r${number}`);
-  return codes.length ? [VERSION, ...codes].join('.') : '';
+  let text = codes.length ? [VERSION, ...codes].join('.') : '';
+  if (text.length > LONGEST && packed) {
+    const without = codes.filter((code) => code[0] !== PARTS_PREFIX);
+    text = without.length ? [VERSION, ...without].join('.') : '';
+  }
+  return text;
 }
 
 /** Reads it back. Codes that this version does not know are left out; a text that makes no sense is a stock look. */
@@ -183,5 +202,7 @@ export function readLook(text: unknown): Partial<Livery> {
   // One of each kind, the last if there are more.
   const kinds = new Map(codes.map((c) => [c[0], c]));
   const number = raceNumber(Number(/^r(\d{1,3})$/.exec(kinds.get('r') ?? '')?.[1]));
-  return wearAll([...kinds.values()].map((c) => BY_CODE.get(c)), number);
+  const partCode = kinds.get(PARTS_PREFIX);
+  const seen = partCode ? unpackParts(partCode.slice(1)) : {};
+  return wearAll([...kinds.values()].map((c) => BY_CODE.get(c)), number, seen);
 }
