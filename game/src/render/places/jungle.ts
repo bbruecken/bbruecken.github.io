@@ -1,52 +1,41 @@
-/** Lost Temple: green filtered sunlight, dark mud, mossy stone ruins and giant ferns. */
+/** Lost Temple: humid filtered green sunlight, dark jungle mud, ancient stepped temple, ruins and wildlife. */
 import type { Place } from '../places.ts';
+import { campTent, canoe, crates, jeep, logBridge } from './jungle-camp.ts';
+import { bamboo, butterfly, fern, giantTreeA, giantTreeB, hangingVine, monkey, parrot } from './jungle-flora.ts';
+import { arch, column, snakeStatue, stoneHead, temple, torch, waterfall } from './jungle-ruins.ts';
 
 export const JUNGLE: Place = {
   look: {
-    sunHeading: 204, sunHeight: 48, sun: 0xdff2b8, sunPower: 4.0, skyLight: 0x88b88c, bounce: 0x465a30, skyPower: 1.25,
-    exposure: 1.02, zenith: 0x266c5c, horizon: 0x9ac0a2, glow: 0xdcf0b8, clouds: 0.62, cloud: 0xdde8dc, wisps: 0.25, haze: 0.0036,
-    hills: [0x1c3c22, 0x305836, 0x588062], hillHeight: 0.11, hillKind: 1,
+    sunHeading: 204, sunHeight: 46, sun: 0xe4f3bc, sunPower: 4.1, skyLight: 0x8ab890, bounce: 0x465b30, skyPower: 1.3,
+    exposure: 1.03, zenith: 0x246b5a, horizon: 0x9bc2a4, glow: 0xdff2b8, clouds: 0.64, cloud: 0xdfe9de, wisps: 0.28, haze: 0.0028,
+    hills: [0x1c3d22, 0x2f5935, 0x567e60], hillHeight: 0.13, hillKind: 1,
     soil: {
-      hardpack: [0x524230, 0x7a644a], loam: [0x362418, 0x5c3e2a], sand: [0x887654, 0xb29e76],
-      mud: [0x1c120b, 0x3a2618], grass: [0x1e4418, 0x426e28], concrete: [0x5e6454, 0x848c78],
+      hardpack: [0x584a36, 0x826e52], loam: [0x382618, 0x5e402c], sand: [0x907c58, 0xba9f74],
+      mud: [0x1c120b, 0x3b2718], grass: [0x1d4518, 0x416f28], concrete: [0x606856, 0x868e78],
     },
-    grass: [0x1c4614, 0x568c2e], grassAmount: 1.1, leaves: [0x1c4e20, 0x286228, 0x3c7a30],
-    shafts: 0.55, indoors: false, snow: false, sea: false,
+    grass: [0x1b4614, 0x548c2d], grassAmount: 1.15, leaves: [0x1b4d1f, 0x286328, 0x3b7b30],
+    shafts: 0.6, indoors: false, snow: false, sea: false,
   },
   models: {
-    ruin: {
-      view: 320,
-      build(k, variant) {
-        const stone = variant % 2 ? 0x6b7260 : 0x7a7c6a;
-        k.color(stone).box([4.4, 0.7, 2.8], [0, 0.2, 0]);
-        for (const x of [-1.5, 1.5]) k.color(stone, 0.92).box([0.95, 3.6, 1.0], [x, 2.3, 0]);
-        k.color(0x526842).box([4.5, 0.75, 1.3], [0, 4.35, 0]);
-      },
-    },
-    totem: {
-      view: 260,
-      glow: true,
-      build(k) {
-        k.color(0x646a5a).box([1.6, 0.6, 1.6], [0, 0.15, 0]);
-        k.color(0x747a66).box([1.25, 3.4, 1.2], [0, 2.1, 0]);
-        k.color(0x4b6a38).box([1.35, 0.45, 1.35], [0, 3.95, 0]);
-        k.color(0x68ff9a, 1.5).box([0.24, 0.18, 0.08], [-0.32, 2.95, 0.62]).box([0.24, 0.18, 0.08], [0.32, 2.95, 0.62]);
-      },
-    },
-    fern: {
-      view: 200,
-      sways: 0.25,
-      build(k) {
-        k.color(0x2c5c22).bar([0, -0.2, 0], [0, 0.6, 0], 0.2, 0.14, 6);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          const x1 = Math.cos(a) * 1.4, z1 = Math.sin(a) * 1.4;
-          const sx = -Math.sin(a) * 0.26, sz = Math.cos(a) * 0.26;
-          k.color(i % 2 ? 0x38782c : 0x2a6424)
-            .quad([-sx * 0.5, 0.35, -sz * 0.5], [sx * 0.5, 0.35, sz * 0.5], [x1 + sx, 1.35, z1 + sz], [x1 - sx, 1.35, z1 - sz])
-            .quad([sx * 0.5, 0.35, sz * 0.5], [-sx * 0.5, 0.35, -sz * 0.5], [x1 - sx, 1.35, z1 - sz], [x1 + sx, 1.35, z1 + sz]);
-        }
-      },
-    },
+    temple,
+    stoneHead,
+    column,
+    arch,
+    snakeStatue,
+    waterfall,
+    torch,
+    giantTreeA,
+    giantTreeB,
+    fern,
+    bamboo,
+    hangingVine,
+    parrot,
+    monkey,
+    butterfly,
+    logBridge,
+    campTent,
+    jeep,
+    canoe,
+    crates,
   },
 };
