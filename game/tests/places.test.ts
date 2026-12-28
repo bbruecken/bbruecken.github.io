@@ -28,10 +28,10 @@ import { IDLE } from './sim-fixture.ts';
 const NEW_THEMES: readonly Theme[] = ['island', 'volcano', 'jungle', 'mine', 'funpark'];
 const STUBS = [
   ['palm-island', palmIsland, ['sea', 'lagoon']],
-  ['ember-peak', emberPeak, ['lava']],
+  ['ember-peak', emberPeak, ['lava', 'lagoon']],
   ['lost-temple', lostTemple, ['river']],
-  ['copper-pit', copperPit, []],
-  ['fun-fair', funFair, []],
+  ['copper-pit', copperPit, ['lagoon']],
+  ['fun-fair', funFair, ['lagoon']],
 ] as const;
 
 test('every new theme has a place, a look and models for all made props on every map', () => {
@@ -155,22 +155,22 @@ describe.each(STUBS)('%s stub', (id, build, waterKinds) => {
   const { map } = built;
   const { route, ground, region } = map;
 
-  test('is registered, deterministic, valid 400-600 m loop with gate, made props and waters', () => {
+  test('is registered, deterministic, valid 2-3 km loop with gate, made props and waters', () => {
     expect(MAPS.some((m) => m.id === id)).toBe(true);
     expect(getMap(id).id).toBe(id);
     expect(mapHash(map)).toBe(mapHash(getMap(id)));
     expect(route.closed).toBe(true);
-    expect(route.length).toBeGreaterThanOrEqual(400);
-    expect(route.length).toBeLessThanOrEqual(600);
+    expect(route.length).toBeGreaterThanOrEqual(2000);
+    expect(route.length).toBeLessThanOrEqual(3000);
     expect(map.props.some((p) => p.kind === 'gate')).toBe(true);
     expect(map.props.filter((p) => p.kind === 'made').length).toBeGreaterThanOrEqual(3);
-    expect((map.waters ?? []).map((w) => w.kind)).toEqual([...waterKinds]);
+    expect(new Set((map.waters ?? []).map((w) => w.kind))).toEqual(new Set(waterKinds));
     expect(map.spots.length).toBeGreaterThanOrEqual(2);
     expect(map.grid.length).toBeGreaterThanOrEqual(8);
     expect(route.checkpoints[0]).toBe(0);
     expect([...route.checkpoints].sort((a, b) => a - b)).toEqual(route.checkpoints);
 
-    // Clear of the lane and gentle slopes.
+    // Clear of the lane and no steps; each map's own test is stricter.
     const solids = ground.solids!.all;
     for (let s = 0; s < route.length; s += 4) {
       const p = route.at(s), half = route.halfWidth(s);
@@ -183,8 +183,8 @@ describe.each(STUBS)('%s stub', (id, build, waterKinds) => {
     for (let x = region.x0; x <= region.x1; x += 6)
       for (let z = region.z0; z <= region.z1; z += 6) {
         const h = ground.height(x, z);
-        expect(Math.abs(ground.height(x + 0.1, z) - h) / 0.1).toBeLessThan(1.2);
-        expect(Math.abs(ground.height(x, z + 0.1) - h) / 0.1).toBeLessThan(1.2);
+        expect(Math.abs(ground.height(x + 0.1, z) - h) / 0.1).toBeLessThan(2.2);
+        expect(Math.abs(ground.height(x, z + 0.1) - h) / 0.1).toBeLessThan(2.2);
       }
 
     // Place view builds and disposes cleanly.

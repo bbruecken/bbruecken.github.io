@@ -311,6 +311,26 @@ const geyser: Model = {
   },
 };
 
+/** The small one to jump over: its foot stands in lava, 0.3 m under the sheet. */
+const smallVolcano: Model = {
+  view: 620,
+  glow: true,
+  build(k) {
+    const rings: readonly (readonly [number, number])[] = [[-0.6, 7.6], [1.1, 5.7], [2.8, 3.9], [4.3, 2.6], [5.4, 2]];
+    rings.slice(1).forEach(([y, r], i) => {
+      const [low, wide] = rings[i]!;
+      k.color(i % 2 ? BASALT_LIGHT : BASALT, 1.25).bar([0, low, 0], [0, y, 0], wide, r, 14);
+    });
+    k.color(0xe84008, 1).bar([0, 5.2, 0], [0, 5.48, 0], 1.55, 1.45, 12);
+    // Lava running down its sides.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.5, at = (r: number, y: number): [number, number, number] => [Math.cos(a) * r, y, Math.sin(a) * r];
+      for (let j = 1; j < rings.length; j++) k.color(j % 2 ? 0xf04808 : 0xd83408, 1).bar(at(rings[j - 1]![1] * 0.97, rings[j - 1]![0]), at(rings[j]![1] * 0.97, rings[j]![0]), 0.42, 0.3, 6);
+    }
+  },
+};
+
 export const NATURE_MODELS: Record<string, Model> = {
+  smallVolcano,
   trunk, basalt, bomb, vent, crack, rimrock, rib, bridge, geyser,
 };

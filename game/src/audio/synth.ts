@@ -367,6 +367,22 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       to(windTone.frequency, p.wind.hz, when, 0.08);
       to(windSide.pan, p.wind.pan, when, 0.15);
     },
+    /** A volcano going off: a crack, then a rumble that dies away over `length` s. */
+    erupt(strength: number, length: number): void {
+      const when = ctx.currentTime, level = gain(0, mix), f = filter('lowpass', 900, 0.7, level), src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      src.playbackRate.value = 0.5;
+      src.connect(f);
+      level.gain.setValueAtTime(0, when);
+      level.gain.linearRampToValueAtTime(strength * 1.8, when + 0.04);
+      level.gain.setTargetAtTime(strength * 0.9, when + 0.1, 0.3);
+      level.gain.setTargetAtTime(0, when + length * 0.7, length * 0.15);
+      f.frequency.setTargetAtTime(220, when + 0.05, 0.35);
+      src.start(when);
+      src.stop(when + length * 1.5);
+      src.onended = () => level.disconnect();
+    },
     /** A landing, a crash or something breaking: a short burst of its own. */
     hit(h: Hit, when = ctx.currentTime): void {
       if (h.kind === 'whoosh') return whoosh(h.strength, h.pan ?? 0, when);

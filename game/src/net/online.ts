@@ -282,6 +282,8 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
     shutdown: () => client?.send({ t: 'shutdown' }),
     get room() { return room; },
     get me() { return me; },
+    /** The host's time, s, the same for everyone in the room; null when alone. */
+    get clock() { return room && status === 'open' ? serverNow() / 1000 : null; },
     /** The addresses the host says others can use. */
     get addresses() { return addresses; },
     get host() { return host; },

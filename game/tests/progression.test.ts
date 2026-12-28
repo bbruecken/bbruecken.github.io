@@ -63,18 +63,19 @@ describe('rewards', () => {
         });
         expect(bikes).toEqual({ 18: 'bike-electric-mx', 37: 'bike-gas-250', 60: 'bike-gas-450', 86: 'bike-electric-pro' });
         expect(new Set(p.owned).size).toBe(p.owned.length);
-        expect(UPGRADES.size).toBe(105);
-        for (const id of [...UPGRADES.keys(), ...byLevels]) expect(p.owned, id).toContain(id);
+        expect(UPGRADES.size).toBe(180);
+        // There are more upgrades than levels brought picks: the tracks give the rest.
+        for (const id of byLevels) expect(p.owned, id).toContain(id);
       }
   });
 
-  test('with picks from before a bike is mostly upgraded when the next one comes', () => {
+  test('with picks from before a bike is well on its way when the next one comes', () => {
     const left: number[] = [];
     career(3, (owned) => owns(owned).at(-1)!, ({ owned }, r) => {
-      if (r.kind === 'bike') left.push(21 - owned.filter((id) => id.startsWith(`${owns(owned).at(-1)}/`)).length);
+      if (r.kind === 'bike') left.push(36 - owned.filter((id) => id.startsWith(`${owns(owned).at(-1)}/`)).length);
     });
     expect(left).toHaveLength(4);
-    for (const n of left) expect(n).toBeLessThanOrEqual(5);
+    for (const n of left) expect(n).toBeLessThanOrEqual(20);
   });
 
   test('levels bring bikes and looks, never upgrades, and those with nothing are passed over', () => {

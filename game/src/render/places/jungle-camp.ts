@@ -14,14 +14,14 @@ const RUBBER = 0x1d1e20;
 const GLASS = 0x30424c;
 
 /** Deck height of the log bridge above the gully floor at its center, m. */
-export const BRIDGE_DECK_Y = 2.6;
+export const BRIDGE_DECK_Y = 0.07;
 
 export const logBridge: Model = {
   view: 380,
   build(k) {
     const deckTop = BRIDGE_DECK_Y;
     const halfLen = 12.2;
-    const halfWide = 6.0;
+    const halfWide = 7.4;
     // Four heavy longitudinal bearer logs under the deck.
     for (const x of [-4.6, -1.6, 1.6, 4.6]) {
       k.color(WOOD_DARK, 0.94).bar([x, deckTop - 0.44, -halfLen], [x, deckTop - 0.44, halfLen], 0.24, 0.24, 6);
@@ -51,21 +51,6 @@ export const logBridge: Model = {
           .bar([ex + s * 0.18, deckTop + 0.56, z0], [ex + s * 0.18, deckTop + 0.48, zm], 0.035, 0.035, 4, true)
           .bar([ex + s * 0.18, deckTop + 0.48, zm], [ex + s * 0.18, deckTop + 0.56, z1], 0.035, 0.035, 4, true);
       }
-    }
-    // Timber support bents and stone footings at the gully shoulders (leaving the middle gully clear underneath).
-    for (const sz of [-1, 1]) {
-      const z = sz * 8.6;
-      k.color(WOOD_DARK, 0.88).bar([-5.6, deckTop - 0.65, z], [5.6, deckTop - 0.65, z], 0.22, 0.22, 6);
-      for (const x of [-5.2, -2.6, 2.6, 5.2]) {
-        k.color(WOOD_DARK, 0.92).bar([x, -0.6, z], [x, deckTop - 0.5, z], 0.22, 0.19, 6);
-      }
-      // Diagonal X-bracing between outer pairs of pilings.
-      for (const sx of [-1, 1]) {
-        k.color(WOOD, 0.85)
-          .bar([sx * 5.2, 0.1, z], [sx * 2.6, deckTop - 0.7, z], 0.1, 0.1, 4, true)
-          .bar([sx * 2.6, 0.1, z], [sx * 5.2, deckTop - 0.7, z], 0.1, 0.1, 4, true);
-      }
-      k.color(0x646a5a).box([12.6, 0.9, 1.5], [0, -0.15, sz * 11.4]);
     }
   },
 };

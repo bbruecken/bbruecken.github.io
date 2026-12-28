@@ -17,6 +17,7 @@ import { TUNING, writeTuning } from '../sim/tuning.ts';
 import { modePays, RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import { RidingStyle } from '../tricks/style.ts';
 import type { Controller, Recorder } from './record.ts';
+import { BURN, burns, Crossing } from './lava.ts';
 import { LONG_AGO, mapHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
 import { applyFeel, buildSpec, changedSliders, lapClass, type RideConfig } from './setup.ts';
@@ -72,6 +73,11 @@ export class RideSession {
   /** Counts respawns, so a camera knows to jump rather than glide. */
   respawns = 0;
   private accumulator = 0;
+  /** The clock eruptions go by, s: a room's, which all riders share, or the time ridden here. */
+  sharedClock: number | null = null;
+  private ridden = 0;
+  get clock(): number { return this.sharedClock ?? this.ridden; }
+  private crossing = new Crossing();
   /** Knocks from other riders, made anew wherever the bike is put. */
   private bumps!: Bumps;
   private others: readonly Other[] = [];
@@ -131,6 +137,7 @@ export class RideSession {
       });
     }
     this.style.placed(x, z);
+    this.crossing.reset();
     this.bumps = createBumps({ id: () => this.me, mass: this.spec.mass + this.spec.riderMass, assist: this.config.assist });
     this.metBefore = 0;
     this.bumps.set(this.others);
@@ -274,8 +281,11 @@ export class RideSession {
       this.knocks++;
       this.knock = this.bumps.strength;
     }
-    const step = this.rig.step(input, push ?? undefined);
-    this.recorder?.tick(input, this.sim, push);
+    this.ridden += DT;
+    const burnt = !this.sim.view.crashed && burns(this.map, this.sim.view.position, this.clock);
+    const given = burnt ? BURN : push;
+    const step = this.rig.step(input, given ?? undefined);
+    this.recorder?.tick(input, this.sim, given);
     this.previous = this.current;
     this.current = this.rig.snapshot(step.telemetry.pose);
     this.telemetry = step.telemetry;
@@ -303,9 +313,11 @@ export class RideSession {
       ? { ...step, events: [...step.events, { type: 'finish', time: this.lapTime, parTime: this.map.parTime }] }
       : step;
     const { position: p, velocity: v } = view;
-    out.push(...this.scorer.step(scored, this.style.step(step.telemetry, {
+    const styled = this.style.step(step.telemetry, {
       x: p.x, z: p.z, vx: v.x, vz: v.z, body: this.sim.bodyRight, moving: Math.hypot(input.leanForward, input.leanSide),
-    }, step.events)));
+    }, step.events);
+    if (this.crossing.step(this.map.volcano, p, !view.front.grounded && !view.rear.grounded, view.crashed)) styled.tricks.push({ id: 'volcano', amount: 1, air: false });
+    out.push(...this.scorer.step(scored, styled));
     if (lapDone) {
       out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, full: this.fromLine });
       if (this.whole) this.style.lap();

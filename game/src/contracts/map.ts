@@ -49,6 +49,17 @@ export interface Water {
   z1: number;
 }
 
+/** A small volcano to jump over: a cone standing in lava, erupting on a rhythm. Touching it, or its fire, burns. */
+export interface Volcano {
+  x: number;
+  z: number;
+  /** Height of its foot, m, and of the crater over that. */
+  base: number;
+  height: number;
+  /** Of its foot, m. */
+  radius: number;
+}
+
 /**
  * Built things of any size, for cities. A block with a flat or evenly sloping top unless
  * noted: `block` plain concrete such as a ledge or a wall, `ramp` a wedge or launch, `plank` a
@@ -124,6 +135,7 @@ export interface MapDef {
   farm?: Farm;
   /** Level sheets of water or lava, hidden wherever the ground rises above them. */
   waters?: readonly Water[];
+  volcano?: Volcano;
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;

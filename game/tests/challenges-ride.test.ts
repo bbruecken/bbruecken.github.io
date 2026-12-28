@@ -9,6 +9,11 @@ import { desert } from '../src/maps/desert.ts';
 import { iowa } from '../src/maps/iowa.ts';
 import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
+import { copperPit } from '../src/maps/places/copper-pit.ts';
+import { emberPeak } from '../src/maps/places/ember-peak.ts';
+import { funFair } from '../src/maps/places/fun-fair.ts';
+import { lostTemple } from '../src/maps/places/lost-temple.ts';
+import { palmIsland } from '../src/maps/places/palm-island.ts';
 import { supercross } from '../src/maps/supercross.ts';
 import { testTrack } from '../src/maps/test-track.ts';
 import { TEST_TRACK as T } from '../src/sim/ground.ts';
@@ -23,7 +28,8 @@ const training = (): BuiltMap => {
     { kind: 'gap', from: d.start, lip: d.start + d.up, land: l.start + l.up },
   ] };
 };
-const MAPS_BUILT: Record<string, () => BuiltMap> = { 'pine-ridge': national, 'stadium-cross': supercross, 'dust-bowl': desert, iowa, city, snowline: mountain, 'test-track': training };
+const MAPS_BUILT: Record<string, () => BuiltMap> = { 'pine-ridge': national, 'stadium-cross': supercross, 'dust-bowl': desert, iowa, city, snowline: mountain, 'test-track': training,
+  'palm-island': palmIsland, 'ember-peak': emberPeak, 'lost-temple': lostTemple, 'copper-pit': copperPit, 'fun-fair': funFair };
 
 /** Two bikes on each track, all with `ALL_BIKES=1`. */
 const some = (id: string) => process.env.ALL_BIKES ? BIKES_IN_ORDER : [BIKES_IN_ORDER[0]!, BIKES_IN_ORDER[1 + (id.length % 4)]!];

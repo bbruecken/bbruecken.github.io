@@ -9,6 +9,9 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 - [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and upgrades you can see on the bike. The design is in [GARAGE.md](GARAGE.md). Its new looks are done.
 - [ ] **Move to the home server**, and go on working from there.
 
+- [ ] **Lava burns you** on Ember Peak: ride or fall into it and you go up in flames.
+- [ ] **The volcano jump**, at the end of the Ember Peak lap: a huge jump over a small volcano that erupts on a rhythm. Clear it and the jump pays 3x rep; get the timing wrong and it explodes and burns you. There is a way round.
+
 ## Next
 
 - [ ] **Play from the home server**: always on, the same address for everyone, no app to start first.

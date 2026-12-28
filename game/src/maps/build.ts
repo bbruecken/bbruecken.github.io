@@ -56,7 +56,7 @@ export function leap(
     height: (u) => (u < up ? height * (u / up) * (u / up)
       : u < up + deck ? height
         : u < end ? height - fall(u - up - deck)
-          : -dip * (1 - smoothstep(0, back, u - end))),
+          : dip === 0 || back === 0 ? 0 : -dip * (1 - smoothstep(0, back, u - end))),
   };
 }
 

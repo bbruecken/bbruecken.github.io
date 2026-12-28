@@ -59,10 +59,15 @@ const CRASHES: Record<string, string> = {
   sideways: 'landed sideways',
   'tip-over': 'fell over',
   'loop-out': 'looped out or went over the bars',
+  burned: 'burned up in the fire',
 };
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: five big maps, each about 2 km a lap! Palm Island (beaches, dunes, a lighthouse, a shipwreck), Ember Peak (up and down a volcano), Lost Temple (jungle, river, ruins), Copper Pit (down into an open mine and out again) and Fun Fair (mega-ramps, a funnel, a half-pipe).',
+  'NEW: lava burns! Ride or fall into it on Ember Peak and you go up in flames.',
+  'NEW: the volcano jump. At the end of the Ember Peak lap, take the big ramp on the right and fly over a small volcano. It erupts every 8 seconds, and thick glowing smoke tells you it is about to. Make it and everything at stake pays 3 times the rep. Too slow or badly timed, and you burn.',
+  'NEW: a deeper garage. Twelve upgrades for each bike instead of seven, and choices inside them, such as an exhaust for pull or for revs. The five new ones are earned on the new maps, and you can see upgrades on the bike.',
   'NEW: 68 new looks. Fenders, exhausts, frames, forks, engine covers, number styles, helmets, goggles, pants, boots, gloves, finishes, and fire from the exhaust or a light strip. Ten are yours from the start.',
   'NEW: every level now brings a look. Do all three challenges on a track with one bike, or every track with one bike, and you get a special one.',
   'Customize has pages, and All looks lists everything there is and how to get it.',
@@ -346,6 +351,7 @@ export function startRide(root: HTMLElement): void {
   function onlineFrame(dt: number, menuOpen: boolean): void {
     session.progress.racing = online.racing;
     session.shared = online.shares;
+    session.sharedClock = online.clock;
     const off = online.status === 'off' || online.status === 'stopped';
     const to = off && keepsSolo ? null : online.upload;
     if (to) {

@@ -1,5 +1,5 @@
 /** Props, solid parts, research camp, landmarks and volcanic scattering for Ember Peak. */
-import type { Prop, SolidPart } from '../../contracts/map.ts';
+import type { Prop, SolidPart, Volcano } from '../../contracts/map.ts';
 import type { BuiltTrack, Dresser, Loose, Region } from '../build.ts';
 import type { Line } from '../line.ts';
 import { lumps, random } from '../noise.ts';
@@ -30,6 +30,8 @@ export const PARTS = {
   rib: [box('wall', 3.0, 2.8, 8.0, 0, 0), box('wall', 3.0, 2.8, 8.0, -21, 0)],
   bridge: [box('wall', 2.6, 1.4, 6.2, 0, -12.5), box('wall', 2.6, 1.4, 6.2, 0, 12.5)],
   geyser: [round('rock', 2.0, 1.6)],
+  // Inside its shape: whoever touches it is on fire before being stopped.
+  smallVolcano: [round('rock', 5.4, 1.1), round('rock', 3.6, 2.8), round('rock', 2.3, 4.2), round('rock', 1.7, 5.1)],
 } as const satisfies Record<string, readonly SolidPart[]>;
 
 export interface Basin {
@@ -49,6 +51,7 @@ export interface DressContext {
   basins: readonly Basin[];
   freeride: readonly Loose[];
   crater: { x: number; z: number };
+  volcano: Volcano;
   tunnelRange: { from: number; to: number };
   featureMarkers: readonly (readonly [label: string, at: number, lip?: number])[];
   cornerCount: number;
@@ -306,6 +309,13 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
         z: l.z + mid * Math.cos(l.heading) - v * Math.sin(l.heading),
       });
     }
+  }
+
+  // The small volcano, and signs and arrows that lead to its ramp from the last corner.
+  d.props.push({ kind: 'made', make: 'smallVolcano', x: ctx.volcano.x, z: ctx.volcano.z, heading: 0, parts: PARTS.smallVolcano });
+  for (const side of [1, -1]) {
+    d.props.push({ kind: 'sign', x: ctx.volcano.x + side * 8.5, z: ctx.volcano.z - 58, heading: 0, text: 'VOLCANO JUMP' });
+    for (const z of [-46, -40, -16]) d.props.push({ kind: 'flag', x: ctx.volcano.x + side * 6.6, z: ctx.volcano.z + z, heading: 0, variant: 1 });
   }
 
   researchCamp(d.props, track);

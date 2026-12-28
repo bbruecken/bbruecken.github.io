@@ -80,55 +80,55 @@
   "paths": ["flywheel", "powermap"],
   "trick": { "id": "no-hander", "least": 0.5 },
   "times": {
-   "bike-gas-125": [200, 110],
-   "bike-electric-mx": [200, 110],
-   "bike-gas-250": [200, 110],
-   "bike-gas-450": [200, 110],
-   "bike-electric-pro": [200, 110]
+   "bike-gas-125": [180, 102],
+   "bike-electric-mx": [180, 103],
+   "bike-gas-250": [180, 102],
+   "bike-gas-450": [180, 102],
+   "bike-electric-pro": [180, 103]
   }
  },
  "copper-pit": {
   "paths": ["wheels"],
-  "trick": { "id": "air-time", "least": 2 },
+  "trick": { "id": "air-time", "least": 1.2 },
   "times": {
-   "bike-gas-125": [200, 110],
-   "bike-electric-mx": [200, 110],
-   "bike-gas-250": [200, 110],
-   "bike-gas-450": [200, 110],
-   "bike-electric-pro": [200, 110]
+   "bike-gas-125": [190, 107],
+   "bike-electric-mx": [190, 110],
+   "bike-gas-250": [190, 107],
+   "bike-gas-450": [190, 107],
+   "bike-electric-pro": [190, 110]
   }
  },
  "ember-peak": {
   "paths": ["steering"],
-  "trick": { "id": "corner", "least": 1.5 },
+  "trick": { "id": "volcano", "least": 1 },
   "times": {
-   "bike-gas-125": [200, 110],
-   "bike-electric-mx": [200, 110],
-   "bike-gas-250": [200, 110],
-   "bike-gas-450": [200, 110],
-   "bike-electric-pro": [200, 110]
+   "bike-gas-125": [190, 110],
+   "bike-electric-mx": [190, 111],
+   "bike-gas-250": [190, 110],
+   "bike-gas-450": [190, 110],
+   "bike-electric-pro": [190, 111]
   }
  },
  "lost-temple": {
   "paths": ["airbox", "cooling"],
   "trick": { "id": "bunny-hop", "least": 1 },
   "times": {
-   "bike-gas-125": [200, 110],
-   "bike-electric-mx": [200, 110],
-   "bike-gas-250": [200, 110],
-   "bike-gas-450": [200, 110],
-   "bike-electric-pro": [200, 110]
+   "bike-gas-125": [180, 103],
+   "bike-electric-mx": [180, 104],
+   "bike-gas-250": [180, 103],
+   "bike-gas-450": [180, 103],
+   "bike-electric-pro": [180, 104]
   }
  },
  "fun-fair": {
   "paths": ["gearing-kit"],
   "trick": { "id": "backflip", "least": 1 },
   "times": {
-   "bike-gas-125": [200, 110],
-   "bike-electric-mx": [200, 110],
-   "bike-gas-250": [200, 110],
-   "bike-gas-450": [200, 110],
-   "bike-electric-pro": [200, 110]
+   "bike-gas-125": [185, 102],
+   "bike-electric-mx": [185, 104],
+   "bike-gas-250": [185, 102],
+   "bike-gas-450": [185, 102],
+   "bike-electric-pro": [185, 104]
   }
  }
 }

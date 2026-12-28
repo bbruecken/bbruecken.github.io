@@ -124,7 +124,7 @@ test('another tab is never overwritten, and a reward is claimed only once', () =
 
 test('effects say what a stage adds to the one before', () => {
   expect(effects(UPGRADES.get('bike-gas-125/brakes/1')!)).toEqual(['11% more braking power']);
-  expect(effects(UPGRADES.get('bike-gas-125/chassis/2')!)).toEqual(['5% less wheel weight', '2% less bike weight']);
+  expect(effects(UPGRADES.get('bike-gas-125/chassis/2')!)).toEqual(['2% less bike weight', '1% less wheel weight']);
 });
 
 const repeats = (run: LabRun) =>

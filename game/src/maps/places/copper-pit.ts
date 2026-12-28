@@ -147,13 +147,13 @@ export function copperPit(): BuiltMap {
   const round = (i: number, amount: number) => ({ from: bend(i).from, to: bend(i).to, amount });
 
   // ---- 12 unique named track features along the closed lap ----
-  const crusherTable = { at: from(0, 20), shape: leap({ height: 2.0, up: 16, deck: 11, slope: 0.24, out: 10, dip: 0.9, back: 14 }) };
+  const crusherTable = { at: from(0, 20), shape: leap({ height: 2.0, up: 16, deck: 15, slope: 0.24, out: 10, dip: 0.9, back: 14 }) };
   const haulRollers = { at: from(1, 38), shape: lumpsInARow(3, 15, 0.78) };
   // Three terrace step-downs of growing size with long forgiving landings.
   const dropOne = { at: from(2, 34), shape: profile([[0, 0], [10, 0.7], [16, 1.8], [17, 1.8], [24, 0.8], [42, 0]], 1.0) };
   const dropTwo = { at: from(3, 24), shape: profile([[0, 0], [11, 0.9], [18, 2.5], [19.2, 2.5], [27, 0.8], [48, 0]], 1.0) };
   const oreHip = { at: from(4, 24), shape: leap({ height: 1.5, up: 13, deck: 6, slope: 0.22, out: 10, dip: 0.8, back: 12 }) };
-  const bigPitDrop = { at: from(6, 20), shape: profile([[0, 0], [12, 1.1], [21, 3.2], [22.4, 3.2], [32, 1.1], [45, 0.2], [62, 0]], 1.0) };
+  const bigPitDrop = { at: from(6, 20), shape: profile([[0, 0], [12, 1.1], [21, 3.0], [22.4, 3.0], [32, 1.1], [45, 0.2], [62, 0]], 1.0) };
   const gravelWhoops = { at: from(7, 15), shape: lumpsInARow(9, 4.3, 0.42) };
   // Steep short climb with a step-up onto Bench 4 (forgiving shallow dip if short).
   const terraceStepUp = {
@@ -199,7 +199,7 @@ export function copperPit(): BuiltMap {
   ];
 
   const track = buildTrack({
-    line, region: REGION, margin: 20, natural, halfWidth: 6.5, blend: 12, smoothing: 18,
+    line, region: REGION, margin: 20, natural, halfWidth: 6.5, blend: 15, smoothing: 18,
     wider: [
       { from: -24, to: bend(0).from, amount: 1.5, ease: 24 },
       { from: bend(1).from, to: bend(4).to, amount: 1.0, ease: 25 },
@@ -263,7 +263,7 @@ export function copperPit(): BuiltMap {
     ({ kind: 'whoops', from: s.at, lip: s.at, land: s.at + s.shape.length });
 
   const features: Feature[] = [
-    jump(crusherTable, 16, 29),
+    jump(crusherTable, 16, 33),
     waves(haulRollers),
     jump(dropOne, 16.5, 25),
     jump(dropTwo, 18.6, 29),

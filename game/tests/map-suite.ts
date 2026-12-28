@@ -146,7 +146,8 @@ export const trackSuite = (id: string, build: () => BuiltMap, want: Want) => des
 
   test('nothing solid stands where bikes ride', () => {
     for (const p of map.props) {
-      if (p.kind === 'gate') continue;
+      // A gate and a bridge span the lane; what is solid of them is looked at below.
+      if (p.kind === 'gate' || p.make === 'logBridge') continue;
       const { s, off } = route.locate(p.x, p.z);
       expect(off, `${p.kind} at ${s.toFixed(0)}`).toBeGreaterThan(route.halfWidth(s) + (p.kind !== 'tree' ? 0.3 : (p.scale ?? 1) < SMALL_CACTUS ? 2.2 : 5));
     }

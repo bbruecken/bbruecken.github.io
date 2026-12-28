@@ -24,6 +24,7 @@ function trickText(map: string): string {
   if (id === 'air-time') return `Stay in the air for ${least} seconds`;
   if (per === 'second') return `${name} for ${least} second${least === 1 ? '' : 's'}`;
   if (per === 'rotation' && least > 1) return `Land ${least} ${name.toLowerCase()}s in one jump`;
+  if (id === 'volcano') return 'Jump over the volcano';
   return `Land a ${name.toLowerCase()}`;
 }
 

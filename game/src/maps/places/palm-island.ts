@@ -106,7 +106,7 @@ export function palmIsland(): BuiltMap {
   const round = (i: number, amount: number) => ({ from: bend(i).from, to: bend(i).to, amount });
 
   // ---- 12 distinct named features along the lap ----
-  const boardwalkLaunch = { at: from(0, 36), shape: leap({ height: 2.0, up: 17, deck: 12, slope: 0.24, out: 11, dip: 0.8, back: 16 }) };
+  const boardwalkLaunch = { at: from(0, 36), shape: leap({ height: 2.0, up: 17, deck: 16, slope: 0.24, out: 11, dip: 0.8, back: 16 }) };
   const tideCrest = { at: from(1, 44), shape: leap({ height: 1.8, up: 18, deck: 14, slope: 0.21, out: 12 }) };
   const beachHop = { at: from(2, 22), shape: leap({ height: 1.4, up: 13, deck: 6, slope: 0.22, out: 9 }) };
   const duneRollers = { at: from(3, 22), shape: lumpsInARow(4, 13.5, 0.85) };
@@ -136,7 +136,7 @@ export function palmIsland(): BuiltMap {
   const fordTo = from(12, 82);
 
   const track = buildTrack({
-    line, region: REGION, margin: 20, natural, halfWidth: 6.5, blend: 9, smoothing: 18,
+    line, region: REGION, margin: 20, natural, halfWidth: 6.5, blend: 13, smoothing: 18,
     wider: [
       { from: -35, to: bend(0).from, amount: 2.5, ease: 28 },
       { from: bend(1).from, to: bend(2).to, amount: 1.5, ease: 22 }, // Wide two-line beach!
@@ -233,7 +233,7 @@ export function palmIsland(): BuiltMap {
     ({ kind: 'whoops', from: shape.at, lip: shape.at, land: shape.at + shape.shape.length });
 
   const features: Feature[] = [
-    jump(boardwalkLaunch, 17, 31),
+    jump(boardwalkLaunch, 17, 35),
     jump(tideCrest, 18, 35),
     jump(beachHop, 13, 21),
     waves(duneRollers),

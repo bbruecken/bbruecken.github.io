@@ -215,7 +215,6 @@ export function lostTemple(): BuiltMap {
   const templeStairs = { at: from(8, 20), shape: profile([[0, 0], [6, 0.5], [15, 2.3], [16, 2.3], [28, 2.2], [35, 2.2], [44, 0.6], [55, 0]], 1.0) };
   const fallenColumns = { at: from(9, 22), shape: lumpsInARow(9, 4.8, 0.44) };
   const valleyDrop = { at: from(12, 12), shape: profile([[0, 0], [9, 0.65], [16, 1.9], [17, 1.9], [26, 0.65], [40, 0]], 1.0) };
-  const bridgeGully = { at: BRIDGE_S - 11.5, shape: { length: 23, height: (u: number) => gullyDip(u - 11.5) } };
   const jungleTable = { at: from(15, 10), shape: leap({ height: 1.6, up: 14, deck: 7, slope: 0.24, out: 9, dip: 0.3, back: 9 }) };
   const earthRollers = { at: from(16, 10), shape: lumpsInARow(3, 11.5, 0.85) };
   const earthFinale = { at: from(16, 46), shape: leap({ height: 1.6, up: 12, deck: 6, slope: 0.24, out: 8 }) };
@@ -236,7 +235,7 @@ export function lostTemple(): BuiltMap {
     ],
     shapes: [
       campTable, rootWash, mudStep, riverDouble, creekHop, lowerStepUp, upperStepUp,
-      templeStairs, fallenColumns, valleyDrop, bridgeGully, jungleTable, earthRollers, earthFinale,
+      templeStairs, fallenColumns, valleyDrop, jungleTable, earthRollers, earthFinale,
     ],
     berms: [
       outside(0, 3.4), outside(1, 3.6), outside(2, 3.6), outside(3, 3.4), outside(4, 2.8),

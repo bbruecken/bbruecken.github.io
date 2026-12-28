@@ -89,8 +89,10 @@ export class RunScorer {
   }
 
   get multiplier(): number {
-    const { comboStep, comboMax } = SCORING;
-    return this.potTricks.size === 0 ? 1 : Math.min(comboMax, 1 + comboStep * (this.potTricks.size - 1));
+    const { comboStep, comboMax, volcanoPays } = SCORING;
+    if (this.potTricks.size === 0) return 1;
+    // Over the volcano, all that is at stake counts more often.
+    return Math.min(comboMax, 1 + comboStep * (this.potTricks.size - 1)) * (this.potTricks.has('volcano') ? volcanoPays : 1);
   }
   /** Rep at stake right now. */
   get pending(): number {

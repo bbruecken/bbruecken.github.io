@@ -10,6 +10,7 @@ import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
+import { Fire } from '../render/fire.ts';
 import { GhostView, type GhostRider } from '../render/ghost.ts';
 import { LooseShade } from '../render/loose-shade.ts';
 import { LostParts } from '../render/lost-parts.ts';
@@ -24,12 +25,13 @@ import { createShared, makeFine } from '../render/shade.ts';
 import { createStreaks } from '../render/streaks.ts';
 import { rotate } from '../sim/math.ts';
 import type { GraphicsSettings } from './graphics.ts';
+import { onFire } from './lava.ts';
 import { geometryOf, mixVec, placeBike } from './pose.ts';
 import type { RideSession } from './session.ts';
 import { Studio, type StageView } from './studio.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
-export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & Partial<Pick<RideSession, 'input'>> & { sim: { view: BikeView } };
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & Partial<Pick<RideSession, 'input' | 'clock'>> & { crashReason?: string | null; reason?: string | null } & { sim: { view: BikeView } };
 
 const FOV = 62;
 /** Each bike's own plastics and trim. */
@@ -66,6 +68,7 @@ export class RideScene {
   private rider: Partial<Livery> = {};
   private early: Early;
   private view: MapView;
+  private fire!: Fire;
   private quality: Quality = AUTO[START]!;
   private wanted: QualityName = 'auto';
   private governor = new Governor();
@@ -119,6 +122,8 @@ export class RideScene {
       scene.add(this.bike.root);
       this.bike.mud.use(this.roost.tones);
     }
+    this.fire = new Fire(this.map);
+    scene.add(this.fire.group);
     this.wash();
     this.respawns = -1;
     this.early.start();
@@ -133,6 +138,7 @@ export class RideScene {
   }
 
   private rebuild(): void {
+    this.fire.dispose();
     this.view.dispose();
     this.renderer.renderLists.dispose();
     this.view = this.enter();
@@ -307,6 +313,10 @@ export class RideScene {
     this.ghost.prepare(session.spec);
     this.dressGhost();
     this.roost.flush();
+    // Others who fell in lava are seen to burn too; nobody has to tell.
+    const burning = this.remote.filter((r) => r.state.crashed && onFire(this.map, r.state.position)).map((r) => r.state.position);
+    if (crashed && (session.crashReason ?? session.reason) === 'burned') burning.unshift(machine, ...(body ? [body] : []));
+    this.fire.update(session.clock ?? 0, burning, this.eye, dt);
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun } = this.view;
     // No wider than a bike can fill, or than reaches others close by: ground outside it skips the shadow's lookups.
@@ -427,6 +437,7 @@ export class RideScene {
 
   /** Gives everything back; the scene is of no use afterwards. */
   dispose(): void {
+    this.fire.dispose();
     this.view.dispose();
     this.strike();
     this.post?.dispose();

@@ -209,12 +209,12 @@ export function funFair(): BuiltMap {
   // Stunt Arena split choice: Big Triple on the left/center, Easy Long Table on the right!
   const arenaSplitAt = from(10, 20);
   const arenaTriple = together(
-    [0, mound(2.4, 17, 0.6, 14)],
-    [17, profile([[0, 0], [1, 1.4], [6, 1.4], [10, 2.0], [13, 2.0], [21, 1.8], [22, 0]], 0.9)],
+    [0, mound(2.2, 17, 0.6, 14)],
+    [17, profile([[0, 0], [1, 1.6], [6, 1.6], [10, 1.9], [13, 1.9], [21, 1.9], [22, 0]], 0.9)],
     [35, leap({ height: 1.9, up: 1, deck: 5, slope: 0.26, out: 11, dip: 0.8, back: 12 })],
   );
   const arenaEasy = leap({ height: 1.7, up: 17, deck: 22, slope: 0.22, out: 11, dip: 0.6, back: 12 });
-  const arenaTable = { at: from(10, 102), shape: leap({ height: 2.3, up: 19, deck: 12, slope: 0.25, out: 11, dip: 0.9, back: 12 }) };
+  const arenaTable = { at: from(10, 102), shape: leap({ height: 2.3, up: 19, deck: 17, slope: 0.25, out: 11, dip: 0.9, back: 12 }) };
   // Pirate Ship Double, Color Whoops, and Main Street Finish Table.
   const pirateJump = {
     at: from(11, 8),
@@ -225,7 +225,7 @@ export function funFair(): BuiltMap {
     ),
   };
   const whoops = { at: from(12, 14), shape: lumpsInARow(10, 4.8, 0.48) };
-  const finish = { at: from(15, 72), shape: leap({ height: 2.5, up: 21, deck: 14, slope: 0.25, out: 12, dip: 1.2, back: 18 }) };
+  const finish = { at: from(15, 72), shape: leap({ height: 2.4, up: 22, deck: 22, slope: 0.25, out: 12, dip: 1.2, back: 18 }) };
 
   // Checkpoints right after every corner (plus mid-Mega-Ramp, before Funnel, before Splash, mid-Arena, after Finish), every gap <= 165 m.
   const checkpoints = [
@@ -249,8 +249,8 @@ export function funFair(): BuiltMap {
     partly: [
       { ...hipLeftSkew, from: 2.5, to: 10, ease: 2.2 },
       { ...hipRightSkew, from: -10, to: -2.5, ease: 2.2 },
-      { at: arenaSplitAt, shape: arenaTriple, from: -2.0, to: 12, ease: 1.8 },
-      { at: arenaSplitAt, shape: arenaEasy, from: -12, to: -3.8, ease: 1.8 },
+      { at: arenaSplitAt, shape: arenaTriple, from: -2.0, to: 12, ease: 2.6 },
+      { at: arenaSplitAt, shape: arenaEasy, from: -12, to: -3.8, ease: 2.2 },
     ],
     berms: [
       outside(0, 3.8, 12), outside(1, 3.4, 12), outside(2, 3.6, 12), outside(3, 4.0, 12),
@@ -312,10 +312,10 @@ export function funFair(): BuiltMap {
     jump(hipLeft.at, 17, 29),
     jump(hipRight.at, 12, 20),
     jump(arenaSplitAt, 17.4, 39, 'gap'),
-    jump(arenaTable.at, 19, 33),
+    jump(arenaTable.at, 19, 38),
     jump(pirateJump.at, 14.4, 29, 'gap'),
     { kind: 'whoops' as const, from: whoops.at, lip: whoops.at, land: whoops.at + whoops.shape.length },
-    jump(finish.at, 21, 37),
+    jump(finish.at, 22, 46),
   ].sort((a, b) => a.from - b.from);
 
   return {

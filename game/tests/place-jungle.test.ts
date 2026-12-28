@@ -143,18 +143,12 @@ test('all water sheets are shallow (<= 0.5 m) and the river ford can be ridden o
   }
 }, 120_000);
 
-test('the log bridge spans a gully as a rideable deck and the stepped temple towers over the canopy', () => {
-  // Gully floor under the bridge is > 2 m below the banks, with a deck solid bridging it.
+test('the log bridge is a causeway through a gully, solid all the way down, and the stepped temple towers over the canopy', () => {
   const dx = Math.sin(BRIDGE_POINT.heading), dz = Math.cos(BRIDGE_POINT.heading);
-  const bankBefore = ground.height(BRIDGE_POINT.x - 14 * dx, BRIDGE_POINT.z - 14 * dz);
-  const gullyFloor = ground.height(BRIDGE_POINT.x, BRIDGE_POINT.z);
-  const bankAfter = ground.height(BRIDGE_POINT.x + 14 * dx, BRIDGE_POINT.z + 14 * dz);
-  expect(bankBefore - gullyFloor).toBeGreaterThan(2.0);
-  expect(bankAfter - gullyFloor).toBeGreaterThan(2.0);
-
-  const deck = solids.find((o) => o.deck && Math.hypot(o.x - BRIDGE_POINT.x, o.z - BRIDGE_POINT.z) < 2);
-  expect(deck).toBeDefined();
-  expect(deck!.top).toBeCloseTo(bankBefore, 1);
+  const at = (along: number, left: number) => ground.height(BRIDGE_POINT.x + along * dx + left * dz, BRIDGE_POINT.z + along * dz - left * dx);
+  for (let s = -14; s <= 14; s++) for (const left of [-5, 0, 5]) expect(at(s, left)).toBeCloseTo(at(-14, 0), 0);
+  for (const left of [-20, 20]) expect(at(0, 0) - at(0, left)).toBeGreaterThan(1.5);
+  expect(solids.some((o) => o.deck)).toBe(false);
 
   const start = { x: BRIDGE_POINT.x - 22 * dx, z: BRIDGE_POINT.z - 22 * dz, heading: BRIDGE_POINT.heading };
   const across = straightOver(map, 'bike-gas-125', start, 44, 12);

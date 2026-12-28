@@ -13,7 +13,7 @@
 import type { BikeView, Quat, Vec3 } from '../contracts/bike.ts';
 import { add, addScaled, clamp, cross, dot, length, rotate, scale, sub, unit, unrotate, vec } from './math.ts';
 
-/** Change of velocity (world, m/s) and of spin (bike axes, rad/s), in units of `UNIT`; then 0, 1 (to blame) or 2 (down). */
+/** Change of velocity (world, m/s) and of spin (bike axes, rad/s), in units of `UNIT`; then 0, 1 (to blame), 2 (down) or 3 (on fire, from `ride/lava.ts`). */
 export type Push = readonly [number, number, number, number, number, number, number];
 export const UNIT = 1e-4;
 

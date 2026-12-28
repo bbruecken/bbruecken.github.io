@@ -50,7 +50,9 @@ export const MONKEY_PARTS: readonly SolidPart[] = [
   { kind: 'rock', shape: 'box', x: 0, z: 0, radius: 0.75, half: 0.65, bottom: 0, top: 1.5 },
 ];
 export const BRIDGE_PARTS: readonly SolidPart[] = [
-  { kind: 'plank', shape: 'box', x: 0, z: 0, radius: 6.1, half: 12.2, bottom: 2.25, top: 2.6, deck: true },
+  // The deck lies on solid ground, a causeway across the gully: only the railings are in the way.
+  { kind: 'plank', shape: 'box', x: -7.7, z: 0, radius: 0.12, half: 11.4, bottom: 0, top: 1.1 },
+  { kind: 'plank', shape: 'box', x: 7.7, z: 0, radius: 0.12, half: 11.4, bottom: 0, top: 1.1 },
 ];
 export const TENT_PARTS: readonly SolidPart[] = [
   { kind: 'tent', shape: 'box', x: 0, z: 0, radius: 1.85, half: 2.6, bottom: 0, top: 2.65 },

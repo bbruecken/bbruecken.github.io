@@ -6,11 +6,11 @@
  * through a ribbed lava tunnel and pale hot-spring terraces to a final big tabletop.
  */
 import type { Surface } from '../../contracts/bike.ts';
-import type { MapDef, Water } from '../../contracts/map.ts';
+import type { MapDef, Volcano, Water } from '../../contracts/map.ts';
 import { clamp, smoothstep } from '../../sim/math.ts';
 import {
   buildTrack, Dresser, leap, lumpsInARow, mound, profile, together,
-  type BuiltMap, type Feature, type Loose, type Region,
+  type BuiltMap, type Feature, type Loose, type Region, type Shape,
 } from '../build.ts';
 import { closedLine, type Corner } from '../line.ts';
 import { lumps } from '../noise.ts';
@@ -49,6 +49,26 @@ const CORNERS: readonly Corner[] = [
   [-192, -196, 30], // 17 final corner onto the start/finish straight (left)
 ];
 
+/** The small volcano on the ash plain right of the last straight, standing in its own lava: the big jump that ends the lap. */
+export const VOLCANO: Volcano = { x: -240, z: -76, base: 4.6, height: 5.4, radius: 7 };
+/** The ramp up to it and the hill to land on, m: `high` at the lip, a gap, then a long steady way down. */
+export const RAMP = { lip: 26, high: 5.2, gap: 23, wall: 4.5, deck: 5, slope: 0.17 } as const;
+const overVolcano: Shape = {
+  length: RAMP.lip + RAMP.gap + RAMP.deck + RAMP.high / RAMP.slope + 8,
+  height(u) {
+    const { lip, high, gap, wall, deck, slope } = RAMP;
+    if (u <= lip) return high * (u / lip) ** 2;
+    const t = u - lip - gap;
+    if (t <= 0) return high * Math.max(1 - smoothstep(0, wall, u - lip), smoothstep(-wall, 0, t));
+    // Rounded off where it begins to fall and where it ends.
+    const down = Math.max(0, t - deck), all = high / slope, ease = 8;
+    if (down < ease) return high - (slope * down * down) / (2 * ease);
+    if (down < all) return high - slope * (down - ease / 2);
+    const left = Math.max(0, all + ease - down);
+    return (slope * left * left) / (2 * ease);
+  },
+};
+
 /** Shallow basins holding level sheets of lava or turquoise hot-spring water (every sheet <= 0.4 m deep). */
 export const BASINS: readonly Basin[] = [
   // Summit glowing crater lake.
@@ -57,6 +77,8 @@ export const BASINS: readonly Basin[] = [
   { kind: 'lava', x: 117, z: 173, rx: 16, rz: 16, level: 75.0, deep: 0.36 },
   { kind: 'lava', x: 142, z: 212, rx: 14, rz: 16, level: 50.5, deep: 0.36 },
   { kind: 'lava', x: 164, z: 254, rx: 16, rz: 18, level: 27.0, deep: 0.38 },
+  // The moat the small volcano stands in, under the last jump.
+  { kind: 'lava', x: VOLCANO.x, z: VOLCANO.z, rx: 9.5, rz: 11.5, level: 4.9, deep: 0.38 },
   // Two stepped turquoise hot-spring terrace pools beside the pale travertine lane.
   { kind: 'lagoon', x: 32, z: -228, rx: 16, rz: 13, level: 11.4, deep: 0.38 },
   { kind: 'lagoon', x: -28, z: -210, rx: 17, rz: 13, level: 8.0, deep: 0.38 },
@@ -66,7 +88,7 @@ export const CRATER_LAKE = BASINS[0]!;
 
 /** Freeride jumps scattered around the ash plain, flanks and lava flats for exploring off the track. */
 export const FREERIDE: readonly Loose[] = [
-  { x: -244, z: -70, heading: 0, halfWidth: 5, sides: 5, shape: leap({ height: 2.1, up: 16, deck: 9, slope: 0.24, out: 10 }) },
+  { x: VOLCANO.x, z: VOLCANO.z - RAMP.lip - RAMP.gap / 2, heading: 0, halfWidth: 5.5, sides: 4.5, shape: overVolcano },
   { x: -136, z: 42, heading: 0.25, halfWidth: 4.5, sides: 4.5, shape: mound(1.9, 13, 2, 14) },
   { x: -42, z: 18, heading: -2.4, halfWidth: 5, sides: 5, shape: mound(1.8, 12, 1.5, 13) },
   { x: 268, z: 86, heading: Math.PI, halfWidth: 5, sides: 5, shape: together([0, mound(2.0, 14, 0.6, 10)], [22, mound(1.9, 9, 2, 15)]) },
@@ -83,7 +105,7 @@ const farTooth = lumps(914, 110);
 function natural(x: number, z: number): number {
   const dx = x - CRATER.x, dz = z - CRATER.z;
   const r = Math.hypot(dx, dz);
-  const u = clamp((320 - r) / 272, 0, 1);
+  const u = clamp((334 - r) / 286, 0, 1);
   const cone = 99 * smoothstep(0, 1, u * (0.55 + 0.45 * u));
 
   // East climb shoulder and SE ridge keep downhill tunnel and terrace grades smooth.
@@ -170,7 +192,7 @@ export function emberPeak(): BuiltMap {
     at: from(6, 18),
     shape: together(
       [0, mound(2.3, 16, 0.6, 8)],
-      [16, profile([[0, 0], [3, 0], [11, 0], [17, 1.9], [20, 1.9], [21, 0]], 0.9)],
+      [16, profile([[0, 0], [1, 1.4], [9, 1.4], [14, 1.9], [20, 1.9], [21, 0]], 0.9)],
       [33, leap({ height: 1.9, up: 1, deck: 4, slope: 0.25, out: 11 })],
     ),
   };
@@ -204,7 +226,7 @@ export function emberPeak(): BuiltMap {
   ];
 
   const track = buildTrack({
-    line, region: REGION, margin: 20, natural, halfWidth: 6, blend: 14, smoothing: 26,
+    line, region: REGION, margin: 20, natural, halfWidth: 6, blend: 22, smoothing: 26,
     wider: [
       { from: -30, to: bend(0).from, amount: 2.5, ease: 28 },
       { from: bend(10).from, to: bend(11).to, amount: 1.0, ease: 22 },
@@ -216,8 +238,8 @@ export function emberPeak(): BuiltMap {
       ashDrop1, ashDrop2, ashDrop3, tunnelDouble, terraceSteps, ashKicker, finishTable,
     ],
     berms: [
-      outside(0, 3.6), outside(1, 3.2), hairpin(2, 3.8), hairpin(4, 3.8),
-      outside(6, 3.2), outside(7, 3.6), outside(8, 3.0), outside(9, 3.8),
+      outside(0, 3.6), outside(1, 3.2), hairpin(2, 3.6), hairpin(4, 3.0),
+      outside(6, 2.4), outside(7, 2.2), outside(8, 2.2), outside(9, 2.8),
       outside(10, 2.2), outside(11, 2.2),
       // Corners 12 and 13 are deliberately wide off-camber ash turns (no berms).
       outside(14, 3.8), outside(15, 3.0), outside(16, 3.0), outside(17, 3.8),
@@ -244,7 +266,7 @@ export function emberPeak(): BuiltMap {
 
   const d = new Dresser(track);
   dressEmberPeak(d, {
-    track, line, region: REGION, basins: BASINS, freeride: FREERIDE, crater: CRATER,
+    track, line, region: REGION, basins: BASINS, freeride: FREERIDE, crater: CRATER, volcano: VOLCANO,
     tunnelRange: { from: tunnelDouble.at - 6, to: tunnelDouble.at + 46 },
     cornerCount: CORNERS.length,
     featureMarkers: [
@@ -297,6 +319,7 @@ export function emberPeak(): BuiltMap {
       ...EMBER_PEAK_INFO,
       region: REGION, ground: track.ground, offTrack: 'hardpack', beyond, route: track.route,
       waters,
+      volcano: VOLCANO,
       spots: [
         { id: 'lava-waves', name: 'Lava waves', s: bend(0).to + 2 },
         { id: 'burnt-forest', name: 'Burnt forest', s: bend(1).to + 2 },
@@ -305,6 +328,7 @@ export function emberPeak(): BuiltMap {
         { id: 'ash-downhill', name: 'Ash downhill', s: bend(11).to + 2 },
         { id: 'lava-tunnel', name: 'Lava tunnel', s: bend(14).to + 2 },
         { id: 'hot-springs', name: 'Hot springs', s: bend(15).to + 2 },
+        { id: 'volcano-jump', name: 'Volcano jump', s: bend(17).to + 4, at: { x: VOLCANO.x, z: VOLCANO.z - RAMP.lip - RAMP.gap / 2 - 58, heading: 0 } },
       ],
       props: d.props,
       laps: 2,
