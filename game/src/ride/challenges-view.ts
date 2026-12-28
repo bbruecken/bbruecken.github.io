@@ -1,12 +1,21 @@
 /** Challenges as the rider reads them: in the track picker, in the garage and when one is done. */
-import { el } from '../lab/dom.ts';
-import { MAPS } from '../maps/index.ts';
-import { CHALLENGES, isDone, mapOf, pathOf, TRACKS, type ChallengeId, type Won } from '../progression/challenges.ts';
 import type { Item } from '../contracts/items.ts';
+import type { Path } from '../contracts/upgrades.ts';
+import { el } from '../lab/dom.ts';
+import { MAPS, type MapInfo } from '../maps/index.ts';
 import { ITEM_BY_ID, MASTERY, MILESTONES, STARTER_ITEMS } from '../progression/catalog.ts';
+import { CHALLENGES, isDone, mapOf, pathOf, TRACKS, type ChallengeId, type Won } from '../progression/challenges.ts';
 import { stageOwned } from '../progression/upgrades.ts';
 import { TRICKS } from '../tricks/catalog.ts';
 import './challenges.css';
+
+export interface TrackProgress {
+  map: string;
+  name: string;
+  path: Path;
+  stage: number;
+  challenges: { id: ChallengeId; done: boolean; text: string }[];
+}
 
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -24,6 +33,24 @@ export function challengeText(map: string, bike: string, which: ChallengeId): st
   return which === 'trick' ? trickText(map) : which === 'easy' ? `Finish under ${clock(easy)}` : `Go fast: under ${clock(fast)}`;
 }
 
+/** Every track in `maps` that has challenges for `bike`, with its upgrade path and challenge states. */
+export function trackProgress(owned: readonly string[], bike: string, maps: readonly MapInfo[] = MAPS): TrackProgress[] {
+  const rows: TrackProgress[] = [];
+  for (const m of maps) {
+    if (!TRACKS.has(m.id)) continue;
+    const path = pathOf(m.id, bike);
+    if (!path) continue;
+    rows.push({
+      map: m.id,
+      name: m.name,
+      path,
+      stage: stageOwned(owned, bike, path.id),
+      challenges: CHALLENGES.map((id) => ({ id, done: isDone(owned, bike, m.id, id), text: challengeText(m.id, bike, id) })),
+    });
+  }
+  return rows;
+}
+
 /** A track's challenges for one bike, with what they unlock. Nothing for a track without any. */
 export function challengeList(owned: readonly string[], map: string, bike: string): HTMLElement[] {
   const path = pathOf(map, bike);
@@ -38,10 +65,11 @@ export function challengeList(owned: readonly string[], map: string, bike: strin
 }
 
 /** Where the missing stages of a path are earned, for example "Snowline: finish under 2:50". */
-export function earnedAt(owned: readonly string[], path: string, bike: string): string {
-  const map = mapOf(path), info = MAPS.find((m) => m.id === map);
-  if (!info) return 'Earned on a new track, coming later.';
+export function earnedAt(owned: readonly string[], path: string, bike: string, maps: readonly MapInfo[] = MAPS): string {
+  const map = mapOf(path), info = maps.find((m) => m.id === map);
+  if (!info) return 'Coming with a new track';
   const left = CHALLENGES.filter((which) => !isDone(owned, bike, info.id, which)).map((which) => challengeText(info.id, bike, which));
+  if (left.length === 0) return '';
   return `${info.name}: ${left.map((t) => t[0]!.toLowerCase() + t.slice(1)).join(' · ')}`;
 }
 

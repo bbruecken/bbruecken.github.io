@@ -7,3 +7,13 @@
 .challenges .done i { opacity: 1; }
 .map[aria-pressed='true'] .challenges .done { color: #7fe3a1; }
 .map-note { margin: 6px 0 0; font-weight: 700; }
+
+.track-list { display: flex; flex-direction: column; gap: 6px; }
+.track-row { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 8px 12px; text-align: left; font-weight: 400; }
+.track-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: center; }
+.track-path { display: inline-flex; gap: 8px; align-items: center; font-size: 0.85rem; }
+.track-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 2px 12px; font-size: 0.85rem; }
+.track-goal { display: flex; gap: 6px; align-items: baseline; }
+.track-goal i { font-style: normal; font-weight: 700; opacity: 0.65; }
+.track-goal.done { color: #1a6b3c; }
+.track-goal.done i { opacity: 1; }

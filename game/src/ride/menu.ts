@@ -353,42 +353,108 @@ export function connectedPad(): { id: string; buttons: number[]; axes: readonly 
   return { id: pad.id, buttons: [...std.buttons], axes: std.axes };
 }
 
+export type Direction = 'up' | 'down' | 'left' | 'right';
+export interface Rect { left: number; top: number; right: number; bottom: number }
+
+const NAV_TOLERANCE = 4;
+
+/** Index of the nearest rect in `dir` from `rects[from]`, or -1 if none lies that way. */
+export function nearestInDirection(rects: readonly Rect[], from: number, dir: Direction): number {
+  const a = rects[from];
+  if (!a) return -1;
+  const ax = (a.left + a.right) / 2, ay = (a.top + a.bottom) / 2;
+  const vertical = dir === 'up' || dir === 'down';
+  let best = -1, bestScore = Infinity;
+  for (let i = 0; i < rects.length; i++) {
+    if (i === from) continue;
+    const b = rects[i]!;
+    if (b.right - b.left <= 0 || b.bottom - b.top <= 0) continue;
+    const bx = (b.left + b.right) / 2, by = (b.top + b.bottom) / 2;
+    let primary: number;
+    if (dir === 'down') {
+      if (b.top < a.bottom - NAV_TOLERANCE || by <= ay + 1) continue;
+      primary = Math.max(0, b.top - a.bottom);
+    } else if (dir === 'up') {
+      if (b.bottom > a.top + NAV_TOLERANCE || by >= ay - 1) continue;
+      primary = Math.max(0, a.top - b.bottom);
+    } else if (dir === 'right') {
+      if (b.left < a.right - NAV_TOLERANCE || bx <= ax + 1) continue;
+      primary = Math.max(0, b.left - a.right);
+    } else {
+      if (b.right > a.left + NAV_TOLERANCE || bx >= ax - 1) continue;
+      primary = Math.max(0, a.left - b.right);
+    }
+    const crossGap = vertical
+      ? Math.max(0, a.left - b.right, b.left - a.right)
+      : Math.max(0, a.top - b.bottom, b.top - a.bottom);
+    const crossCenter = vertical ? Math.abs(bx - ax) : Math.abs(by - ay);
+    const score = primary + crossGap * 3 + crossCenter * 0.15;
+    if (score < bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+const rectOf = (n: HTMLElement): Rect => (n instanceof HTMLButtonElement || n.tagName === 'SUMMARY' ? n : n.closest('label') ?? n).getBoundingClientRect();
+
 /**
- * D-pad or left stick moves between the menu's controls and changes their
- * value, or from one button to the next; Cross presses, Circle goes back.
- * Call once per frame while the menu is open.
+ * D-pad or left stick moves to the nearest control in that direction on screen
+ * (or changes a focused list or slider with left/right); L1/R1 switch page tabs,
+ * Cross presses, Circle goes back. Call once per frame while the menu is open.
  */
 export function padNavigator(menu: HTMLElement) {
-  let held: boolean[] = [true, true, true, true, true, true];
+  let held: boolean[] = [true, true, true, true, true, true, true, true];
   return (pad: ReturnType<typeof connectedPad>) => {
     const b = pad?.buttons ?? [];
     const x = pad?.axes[0] ?? 0;
     const y = pad?.axes[1] ?? 0;
     const down = [
       (b[12] ?? 0) > 0.5 || y < -0.6, (b[13] ?? 0) > 0.5 || y > 0.6,
-      (b[14] ?? 0) > 0.5 || x < -0.6, (b[15] ?? 0) > 0.5 || x > 0.6, (b[0] ?? 0) > 0.5, (b[1] ?? 0) > 0.5,
+      (b[14] ?? 0) > 0.5 || x < -0.6, (b[15] ?? 0) > 0.5 || x > 0.6,
+      (b[0] ?? 0) > 0.5, (b[1] ?? 0) > 0.5,
+      (b[4] ?? 0) > 0.5, (b[5] ?? 0) > 0.5,
     ];
-    const [up, dn, left, right, cross, circle] = down.map((v, i) => v && !held[i]);
+    const [up, dn, left, right, cross, circle, l1, r1] = down.map((v, i) => v && !held[i]);
     held = down;
     const items = [...menu.querySelectorAll<HTMLElement>('button, select, input, summary')]
       .filter((n) => n.checkVisibility());
     if (circle) return items.find((n) => n.dataset.back !== undefined)?.click();
+    if (l1 || r1) {
+      const tabs = [...menu.querySelectorAll<HTMLElement>('[data-pages] button')].filter((n) => n.checkVisibility());
+      if (tabs.length > 1) {
+        const i = tabs.findIndex((n) => n.getAttribute('aria-pressed') === 'true');
+        tabs[(i < 0 ? 0 : i + (r1 ? 1 : -1) + tabs.length) % tabs.length]?.click();
+        return;
+      }
+    }
     const now = items.indexOf(document.activeElement as HTMLElement);
-    if (up || dn) items[(now + (dn ? 1 : -1) + items.length) % items.length]?.focus();
     const at = items[now];
-    if (!at) return;
-    if (left || right) {
+    if (at && (left || right)) {
       const step = right ? 1 : -1;
       if (at instanceof HTMLSelectElement) {
         at.selectedIndex = Math.min(at.length - 1, Math.max(0, at.selectedIndex + step));
         at.dispatchEvent(new Event('change'));
-      } else if (at instanceof HTMLInputElement && at.type === 'range') {
+        return;
+      }
+      if (at instanceof HTMLInputElement && at.type === 'range') {
         if (step > 0) at.stepUp();
         else at.stepDown();
         at.dispatchEvent(new Event('input'));
-      } else if (at instanceof HTMLButtonElement) items[(now + step + items.length) % items.length]?.focus();
+        return;
+      }
+      if (at instanceof HTMLInputElement && at.type === 'text') return;
     }
-    if (cross) at.click();
+    const dir: Direction | null = up ? 'up' : dn ? 'down' : left ? 'left' : right ? 'right' : null;
+    if (dir) {
+      if (now < 0) (up ? items[items.length - 1] : items[0])?.focus();
+      else {
+        const next = nearestInDirection(items.map(rectOf), now, dir);
+        if (next >= 0) items[next]?.focus();
+      }
+    }
+    if (cross) at?.click();
   };
 }
 
