@@ -38,10 +38,12 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: Iowa, upgrades earned by goals on the tracks, players kept on the server (see [SERVER.md](SERVER.md)), the app icon,
+Published last: 68 new looks (`game/data/items.json`, `game/src/ride/looks.ts`; what they change is in `game/src/render/style.ts`). Before that: Iowa, upgrades earned by goals on the tracks, players kept on the server (see [SERVER.md](SERVER.md)), the app icon,
 tricks on L1 with names on screen, the Tricks page, bunny hops, and bikes further apart in weight and speed.
 
-Next: the deeper garage, [GARAGE.md](GARAGE.md).
+Next: the rest of the deeper garage, [GARAGE.md](GARAGE.md): upgrade paths with choices, and upgrades seen on the bike. Its numbers for power and weight
+are from before the bikes were spread and must be worked out again. Its new looks are built, with two changes: the text between players kept its
+form (all 24 kinds fit in 80 characters), and every level brings a look.
 
 **Next, in this order:**
 

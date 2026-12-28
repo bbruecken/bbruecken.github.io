@@ -5,7 +5,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
-- [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and many more parts and looks you can see on the bike. The design is in [GARAGE.md](GARAGE.md); it is built after the track upgrades.
+- [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and upgrades you can see on the bike. The design is in [GARAGE.md](GARAGE.md). Its new looks are done.
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next
@@ -36,6 +36,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
+- [ ] New looks: are the exhaust flames too much or too little, and is it still smooth with several riders dressed up?
 - [ ] Are the easy and fast times on each track right, for children and for the quickest riders?
 - [ ] Iowa: does the corn slow you enough, do the jumps feel right, and does it hold 60 frames a second?
 - [ ] Do the heavy bikes feel heavy, without feeling slow to ride?
@@ -45,6 +46,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] 68 new looks, 124 in all: fenders, exhausts, frames, forks, helmets, goggles, boots, fire from the exhaust and more. A look at every level, and special ones for doing all of a track or a bike
+- [x] One page that lists every look and how to get it (Customize, All looks)
 - [x] Players kept on the server: pick your name on any computer; one player or everyone can be reset from the server. Everyone starts fresh
 - [x] Upgrades tied to tracks: each track has an easy time, a trick and a fast time for each bike, and each earns a stage of its upgrade. Nobody lost anything
 - [x] Iowa, a new map: corn and soybeans, a farm with machines and animals, a pond to jump
