@@ -25,7 +25,9 @@ const hand = (m: BikeModel, side: number) => new Vector3().setFromMatrixPosition
 test('whatever shapes are chosen, a bike stays one mesh of a sane size with sound vertices', () => {
   for (const id of ['bike-gas-450', 'bike-electric-mx'])
     for (const style of [{ bars: 'low', tread: 'paddle' }, { bars: 'high', guards: 'full' }, { bars: 'wide', guards: 'none', tread: 'blocks' }, { bars: 'fat' },
-      { fender: 'sharp', pipeShape: 'dual', helmet: 'aero', seatShape: 'step', tread: 'blocks' }, { fender: 'retro', pipeShape: 'cone', helmet: 'retro' }, { fender: 'stubby', pipeShape: 'shorty' }] as const)
+      { fender: 'sharp', pipeShape: 'dual', helmet: 'aero', seatShape: 'step', tread: 'blocks' }, { fender: 'retro', pipeShape: 'cone', helmet: 'retro' }, { fender: 'stubby', pipeShape: 'shorty' },
+      { tread: 'spikes', rotors: 'wave', reservoir: true, spokeSet: 'rally', damper: true, pipeShape: 'torque', pipeCap: true, pack: 'long' },
+      { rotors: 'big', spokeSet: 'race', pipeShape: 'screamer', pack: 'sprint' }] as const)
       for (const fine of [true, false]) {
         const m = bike(style, id);
         m.setDetail(fine);
