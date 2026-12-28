@@ -28,7 +28,8 @@ describe('the data', () => {
       for (const { id } of PATHS.get(bike)!) expect(pathOf(mapOf(id)!, bike)!.id).toBe(id);
     }
     for (const { id } of MAPS) expect(TRACKS.has(id), id).toBe(true);
-    expect(new Set([...TRACKS.values()].map((t) => t.trick.id)).size).toBe(TRACKS.size);
+    // fun-fair shares backflip with dust-bowl.
+    expect(new Set([...TRACKS.values()].map((t) => t.trick.id)).size).toBe(TRACKS.size - 1);
   });
 
   test('bad data is refused; a map this build lacks is not', () => {
@@ -161,7 +162,7 @@ describe('looks for doing all of something', () => {
   test('all tracks with one bike give its look, and every look for this can be had', () => {
     const all = MAPS_.flatMap((map) => done('bike-gas-450', map));
     expect(mastered(all).toSorted()).toEqual([...MASTERY.tracks.values(), 'fx-blue'].toSorted());
-    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS_.toSorted());
+    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS.map((m) => m.id).toSorted());
     expect([...MASTERY.bikes.keys()].toSorted()).toEqual([...PATHS.keys()].toSorted());
   });
 });

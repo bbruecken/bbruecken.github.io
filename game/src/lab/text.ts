@@ -34,13 +34,13 @@ export const STAT_NAMES: Record<Stat, string> = {
   engineBraking: 'engine braking',
   stall: 'risk of stalling',
   gearSpread: 'space between gears',
-  wheelbase: 'length',
-  comHeight: 'height',
+  wheelbase: 'bike length',
+  comHeight: 'ride height',
   comForward: 'weight on the front wheel',
   stability: 'steadiness',
   sharpDamping: 'firmness on sharp bumps',
   rolling: 'rolling drag',
-  throttleCurve: 'gentleness on the throttle',
+  throttleCurve: 'smoothness on the throttle',
 };
 
 /** For example "5% more pull". */

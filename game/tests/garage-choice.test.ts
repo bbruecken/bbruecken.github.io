@@ -34,6 +34,10 @@ test('Career rides what is earned, the open garage any stage; settings are free 
   const mine = ['bike-gas-125/tires/1', 'bike-gas-125/tires/2', 'bike-gas-450/engine/1'];
   expect(rideOf(career('career', 'bike-gas-125', parts, mine))).toEqual({ bike: 'bike-gas-125', parts: { tires: 2, gearing: 'tall' } });
   expect(rideOf(career('career', 'bike-gas-450', {}, [...mine, 'bike-gas-450'])).parts).toEqual({ engine: 1 });
+  // Stage-gated setting choices wait for their stage in Career, and work at once in the Open garage.
+  expect(rideOf(career('career', 'bike-gas-125', { tread: 'loam' }, ['bike-gas-125/tires/1'])).parts).toEqual({ tires: 1 });
+  expect(rideOf(career('career', 'bike-gas-125', { tread: 'loam' }, mine)).parts).toEqual({ tires: 2, tread: 'loam' });
+  expect(rideOf(career('open', 'bike-gas-125', { tread: 'loam' })).parts).toEqual({ tread: 'loam' });
 });
 
 test('bikes come one after another', () => {

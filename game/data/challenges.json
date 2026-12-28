@@ -75,5 +75,60 @@
    "bike-gas-450": [175, 90],
    "bike-electric-pro": [175, 90]
   }
+ },
+ "palm-island": {
+  "paths": ["flywheel", "powermap"],
+  "trick": { "id": "no-hander", "least": 0.5 },
+  "times": {
+   "bike-gas-125": [200, 110],
+   "bike-electric-mx": [200, 110],
+   "bike-gas-250": [200, 110],
+   "bike-gas-450": [200, 110],
+   "bike-electric-pro": [200, 110]
+  }
+ },
+ "copper-pit": {
+  "paths": ["wheels"],
+  "trick": { "id": "air-time", "least": 2 },
+  "times": {
+   "bike-gas-125": [200, 110],
+   "bike-electric-mx": [200, 110],
+   "bike-gas-250": [200, 110],
+   "bike-gas-450": [200, 110],
+   "bike-electric-pro": [200, 110]
+  }
+ },
+ "ember-peak": {
+  "paths": ["steering"],
+  "trick": { "id": "corner", "least": 1.5 },
+  "times": {
+   "bike-gas-125": [200, 110],
+   "bike-electric-mx": [200, 110],
+   "bike-gas-250": [200, 110],
+   "bike-gas-450": [200, 110],
+   "bike-electric-pro": [200, 110]
+  }
+ },
+ "lost-temple": {
+  "paths": ["airbox", "cooling"],
+  "trick": { "id": "bunny-hop", "least": 1 },
+  "times": {
+   "bike-gas-125": [200, 110],
+   "bike-electric-mx": [200, 110],
+   "bike-gas-250": [200, 110],
+   "bike-gas-450": [200, 110],
+   "bike-electric-pro": [200, 110]
+  }
+ },
+ "fun-fair": {
+  "paths": ["gearing-kit"],
+  "trick": { "id": "backflip", "least": 1 },
+  "times": {
+   "bike-gas-125": [200, 110],
+   "bike-electric-mx": [200, 110],
+   "bike-gas-250": [200, 110],
+   "bike-gas-450": [200, 110],
+   "bike-electric-pro": [200, 110]
+  }
  }
 }
