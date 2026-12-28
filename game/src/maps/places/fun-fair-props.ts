@@ -191,7 +191,7 @@ export function dressFunFair(track: BuiltTrack, refs: DressRefs): Prop[] {
     do {
       off += 0.5;
       p = track.beside(s, side * off);
-    } while (off < 24 && track.clearOf(p.x, p.z) < 2.8);
+    } while (off < 24 && track.clearOf(p.x, p.z) < 4.3);
     if (off < 24 && Math.abs(p.x) < 256 && Math.abs(p.z) < 256 && !refs.inWater(p.x, p.z)) {
       put('lamp', p.x, p.z, p.heading + (side > 0 ? Math.PI : 0));
     }

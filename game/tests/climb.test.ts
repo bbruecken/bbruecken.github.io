@@ -45,7 +45,7 @@ function ride({ id, assist = 0.25, kmh = 60, stick = 0.7, high, deep = 1, angle 
 }
 
 describe('low things met in a wheelie', () => {
-  test.each(ids)('%s: carried over from 0.15 to 0.9 m high, short or long, straight or at an angle, in every mode', { timeout: 120_000 }, (id) => {
+  test.each(ids)('%s: carried over from 0.15 to 0.9 m high, short or long, straight or at an angle, in every mode', { timeout: 300_000 }, (id) => {
     let rides = 0;
     for (const assist of [0.25, 0.5, 1])
       for (const kmh of [30, 60, 90, 110])

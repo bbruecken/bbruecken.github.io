@@ -123,7 +123,7 @@ function placeMineSite(ctx: DressContext, out: Prop[]): void {
   // Colossal 25 m Bucket-Wheel Excavator standing in the heart of the pit floor (seen from the whole lap).
   made('bwe', 10, -24, -0.45);
   // Giant hydraulic digger beside Straight 8 -> 9 with its boom arching 6..11 m high over the lane.
-  const dig = track.beside(diggerAt, -12.8);
+  const dig = track.beside(diggerAt, -14.4);
   made('digger', dig.x, dig.z, dig.heading + E);
 
   // Turning mining shovels on lower pit benches (patches (0,-1) and (-1,-1)).

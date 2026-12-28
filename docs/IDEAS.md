@@ -5,12 +5,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
-- [ ] **Five new maps, bigger and more different from each other**: a tropical island, a volcano, a jungle, an open-pit mine and a fun park. Each earns an upgrade path of its own.
-- [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and upgrades you can see on the bike. The design is in [GARAGE.md](GARAGE.md). Its new looks are done.
 - [ ] **Move to the home server**, and go on working from there.
-
-- [ ] **Lava burns you** on Ember Peak: ride or fall into it and you go up in flames.
-- [ ] **The volcano jump**, at the end of the Ember Peak lap: a huge jump over a small volcano that erupts on a rhythm. Clear it and the jump pays 3x rep; get the timing wrong and it explodes and burns you. There is a way round.
 
 ## Next
 
@@ -40,6 +35,9 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
+- [ ] The five new maps: which jumps feel wrong, are the laps too long or too short, and do they hold 60 frames a second? The jungle has the most to draw.
+- [ ] The volcano jump: is it big enough, is the time between eruptions right, and is the smoke warning clear?
+- [ ] The deeper garage: can you feel the choices, and is it easy to find your way with the controller?
 - [ ] New looks: are the exhaust flames too much or too little, and is it still smooth with several riders dressed up?
 - [ ] Are the easy and fast times on each track right, for children and for the quickest riders?
 - [ ] Iowa: does the corn slow you enough, do the jumps feel right, and does it hold 60 frames a second?
@@ -50,6 +48,10 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Five new maps of about 2 km each: Palm Island, Ember Peak (a volcano), Lost Temple (a jungle), Copper Pit (an open mine) and Fun Fair. Each earns an upgrade of its own
+- [x] Lava burns you: ride or fall into it on Ember Peak and you go up in flames; others see it too
+- [x] The volcano jump, at the end of the Ember Peak lap: up a second volcano, 28 m high, and over its crater. It erupts every 8 seconds, the same for everyone in a game. Clear it and all that is at stake pays 3 times; too slow or badly timed and you burn. There is a way round
+- [x] A deeper garage: twelve upgrades for each bike instead of seven, with choices inside them, and upgrades you can see on the bike
 - [x] 68 new looks, 124 in all: fenders, exhausts, frames, forks, helmets, goggles, boots, fire from the exhaust and more. A look at every level, and special ones for doing all of a track or a bike
 - [x] One page that lists every look and how to get it (Customize, All looks)
 - [x] Players kept on the server: pick your name on any computer; one player or everyone can be reset from the server. Everyone starts fresh

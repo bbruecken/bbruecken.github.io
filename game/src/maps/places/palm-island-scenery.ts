@@ -211,7 +211,7 @@ export function dressIsland(
 
   // Beach huts on stilts in the South-West village (2 patches: [-2,-2], [-1,-2]).
   const huts: readonly (readonly [number, number, number])[] = [
-    [-176, -152, -1.35], [-152, -162, -0.45], [-126, -160, -0.2],
+    [-176, -152, -1.35], [-151.7, -160.9, -0.45], [-126, -160, -0.2],
     [-198, -214, 0.35], [-174, -222, 0.25], [-104, -228, 0.2],
   ];
   for (const [x, z, h] of huts) if (isClear(x, z, 6.5)) put('beach_hut', x, z, h, BEACH_HUT_PARTS);

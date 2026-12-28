@@ -197,7 +197,7 @@ export function populateJungle(cfg: PlaceConfig): void {
     const s = colFrom + i * 8.2;
     const p = line.at(s);
     const side = i % 2 ? 1 : -1;
-    const off = side * (route.halfWidth(s) + 4.4);
+    const off = side * (route.halfWidth(s) + 6.6);
     const px = p.x + off * Math.cos(p.heading);
     const pz = p.z - off * Math.sin(p.heading);
     safeMade('column', px, pz, p.heading + Math.PI / 2 + (i % 3 - 1) * 0.18, { variant: 1, parts: COLUMN_FALLEN_PARTS, minClear: 2.0 });
@@ -209,7 +209,7 @@ export function populateJungle(cfg: PlaceConfig): void {
 
   // Curious jungle monkeys sitting on mossy ruins around Temple Square (patch (0, 1)).
   for (const [x, z, h] of [
-    [118, 194, -1.6], [82, 178, 0.2], [42, 168, 0.5], [68, 136, 2.9], [106, 138, -2.5], [22, 146, 0.9],
+    [118, 194, -1.6], [82.1, 177.4, 0.2], [42, 168, 0.5], [68, 136, 2.9], [106, 138, -2.5], [22, 146, 0.9],
   ] as const) safeMade('monkey', x, z, h, { parts: MONKEY_PARTS });
 
   // ---- Wildlife: Soaring parrots (2 patches) & fluttering butterflies (2 patches) ----

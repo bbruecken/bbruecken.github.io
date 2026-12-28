@@ -45,7 +45,7 @@ export const SPLASH_WATER: Water = { kind: 'lagoon', level: 1.85, x0: 87, x1: 12
 export const FLUME_WATER: Water = { kind: 'lagoon', level: 12.2, x0: 126, x1: 154, z0: 54, z1: 82 };
 
 /** Giant off-track freestyle half-pipe between Main Street and the Spiral Hill. */
-export const HALF_PIPE = { x: -120, z: -20, halfLength: 27, flatHalf: 5, wall: 7.5, outer: 8, height: 3.1 } as const;
+export const HALF_PIPE = { x: -120, z: -20, halfLength: 27, flatHalf: 5, wall: 7.5, outer: 8, height: 3.6 } as const;
 /** Centerpiece Spiral Hill crowned by the 36 m glowing Rocket landmark. */
 export const SPIRAL_HILL = { x: -28, z: 72, top: 13, radius: 68, height: 18 } as const;
 

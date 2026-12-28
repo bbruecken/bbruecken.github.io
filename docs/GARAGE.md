@@ -1,8 +1,7 @@
 # A deeper garage: design
 
-Designed by Gemini, checked by the lead. A proposal: not built yet, and the owner may still change it.
-Bike weights and top speeds in it are from before the bikes were set further apart; the budget has to be worked out again.
-Names of finishes must not be real brands.
+Built, with changes: the numbers that count are in `game/data/upgrades.json`, and what follows is the design it began from.
+Bike weights and top speeds in it are from before the bikes were set further apart. Names of finishes must not be real brands.
 
 ## 1. What Exists Now — and Where It Is Thin
 

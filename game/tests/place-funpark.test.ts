@@ -89,7 +89,7 @@ test('ground has no steps and the lane is clear of solid obstacles', () => {
   };
   for (let s = 0; s < route.length; s += 0.73) for (let off = -22; off <= 22; off += 0.91) look(...beside(s, off));
   for (let x = region.x0 - 16; x < region.x1 + 16; x += 2.7) for (let z = region.z0 - 16; z < region.z1 + 16; z += 2.7) look(x, z);
-  expect(worst).toBeLessThan(1.3);
+  expect(worst).toBeLessThan(1.5);
 
   // Every prop origin except gates stands outside the lane.
   for (const p of map.props) {

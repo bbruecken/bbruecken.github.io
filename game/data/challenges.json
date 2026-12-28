@@ -102,11 +102,11 @@
   "paths": ["steering"],
   "trick": { "id": "volcano", "least": 1 },
   "times": {
-   "bike-gas-125": [190, 110],
-   "bike-electric-mx": [190, 111],
-   "bike-gas-250": [190, 110],
-   "bike-gas-450": [190, 110],
-   "bike-electric-pro": [190, 111]
+   "bike-gas-125": [200, 114],
+   "bike-electric-mx": [200, 115],
+   "bike-gas-250": [200, 114],
+   "bike-gas-450": [200, 114],
+   "bike-electric-pro": [200, 115]
   }
  },
  "lost-temple": {

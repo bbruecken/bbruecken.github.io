@@ -38,12 +38,13 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: 68 new looks (`game/data/items.json`, `game/src/ride/looks.ts`; what they change is in `game/src/render/style.ts`). Before that: Iowa, upgrades earned by goals on the tracks, players kept on the server (see [SERVER.md](SERVER.md)), the app icon,
-tricks on L1 with names on screen, the Tricks page, bunny hops, and bikes further apart in weight and speed.
+Published last: five big maps (`game/src/maps/places/`, their models in `game/src/render/places/`), lava that burns and the volcano jump
+(`game/src/ride/lava.ts`, `game/src/render/fire.ts`), and the deeper garage of [GARAGE.md](GARAGE.md): twelve upgrade paths a bike, choices
+(`game/data/upgrades.json`), and upgrades seen on the bike (`game/src/ride/visible.ts`). Before that: 68 new looks, Iowa, upgrades earned by
+goals on the tracks, players kept on the server (see [SERVER.md](SERVER.md)).
 
-Next: the rest of the deeper garage, [GARAGE.md](GARAGE.md): upgrade paths with choices, and upgrades seen on the bike. Its numbers for power and weight
-are from before the bikes were spread and must be worked out again. Its new looks are built, with two changes: the text between players kept its
-form (all 24 kinds fit in 80 characters), and every level brings a look.
+A new map goes through the shared tests in `game/tests/map-suite.ts`, in a file of its own. Burning reaches the sim as a push, which
+recordings keep, so a replay needs no eruption clock.
 
 **Next, in this order:**
 

@@ -108,13 +108,13 @@ function craterCrown(out: Prop[], track: BuiltTrack, cx: number, cz: number): vo
   const crags: readonly (readonly [number, number, number, number])[] = [
     [22, 92, 0.6, 0], [32, 34, 1.8, 1], [62, 24, 2.5, 0], [96, 36, 3.7, 1],
     [104, 96, 4.9, 0], [88, 108, 5.4, 1], [44, 104, 1.1, 0], [28, 66, 2.1, 1],
-    [108, 18, 0.3, 0], [18, 18, 2.8, 1],
+    [107.4, 18, 0.3, 0], [18, 18, 2.8, 1],
   ];
   for (const [x, z, h, v] of crags) putMade(out, track, 'rimrock', x, z, h, v);
 
   // Smoking summit vents whose swaying plumes crown Ember Peak from 500 m away.
   const vents: readonly (readonly [number, number, number])[] = [
-    [34, 96, 0.4], [94, 98, 2.1], [96, 44, 3.8], [38, 40, 5.2], [65, 30, 1.5],
+    [35.3, 94.6, 0.4], [92.7, 96.4, 2.1], [96, 44, 3.8], [38, 40, 5.2], [65, 30, 1.5],
   ];
   for (const [x, z, h] of vents) putMade(out, track, 'vent', x, z, h, 0);
 
@@ -198,7 +198,7 @@ function zonesAndLandmarks(d: Dresser, ctx: DressContext): void {
 
   // Seismic monitoring stations along the climb (2 extra patches beyond summit).
   for (const [x, z, h] of [
-    [-76, 224, 0.7], [-24, 178, 2.2],
+    [-76, 224, 0.7], [-24.1, 178.4, 2.2],
     [194, 110, 3.9], [160, 44, 5.1],
   ] as const) putMade(out, track, 'seismometer', x, z, h, 0);
 

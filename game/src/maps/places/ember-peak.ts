@@ -345,7 +345,7 @@ export function emberPeak(): BuiltMap {
       ],
       props: d.props,
       laps: 2,
-      parTime: 142,
+      parTime: 148,
       grid: [3, 8].flatMap((back) => [6, 3.6, 1.2, -1.2, -3.6, -6].map((off) => track.beside(-back, off))),
     }),
   };

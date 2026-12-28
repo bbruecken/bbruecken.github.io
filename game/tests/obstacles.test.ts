@@ -216,7 +216,12 @@ test.each(MAPS.map((m) => m.id))('%s: respawns, grid, lane and run-off are clear
   // Markers stand right at the edge of the lane.
   const isLight = (s: Solid) => !(s.kind in KINDS);
   const isSoft = (s: Solid) => ['bale', 'tyres', 'sign'].includes(s.kind);
-  const isFence = (s: Solid) => s.kind === 'fence' || s.kind === 'barrier';
+  // Built over the track on purpose, or to ride on: tunnel, arch, lights, boardwalk and causeway stand as near as a fence may.
+  const over = map.props.filter((p) => ['rib', 'arch', 'stringlights'].includes(p.make ?? '')).flatMap((p) => (p.parts ?? []).map((q) => ({
+    x: p.x + q.x * Math.cos(p.heading) + q.z * Math.sin(p.heading), z: p.z - q.x * Math.sin(p.heading) + q.z * Math.cos(p.heading),
+  })));
+  const spans = new Set(all.filter((s) => s.kind === 'plank' || over.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.05)));
+  const isFence = (s: Solid) => s.kind === 'fence' || s.kind === 'barrier' || spans.has(s);
   for (let s = 0; s < route.length; s += 2)
     for (const side of [-1, 1]) {
       const p = route.at(s);
