@@ -1,4 +1,4 @@
-/** The garage: rewards to pick, Career or Open garage, the bikes, their upgrades and settings, and the looks. */
+/** The garage: three pages (Bikes, Upgrades, Tracks), rewards to pick, and Career or Open garage. */
 import type { Item } from '../contracts/items.ts';
 import type { Fitted, Upgrade } from '../contracts/upgrades.ts';
 import { BIKES_IN_ORDER, fittedNow, levelOfBike, lookSlot, rideOf, usable } from '../garage/choice.ts';
@@ -9,11 +9,19 @@ import type { GarageChoice, GarageMode, LookSlot } from '../progression/career.t
 import type { CareerStore } from '../progression/career-store.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../progression/levels.ts';
 import { nextReward, rewardsWaiting, type Reward } from '../progression/profile.ts';
-import { complete, fittedOn, nextStages } from '../progression/upgrades.ts';
+import { fittedOn, nextStages } from '../progression/upgrades.ts';
+import { tracksPage, upgradesPage } from './garage-upgrades.ts';
 import { colorsOf } from './looks.ts';
-import { bikeName, gauges, gaugesNow, pathRows, settingRows, totals, upgradeCard, upgradesOf, upgradesOn } from './upgrades-view.ts';
+import { bikeName, gauges, gaugesNow, upgradeCard, upgradesOf, upgradesOn } from './upgrades-view.ts';
 import './garage.css';
 
+export type GaragePage = 'bikes' | 'upgrades' | 'tracks';
+
+const PAGES: readonly (readonly [GaragePage, string])[] = [
+  ['bikes', 'Bikes'],
+  ['upgrades', 'Upgrades'],
+  ['tracks', 'Tracks'],
+];
 const MODES: readonly (readonly [GarageMode, string, string])[] = [
   ['career', 'Career', 'Start on the 125, build it up, and earn the next bike.'],
   ['open', 'Open garage', 'Every bike with any upgrades. You still earn rep and rewards for Career, but track challenges do not count.'],
@@ -63,12 +71,15 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
 
   // ---- The garage itself ----
   const line = levelLine();
+  const pages = el('div', { class: 'tabs pages', role: 'group', 'aria-label': 'Garage page', 'data-pages': '' });
   const body = el('div', { class: 'garage-body' });
   const back = el('button', { type: 'button', 'data-back': '', 'data-test': 'garage-back', click: () => close() }, 'Back');
   const node = el('div', { class: 'panel sheet garage', hidden: '', 'data-test': 'garage-view' },
-    el('div', { class: 'garage-head' }, el('h2', {}, 'Garage'), line.node, back), body);
+    el('div', { class: 'garage-head' }, el('h2', {}, 'Garage'), line.node, back), pages, body);
   /** Just taken. */
   let gained: { upgrade?: Upgrade; items: Item[] } | null = null;
+  let page: GaragePage = 'bikes';
+  let selectedPath = '';
   let drawn = '';
 
   const choose = (change: Partial<Omit<GarageChoice, 'rev'>>) => store.choose({ ...store.career.garage, ...change });
@@ -99,15 +110,15 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
 
   /** What was just taken, and what can be done with it at once. */
   function gainedLine({ upgrade, items }: NonNullable<typeof gained>): Node {
-    const open = store.career.garage.mode === 'open';
+    const openMode = store.career.garage.mode === 'open';
     const use = (item: Item) => (item.type === 'bike' ? () => ride(item.id) : () => {
       wear(lookSlot(item.id), item.id);
       customize(lookSlot(item.id));
     });
     return el('p', { class: 'gained', role: 'status' },
       el('strong', {}, [
-        ...(upgrade ? [`${upgrade.name} fitted to your ${bikeName(upgrade.bike)}${open ? ' in Career' : ''}.`] : []),
-        ...items.map((i) => `${i.name}: yours${open ? ' in Career' : ''}.`),
+        ...(upgrade ? [`${upgrade.name} fitted to your ${bikeName(upgrade.bike)}${openMode ? ' in Career' : ''}.`] : []),
+        ...items.map((i) => `${i.name}: yours${openMode ? ' in Career' : ''}.`),
       ].join(' ')),
       ...items.filter((i) => usable(store.career, i.id) && rideOf(store.career).bike !== i.id).map((i) =>
         el('button', { type: 'button', 'data-key': 'use', click: () => {
@@ -148,9 +159,16 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   const rewardTitle = ({ level, ...r }: Reward): string =>
     r.kind === 'bike' ? `Level ${level}: a new bike` : r.kind === 'look' ? `Level ${level}: a new look` : `Level ${level}: pick one for your ${bikeName(r.choices[0]!.bike)}`;
 
-  function sections(): Node[] {
-    const { career } = store, now = rideOf(career), { mode } = career.garage;
-    const ridden = gaugesNow(now), name = bikeName(now.bike), open = mode === 'open';
+  function notice(): Node[] {
+    const text = store.status === 'newer' ? 'A newer version of the game has saved here. What you earn in this one is not kept.'
+      : store.status === 'offline' ? 'Your career cannot be saved right now. It lasts until you close the page.'
+      : store.status === 'loading' ? 'Loading your career. You can ride; the rep is added.'
+      : store.replaced ? 'Your old career could not be read. It was set aside, and this is a new one.' : '';
+    return text ? [el('p', { class: 'why' }, text)] : [];
+  }
+
+  function bikesPage(): Node[] {
+    const { career } = store, now = rideOf(career), { mode } = career.garage, ridden = gaugesNow(now);
     const bikes = BIKES_IN_ORDER.map((id) => {
       const mine = usable(career, id), fitted = mine ? fittedNow(career, id) : {};
       const card = option(`bike-${id}`, bikeName(id), id === now.bike, () => ride(id),
@@ -164,50 +182,67 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
       return card;
     });
     return [
-      ...notice(),
+      ...rewardBlock(),
       el('div', { class: 'options modes', role: 'group', 'aria-label': 'Career or Open garage' },
         ...MODES.map(([id, name, text]) => option(`mode-${id}`, name, id === mode, () => choose({ mode: id }), el('span', {}, text)))),
-      ...rewardBlock(),
       el('div', { class: 'row' }, el('button', { type: 'button', 'data-key': 'customize', 'data-test': 'garage-customize', click: () => customize() }, 'Customize'),
         el('small', {}, 'Paint, helmet, exhaust, wheels, your number and more. Looks only.')),
       el('h3', {}, 'Bikes'),
       el('small', {}, 'The dark line in each bar is the bike you ride now.'),
       el('div', { class: 'options bikes' }, ...bikes),
-      el('div', { class: 'row' }, el('h3', {}, `Upgrades of the ${name}`), ...(open ? [
-        el('button', { type: 'button', 'data-key': 'all', click: () => fitAll(complete(now.bike)) }, 'Fit everything'),
-        el('button', { type: 'button', 'data-key': 'none', click: () => fitAll({}) }, 'Back to stock')] : [])),
-      el('small', {}, `${open ? 'Press one to go to its next stage.' : 'Every track has three challenges, and each brings the next stage. Every bike has its own to do. New parts go on when you next start from the line.'} Laps with anything changed have a best time and a ghost of their own.`),
-      totals(career, now.bike, now.parts),
-      pathRows(now.bike, now.parts, open ? fit : null, career.owned),
-      el('h3', {}, `Settings of the ${name}`),
-      el('small', {}, 'Free, and a matter of taste.'),
-      ...settingRows(now.bike, now.parts, option, fit),
     ];
   }
 
-  function notice(): Node[] {
-    const text = store.status === 'newer' ? 'A newer version of the game has saved here. What you earn in this one is not kept.'
-      : store.status === 'offline' ? 'Your career cannot be saved right now. It lasts until you close the page.'
-      : store.status === 'loading' ? 'Loading your career. You can ride; the rep is added.'
-      : store.replaced ? 'Your old career could not be read. It was set aside, and this is a new one.' : '';
-    return text ? [el('p', { class: 'why' }, text)] : [];
+  const drawnKey = () => {
+    const { career, profile, status } = store;
+    return JSON.stringify([page, career.garage, career.owned, career.claimedLevel, levelForRep(profile.rep), status, gained]);
+  };
+
+  function switchPage(next: GaragePage, focusKey = `page-${next}`): void {
+    page = next;
+    drawn = drawnKey();
+    node.scrollTop = 0;
+    draw(focusKey);
+  }
+
+  function sections(): Node[] {
+    const { career } = store, now = rideOf(career), openMode = career.garage.mode === 'open';
+    const content = page === 'bikes'
+      ? bikesPage()
+      : page === 'upgrades'
+        ? upgradesPage({
+          career, bike: now.bike, parts: now.parts, open: openMode, selected: selectedPath,
+          select: (id) => { selectedPath = id; }, fit, fitAll,
+        })
+        : tracksPage({
+          career, bike: now.bike, open: openMode,
+          openPath: (pathId) => {
+            selectedPath = pathId;
+            switchPage('upgrades', `path-${pathId}`);
+          },
+        });
+    return [...notice(), ...content];
   }
 
   /** Draws it anew, keeping the place; `to` is where to go instead, if it is there. */
   function draw(to = ''): void {
     const focus = document.activeElement as HTMLElement | null;
-    const key = to || (body.contains(focus) ? focus!.dataset.key : undefined);
+    const key = to || (node.contains(focus) ? focus?.dataset.key : undefined);
     const top = node.scrollTop;
+    pages.replaceChildren(...PAGES.map(([id, label]) => el('button', {
+      type: 'button', 'data-key': `page-${id}`, 'data-test': `garage-page-${id}`, 'aria-pressed': String(id === page),
+      click: () => { if (page !== id) switchPage(id); },
+    }, label)));
     body.replaceChildren(...sections());
     node.scrollTop = top;
     if (key === undefined) return;
-    const found = [...body.querySelectorAll<HTMLElement>('[data-key]')];
-    (found.find((n) => n.dataset.key === key) ?? (to === 'use' ? found.find((n) => n.dataset.key!.startsWith('pick-')) : undefined) ?? back).focus({ preventScroll: to === '' });
+    const found = [...node.querySelectorAll<HTMLElement>('[data-key]')];
+    (found.find((n) => n.dataset.key === key) ?? (to === 'use' ? found.find((n) => n.dataset.key?.startsWith('pick-')) : undefined) ?? back).focus({ preventScroll: to === '' });
   }
 
   /** Call when anything about the career has changed and the menu can be seen. */
   function update(): void {
-    const { career, profile, status } = store;
+    const { career, profile } = store;
     const now = rideOf(career), fitted = upgradesOn(now.parts), left = store.claimable ? rewardsWaiting(profile) : 0;
     stripLevel.update(profile.rep);
     line.update(profile.rep);
@@ -216,7 +251,7 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
     setText(riding, `${bikeName(now.bike)}${fitted ? `, ${fitted} upgrade${fitted === 1 ? '' : 's'}` : ''} · ${career.garage.mode === 'open' ? 'Open garage' : 'Career'}`);
     about.hidden = !career.garage.veteran || career.garage.mode === 'open' || career.claimedLevel > 1;
     if (node.hidden) return;
-    const key = JSON.stringify([career.garage, career.owned, career.claimedLevel, levelForRep(profile.rep), status, gained]);
+    const key = drawnKey();
     if (key === drawn) return;
     drawn = key;
     draw();
@@ -225,11 +260,13 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
   function open(rewards = false): void {
     opened();
     node.hidden = false;
+    const hasReward = store.claimable && rewardsWaiting(store.profile) > 0;
+    if (rewards || hasReward) page = 'bikes';
     drawn = '';
     update();
     node.scrollTop = 0;
-    const find = (what: string) => body.querySelector<HTMLElement>(what);
-    ((rewards && find('[data-key^="pick-"]')) || find('[aria-pressed="true"]') || back).focus();
+    const find = (what: string) => node.querySelector<HTMLElement>(what);
+    (((rewards || hasReward) && find('[data-key^="pick-"]')) || body.querySelector<HTMLElement>('[aria-pressed="true"]') || pages.querySelector<HTMLElement>('[aria-pressed="true"]') || back).focus();
   }
   function close(): void {
     if (node.hidden) return;
@@ -243,7 +280,7 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
     node.hidden = false;
     drawn = '';
     update();
-    (body.querySelector<HTMLElement>('[data-key="customize"]') ?? back).focus();
+    (body.querySelector<HTMLElement>('[data-key="customize"]') ?? pages.querySelector<HTMLElement>('[aria-pressed="true"]') ?? back).focus();
   }
   update();
   return { strip, node, update, close, show, get open() { return !node.hidden; } };

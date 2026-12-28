@@ -8,15 +8,17 @@ button.waiting { background: #1a7340; border-color: #1a7340; color: #fff; }
 
 .garage-head { display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; }
 .garage-head .level-line { flex: 1; justify-content: start; }
+.garage .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.garage .pages button { font-weight: 700; }
 .garage-body { display: flex; flex-direction: column; gap: 8px; }
 .garage h3 { margin: 8px 0 0; font-size: 1.05rem; }
 .garage h4 { margin: 0 0 4px; font-size: 0.9rem; }
 .garage-body > small { margin-top: -6px; }
 .garage-body > .row h3 { margin: 0; }
-.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
-.options.modes { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 0; }
-.options.bikes { grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); }
-.options.looks { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+.options.modes { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); margin: 0; }
+.options.bikes { grid-template-columns: repeat(auto-fill, minmax(min(235px, 100%), 1fr)); }
+.options.looks { grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); }
 .option { display: flex; flex-direction: column; gap: 3px; padding: 8px 12px; text-align: left; font-weight: 400; }
 .option > span, .option > small { font-size: 0.85rem; }
 .option.locked { background: rgba(22, 25, 29, 0.05); border-style: dashed; cursor: default; }
@@ -24,7 +26,7 @@ button.waiting { background: #1a7340; border-color: #1a7340; color: #fff; }
 .option .verb { margin-top: auto; padding-top: 4px; font-weight: 700; color: #1a7340; }
 .rewards { border: 2px solid #1a7340; border-radius: 10px; padding: 8px 12px 12px; }
 .rewards h3 { margin: 0; }
-.rewards .options { margin-top: 6px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.rewards .options { margin-top: 6px; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
 .extra { display: flex; gap: 10px; align-items: center; margin: 8px 0 0; font-size: 0.85rem; }
 .extra .swatch { width: 60px; }
 .gained { display: flex; gap: 10px; align-items: center; margin: 0; }
