@@ -1,6 +1,6 @@
 /** What of the things beside a track is solid, and how big it is: the sizes they are drawn at. */
 import type { Ground, Solid, SolidKind, Solids } from '../contracts/bike.ts';
-import type { BuiltKind, LooseKind, MapDef, Prop, Theme } from '../contracts/map.ts';
+import type { BuiltKind, LooseKind, MapDef, Prop, SolidPart, Theme } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
 import { panesOf, SHOPS } from '../sim/panes.ts';
 import { solidsFrom } from '../sim/cells.ts';
@@ -8,45 +8,43 @@ import { furnish } from './loose.ts';
 
 export { solidsFrom };
 
-/** One solid part of a prop of natural size, `x` to its left and `z` ahead of it. */
-interface Part {
-  kind: SolidKind;
-  shape: Solid['shape'];
-  x: number;
-  z: number;
-  radius: number;
-  half: number;
-  bottom: number;
-  top: number;
-  rise?: number;
-  deck?: boolean;
-}
-
-const round = (kind: SolidKind, radius: number, top: number, x = 0, z = 0): Part =>
+const round = (kind: SolidKind, radius: number, top: number, x = 0, z = 0): SolidPart =>
   ({ kind, shape: 'round', x, z, radius, half: 0, bottom: 0, top });
 /** `wide` across the heading and `long` along it. */
-const box = (kind: SolidKind, wide: number, long: number, top: number, bottom = 0, x = 0, z = 0): Part =>
+const box = (kind: SolidKind, wide: number, long: number, top: number, bottom = 0, x = 0, z = 0): SolidPart =>
   ({ kind, shape: 'box', x, z, radius: wide / 2, half: long / 2, bottom, top });
 
 /** Thickness of a trunk at the ground, from the height of the tree. */
 const pine = (height: number) => height * 0.022 + 0.05;
 const leafy = (height: number) => height * 0.03 + 0.04;
+const palm = (height: number) => height * 0.02 + 0.06;
 
 /** Heights of the pines on a mountain. */
 export const ALPINE: readonly number[] = [11, 13.5, 9];
 /** And of the broad trees of a farm; its fifth kind is a spruce. */
 export const OAKS: readonly number[] = [9, 11, 7.5, 10];
+/** Heights of the trees in each newer place, shared with `render/trees.ts`. */
+export const PALMS: readonly number[] = [7.5, 9, 6.5, 8.5, 10];
+export const BURNT: readonly number[] = [5, 7, 4, 6, 8];
+export const JUNGLE_TREES: readonly number[] = [12, 14.5, 11, 16, 13];
+export const MINE_PINES: readonly number[] = [8, 10, 7];
+export const PARK_TREES: readonly number[] = [7, 8.5, 6.5, 9, 7.5];
 /** Trunk of a tree: radius and height. Species follow the theme, as in `render/trees.ts`. */
 export function trunk(theme: Theme, variant: number): { radius: number; height: number } {
   const n = variant % 5;
-  const of = (heights: readonly number[], thick: (h: number) => number, i = n) =>
-    ({ radius: thick(heights[i]!), height: heights[i]! * 0.6 });
+  const of = (heights: readonly number[], thick: (h: number) => number, i = n, share = 0.6) =>
+    ({ radius: thick(heights[i]!), height: heights[i]! * share });
   if (theme === 'forest') return n === 4 ? of([8], leafy, 0) : of([11, 14, 9, 12.5], pine);
   if (theme === 'alpine') return of(ALPINE, pine, n % 3);
   if (theme === 'farm') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
   if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
+  if (theme === 'island') return of(PALMS, palm, n, 0.88);
+  if (theme === 'volcano') return of(BURNT, leafy, n, 0.9);
+  if (theme === 'jungle') return of(JUNGLE_TREES, leafy);
+  if (theme === 'mine') return of(MINE_PINES, pine, n % 3);
+  if (theme === 'funpark') return of(PARK_TREES, leafy);
   return n < 2 ? of([9, 7], pine) : of([7, 8.5, 6], leafy, n - 2);
 }
 
@@ -63,7 +61,7 @@ const BUILT: Record<BuiltKind, SolidKind> = {
   bench: 'bench', planter: 'planter', skip: 'skip', streetlight: 'pole', rail: 'rail',
 };
 
-function built(prop: Prop, kind: BuiltKind): Part[] {
+function built(prop: Prop, kind: BuiltKind): SolidPart[] {
   const { wide, high, long } = prop.size ?? { wide: 1, high: 1, long: 1 };
   const lift = prop.lift ?? 0;
   if (kind === 'streetlight') return [round('pole', wide / 2, high)];
@@ -75,10 +73,12 @@ function built(prop: Prop, kind: BuiltKind): Part[] {
 }
 
 /** Nothing for the kinds that are only to look at. */
-export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
+export function partsOf(prop: Prop, theme: Theme, laneHalf: number): readonly SolidPart[] {
   const variant = prop.variant ?? 0;
   if (prop.kind in BUILT) return built(prop, prop.kind as BuiltKind);
   switch (prop.kind) {
+    case 'made':
+      return prop.parts ?? [];
     case 'tree': {
       const { radius, height } = trunk(theme, variant);
       if ((prop.scale ?? 1) < SAPLING) return [round('bush', radius, height)];
@@ -168,7 +168,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): Part[] {
 export const DOCK = { wide: 1.9, long: 9, high: 0.78 } as const;
 
 /** Light things at natural size, as `render/loose.ts` draws them. */
-export const LOOSE: Record<LooseKind, Part> = {
+export const LOOSE: Record<LooseKind, SolidPart> = {
   crate: box('crate', 0.62, 0.62, 0.56),
   pallet: box('pallet', 1, 1.2, 0.45),
   bin: round('bin', 0.28, 0.98),
@@ -184,7 +184,9 @@ export const SAPLING = 0.4;
 /** Cactuses smaller than this go over. */
 export const SMALL_CACTUS = 0.8;
 /** Elsewhere fences are crowd barriers of steel. */
-export const woodenFences = (theme: Theme) => theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine' || theme === 'farm';
+export const woodenFences = (theme: Theme) =>
+  theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine' || theme === 'farm'
+  || theme === 'island' || theme === 'jungle';
 
 /** Feet are sunk this far, so that a slope leaves no gap under them. */
 const SUNK = 0.5;

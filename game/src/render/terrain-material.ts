@@ -512,7 +512,7 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
   const uniforms: Record<string, IUniform> = {
     ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
     uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
-    uGusts: { value: map.theme === 'desert' ? 1 : 0 },
+    uGusts: { value: map.theme === 'desert' ? 1 : map.theme === 'volcano' || map.theme === 'mine' ? 0.45 : 0 },
     uStraw: { value: look.grassAmount > 0.5 ? new Color(1.75, 1.32, 1.0) : new Color(1, 1, 1) },
     uNormalTex: { value: normal }, uRuts: { value: ruts }, uRutSize: { value: new Vector2(ruts.image.width, ruts.image.height) },
     // A whole number of repeats, so a closed track joins up.

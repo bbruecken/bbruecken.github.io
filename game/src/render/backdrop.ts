@@ -6,6 +6,7 @@ import {
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { pastEdge, type GroundMaps } from './ground-maps.ts';
 import { Kit } from './kit.ts';
+import { PLACES } from './places.ts';
 import { TEAM } from './props.ts';
 import { fbm2, seeded } from './rand.ts';
 import { decorate, type Shared } from './shade.ts';
@@ -68,6 +69,8 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
   const shore = sides.reduce((a, b) => (b.mean < a.mean ? b : a));
   const seaward = new Vector3(shore.nx, 0, shore.nz);
   const seaLevel = shore.low - 2.2;
+  const seaWater = map.waters?.find((w) => w.kind === 'sea');
+  const farHeight = PLACES[map.theme]?.farHeight;
 
   const height = (x: number, z: number): number => {
     const cx = Math.min(r.x1, Math.max(r.x0, x)), cz = Math.min(r.z1, Math.max(r.z0, z));
@@ -75,6 +78,8 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     const t = Math.hypot(x - cx, z - cz);
     if (t === 0) return edge;
     if (map.beyond) return map.beyond(x, z) + (edge - map.beyond(cx, cz)) * (1 - ramp(0, 30, t));
+    if (seaWater) return edge + (seaWater.level - 6 - edge) * ramp(0, 48, t);
+    if (farHeight) return farHeight(x, z) + (edge - farHeight(cx, cz)) * (1 - ramp(0, 30, t));
     const settle = ramp(0, 70, t);
     if (look.indoors) return edge + (base - edge) * ramp(0, 3.5, t);
     const hills = (fbm2(x / 85 + 40, z / 85 + 40, 3, 21) - 0.42) * (look.hillKind === 2 ? 10 : 26) * ramp(8, 150, t);
@@ -118,28 +123,38 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   // ---- Trees out there ----
   const trees: Prop[] = [];
-  const count = { forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620, farm: 90 }[map.theme];
+  const count = {
+    forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620, farm: 90,
+    island: 0, volcano: 60, jungle: 850, mine: 80, funpark: 140,
+  }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
     const p = out[Math.floor(next() * row)]!;
     const t = (map.theme === 'training' ? 2.5 : 6) + next() ** (map.theme === 'training' ? 2.3 : 1.6) * 190;
     const x = p.x + p.nx * t + (next() - 0.5) * 6, z = p.z + p.nz * t + (next() - 0.5) * 6;
     if (x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3) continue;
-    if (fbm2(x / 40, z / 40, 2, 5) < (map.theme === 'forest' ? 0.3 : 0.47)) continue;
-    if (look.sea && height(x, z) < seaLevel + 2) continue;
+    if (fbm2(x / 40, z / 40, 2, 5) < (map.theme === 'forest' || map.theme === 'jungle' ? 0.3 : 0.47)) continue;
+    if (seaWater && height(x, z) < seaWater.level + 1) continue;
+    if (look.sea && !seaWater && height(x, z) < seaLevel + 2) continue;
     if (map.farm?.crop(x, z)) continue;
     if (look.snow && height(x, z) > 74 + 14 * next()) continue;
-    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * (look.snow ? 3 : map.farm ? 4 : 2)) + (map.theme === 'training' ? 1 : 0) });
+    const kinds = look.snow || map.theme === 'mine' ? 3 : map.farm ? 4
+      : map.theme === 'jungle' || map.theme === 'volcano' || map.theme === 'funpark' ? 5 : 2;
+    trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * kinds) + (map.theme === 'training' ? 1 : 0) });
   }
 
   if (map.farm) trees.push(...map.farm.far.filter((p) => p.kind === 'tree'));
 
   // ---- On the map: bushes well off the track, and flags at each gate ----
   const dressing: Prop[] = [];
-  const bushes = { forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90 }[map.theme];
+  const bushes = {
+    forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90,
+    island: 90, volcano: 0, jungle: 320, mine: 40, funpark: 80,
+  }[map.theme];
   for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
     const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);
     if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;
+    if (map.waters?.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && map.ground.height(x, z) < w.level + 0.2)) continue;
     dressing.push({ kind: 'bush', x, z, heading: next() * 6.28, scale: 0.5 + next() * 0.6, variant: Math.floor(next() * 5) });
   }
   for (const gate of map.props) {
@@ -153,7 +168,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
   }
 
   // ---- Sea ----
-  if (look.sea) {
+  if (look.sea && !seaWater) {
     const far = 1400;
     const plane = keep(new PlaneGeometry(far * 2, far));
     plane.rotateX(-Math.PI / 2);

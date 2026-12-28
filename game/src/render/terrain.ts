@@ -156,7 +156,7 @@ export class Terrain {
 
   constructor(ground: Ground, maps: GroundMaps, material: Material) {
     const { region, grid } = maps;
-    const size = TILE * CHUNK;
+    const size = TILE * ((region.x1 - region.x0) * (region.z1 - region.z0) > 300_000 ? 8 : CHUNK);
     for (let cz = region.z0; cz < region.z1; cz += size)
       for (let cx = region.x0; cx < region.x1; cx += size) {
         const near = new Builder(), far = new Builder();

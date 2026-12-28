@@ -26,6 +26,12 @@ const KINDS: Record<Theme, Kind> = {
   // Ice glittering in the cold air.
   alpine: { count: 380, colour: 0xffffff, alpha: 0.6, size: 0.011, wind: [1.4, 0.5], up: 6, down: 3, glow: false },
   city: { count: 160, colour: 0xe8e4d8, alpha: 0.35, size: 0.012, wind: [0.8, 0.3], up: 6, down: 3, glow: false },
+  island: { count: 220, colour: 0xfff8e2, alpha: 0.38, size: 0.012, wind: [1.1, 0.4], up: 6, down: 3, glow: false },
+  // Glowing embers drifting on hot air.
+  volcano: { count: 520, colour: 0xff7830, alpha: 0.65, size: 0.016, wind: [1.8, 0.8], up: 8, down: 3, glow: true },
+  jungle: { count: 440, colour: 0xd8f0a8, alpha: 0.5, size: 0.014, wind: [0.35, 0.2], up: 7, down: 3, glow: false },
+  mine: { count: 600, colour: 0xdca87c, alpha: 0.48, size: 0.016, wind: [3.2, 1.3], up: 4, down: 3.5, glow: false },
+  funpark: { count: 320, colour: 0xffe4a0, alpha: 0.48, size: 0.013, wind: [0.4, 0.2], up: 8, down: 3, glow: true },
 };
 const BOX = 26;
 
