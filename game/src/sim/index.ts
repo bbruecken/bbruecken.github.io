@@ -157,6 +157,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
   const mass = spec.mass + spec.riderMass;
   const wb = spec.wheelbase;
+  const stability = spec.stability;
+  const steady = Math.sqrt(stability);
   const bikeShare = spec.mass / mass;
   // Both parts are placed so that together they balance where the spec says.
   // Points below are given from that seated centre of mass.
@@ -538,7 +540,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const far = clamp((Math.abs(input.leanSide) - W.slip) / (W.full - W.slip), 0, 1);
     const curve = onRear * Math.sign(input.leanSide) * far ** 2.4 * W.curve * nimble('curve') * G * smoothstep(1.5, 9, v);
     const give = clamp(leaned * C.yield[1]!, -C.yield[2]! * G, C.yield[2]! * G);
-    const build = C.build * nimble('build') * G * DT;
+    const build = (C.build * nimble('build') * G * DT) / steady;
     turning += clamp(wanted * oneWheel + curve + give - turning, -build, build);
     // How right the body is, for the rider's hands to feel.
     bodyRight = fast * smoothstep(0.35, 0.8, Math.abs(steerInput)) * clamp(right, 0, 1);
@@ -588,7 +590,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
     const roll = Math.atan2(-a.left.y, a.up.y);
     const rollRate = -dot(spinW, a.ahead);
-    const tipRate = B.tipRate * nimble('tip');
+    const tipRate = (B.tipRate * nimble('tip')) / steady;
     const tip = clamp(B.stiffness * (lying - roll), -tipRate, tipRate);
     const quicken = B.damping * (tip - rollRate);
     const hold = whole.z * quicken + dot(against, a.ahead);
@@ -611,7 +613,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const off = slide - rolling * slipFor(rear, share(rear)) * (1 - Math.min(1, Math.abs(slideAim) / 0.1)) - slideAim;
     const pace = Math.hypot(velocity.x, velocity.z);
     const yawTo = Math.sign(speed || 1) * (turning / Math.max(1.5, pace)) - (speed > 0 ? smoothstep(1.5, 4, pace) : rolling) * (1 - nudged) * C.align * off + spot;
-    const yaw = whole.y * C.yawGain * (yawTo - spinW.y);
+    const yaw = whole.y * (C.yawGain * stability) * (yawTo - spinW.y);
     const yawMost = C.yawTorque * (struck() ? 0.3 : 1) * (1 - 0.9 * nudged);
     return add(scale(a.ahead, -clamp(hold, -strength, strength)), scale(footing, clamp(yaw, -yawMost, yawMost)));
   }
@@ -1007,7 +1009,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
 
       if (!touching) {
         const out = stepTyre(w.state, {
-          dt: DT, load: 0, restLoad: 1, dug: 0, grip: 0, surface: w.feel, radius: w.spec.radius, inertia: w.spec.inertia,
+          dt: DT, load: 0, restLoad: 1, dug: 0, grip: 0, surface: w.feel, rolling: w.spec.rolling, radius: w.spec.radius, inertia: w.spec.inertia,
           velLong: 0, velLat: 0, driveTorque: wheelTorque, brakeTorque: brake, frameOmega,
         });
         w.load = w.slip = w.slipAngle = w.gripUsed = 0;
@@ -1054,7 +1056,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const velLong = dot(axleVel, along);
       const velLat = dot(patchVel, across);
       const tyre = stepTyre(w.state, {
-        dt: DT, load, restLoad: mass * w.share * G, dug: TUNING.air.crooked.drag * slapped, grip: grip * (1 - TUNING.air.crooked.skate * slapped), surface, radius: w.spec.radius, inertia: w.spec.inertia,
+        dt: DT, load, restLoad: mass * w.share * G, dug: TUNING.air.crooked.drag * slapped, grip: grip * (1 - TUNING.air.crooked.skate * slapped), surface, rolling: w.spec.rolling, radius: w.spec.radius, inertia: w.spec.inertia,
         velLong, velLat,
         driveTorque: wheelTorque, brakeTorque: brake, frameOmega,
       });
@@ -1091,9 +1093,9 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     if (!crashed) {
       if (slammed > 0) {
         const K = TUNING.air.kick;
-        const most = mode('brace') * slammed * K.torque;
+        const most = mode('brace') * slammed * K.torque * stability;
         const fast = Math.max(0, spin.x - K.rate);
-        torque = addScaled(torque, a.left, -clamp(whole.x * K.gain * fast, 0, most));
+        torque = addScaled(torque, a.left, -clamp(whole.x * K.gain * fast * stability, 0, most));
       }
       if (airborne) {
         torque = add(torque, rotate(orientation, airTorque(input, a)));
@@ -1114,12 +1116,13 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
         const under = (rear.grounded ? rear : front).contact!;
         // The face of a kerb or a stone is not a slope to ride on.
         const slope = under.normal.y > 0.7 ? under.normal : UP;
-        footing = groundTime < 0.05 ? slope : unit(addScaled(footing, sub(slope, footing), 1 - Math.exp(-TUNING.corner.footing * DT)), UP);
+        footing = groundTime < 0.05 ? slope : unit(addScaled(footing, sub(slope, footing), 1 - Math.exp((-TUNING.corner.footing * DT) / stability)), UP);
         aimTurn(input, a, under);
         torque = add(torque, balance(a, under, spinW, torque));
         force = addScaled(force, carried[0], spec.mass);
         const { gain, torque: limit } = TUNING.pitchCalm;
-        torque = addScaled(torque, a.left, clamp(-whole.x * gain * spin.x, -mix(limit), mix(limit)));
+        const calmLimit = mix(limit) * stability;
+        torque = addScaled(torque, a.left, clamp(-whole.x * gain * spin.x * stability, -calmLimit, calmLimit));
         // Turning costs speed: a good line is quicker than a tight one.
         const heavy = Math.min(1, Math.abs(turning) / G / 1.5);
         force = addScaled(force, a.ahead, -Math.sign(along) * TUNING.corner.scrub * heavy * heavy * mass * G * smoothstep(3, 8, pace));
@@ -1218,7 +1221,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       const C = TUNING.air.crooked;
       const K = TUNING.air.kick;
       slammed = Math.max(slammed, smoothstep(K.drop[0], K.drop[1], -dot(lastFall, normal)));
-      slapped = smoothstep(C.from[0], C.from[1], Math.abs(off)) * smoothstep(C.drop[0], C.drop[1], -dot(lastFall, normal));
+      slapped = Math.min(2, (smoothstep(C.from[0], C.from[1], Math.abs(off)) * smoothstep(C.drop[0], C.drop[1], -dot(lastFall, normal))) / stability);
       events.push({
         type: 'landing', slopeError: Math.abs(off),
         slip,

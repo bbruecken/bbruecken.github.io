@@ -1,4 +1,5 @@
 import type { SuspensionSpec } from '../contracts/bike.ts';
+import { clamp } from './math.ts';
 import { TUNING } from './tuning.ts';
 
 const T = TUNING.suspension;
@@ -24,7 +25,8 @@ export function damperForce(s: SuspensionSpec, x: number, rate: number): number 
   const c = rate > 0 ? s.compression : s.rebound;
   const speed = Math.abs(rate);
   const knee = T.damperKnee;
-  const effective = speed > knee ? knee + (speed - knee) * T.damperHighSpeed : speed;
+  const high = clamp(T.damperHighSpeed * (s.sharpDamping ?? 1), 0.3, 0.95);
+  const effective = speed > knee ? knee + (speed - knee) * high : speed;
   const stop = x > s.travel ? T.stopDamping * rate : 0;
   return Math.sign(rate) * c * effective + stop;
 }

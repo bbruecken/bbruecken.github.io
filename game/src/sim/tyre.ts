@@ -36,6 +36,8 @@ export interface TyreInput {
   dug: number;
   grip: number;
   surface: SurfaceFeel;
+  /** Multiplier on rolling drag; 1 if left out. */
+  rolling?: number;
   radius: number;
   inertia: number;
   /** Velocity of the axle along the ground, and of the contact patch to the left, m/s. */
@@ -99,7 +101,7 @@ export function stepTyre(w: WheelState, i: TyreInput): TyreOutput {
   };
 
   const sinking = 1 + S.sink * clamp(heavy - 1, 0, T.slam.sink);
-  const brake = i.brakeTorque + (S.rolling * sinking + i.dug) * i.load * r;
+  const brake = i.brakeTorque + (S.rolling * (i.rolling ?? 1) * sinking + i.dug) * i.load * r;
   const patch = kLong * w.stretchLong * relax;
 
   // First suppose the brake holds the wheel; if that needs too much torque, it slips.

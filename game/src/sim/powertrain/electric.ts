@@ -51,7 +51,8 @@ export class ElectricPowertrain implements PowertrainModel {
     const chargeCut = clamp(st.charge / LOW_CHARGE);
     const available = Math.min(s.peakTorque, s.peakPower / Math.max(Math.abs(speed), 1));
     const limiter = clamp((limit - speed) / (LIMITER_BAND * limit));
-    const drive = this.throttle * available * limiter * heatCut * chargeCut;
+    const open = this.throttle ** (s.throttleCurve ?? 1);
+    const drive = open * available * limiter * heatCut * chargeCut;
 
     // Regen only ever opposes forward rotation, and is gone at standstill.
     const regenLimit = Math.min(s.regenTorque, s.peakPower / Math.max(speed, 1));

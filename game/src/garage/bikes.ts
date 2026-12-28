@@ -15,6 +15,9 @@ export function parseBikes(raw: unknown): BikeSpec[] {
     const positive = (v: unknown, what: string) => {
       if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) fail(`${what} must be a positive number`);
     };
+    const optional = (v: unknown, what: string) => {
+      if (v !== undefined) positive(v, what);
+    };
     if (typeof b.id !== 'string' || typeof b.name !== 'string') fail('missing id or name');
     if (seen.has(b.id)) fail('duplicate id');
     seen.add(b.id);
@@ -24,7 +27,9 @@ export function parseBikes(raw: unknown): BikeSpec[] {
       const { suspension, wheel } = b[end] ?? fail(`missing ${end}`);
       for (const k of ['travel', 'springRate', 'compression', 'rebound', 'bottomOutRate'] as const)
         positive(suspension?.[k], `${end} ${k}`);
+      optional(suspension?.sharpDamping, `${end} sharpDamping`);
       for (const k of ['radius', 'inertia', 'brakeTorque'] as const) positive(wheel?.[k], `${end} ${k}`);
+      optional(wheel?.rolling, `${end} rolling`);
       for (const s of SURFACES) positive(wheel.grip?.[s], `${end} grip ${s}`);
     }
     const p = b.powertrain ?? fail('missing powertrain');
@@ -49,6 +54,7 @@ export function parseBikes(raw: unknown): BikeSpec[] {
     } else if (p.kind === 'electric') {
       for (const k of ['peakTorque', 'peakPower', 'limitRpm', 'gear', 'inertia', 'regenTorque', 'batteryEnergy', 'heatRate', 'throttleResponse'] as const)
         positive(p[k], k);
+      optional(p.throttleCurve, 'throttleCurve');
     } else fail('unknown powertrain');
   }
   for (const i of ITEMS) if (i.type === 'bike' && !seen.has(i.id)) throw new Error(`bikes: no data for "${i.id}"`);
