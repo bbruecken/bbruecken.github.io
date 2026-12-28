@@ -356,7 +356,7 @@ export function connectedPad(): { id: string; buttons: number[]; axes: readonly 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export interface Rect { left: number; top: number; right: number; bottom: number }
 
-const NAV_TOLERANCE = 4;
+const NAV_TOLERANCE = 4, SIDEWAYS = 90;
 
 /** Index of the nearest rect in `dir` from `rects[from]`, or -1 if none lies that way. */
 export function nearestInDirection(rects: readonly Rect[], from: number, dir: Direction): number {
@@ -387,6 +387,8 @@ export function nearestInDirection(rects: readonly Rect[], from: number, dir: Di
     const crossGap = vertical
       ? Math.max(0, a.left - b.right, b.left - a.right)
       : Math.max(0, a.top - b.bottom, b.top - a.bottom);
+    // Sideways means beside it, not somewhere up the page.
+    if (!vertical && crossGap > SIDEWAYS) continue;
     const crossCenter = vertical ? Math.abs(bx - ax) : Math.abs(by - ay);
     const score = primary + crossGap * 3 + crossCenter * 0.15;
     if (score < bestScore) {
