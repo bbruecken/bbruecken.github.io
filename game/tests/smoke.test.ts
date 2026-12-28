@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import type { SimStep } from '../src/contracts/sim.ts';
 import { awardRep, claimReward, newProfile, nextReward, picksTo } from '../src/progression/profile.ts';
-import { ITEMS, MASTERY_LOOKS } from '../src/progression/catalog.ts';
+import { ITEMS, MASTERY_LOOKS, MILESTONES } from '../src/progression/catalog.ts';
 import { nextStages, PATHS, UPGRADES } from '../src/progression/upgrades.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { RideScript } from '../src/tricks/script.ts';
@@ -37,7 +37,8 @@ test('a whole career from before tracks gave upgrades can be claimed, with three
       p = claimReward(p, r.kind === 'pick' ? r.choices[0]!.id : undefined);
     }
     expect(p.claimedLevel).toBe(MAX_LEVEL);
-    expect(p.owned.length).toBe(ITEMS.length - MASTERY_LOOKS.length + UPGRADES.size + 1);
+    const pickLevels = MAX_LEVEL - 1 - [...MILESTONES.values()].filter((id) => PATHS.has(id)).length;
+    expect(p.owned.length).toBe(ITEMS.length - MASTERY_LOOKS.length + Math.min(UPGRADES.size, pickLevels) + 1);
   }
 });
 

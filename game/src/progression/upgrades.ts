@@ -1,4 +1,4 @@
-/** The upgrade paths of every bike, and the settings that are free. */
+/** The upgrade paths of every bike, and its settings. */
 import raw from '../../data/upgrades.json';
 import type { Powertrain } from '../contracts/items.ts';
 import { STATS, type Choice, type Effects, type Fitted, type Path, type Setting, type Stat, type Upgrade } from '../contracts/upgrades.ts';
@@ -9,11 +9,51 @@ interface Raw { paths: RawPath[]; bikes: Record<string, Record<string, Record<st
 
 /** How much of the whole path the stages bring: the first the most, so that a new bike soon catches up. Each goes the same way on, so none is worse than the one before. */
 const SHARES: Readonly<Record<number, readonly number[]>> = { 3: [0.4, 0.72, 1], 4: [0.34, 0.6, 0.82, 1] };
+const BASE_NAMES = new Set(['Standard', 'All-round']);
+const POWERTRAINS = new Set<string>(['gas', 'electric']);
 const partWay = (full: Effects, share: number): Effects =>
   Object.fromEntries(Object.entries(full).map(([stat, v]) => [stat, Number((1 + (v - 1) * share).toFixed(4))]));
 
+function checkSettings(paths: readonly RawPath[], settings: readonly Setting[]): void {
+  const pathStages = new Map(paths.map((p) => [p.id, p.stages.length]));
+  const seen = new Set<string>();
+  for (const s of settings) {
+    const fail = (why: string): never => { throw new Error(`setting "${s.id}": ${why}`); };
+    if (!s.id) fail('missing id');
+    if (pathStages.has(s.id)) fail('id matches a path');
+    if (seen.has(s.id)) fail('duplicate id');
+    seen.add(s.id);
+    const stages = s.path !== undefined ? pathStages.get(s.path) : undefined;
+    if (s.path !== undefined && stages === undefined) fail(`unknown path "${s.path}"`);
+    if (!Array.isArray(s.options) || s.options.length < 2) fail('needs options');
+    const [first, ...rest] = s.options;
+    if (!first?.id) return fail('missing first option');
+    if (first.stage !== undefined || first.powertrain !== undefined) fail('first option must be free for every bike');
+    if (Object.keys(first.effects).length !== 0) fail('first option must have no effects');
+    if (!BASE_NAMES.has(first.name)) fail('first option must be named Standard or All-round');
+    const ids = new Set([first.id]);
+    const maxStage = stages !== undefined ? Math.min(3, stages) : 0;
+    for (const o of rest) {
+      if (!o.id || ids.has(o.id)) fail(`duplicate or missing option "${o.id}"`);
+      ids.add(o.id);
+      if (o.stage !== undefined && (!Number.isInteger(o.stage) || o.stage < 1 || o.stage > maxStage)) fail(`option "${o.id}" bad stage`);
+      if (o.powertrain !== undefined && !POWERTRAINS.has(o.powertrain)) fail(`option "${o.id}" unknown powertrain`);
+      const entries = Object.entries(o.effects);
+      if (entries.length === 0) fail(`option "${o.id}" has no effects`);
+      let trades = false;
+      for (const [stat, v] of entries) {
+        if (!Object.hasOwn(STATS, stat)) fail(`option "${o.id}" unknown stat ${stat}`);
+        if (typeof v !== 'number' || !Number.isFinite(v) || !(v >= 0.5 && v <= 2) || v === 1) fail(`option "${o.id}" ${stat} outside 0.5 to 2`);
+        const good = STATS[stat as Stat];
+        if (good === null || (good === 'higher' ? v < 1 : v > 1)) trades = true;
+      }
+      if (!trades) fail(`option "${o.id}" must have a cost`);
+    }
+  }
+}
+
 /** Checks the data once at start-up, so a bad entry fails loudly. */
-export function parsePaths({ paths, bikes }: Pick<Raw, 'paths' | 'bikes'>): Map<string, Path[]> {
+export function parsePaths({ paths, bikes, settings = [] }: Pick<Raw, 'paths' | 'bikes'> & { settings?: readonly Setting[] }): Map<string, Path[]> {
   const out = new Map<string, Path[]>();
   for (const bike of ITEMS) {
     if (bike.type !== 'bike') continue;
@@ -41,6 +81,7 @@ export function parsePaths({ paths, bikes }: Pick<Raw, 'paths' | 'bikes'>): Map<
       };
     }));
   }
+  checkSettings(paths, settings);
   return out;
 }
 

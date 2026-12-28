@@ -3,77 +3,169 @@
     {"id": "engine", "powertrain": "gas", "name": "Engine", "blurb": "Pulls harder from low revs and revs higher.", "stages": ["Polished ports", "Race piston", "Factory engine"]},
     {"id": "exhaust", "powertrain": "gas", "name": "Exhaust and intake", "blurb": "More power at high revs.", "stages": ["Slip-on and air filter", "Full exhaust", "Race exhaust and fuel map"]},
     {"id": "drivetrain", "powertrain": "gas", "name": "Clutch and drivetrain", "blurb": "Less weight to spin up, so it jumps forward in the low gears.", "stages": ["Race clutch", "Light flywheel", "Factory gearbox"]},
+    {"id": "flywheel", "powertrain": "gas", "name": "Flywheel", "blurb": "Spins up cleaner and keeps the engine running at low revs.", "stages": ["Balanced flywheel", "Race flywheel", "Factory flywheel"]},
+    {"id": "airbox", "powertrain": "gas", "name": "Airbox", "blurb": "More air into the engine for cleaner throttle and stronger pull.", "stages": ["High-flow filter", "Vented airbox", "Factory intake"]},
     {"id": "motor", "powertrain": "electric", "name": "Motor", "blurb": "A harder shove out of corners and more top speed.", "stages": ["Stronger magnets", "Race windings", "Factory motor"]},
     {"id": "controller", "powertrain": "electric", "name": "Controller", "blurb": "More power once you are moving.", "stages": ["Sport software", "Race controller", "Factory controller"]},
     {"id": "battery", "powertrain": "electric", "name": "Battery", "blurb": "Lighter, lasts longer and stays cool, so the power stays on.", "stages": ["Better cooling", "Light pack", "Factory pack"]},
+    {"id": "powermap", "powertrain": "electric", "name": "Power map", "blurb": "Sharper throttle and stronger recharge when you let off.", "stages": ["Sport map", "Race map", "Factory map"]},
+    {"id": "cooling", "powertrain": "electric", "name": "Cooling", "blurb": "Keeps the motor and battery cool so full power stays longer.", "stages": ["Finned shrouds", "Flow ducts", "Factory cooling"]},
+    {"id": "gearing-kit", "name": "Sprockets and chain", "blurb": "Lighter drive parts that spin up faster and roll freer.", "stages": ["Light sprocket", "Race chain", "Factory drive kit"]},
     {"id": "suspension", "name": "Suspension", "blurb": "Takes big landings without slamming, and settles faster.", "stages": ["Revalved suspension", "Race shock and fork", "Factory suspension"]},
     {"id": "tires", "name": "Tires", "blurb": "More grip on every kind of ground.", "stages": ["Fresh knobbies", "Soft-rubber tires", "Factory tires"]},
     {"id": "brakes", "name": "Brakes", "blurb": "Stops harder with less squeeze.", "stages": ["Race pads", "Big rotors", "Factory calipers"]},
-    {"id": "chassis", "name": "Frame and wheels", "blurb": "Less weight everywhere.", "stages": ["Titanium bolts", "Light wheels", "Factory frame"]}
+    {"id": "chassis", "name": "Frame and wheels", "blurb": "Less weight everywhere.", "stages": ["Titanium bolts", "Light wheels", "Factory frame"]},
+    {"id": "wheels", "name": "Wheels", "blurb": "Lighter rims and hubs that spin up faster and roll freer.", "stages": ["Billet hubs", "Light rims", "Factory wheels"]},
+    {"id": "steering", "name": "Steering", "blurb": "Stronger clamps and smoother front-end control over bumps.", "stages": ["Billet clamps", "Steering damper", "Factory front end"]}
   ],
   "bikes": {
     "bike-gas-125": {
-      "engine": {"pull": 1.12, "revLimit": 1.04},
-      "exhaust": {"topPower": 1.09, "throttleResponse": 1.3},
-      "drivetrain": {"spinning": 0.76, "clutchBite": 1.2},
-      "suspension": {"landings": 1.25, "travel": 1.1},
-      "tires": {"grip": 1.08},
-      "brakes": {"brakes": 1.3},
-      "chassis": {"mass": 0.94, "wheelInertia": 0.85}
+      "engine": {"pull": 1.06, "revLimit": 1.04},
+      "exhaust": {"topPower": 1.06, "throttleResponse": 1.2},
+      "drivetrain": {"spinning": 0.8, "clutchBite": 1.2},
+      "flywheel": {"spinning": 0.92, "stall": 0.88, "throttleResponse": 1.1},
+      "airbox": {"pull": 1.03, "topPower": 1.02, "throttleResponse": 1.1},
+      "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
+      "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
+      "tires": {"grip": 1.06},
+      "brakes": {"brakes": 1.28},
+      "chassis": {"mass": 0.925, "wheelInertia": 0.97},
+      "wheels": {"wheelInertia": 0.85, "rolling": 0.93},
+      "steering": {"landings": 1.03, "grip": 1.02, "bottomOut": 1.06}
     },
     "bike-electric-mx": {
-      "motor": {"pull": 1.1, "revLimit": 1.05},
-      "controller": {"topPower": 1.08, "throttleResponse": 1.3},
-      "battery": {"mass": 0.96, "charge": 1.3, "heat": 0.7, "recharge": 1.25},
-      "suspension": {"landings": 1.25, "travel": 1.1},
-      "tires": {"grip": 1.08},
-      "brakes": {"brakes": 1.3},
-      "chassis": {"mass": 0.95, "wheelInertia": 0.85}
+      "motor": {"pull": 1.07, "revLimit": 1.04},
+      "controller": {"topPower": 1.08, "pull": 1.02, "throttleResponse": 1.15},
+      "battery": {"mass": 0.975, "charge": 1.22, "heat": 0.88, "recharge": 1.12},
+      "powermap": {"throttleResponse": 1.15, "recharge": 1.15, "heat": 0.95},
+      "cooling": {"heat": 0.78, "topPower": 1.025, "charge": 1.08},
+      "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
+      "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
+      "tires": {"grip": 1.06},
+      "brakes": {"brakes": 1.28},
+      "chassis": {"mass": 0.95, "wheelInertia": 0.97},
+      "wheels": {"wheelInertia": 0.85, "rolling": 0.93},
+      "steering": {"landings": 1.03, "grip": 1.02, "bottomOut": 1.06}
     },
     "bike-gas-250": {
-      "engine": {"pull": 1.12, "revLimit": 1.04},
-      "exhaust": {"topPower": 1.1, "throttleResponse": 1.3},
-      "drivetrain": {"spinning": 0.76, "clutchBite": 1.2},
-      "suspension": {"landings": 1.25, "travel": 1.1},
-      "tires": {"grip": 1.08},
-      "brakes": {"brakes": 1.3},
-      "chassis": {"mass": 0.94, "wheelInertia": 0.85}
+      "engine": {"pull": 1.06, "revLimit": 1.04},
+      "exhaust": {"topPower": 1.06, "throttleResponse": 1.2},
+      "drivetrain": {"spinning": 0.82, "clutchBite": 1.2},
+      "flywheel": {"spinning": 0.92, "stall": 0.88, "throttleResponse": 1.1},
+      "airbox": {"pull": 1.03, "topPower": 1.02, "throttleResponse": 1.1},
+      "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
+      "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
+      "tires": {"grip": 1.06},
+      "brakes": {"brakes": 1.28},
+      "chassis": {"mass": 0.925, "wheelInertia": 0.97},
+      "wheels": {"wheelInertia": 0.85, "rolling": 0.93},
+      "steering": {"landings": 1.03, "grip": 1.02, "bottomOut": 1.06}
     },
     "bike-electric-pro": {
-      "motor": {"pull": 1.14, "revLimit": 1.05},
-      "controller": {"topPower": 1.16, "throttleResponse": 1.3},
-      "battery": {"mass": 0.95, "charge": 1.3, "heat": 0.7, "recharge": 1.25},
-      "suspension": {"landings": 1.25, "travel": 1.1},
-      "tires": {"grip": 1.09},
-      "brakes": {"brakes": 1.3},
-      "chassis": {"mass": 0.94, "wheelInertia": 0.85}
+      "motor": {"pull": 1.08, "revLimit": 1.04},
+      "controller": {"topPower": 1.085, "pull": 1.02, "throttleResponse": 1.15},
+      "battery": {"mass": 0.98, "charge": 1.22, "heat": 0.88, "recharge": 1.12},
+      "powermap": {"throttleResponse": 1.15, "recharge": 1.15, "heat": 0.95},
+      "cooling": {"heat": 0.78, "topPower": 1.025, "charge": 1.08},
+      "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
+      "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
+      "tires": {"grip": 1.06},
+      "brakes": {"brakes": 1.28},
+      "chassis": {"mass": 0.955, "wheelInertia": 0.97},
+      "wheels": {"wheelInertia": 0.85, "rolling": 0.93},
+      "steering": {"landings": 1.03, "grip": 1.02, "bottomOut": 1.06}
     },
     "bike-gas-450": {
-      "engine": {"pull": 1.1, "revLimit": 1.04},
-      "exhaust": {"topPower": 1.1, "throttleResponse": 1.3},
-      "drivetrain": {"spinning": 0.72, "clutchBite": 1.2},
-      "suspension": {"landings": 1.25, "travel": 1.1},
-      "tires": {"grip": 1.08},
-      "brakes": {"brakes": 1.3},
-      "chassis": {"mass": 0.93, "wheelInertia": 0.85}
+      "engine": {"pull": 1.055, "revLimit": 1.04},
+      "exhaust": {"topPower": 1.06, "throttleResponse": 1.2},
+      "drivetrain": {"spinning": 0.78, "clutchBite": 1.2},
+      "flywheel": {"spinning": 0.92, "stall": 0.88, "throttleResponse": 1.1},
+      "airbox": {"pull": 1.025, "topPower": 1.02, "throttleResponse": 1.1},
+      "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
+      "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
+      "tires": {"grip": 1.06},
+      "brakes": {"brakes": 1.28},
+      "chassis": {"mass": 0.925, "wheelInertia": 0.97},
+      "wheels": {"wheelInertia": 0.85, "rolling": 0.93},
+      "steering": {"landings": 1.03, "grip": 1.02, "bottomOut": 1.06}
     }
   },
   "settings": [
-    {"id": "gearing", "name": "Gearing", "options": [
+    {"id": "pipe", "name": "Exhaust pipe", "path": "exhaust", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Balanced power from bottom to top.", "effects": {}},
+      {"id": "torque", "name": "Torque pipe", "blurb": "Hits hard out of slow turns, softer at top speed.", "stage": 2, "effects": {"pull": 1.07, "throttleResponse": 1.08, "topPower": 0.94}},
+      {"id": "screamer", "name": "Screamer pipe", "blurb": "Stronger at high revs, softer out of slow turns.", "stage": 2, "effects": {"topPower": 1.07, "revLimit": 1.02, "pull": 0.93}}
+    ]},
+    {"id": "intake", "name": "Airbox setup", "path": "airbox", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Even pull across all revs.", "effects": {}},
+      {"id": "snorkel", "name": "Snorkel", "blurb": "Stronger low pull, less power at high revs.", "stage": 2, "effects": {"pull": 1.06, "stall": 0.9, "topPower": 0.95}},
+      {"id": "open", "name": "Open box", "blurb": "More high-rev power and snap, softer down low.", "stage": 2, "effects": {"topPower": 1.06, "throttleResponse": 1.1, "pull": 0.94}}
+    ]},
+    {"id": "flywheel-weight", "name": "Flywheel weight", "path": "flywheel", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Balanced snap and low-speed grip.", "effects": {}},
+      {"id": "light", "name": "Light", "blurb": "Revs up fast for jumps, easier to stall.", "stage": 2, "effects": {"spinning": 0.78, "throttleResponse": 1.12, "stall": 1.1}},
+      {"id": "heavy", "name": "Heavy", "blurb": "Smooth grip and hard to stall, slower to rev.", "stage": 2, "effects": {"spinning": 1.25, "stall": 0.82, "engineBraking": 0.88, "throttleResponse": 0.9}},
+      {"id": "free-rolling", "name": "Free-rolling", "blurb": "Coasts freely into corners, less slowing off the gas.", "stage": 3, "effects": {"engineBraking": 0.62, "clutchBite": 1.1, "spinning": 0.92}}
+    ]},
+    {"id": "tune", "name": "Controller tune", "path": "controller", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Even pull and steady heat.", "effects": {}},
+      {"id": "punch", "name": "Punch", "blurb": "Harder shove out of corners, runs warmer.", "stage": 2, "effects": {"pull": 1.08, "throttleResponse": 1.18, "heat": 1.15}},
+      {"id": "endurance", "name": "Endurance", "blurb": "Runs cooler with more battery life, calmer launch.", "stage": 2, "effects": {"heat": 0.8, "charge": 1.15, "topPower": 1.04, "pull": 0.92}}
+    ]},
+    {"id": "map", "name": "Power map", "path": "powermap", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Even throttle feel and light recharge.", "effects": {}},
+      {"id": "gentle", "name": "Gentle", "blurb": "Smooth throttle in slick dirt, less instant snap.", "stage": 2, "effects": {"throttleCurve": 1.32, "heat": 0.9, "recharge": 0.75}},
+      {"id": "attack", "name": "Attack", "blurb": "Bites early off the throttle, warms up faster.", "stage": 2, "effects": {"throttleCurve": 0.78, "throttleResponse": 1.2, "heat": 1.14}},
+      {"id": "regen", "name": "Strong recharge", "blurb": "Slows hard off the gas and refills battery, dips nose.", "stage": 3, "effects": {"recharge": 1.85, "charge": 1.08, "throttleCurve": 1.08}}
+    ]},
+    {"id": "pack", "name": "Battery pack", "path": "battery", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Good mix of weight and range.", "effects": {}},
+      {"id": "sprint", "name": "Sprint pack", "blurb": "Lighter for fast turns and jumps, shorter battery life.", "stage": 2, "effects": {"mass": 0.94, "charge": 0.78, "heat": 1.06}},
+      {"id": "long-range", "name": "Long-range pack", "blurb": "Huge battery that stays cool, heavier to flick.", "stage": 2, "effects": {"charge": 1.4, "heat": 0.75, "mass": 1.05}}
+    ]},
+    {"id": "gearing", "name": "Gearing", "path": "gearing-kit", "options": [
       {"id": "standard", "name": "Standard", "blurb": "A bit of both.", "effects": {}},
       {"id": "short", "name": "Short", "blurb": "Jumps out of corners, lower top speed.", "effects": {"gearing": 1.09}},
-      {"id": "tall", "name": "Tall", "blurb": "Calmer out of corners, higher top speed.", "effects": {"gearing": 0.91}}
+      {"id": "tall", "name": "Tall", "blurb": "Calmer out of corners, higher top speed.", "effects": {"gearing": 0.91}},
+      {"id": "close", "name": "Close gears", "blurb": "Tighter shifts stay in the power, shorter top gear.", "stage": 2, "powertrain": "gas", "effects": {"gearSpread": 0.85}},
+      {"id": "wide", "name": "Wide gears", "blurb": "Low first for climbs and tall top gear, wider shifts.", "stage": 2, "powertrain": "gas", "effects": {"gearSpread": 1.18}},
+      {"id": "launch", "name": "Launch", "blurb": "Fierce pull off the line, much lower top speed.", "stage": 2, "powertrain": "electric", "effects": {"gearing": 1.16}},
+      {"id": "long-legs", "name": "Long legs", "blurb": "High speed on long straights, softer launch.", "stage": 2, "powertrain": "electric", "effects": {"gearing": 0.85}}
     ]},
-    {"id": "springs", "name": "Suspension feel", "options": [
+    {"id": "springs", "name": "Suspension feel", "path": "suspension", "options": [
       {"id": "standard", "name": "Standard", "blurb": "For a bit of everything.", "effects": {}},
       {"id": "soft", "name": "Soft", "blurb": "Floats over bumps, sinks deeper on landings.", "effects": {"springs": 0.9, "damping": 0.92}},
-      {"id": "firm", "name": "Firm", "blurb": "Holds up on big jumps, rougher over bumps.", "effects": {"springs": 1.12, "damping": 1.08}}
+      {"id": "firm", "name": "Firm", "blurb": "Holds up on big jumps, rougher over bumps.", "effects": {"springs": 1.12, "damping": 1.08}},
+      {"id": "plush", "name": "Plush", "blurb": "Soaks up sharp rocks and drops, looser in fast turns.", "stage": 2, "effects": {"springs": 0.93, "bottomOut": 1.25, "damping": 0.92, "sharpDamping": 0.72, "stability": 0.95}},
+      {"id": "low", "name": "Low", "blurb": "Lower stance turns sharper, bottoms out sooner on big jumps.", "stage": 2, "effects": {"travel": 0.92, "comHeight": 0.96, "springs": 1.14, "damping": 1.1}}
     ]},
-    {"id": "tread", "name": "Tire type", "options": [
+    {"id": "tread", "name": "Tire type", "path": "tires", "options": [
       {"id": "all", "name": "All-round", "blurb": "Fine everywhere.", "effects": {}},
       {"id": "hardpack", "name": "Hardpack", "blurb": "Best on hard dirt and concrete, weak in sand and mud.", "effects": {"gripHardpack": 1.06, "gripConcrete": 1.06, "gripSand": 0.88, "gripMud": 0.86}},
       {"id": "sand", "name": "Sand", "blurb": "Digs into sand, slippery on hard ground.", "effects": {"gripSand": 1.2, "gripHardpack": 0.88, "gripConcrete": 0.85}},
-      {"id": "mud", "name": "Mud", "blurb": "Open knobs for mud, slippery on hard ground.", "effects": {"gripMud": 1.2, "gripHardpack": 0.89, "gripConcrete": 0.86}}
+      {"id": "mud", "name": "Mud", "blurb": "Open knobs for mud, slippery on hard ground.", "effects": {"gripMud": 1.2, "gripHardpack": 0.89, "gripConcrete": 0.86}},
+      {"id": "loam", "name": "Loam", "blurb": "Bites soft dirt and grass, softer on concrete and sand.", "stage": 2, "effects": {"gripLoam": 1.09, "gripGrass": 1.06, "gripHardpack": 1.02, "gripSand": 0.95, "gripConcrete": 0.92}},
+      {"id": "street", "name": "Street", "blurb": "Rolls free and grips concrete, spins in sand and mud.", "stage": 2, "effects": {"gripConcrete": 1.12, "gripHardpack": 1.08, "rolling": 0.88, "gripSand": 0.84, "gripMud": 0.82}}
+    ]},
+    {"id": "frame", "name": "Frame feel", "path": "chassis", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Balanced turning and straight-line steadiness.", "effects": {}},
+      {"id": "flickable", "name": "Flickable", "blurb": "Quick turns and easy wheelies, livelier at top speed.", "stage": 2, "effects": {"wheelbase": 0.975, "comForward": 0.95, "comHeight": 0.98, "stability": 0.92}},
+      {"id": "planted", "name": "Planted", "blurb": "Calm at high speed and over bumps, slower to turn.", "stage": 2, "effects": {"wheelbase": 1.025, "comForward": 1.03, "stability": 1.16, "mass": 1.015}}
+    ]},
+    {"id": "wheel-set", "name": "Wheel set", "path": "wheels", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Balanced weight and strength.", "effects": {}},
+      {"id": "race", "name": "Race wheels", "blurb": "Lighter and quicker to flick, bounced more by rocks.", "stage": 2, "effects": {"wheelInertia": 0.84, "mass": 0.975, "stability": 0.94}},
+      {"id": "rally", "name": "Rally wheels", "blurb": "Plows straight through rocks and ruts, heavier to spin.", "stage": 2, "effects": {"stability": 1.12, "bottomOut": 1.12, "wheelInertia": 1.08, "mass": 1.02}}
+    ]},
+    {"id": "damper", "name": "Steering feel", "path": "steering", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Neutral steering and bar feel.", "effects": {}},
+      {"id": "quick", "name": "Quick", "blurb": "Fast turn-in and flicks, busier over rough bumps.", "stage": 1, "effects": {"stability": 0.91, "sharpDamping": 0.85}},
+      {"id": "steady", "name": "Steady", "blurb": "Tracks straight through rough dirt, slower to turn in.", "stage": 1, "effects": {"stability": 1.14, "sharpDamping": 1.15}}
+    ]},
+    {"id": "bias", "name": "Brake balance", "path": "brakes", "options": [
+      {"id": "standard", "name": "Standard", "blurb": "Even front and rear braking.", "effects": {}},
+      {"id": "front", "name": "Front bite", "blurb": "Strong front brake for stoppies, gentler rear brake.", "stage": 2, "effects": {"frontBrake": 1.12, "rearBrake": 0.82}},
+      {"id": "rear", "name": "Rear slide", "blurb": "Strong rear brake for slides, longer front stopping.", "stage": 2, "effects": {"frontBrake": 0.88, "rearBrake": 1.2}}
     ]}
   ]
 }

@@ -87,7 +87,7 @@ export function toHundred({ powertrain: p, front, rear, mass, riderMass }: BikeS
       // At low speed the clutch slips and lets the engine rev.
       : Math.max(torqueAt(p.torqueCurve, rpm), gear === gears[0] ? LAUNCH.clutch * most : 0);
     const force = Math.min((torque * gear * LAUNCH.chain) / radius, rear.wheel.grip.hardpack * LAUNCH.rear * weight);
-    const pull = (force - LAUNCH.drag * v * v - LAUNCH.rolling * weight) / (rolling + LAUNCH.spinning * p.inertia * (gear / radius) ** 2);
+    const pull = (force - LAUNCH.drag * v * v - LAUNCH.rolling * (rear.wheel.rolling ?? 1) * weight) / (rolling + LAUNCH.spinning * p.inertia * (gear / radius) ** 2);
     time += step / Math.max(0.1, pull);
   }
   return time;
