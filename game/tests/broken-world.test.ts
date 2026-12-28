@@ -1,6 +1,6 @@
 /** The world with things broken in it: it stays that way as long as it should, replays exactly, and opens no shortcut. */
 import '../src/ride/same-math.ts';
-import { describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import type { Break } from '../src/contracts/bike.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
 import { DEFAULT_TUNING } from '../src/input/bindings.ts';
@@ -20,12 +20,11 @@ import { defaultConfig } from '../src/ride/setup.ts';
 import { Progress } from '../src/ride/track.ts';
 import { pack, World } from '../src/sim/breaks.ts';
 import { cellsOf } from '../src/sim/cells.ts';
-import { EASY, rideMap } from './maps-rider.ts';
+import { breakable, brokenSuite } from './map-suite.ts';
 import { IDLE } from './sim-fixture.ts';
 
 const start = (id: string, recorder: Recorder | null = null) =>
   new RideSession(getMap(id), defaultConfig(), recorder, () => ({ preset: 'classic', tuning: DEFAULT_TUNING }));
-const breakable = (id: string) => [...new Set(getMap(id).ground.solids!.all.flatMap((s) => s.thing ?? []))];
 /** Puts the bike 8 m in front of a thing and sends it there. */
 function charge(s: RideSession, thing: number, speed = 14): void {
   const o = s.world.partsOf(thing)[0]!, p = s.map.route.at(s.map.route.locate(o.x, o.z).s);
@@ -128,28 +127,7 @@ test('two computers told of the same breaks have the same world, in whatever ord
   }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const)('%s', (id, make) => {
-  test('a lap with everything beside the track broken', () => {
-    const built = make();
-    const world = new World(built.map.ground);
-    breakable(id).forEach((n, i) => world.set({ n, stage: i % 5 ? 2 : 1, dir: (i * 97) & 255, hard: 50 + ((i * 31) % 60), at: 0 }));
-    const lap = rideMap({ ...built, map: { ...built.map, ground: world.ground } } as unknown as typeof built, 'bike-gas-250', EASY);
-    expect(lap).toMatchObject({ crash: null, laps: 1 });
-  }, 180_000);
-
-  test('the way round counts as before where things are broken, a short way through does not', () => {
-    const map = getMap(id), { route } = map;
-    const honest = new Progress(map);
-    let laps = 0;
-    for (let s = 0; s < route.length + 60; s += 0.4) {
-      const p = route.at(Math.min(s, route.closed ? Infinity : route.length));
-      const off = Math.sin(s / 9) * (route.halfWidth(s) - 1);
-      if (honest.update(p.x + off * Math.cos(p.heading), p.z - off * Math.sin(p.heading), true)) laps++;
-      expect(honest.cut, `at ${s}`).toBe(false);
-    }
-    if (route.closed) expect(laps).toBe(1);
-  });
-});
+for (const [id, make] of [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const) brokenSuite(id, make);
 
 test('no way through a broken row of bales skips a loop of the stadium', () => {
   const map = getMap('stadium-cross'), { route } = map;

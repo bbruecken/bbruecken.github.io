@@ -14,7 +14,7 @@
     {"id": "suspension", "name": "Suspension", "blurb": "Takes big landings without slamming, and settles faster.", "stages": ["Revalved suspension", "Race shock and fork", "Factory suspension"]},
     {"id": "tires", "name": "Tires", "blurb": "More grip on every kind of ground.", "stages": ["Fresh knobbies", "Soft-rubber tires", "Factory tires"]},
     {"id": "brakes", "name": "Brakes", "blurb": "Stops harder with less squeeze.", "stages": ["Race pads", "Big rotors", "Factory calipers"]},
-    {"id": "chassis", "name": "Frame and wheels", "blurb": "Less weight everywhere.", "stages": ["Titanium bolts", "Light wheels", "Factory frame"]},
+    {"id": "chassis", "name": "Frame", "blurb": "Less weight everywhere.", "stages": ["Titanium bolts", "Light subframe", "Factory frame"]},
     {"id": "wheels", "name": "Wheels", "blurb": "Lighter rims and hubs that spin up faster and roll freer.", "stages": ["Billet hubs", "Light rims", "Factory wheels"]},
     {"id": "steering", "name": "Steering", "blurb": "Stronger clamps and smoother front-end control over bumps.", "stages": ["Billet clamps", "Steering damper", "Factory front end"]}
   ],
@@ -145,7 +145,7 @@
       {"id": "sand", "name": "Sand", "blurb": "Digs into sand, slippery on hard ground.", "effects": {"gripSand": 1.2, "gripHardpack": 0.88, "gripConcrete": 0.85}},
       {"id": "mud", "name": "Mud", "blurb": "Open knobs for mud, slippery on hard ground.", "effects": {"gripMud": 1.2, "gripHardpack": 0.89, "gripConcrete": 0.86}},
       {"id": "loam", "name": "Loam", "blurb": "Bites soft dirt and grass, softer on concrete and sand.", "stage": 2, "effects": {"gripLoam": 1.09, "gripGrass": 1.06, "gripHardpack": 1.02, "gripSand": 0.95, "gripConcrete": 0.92}},
-      {"id": "street", "name": "Street", "blurb": "Rolls free and grips concrete, spins in sand and mud.", "stage": 2, "effects": {"gripConcrete": 1.12, "gripHardpack": 1.08, "rolling": 0.88, "gripSand": 0.84, "gripMud": 0.82}}
+      {"id": "street", "name": "Street", "blurb": "Rolls free and grips concrete, spins in sand and mud.", "stage": 2, "effects": {"gripConcrete": 1.12, "gripHardpack": 1.04, "rolling": 0.88, "gripSand": 0.84, "gripMud": 0.82}}
     ]},
     {"id": "frame", "name": "Frame feel", "path": "chassis", "options": [
       {"id": "standard", "name": "Standard", "blurb": "Balanced turning and straight-line steadiness.", "effects": {}},

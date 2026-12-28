@@ -117,7 +117,7 @@ describe('in the career document', () => {
     let kept = writeCareer(doing(newCareer(3), BIKE, 'city', easy('city')));
     const keeper = { load: async () => kept, save: async (text: string) => { kept = text; return { saved: true as const }; }, setAside: async () => {} };
     const store = new CareerStore(keeper, { later: () => {} });
-    expect(wonText(store.achieve(BIKE, 'city', trick('city'))!)).toBe('Unlocked: Titanium bolts (Frame and wheels 1 of 3)');
+    expect(wonText(store.achieve(BIKE, 'city', trick('city'))!)).toBe('Unlocked: Titanium bolts (Frame 1 of 3)');
     await store.sync();
     expect(store.achieve(BIKE, 'city', trick('city'))).toBeNull();
     expect(stageOwned((JSON.parse(kept) as Career).owned, BIKE, 'chassis')).toBe(2);
@@ -130,7 +130,7 @@ test('riders read what to do, where, and what it brought', () => {
   expect(challengeText('snowline', BIKE, 'easy')).toMatch(/^Finish under \d:\d\d$/);
   const c = doing(newCareer(1), BIKE, 'city', fast('city'));
   expect(earnedAt(c.owned, 'chassis', BIKE)).toBe('Concrete City: wheelie for 5 seconds');
-  expect(wonText(win(newCareer(1).owned, BIKE, 'city', fast('city'))!)).toBe('Unlocked: Titanium bolts and Light wheels (Frame and wheels 2 of 3)');
+  expect(wonText(win(newCareer(1).owned, BIKE, 'city', fast('city'))!)).toBe('Unlocked: Titanium bolts and Light subframe (Frame 2 of 3)');
 });
 
 describe('a trick counts', () => {

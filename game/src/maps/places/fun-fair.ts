@@ -314,7 +314,7 @@ export function funFair(): BuiltMap {
     jump(arenaSplitAt, 17.4, 39, 'gap'),
     jump(arenaTable.at, 19, 33),
     jump(pirateJump.at, 14.4, 29, 'gap'),
-    { kind: 'whoops', from: whoops.at, lip: whoops.at, land: whoops.at + whoops.shape.length },
+    { kind: 'whoops' as const, from: whoops.at, lip: whoops.at, land: whoops.at + whoops.shape.length },
     jump(finish.at, 21, 37),
   ].sort((a, b) => a.from - b.from);
 

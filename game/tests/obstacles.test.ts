@@ -6,7 +6,6 @@ import { TICK_HZ } from '../src/contracts/sim.ts';
 import { city } from '../src/maps/city.ts';
 import { desert } from '../src/maps/desert.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
-import { random } from '../src/maps/noise.ts';
 import { iowa } from '../src/maps/iowa.ts';
 import { mountain } from '../src/maps/mountain.ts';
 import { national } from '../src/maps/national.ts';
@@ -21,11 +20,10 @@ import { mapHash, simBuild } from '../src/ride/rerun.ts';
 import { RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
 import { flatGround } from '../src/sim/index.ts';
-import { World } from '../src/sim/breaks.ts';
 import { distanceTo, OBSTACLES } from '../src/sim/obstacles.ts';
-import { BRISK, EASY, rideMap } from './maps-rider.ts';
+import { motion, solidSuite } from './map-suite.ts';
 import { IDLE } from './sim-fixture.ts';
-import { bike, DEG, type Bike } from './sim-rider.ts';
+import { bike, DEG } from './sim-rider.ts';
 
 const WALL = Math.PI / 2;
 const solid = (kind: SolidKind, o: Partial<Solid>): Solid =>
@@ -59,12 +57,6 @@ const KINDS: Record<Heavy, Solid> = {
   roundbale: solid('roundbale', { shape: 'box', heading: WALL, radius: 0.72, half: 0.65, z: 20.5, top: 1.4 }),
 };
 const world = (...solids: Solid[]): Ground => ({ ...flatGround('loam'), solids: solidsFrom(solids) });
-
-/** Height and speed of the whole, as if it were a stone: springs and wheels left out. */
-const motion = (b: Bike) => {
-  const { velocity: v, position: p } = b.sim.view;
-  return 0.5 * (v.x ** 2 + v.y ** 2 + v.z ** 2) + 9.81 * p.y;
-};
 
 function hit(s: Solid, kmh: number, input: Partial<RiderInput> = {}, id = 'bike-gas-250', seconds = 3, assist = 0.5) {
   const b = bike(assist, world(s), id);
@@ -203,51 +195,7 @@ test('trunks are as thick and tall as they are drawn', () => {
     }
 });
 
-describe.each([['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const)('%s', (id, build) => {
-  const built = build();
-  const { map } = built;
-  const { solids } = map.ground;
-  const open = { ...built, map: { ...map, ground: { ...map.ground, solids: undefined } } } as unknown as typeof built;
-
-  test('a normal line, slow or quick, touches nothing', () => {
-    expect(solids!.all.length).toBeGreaterThan(100);
-    for (const how of [EASY, BRISK]) expect(rideMap(built, 'bike-gas-250', how)).toEqual(rideMap(open, 'bike-gas-250', how));
-  }, 180_000);
-  test('along the lane there is mostly nothing to look at', () => {
-    let found = 0;
-    for (let s = 0; s < map.route.length; s++) {
-      const p = map.route.at(s);
-      for (const k of solids!.near(p.x, p.z)) if (distanceTo({ ...k, bottom: -99, top: 999 }, p.x, 0, p.z) < 1.7) found++;
-      expect(solids!.near(p.x, p.z).length).toBeLessThan(12);
-    }
-    expect(found).toBe(0);
-  });
-
-  test('riding anywhere at random ends in nothing worse than a crash', () => {
-    const pick = random(id.length);
-    const { region, route, ground } = map;
-    for (let n = 0; n < 24; n++) {
-      const start = route.at(pick() * route.length);
-      const world = new World(ground);
-      const b = bike(0.5, world.ground, ['bike-gas-125', 'bike-gas-250', 'bike-electric-mx'][n % 3]!);
-      b.sim.reset({ x: start.x, y: ground.height(start.x, start.z), z: start.z }, start.heading + (pick() - 0.5) * 3);
-      let [steer, gas] = [0, 1];
-      // Two ticks back too: in a hard hit the bike gives way first and the rider takes it along again.
-      let [before, last] = [Infinity, Infinity];
-      for (let i = 0; i < 14 * TICK_HZ; i++) {
-        if (i % 180 === 0) [steer, gas] = [(pick() - 0.5) * 1.2, 0.3 + 0.6 * pick()];
-        b.step({ steer, throttle: b.speed < 16 ? gas : 0 });
-        const now = motion(b);
-        expect(now - Math.max(before, last), `ride ${n}, tick ${i}`).toBeLessThan(12);
-        [before, last] = [last, now];
-        const { x, y, z } = b.sim.view.position;
-        for (const s of world.ground.solids!.near(x, z))
-          if (OBSTACLES.materials[s.kind].hold === Infinity) expect(distanceTo(s, x, y, z), `ride ${n} in a ${s.kind}`).toBeGreaterThan(-0.15);
-        if (x < region.x0 || x > region.x1 || z < region.z0 || z > region.z1) break;
-      }
-    }
-  }, 180_000);
-});
+for (const [id, build] of [['pine-ridge', national], ['stadium-cross', supercross], ['dust-bowl', desert], ['city', city], ['snowline', mountain], ['iowa', iowa]] as const) solidSuite(id, build);
 
 test.each(MAPS.map((m) => m.id))('%s: respawns, grid, lane and run-off are clear', (id) => {
   const map = getMap(id);

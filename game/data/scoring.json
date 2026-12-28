@@ -29,7 +29,8 @@
   "mastery": {
     "tracks": {
       "test-track": "num-stencil", "pine-ridge": "pants-camo", "stadium-cross": "helmet-checks", "dust-bowl": "wear-dusty",
-      "iowa": "gear-flannel", "city": "fender-stubby", "snowline": "lens-blue"
+      "iowa": "gear-flannel", "city": "fender-stubby", "snowline": "lens-blue",
+      "palm-island": "gear-sailor", "ember-peak": "frame-lava", "lost-temple": "fork-jade", "copper-pit": "rims-copper", "fun-fair": "seat-candy"
     },
     "bikes": {
       "bike-gas-125": "pipe-cone", "bike-electric-mx": "fx-pop", "bike-gas-250": "pipe-dual", "bike-gas-450": "fx-blue", "bike-electric-pro": "fx-plasma"

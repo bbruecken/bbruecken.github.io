@@ -127,5 +127,10 @@
   {"id": "fx-pop", "type": "cosmetic", "name": "Backfire", "blurb": "Gas: orange pops when you let go of the gas. Electric: a light strip in cyan.", "rarity": "rare", "minLevel": 1},
   {"id": "fx-blue", "type": "cosmetic", "name": "Blue flame", "blurb": "Gas: blue fire at high revs. Electric: a lime strip that pulses.", "rarity": "epic", "minLevel": 1},
   {"id": "fx-plasma", "type": "cosmetic", "name": "Sparks and plasma", "blurb": "Gas: golden sparks. Electric: a strip that drifts from violet to cyan.", "rarity": "epic", "minLevel": 1},
-  {"id": "livery-gold", "type": "cosmetic", "name": "Champion gold", "blurb": "For riders who finished the climb.", "rarity": "epic", "minLevel": 110}
+  {"id": "livery-gold", "type": "cosmetic", "name": "Champion gold", "blurb": "For riders who finished the climb.", "rarity": "epic", "minLevel": 110},
+  {"id": "gear-sailor", "type": "cosmetic", "name": "Sailor stripes", "blurb": "White and turquoise, straight from the harbor.", "rarity": "epic", "minLevel": 1},
+  {"id": "frame-lava", "type": "cosmetic", "name": "Lava frame", "blurb": "Still looks too hot to touch.", "rarity": "epic", "minLevel": 1},
+  {"id": "fork-jade", "type": "cosmetic", "name": "Jade forks", "blurb": "Green as an old temple mask.", "rarity": "epic", "minLevel": 1},
+  {"id": "rims-copper", "type": "cosmetic", "name": "Copper wheels", "blurb": "Dug up, melted and polished.", "rarity": "epic", "minLevel": 1},
+  {"id": "seat-candy", "type": "cosmetic", "name": "Candy seat", "blurb": "Pink and white, like the stalls at the fair.", "rarity": "epic", "minLevel": 1}
 ]
