@@ -3,7 +3,7 @@ import { Matrix4, Vector3 } from 'three';
 import { onPage, SHEET, type Page } from './decals.ts';
 import type { P3 } from './kit.ts';
 import { ModelKit, PART, type Finish } from './model-kit.ts';
-import { GRIP_AT, type BarShape, type GuardShape, type Tread } from './style.ts';
+import { GRIP_AT, type BarShape, type FenderShape, type GuardShape, type PipeShape, type Tread } from './style.ts';
 
 export type Engine = 'two-stroke' | 'four-stroke' | 'electric';
 export const TYRE_SECTION = 0.05;
@@ -60,7 +60,7 @@ const F = {
   matt: { color: 0x18191b, rough: 0.85 },
   rubber: { color: 0x141414, rough: 0.92 },
   alloy: { color: 0xb9bec4, rough: 0.34, metal: 0.85 },
-  frame: { color: 0x8f959c, rough: 0.42, metal: 0.8 },
+  frame: { color: 0xffffff, rough: 0.42, metal: 0.8, tint: 'frame' },
   steel: { color: 0xd3d7db, rough: 0.18, metal: 0.95 },
   cast: { color: 0x5b5f64, rough: 0.55, metal: 0.6 },
   pipe: { color: 0xffffff, rough: 0.26, metal: 0.85, tint: 'pipe' },
@@ -82,6 +82,11 @@ const F = {
   seat: { color: 0xffffff, rough: 0.8, tint: 'seat' },
   guard: { color: 0xffffff, rough: 0.36, tint: 'guard' },
   chain: { color: 0xffffff, rough: 0.4, metal: 0.65, tint: 'chain' },
+  cover: { color: 0xffffff, rough: 0.42, metal: 0.75, tint: 'cover' },
+  fork: { color: 0xffffff, rough: 0.4, metal: 0.3, tint: 'fork' },
+  shock: { color: 0xffffff, rough: 0.28, metal: 0.85, tint: 'shock' },
+  accent: { color: 0xffffff, rough: 0.4, tint: 'accent' },
+  edge: { color: 0xffffff, rough: 0.36, tint: 'edge' },
 } as const satisfies Record<string, Finish>;
 
 function wheel(k: ModelKit, radius: number, rear: boolean, tread: Tread, fine: boolean): void {
@@ -253,7 +258,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
   k.dirt('under', 0.8).part('under');
   if (engine === 'electric') {
     // Motor low at the swingarm, battery filling the frame above and ahead of it.
-    k.use(F.cast).turned([[-0.105, 0.02], [-0.105, 0.095], [-0.09, 0.108], [0.09, 0.108], [0.105, 0.095], [0.105, 0.02]], round, [0, 0.445, -0.03]);
+    k.use(F.cover).turned([[-0.105, 0.02], [-0.105, 0.095], [-0.09, 0.108], [0.09, 0.108], [0.105, 0.095], [0.105, 0.02]], round, [0, 0.445, -0.03]);
     k.use(F.alloy);
     if (fine) for (let i = 0; i < 9; i++) k.turned([[-0.072 + i * 0.018, 0.105], [-0.072 + i * 0.018, 0.12], [-0.066 + i * 0.018, 0.12], [-0.066 + i * 0.018, 0.105]], round, [0, 0.445, -0.03]);
     k.use(F.orange).turned([[0.105, 0.02], [0.112, 0.022], [0.112, 0.05], [0.105, 0.052]], round, [0, 0.445, -0.03]);
@@ -286,7 +291,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     { at: [0, 0.35, 0.02], w: 0.085, d: 0.14, square: 4 }, { at: [0, 0.39, 0.02], w: 0.115, d: 0.185, square: 4 },
     { at: [0, 0.5, 0.01], w: 0.12, d: 0.19, square: 4 }, { at: [0, 0.57, 0.04], w: 0.095, d: 0.15, square: 4 },
   ], fine ? 22 : 10);
-  k.use(F.alloy).turned([[-0.11, 0.105], [-0.135, 0.1], [-0.145, 0.085], [-0.146, 0.001]], round, [0, 0.45, -0.05]);
+  k.use(F.cover).turned([[-0.11, 0.105], [-0.135, 0.1], [-0.145, 0.085], [-0.146, 0.001]], round, [0, 0.45, -0.05]);
   k.turned([[0.11, 0.085], [0.135, 0.08], [0.143, 0.066], [0.144, 0.001]], round, [0, 0.45, 0.06]);
   if (fine)
     for (let i = 0; i < 8; i++) {
@@ -323,33 +328,6 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     }
     const bolt = (x: number, z: number) => k.use(F.steel).bar([x, at(tall + 0.055 + 0.015 * big)[1] + z * -0.36, at(tall + 0.055)[2] + z], [x, at(tall + 0.068 + 0.015 * big)[1] + z * -0.36, at(tall + 0.068)[2] + z], 0.007, undefined, 6);
     for (const x of [-0.055, 0.055]) for (const z of [-0.05, 0.05]) bolt(x, z);
-  }
-  k.part('right');
-  if (big) {
-    // Slim header round the right side, and a fat silencer.
-    k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.7, 0.2], [-0.03, 0.68, 0.3], [-0.1, 0.6, 0.31], [-0.135, 0.58, 0.18], [-0.125, 0.66, -0.02], [-0.12, 0.76, -0.2], [-0.13, 0.82, -0.36]], 0.021, fine ? 10 : 6, fine ? 6 : 3);
-    k.dirt('rear', 0.5).use(F.can).pipe([[-0.135, 0.82, -0.36], [-0.14, 0.84, -0.42], [-0.142, 0.87, -0.7], [-0.142, 0.875, -0.74]], (t) => (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.052), fine ? 14 : 8, 6);
-    k.use(F.black).bar([-0.142, 0.876, -0.735], [-0.142, 0.882, -0.79], 0.036, 0.026, fine ? 12 : 8);
-    if (fine) {
-      // Heat shield, the clamp that holds it, rivets and the mouth.
-      k.use(F.matt).bar([-0.1405, 0.848, -0.47], [-0.141, 0.853, -0.505], 0.0545, undefined, 16).bar([-0.142, 0.868, -0.665], [-0.142, 0.871, -0.69], 0.0545, undefined, 16);
-      k.use(F.steel).turned([[-0.004, 0.019], [0.004, 0.019]], 12, [-0.142, 0.8825, -0.791]);
-      k.use(F.matt).bar([-0.142, 0.882, -0.788], [-0.142, 0.8825, -0.7915], 0.019, undefined, 12);
-      k.use(F.steel).bar([-0.08, 0.875, -0.49], [-0.13, 0.85, -0.49], 0.007, undefined, 6);
-      k.use(F.pipe).pipe([[-0.06, 0.66, 0.31], [-0.11, 0.6, 0.285], [-0.13, 0.585, 0.21]], (t) => 0.021 + 0.018 * Math.sin(t * Math.PI), 10, 5);
-    }
-  } else {
-    // The two-stroke's swollen chamber sweeps out in front and back along the right side.
-    k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.64, 0.17], [-0.02, 0.6, 0.27], [-0.07, 0.48, 0.32], [-0.125, 0.45, 0.22], [-0.135, 0.56, 0.08], [-0.12, 0.7, -0.06], [-0.12, 0.79, -0.24], [-0.125, 0.82, -0.38]],
-      (t) => 0.02 + 0.046 * bump(0.08, 0.36, t) * (1 - bump(0.52, 0.86, t)), fine ? 14 : 7, fine ? 6 : 3);
-    k.dirt('rear', 0.5).use(F.can).pipe([[-0.125, 0.82, -0.36], [-0.13, 0.83, -0.41], [-0.135, 0.865, -0.64], [-0.135, 0.868, -0.67]], (t) => (t < 0.12 ? 0.018 : t > 0.94 ? 0.02 : 0.034), fine ? 12 : 7, 6);
-    k.use(F.black).bar([-0.135, 0.868, -0.665], [-0.135, 0.874, -0.72], 0.017, 0.014, 8);
-    if (fine) {
-      // Springs that hold the chamber to the barrel, brackets, and the bands of the silencer.
-      for (const s of [-1, 1]) k.use(F.steel).bar([s * 0.022, 0.65, 0.17], [s * 0.022 - 0.01, 0.625, 0.235], 0.004, undefined, 5);
-      k.use(F.steel).box([0.05, 0.004, 0.022], [-0.1, 0.53, 0.09], [0.3, 0, 0.5]).box([0.05, 0.02, 0.004], [-0.1, 0.8, -0.24]);
-      for (const z of [-0.45, -0.61]) k.use(F.matt).bar([-0.132, 0.836 - (z + 0.45) * 0.15, z], [-0.1325, 0.838 - (z + 0.45) * 0.15, z - 0.014], 0.0378, undefined, 14);
-    }
   }
   // Carburettor and boot.
   k.part('none');
@@ -404,16 +382,6 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     k.use(F.black).bar([0, 0.955, 0.235], [0, 0.978, 0.24], 0.028, 0.026, n);
     if (fine) k.use(F.hose).pipe([[0, 0.978, 0.24], [0, 1.02, 0.27], [0, 1.03, 0.33], [0.01, 0.98, 0.37]], 0.004, 5, 4);
   }
-  // Printed as seen from above, the front to the right, and on down its sides.
-  k.use(F.seat).dirt('rear', 0.35).print((p) => {
-    const down = Math.max(0, 0.962 - p.y) * 0.8, across = 0.5 + (p.x + Math.sign(p.x) * down) / 0.26;
-    return onPage(SHEET.seat, (p.z + 0.66) / 0.86, across);
-  }).loft([
-    { at: [0, 0.95, 0.2], w: 0.035, d: 0.014, square: 2.6 }, { at: [0, 0.952, 0.14], w: 0.062, d: 0.026, square: 2.8 },
-    { at: [0, 0.938, 0.0], w: 0.074, d: 0.034, square: 3 }, { at: [0, 0.926, -0.18], w: 0.085, d: 0.036, square: 3 },
-    { at: [0, 0.932, -0.38], w: 0.092, d: 0.036, square: 3 }, { at: [0, 0.955, -0.58], w: 0.076, d: 0.03, square: 3 }, { at: [0, 0.968, -0.66], w: 0.05, d: 0.016, square: 3 },
-  ], fine ? 18 : 10, 'z').print(null);
-
   // Plastics.
   // Read from outside, forward is to the left on the left side and to the right on the other.
   const page = (left: Page, right: Page, z0: number, z1: number, y0: number, y1: number) => (p: Vector3): [number, number] => {
@@ -436,8 +404,11 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
       // A dark inlay with a bright line in the fairing.
       k.use(F.matt);
       both([[0.35, 0.68], [0.3, 0.59], [0.18, 0.592], [0.115, 0.67], [0.2, 0.7]], 0.017, 0.005);
-      k.use(F.orange);
+      k.use(F.accent);
       both([[0.335, 0.655], [0.328, 0.645], [0.17, 0.655], [0.177, 0.665]], 0.0205, 0.003);
+      // And from its lower tip up along the front edge to the headstock: as the fairing, unless it is lit.
+      k.use(F.edge);
+      both([[0.452, 0.93], [0.43, 0.8], [0.36, 0.645], [0.293, 0.565], [0.272, 0.58], [0.334, 0.658], [0.404, 0.808], [0.424, 0.93]], 0.0165, 0.004);
     } else {
       // A second skin over the top of the wing, and slots that let the hot air out.
       k.use(F.trim);
@@ -460,11 +431,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
         k.bar([s * (flank(z, y) + 0.005), y, z], [s * (flank(z, y) + 0.0225), y, z], 0.0075, 0.006, 6);
     }
   }
-  k.part('tail').use(F.plastic).dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
-  k.shell([
-    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.62, y: 0.965, half: 0.112, droop: 0.062, ridge: 0.004 }, { z: -0.78, y: 1.0, half: 0.114, droop: 0.05, ridge: 0.011 },
-    { z: -0.94, y: 1.032, half: 0.104, droop: 0.036, ridge: 0.012 }, { z: -1.05, y: 1.045, half: 0.084, droop: 0.022, ridge: 0.008 }, { z: -1.09, y: 1.046, half: 0.05, droop: 0.01, ridge: 0.002 },
-  ], fine ? 16 : 6);
+  k.part('tail').dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
   k.use(F.matt).shell([{ z: -0.52, y: 0.88, half: 0.07, droop: 0.02 }, { z: -0.7, y: 0.945, half: 0.07, droop: 0.02 }, { z: -0.9, y: 0.99, half: 0.06, droop: 0.01 }], 4);
   k.part('none');
 
@@ -478,7 +445,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     for (const s of [-1, 1]) k.bar(along(s * 0.1, d - 0.018), along(s * 0.1, d + 0.018), 0.036, undefined, n);
   }
   for (const s of [-1, 1]) {
-    k.use(F.black).dirt('front', 0.5).bar(along(s * 0.1, -0.36), along(s * 0.1, 0.075), 0.0265, undefined, n);
+    k.use(F.fork).dirt('front', 0.5).bar(along(s * 0.1, -0.36), along(s * 0.1, 0.075), 0.0265, undefined, n);
     k.use(F.gold).bar(along(s * 0.1, 0.075), along(s * 0.1, 0.09), 0.024, undefined, n);
     k.use(F.alloy).dirt('front', 0.2).bar(along(s * 0.035, 0.05), [s * 0.035, 0.115, 0.018], 0.014, undefined, 8);
   }
@@ -490,10 +457,6 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
     return [s * w, -0.1 + 0.24 * v, 0.125 - 0.05 * v - 0.028 * s * s - back];
   };
   k.sheet(6, 4, (i, j) => plate(i, j, 0), false, new Vector3(0, 0, 1)).print(null).sheet(6, 4, (i, j) => plate(i, j, 0.006), false, new Vector3(0, 0, -1));
-  // Front fender, under the lower clamp and clear of the wheel at full travel.
-  const f = (z: number, y: number, half: number, droop: number, ridge = 0) => ({ z: z - head.z, y: y - head.y, half, droop, ridge });
-  k.part('fender').use(F.plastic).dirt('front', (p) => 0.55 + 0.35 * bump(0.1, 0.6, p.z));
-  k.shell([f(0.3, 0.775, 0.05, 0.03), f(0.4, 0.86, 0.066, 0.038), f(0.5, 0.893, 0.086, 0.044, 0.004), f(0.62, 0.914, 0.088, 0.046, 0.01), f(0.78, 0.92, 0.082, 0.042, 0.012), f(0.95, 0.9, 0.073, 0.034, 0.011), f(1.1, 0.855, 0.056, 0.022, 0.007), f(1.17, 0.825, 0.03, 0.008, 0.002)], fine ? 16 : 6);
   k.part('none');
 
   // ---- Sliding part of the fork, from the axle ----
@@ -583,7 +546,7 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   // ---- Shock: from its lower eye along +Y, one unit long, stretched to fit ----
   k.on(BONE.shock).dirt('under', 0.55);
   const rest = l.shockTop.distanceTo(l.shockLow);
-  k.use(F.steel).bar([0, 0, 0], [0, 0.7, 0], 0.011, undefined, 8).use(F.gold).bar([0, 0.55, 0], [0, 1, 0], 0.026, undefined, n);
+  k.use(F.steel).bar([0, 0, 0], [0, 0.7, 0], 0.011, undefined, 8).use(F.shock).bar([0, 0.55, 0], [0, 1, 0], 0.026, undefined, n);
   k.use(F.trim);
   const turns = 6.5;
   const coil: P3[] = [];
@@ -593,6 +556,147 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   }
   if (fine) k.pipe(coil, 0.0065 / Math.sqrt(rest), 5, 1);
   else k.bar([0, 0.14, 0], [0, 0.82, 0], 0.04, undefined, 8);
+}
+
+/** The seat, printed as seen from above, the front to the right, and on down its sides. */
+export function buildSeat(k: ModelKit, shape: 'stock' | 'step', fine: boolean): void {
+  const step = shape === 'step';
+  k.on(BONE.body).part('none').use(F.seat).dirt('rear', 0.35).print((p) => {
+    const down = Math.max(0, 0.962 - p.y) * 0.8, across = 0.5 + (p.x + Math.sign(p.x) * down) / 0.26;
+    return onPage(SHEET.seat, (p.z + 0.66) / 0.86, across);
+  }).loft([
+    { at: [0, 0.95, 0.2], w: 0.035, d: 0.014, square: 2.6 }, { at: [0, 0.952, 0.14], w: 0.062, d: 0.026, square: 2.8 },
+    { at: [0, 0.938, 0.0], w: 0.074, d: 0.034, square: 3 }, { at: [0, 0.926, -0.18], w: 0.085, d: 0.036, square: 3 },
+    // A step to push against when it pulls.
+    ...(step ? [
+      { at: [0, 0.93, -0.27], w: 0.089, d: 0.037, square: 3 }, { at: [0, 0.946, -0.305], w: 0.09, d: 0.056, square: 3.4 },
+      { at: [0, 0.953, -0.34], w: 0.09, d: 0.061, square: 3.4 }, { at: [0, 0.958, -0.42], w: 0.088, d: 0.056, square: 3.2 },
+    ] as const : [{ at: [0, 0.932, -0.38], w: 0.092, d: 0.036, square: 3 }] as const),
+    { at: [0, step ? 0.965 : 0.955, -0.58], w: 0.076, d: step ? 0.038 : 0.03, square: 3 }, { at: [0, 0.968, -0.66], w: 0.05, d: 0.016, square: 3 },
+  ], fine ? 18 : 10, 'z').print(null);
+}
+
+type Fold = { z: number; y: number; half: number; droop: number; ridge?: number };
+const TAILS: Readonly<Record<FenderShape, readonly Fold[]>> = {
+  stock: [
+    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.62, y: 0.965, half: 0.112, droop: 0.062, ridge: 0.004 }, { z: -0.78, y: 1.0, half: 0.114, droop: 0.05, ridge: 0.011 },
+    { z: -0.94, y: 1.032, half: 0.104, droop: 0.036, ridge: 0.012 }, { z: -1.05, y: 1.045, half: 0.084, droop: 0.022, ridge: 0.008 }, { z: -1.09, y: 1.046, half: 0.05, droop: 0.01, ridge: 0.002 },
+  ],
+  sharp: [
+    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.62, y: 0.966, half: 0.108, droop: 0.06, ridge: 0.01 }, { z: -0.78, y: 1.006, half: 0.098, droop: 0.05, ridge: 0.018 },
+    { z: -0.94, y: 1.05, half: 0.072, droop: 0.034, ridge: 0.018 }, { z: -1.07, y: 1.088, half: 0.04, droop: 0.02, ridge: 0.01 }, { z: -1.15, y: 1.112, half: 0.008, droop: 0.004, ridge: 0.002 },
+  ],
+  stubby: [
+    { z: -0.5, y: 0.93, half: 0.098, droop: 0.06 }, { z: -0.6, y: 0.962, half: 0.11, droop: 0.062, ridge: 0.004 }, { z: -0.7, y: 0.99, half: 0.108, droop: 0.056, ridge: 0.01 },
+    { z: -0.79, y: 1.018, half: 0.092, droop: 0.044, ridge: 0.012 }, { z: -0.845, y: 1.036, half: 0.07, droop: 0.03, ridge: 0.008 }, { z: -0.865, y: 1.042, half: 0.044, droop: 0.014 },
+  ],
+  retro: [
+    { z: -0.5, y: 0.93, half: 0.102, droop: 0.05 }, { z: -0.62, y: 0.962, half: 0.12, droop: 0.05 }, { z: -0.78, y: 0.99, half: 0.128, droop: 0.044 },
+    { z: -0.94, y: 1.004, half: 0.128, droop: 0.038 }, { z: -1.06, y: 0.998, half: 0.118, droop: 0.034 }, { z: -1.13, y: 0.984, half: 0.09, droop: 0.026 }, { z: -1.15, y: 0.976, half: 0.05, droop: 0.012 },
+  ],
+};
+const FRONTS: Readonly<Record<FenderShape, readonly Fold[]>> = {
+  stock: [
+    { z: 0.3, y: 0.775, half: 0.05, droop: 0.03 }, { z: 0.4, y: 0.86, half: 0.066, droop: 0.038 }, { z: 0.5, y: 0.893, half: 0.086, droop: 0.044, ridge: 0.004 }, { z: 0.62, y: 0.914, half: 0.088, droop: 0.046, ridge: 0.01 },
+    { z: 0.78, y: 0.92, half: 0.082, droop: 0.042, ridge: 0.012 }, { z: 0.95, y: 0.9, half: 0.073, droop: 0.034, ridge: 0.011 }, { z: 1.1, y: 0.855, half: 0.056, droop: 0.022, ridge: 0.007 }, { z: 1.17, y: 0.825, half: 0.03, droop: 0.008, ridge: 0.002 },
+  ],
+  sharp: [
+    { z: 0.3, y: 0.775, half: 0.05, droop: 0.03 }, { z: 0.4, y: 0.86, half: 0.066, droop: 0.038 }, { z: 0.5, y: 0.895, half: 0.084, droop: 0.044, ridge: 0.008 }, { z: 0.62, y: 0.918, half: 0.08, droop: 0.044, ridge: 0.016 },
+    { z: 0.78, y: 0.928, half: 0.066, droop: 0.038, ridge: 0.018 }, { z: 0.95, y: 0.914, half: 0.048, droop: 0.028, ridge: 0.016 }, { z: 1.12, y: 0.876, half: 0.026, droop: 0.016, ridge: 0.008 }, { z: 1.24, y: 0.838, half: 0.005, droop: 0.003, ridge: 0.001 },
+  ],
+  stubby: [
+    { z: 0.3, y: 0.775, half: 0.05, droop: 0.03 }, { z: 0.4, y: 0.86, half: 0.066, droop: 0.038 }, { z: 0.5, y: 0.893, half: 0.086, droop: 0.046, ridge: 0.004 }, { z: 0.62, y: 0.912, half: 0.09, droop: 0.05, ridge: 0.01 },
+    { z: 0.76, y: 0.914, half: 0.084, droop: 0.046, ridge: 0.012 }, { z: 0.87, y: 0.898, half: 0.07, droop: 0.036, ridge: 0.008 }, { z: 0.92, y: 0.882, half: 0.045, droop: 0.016 },
+  ],
+  retro: [
+    { z: 0.3, y: 0.775, half: 0.05, droop: 0.03 }, { z: 0.4, y: 0.862, half: 0.07, droop: 0.034 }, { z: 0.5, y: 0.897, half: 0.092, droop: 0.036 }, { z: 0.62, y: 0.915, half: 0.1, droop: 0.036 },
+    { z: 0.78, y: 0.918, half: 0.1, droop: 0.036 }, { z: 0.95, y: 0.894, half: 0.097, droop: 0.036 }, { z: 1.08, y: 0.85, half: 0.086, droop: 0.032 }, { z: 1.15, y: 0.812, half: 0.06, droop: 0.018 },
+  ],
+};
+
+/** Front and rear fender: the first goes under the lower clamp and clear of the wheel at full travel. Printed from root to tip. */
+export function buildFenders(k: ModelKit, { head }: Layout, shape: FenderShape, fine: boolean): void {
+  const back = TAILS[shape], front = FRONTS[shape], across = fine ? 16 : 6;
+  const length = (f: readonly Fold[]) => Math.abs(f[f.length - 1]!.z - f[0]!.z);
+  k.use(F.plastic).on(BONE.body).part('tail').dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
+  k.print((p) => onPage(SHEET.fender, 0.5 + p.x / 0.26, (back[0]!.z - p.z) / length(back))).shell(back, across);
+  k.on(BONE.steering).part('fender').dirt('front', (p) => 0.55 + 0.35 * bump(0.1, 0.6, p.z));
+  k.print((p) => onPage(SHEET.fender, 0.5 + p.x / 0.26, (p.z + head.z - front[0]!.z) / length(front)))
+    .shell(front.map((f) => ({ ...f, z: f.z - head.z, y: f.y - head.y })), across);
+  k.part('none').print(null);
+}
+
+/** Where the exhaust ends, in the space of the bike: on the right, and on the left too if it has two. */
+export function mouthsOf(engine: Engine, shape: PipeShape): P3[] {
+  if (engine === 'electric') return [];
+  const big = engine === 'four-stroke', z = shape === 'shorty' ? -0.6 : shape === 'cone' ? -0.76 : big ? -0.79 : -0.72;
+  const right: P3 = [big ? -0.142 : -0.135, big ? 0.88 : 0.872, z];
+  return shape === 'dual' ? [right, [-right[0], right[1], right[2]]] : [right];
+}
+
+/** From the barrel to the silencer. An electric bike has none. */
+export function buildPipe(k: ModelKit, engine: Engine, shape: PipeShape, fine: boolean): void {
+  if (engine === 'electric') return;
+  const big = engine === 'four-stroke', own = shape === 'stock' || shape === 'dual';
+  k.on(BONE.body).part('right');
+  if (big) {
+    // Slim header round the right side, and a fat silencer.
+    k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.7, 0.2], [-0.03, 0.68, 0.3], [-0.1, 0.6, 0.31], [-0.135, 0.58, 0.18], [-0.125, 0.66, -0.02], [-0.12, 0.76, -0.2], [-0.13, 0.82, -0.36]], 0.021, fine ? 10 : 6, fine ? 6 : 3);
+    if (fine) k.use(F.pipe).pipe([[-0.06, 0.66, 0.31], [-0.11, 0.6, 0.285], [-0.13, 0.585, 0.21]], (t) => 0.021 + 0.018 * Math.sin(t * Math.PI), 10, 5);
+    if (own) {
+      k.dirt('rear', 0.5).use(F.can).pipe([[-0.135, 0.82, -0.36], [-0.14, 0.84, -0.42], [-0.142, 0.87, -0.7], [-0.142, 0.875, -0.74]], (t) => (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.052), fine ? 14 : 8, 6);
+      k.use(F.black).bar([-0.142, 0.876, -0.735], [-0.142, 0.882, -0.79], 0.036, 0.026, fine ? 12 : 8);
+      if (fine) {
+        // Heat shield, the clamp that holds it, rivets and the mouth.
+        k.use(F.matt).bar([-0.1405, 0.848, -0.47], [-0.141, 0.853, -0.505], 0.0545, undefined, 16).bar([-0.142, 0.868, -0.665], [-0.142, 0.871, -0.69], 0.0545, undefined, 16);
+        k.use(F.steel).turned([[-0.004, 0.019], [0.004, 0.019]], 12, [-0.142, 0.8825, -0.791]);
+        k.use(F.matt).bar([-0.142, 0.882, -0.788], [-0.142, 0.8825, -0.7915], 0.019, undefined, 12);
+        k.use(F.steel).bar([-0.08, 0.875, -0.49], [-0.13, 0.85, -0.49], 0.007, undefined, 6);
+      }
+    }
+  } else {
+    // The two-stroke's swollen chamber sweeps out in front and back along the right side.
+    k.dirt('under', 0.45).use(F.pipe).pipe([[0, 0.64, 0.17], [-0.02, 0.6, 0.27], [-0.07, 0.48, 0.32], [-0.125, 0.45, 0.22], [-0.135, 0.56, 0.08], [-0.12, 0.7, -0.06], [-0.12, 0.79, -0.24], [-0.125, 0.82, -0.38]],
+      (t) => 0.02 + 0.046 * bump(0.08, 0.36, t) * (1 - bump(0.52, 0.86, t)), fine ? 14 : 7, fine ? 6 : 3);
+    if (own) {
+      k.dirt('rear', 0.5).use(F.can).pipe([[-0.125, 0.82, -0.36], [-0.13, 0.83, -0.41], [-0.135, 0.865, -0.64], [-0.135, 0.868, -0.67]], (t) => (t < 0.12 ? 0.018 : t > 0.94 ? 0.02 : 0.034), fine ? 12 : 7, 6);
+      k.use(F.black).bar([-0.135, 0.868, -0.665], [-0.135, 0.874, -0.72], 0.017, 0.014, 8);
+    }
+    if (fine) {
+      // Springs that hold the chamber to the barrel, brackets, and the bands of the silencer.
+      for (const s of [-1, 1]) k.use(F.steel).bar([s * 0.022, 0.65, 0.17], [s * 0.022 - 0.01, 0.625, 0.235], 0.004, undefined, 5);
+      k.use(F.steel).box([0.05, 0.004, 0.022], [-0.1, 0.53, 0.09], [0.3, 0, 0.5]).box([0.05, 0.02, 0.004], [-0.1, 0.8, -0.24]);
+      if (own) for (const z of [-0.45, -0.61]) k.use(F.matt).bar([-0.132, 0.836 - (z + 0.45) * 0.15, z], [-0.1325, 0.838 - (z + 0.45) * 0.15, z - 0.014], 0.0378, undefined, 14);
+    }
+  }
+  if (!own) {
+    const x = big ? -0.137 : -0.128, y = big ? 0.82 : 0.818, end = mouthsOf(engine, shape)[0]!;
+    k.dirt('rear', 0.5).use(F.can);
+    if (shape === 'shorty') {
+      // A stubby can, cut off at a slant.
+      k.pipe([[x, y, -0.34], [x - 0.004, y + 0.012, -0.4], [end[0], end[1] - 0.012, end[2] + 0.06], [end[0], end[1] - 0.006, end[2] + 0.03]], (t) => (t < 0.14 ? 0.022 : t > 0.94 ? 0.034 : big ? 0.054 : 0.042), fine ? 16 : 8, 6);
+      k.use(F.black).bar([end[0], end[1] - 0.006, end[2] + 0.034], [end[0], end[1], end[2]], 0.036, 0.024, fine ? 14 : 8);
+      if (fine) k.use(F.steel).bar([x - 0.004, y + 0.014, -0.415], [x - 0.004, y + 0.017, -0.427], big ? 0.0565 : 0.0445, undefined, 16);
+    } else {
+      // One long cone, rolled from sheet and welded in rings.
+      const at = (t: number): P3 => [lerp(x, end[0], t), lerp(y, end[1], t), lerp(-0.34, end[2], t)], wide = (t: number) => 0.02 + (big ? 0.042 : 0.034) * t;
+      k.pipe([at(0), at(0.33), at(0.67), at(1)], wide, fine ? 16 : 8, 3);
+      k.use(F.black).bar(at(0.96), at(0.975), wide(0.9), wide(0.9), fine ? 16 : 8);
+      if (fine) {
+        k.use(F.matt);
+        for (const t of [0.16, 0.34, 0.52, 0.7, 0.88]) k.bar(at(t), at(t + 0.012), wide(t) + 0.0016, wide(t + 0.012) + 0.0016, 16);
+      }
+    }
+  }
+  if (shape === 'dual') {
+    // A branch under the seat to a second silencer on the other side.
+    k.part('left').dirt('under', 0.45).use(F.pipe).pipe([[-0.12, 0.74, -0.16], [-0.04, 0.74, -0.24], [0.06, 0.76, -0.27], [0.12, 0.8, -0.32], [0.13, 0.82, -0.38]], 0.018, fine ? 10 : 6, fine ? 5 : 3);
+    const s = big ? 1 : 0.7;
+    k.dirt('rear', 0.5).use(F.can).pipe(big ? [[0.135, 0.82, -0.36], [0.14, 0.84, -0.42], [0.142, 0.87, -0.7], [0.142, 0.875, -0.74]] : [[0.125, 0.82, -0.36], [0.13, 0.83, -0.41], [0.135, 0.865, -0.64], [0.135, 0.868, -0.67]],
+      (t) => s * (t < 0.12 ? 0.026 : t > 0.94 ? 0.03 : 0.05), fine ? 14 : 8, 6);
+    k.use(F.black).bar(big ? [0.142, 0.876, -0.735] : [0.135, 0.868, -0.665], mouthsOf(engine, shape)[1]!, 0.036 * s, 0.026 * s, fine ? 12 : 8);
+  }
+  k.part('none');
 }
 
 /** The bar and all that is clamped to it, but for the hand guards, in the space of the steering. */

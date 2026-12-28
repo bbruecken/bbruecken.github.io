@@ -63,6 +63,9 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: 68 new looks. Fenders, exhausts, frames, forks, engine covers, number styles, helmets, goggles, pants, boots, gloves, finishes, and fire from the exhaust or a light strip. Ten are yours from the start.',
+  'NEW: every level now brings a look. Do all three challenges on a track with one bike, or every track with one bike, and you get a special one.',
+  'Customize has pages, and All looks lists everything there is and how to get it.',
   'NEW: everything you earn is kept on the server under your name: rep, upgrades, bikes, looks, best laps and settings. Pick your name on any computer here and ride on. Everyone starts fresh.',
   'NEW: upgrades are earned on the tracks. Each track has three goals for each bike: an easy time, a trick and a fast time. Each one you make adds a part to that track\'s upgrade. The track cards and the garage show what is left. Everything you already have stays yours.',
   'NEW MAP: Iowa! Corn higher than your head, a red barn, tractors and a combine, cows, horses and pigs, and a pond to jump. Tires flatten the corn.',

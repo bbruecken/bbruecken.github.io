@@ -2,9 +2,10 @@ import { describe, expect, test } from 'vitest';
 import raw from '../data/challenges.json';
 import { BIKES_IN_ORDER, rideOf } from '../src/garage/choice.ts';
 import { MAPS } from '../src/maps/index.ts';
+import { MASTERY } from '../src/progression/catalog.ts';
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career } from '../src/progression/career.ts';
 import { CareerStore } from '../src/progression/career-store.ts';
-import { CHALLENGES, isDone, mapOf, parseChallenges, pathOf, TRACKS, win, type Feat } from '../src/progression/challenges.ts';
+import { CHALLENGES, isDone, mapOf, mastered, parseChallenges, pathOf, TRACKS, win, type Feat } from '../src/progression/challenges.ts';
 import { repForLevel } from '../src/progression/levels.ts';
 import { nextReward, rewardsWaiting } from '../src/progression/profile.ts';
 import { complete, PATHS, stageOwned } from '../src/progression/upgrades.ts';
@@ -105,8 +106,8 @@ describe('in the career document', () => {
     expect(rewardsWaiting(profileOf(c))).toBe(3);
     // Ridden on and saved, the levels after that are of the new kind: 7 brings nothing, 8 a look.
     const later = read(writeCareer({ ...c, rep: { ...c.rep, b: repForLevel(8) - repForLevel(6) } }));
-    expect(rewardsWaiting(profileOf(later))).toBe(4);
-    expect(nextReward({ ...profileOf(later), claimedLevel: 6 })).toMatchObject({ level: 8, kind: 'look' });
+    expect(rewardsWaiting(profileOf(later))).toBe(5);
+    expect(nextReward({ ...profileOf(later), claimedLevel: 6 })).toMatchObject({ level: 7, kind: 'look' });
     // A new career has none to pick, however often it is read.
     expect(nextReward(profileOf(read(writeCareer({ ...newCareer(1), rep: { a: repForLevel(4) } }))))!.kind).toBe('look');
   });
@@ -142,5 +143,25 @@ describe('a trick counts', () => {
     const s = new RunScorer(new Map([['wheelie', 60]]));
     expect(kept(new RideScript().wheelie(5).ride(2), s)).toHaveLength(1);
     expect(s.banked).toBe(0);
+  });
+});
+
+describe('looks for doing all of something', () => {
+  const MAPS_ = [...TRACKS.keys()], done = (bike: string, map: string) => CHALLENGES.map((w) => `won/${bike}/${pathOf(map, bike)!.id}/${map}/${w}`);
+  test('a track done with one bike gives its look once; parts of it with two bikes do not', () => {
+    const [easy, trick, fast] = done('bike-gas-125', 'iowa') as [string, string, string];
+    expect(mastered([easy, trick])).toEqual([]);
+    expect(mastered([easy, trick, ...done('bike-gas-250', 'iowa').slice(2)])).toEqual([]);
+    expect(mastered([easy, trick, fast])).toEqual(['gear-flannel']);
+    expect(mastered([easy, trick, fast, 'gear-flannel'])).toEqual([]);
+    const least = TRACKS.get('iowa')!.trick, won = win([easy, fast], 'bike-gas-125', 'iowa', { tricks: new Map([[least.id, least.least]]) })!;
+    expect(won.looks).toEqual(['gear-flannel']);
+    expect(won.ids).toContain('gear-flannel');
+  });
+  test('all tracks with one bike give its look, and every look for this can be had', () => {
+    const all = MAPS_.flatMap((map) => done('bike-gas-450', map));
+    expect(mastered(all).toSorted()).toEqual([...MASTERY.tracks.values(), 'fx-blue'].toSorted());
+    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS_.toSorted());
+    expect([...MASTERY.bikes.keys()].toSorted()).toEqual([...PATHS.keys()].toSorted());
   });
 });

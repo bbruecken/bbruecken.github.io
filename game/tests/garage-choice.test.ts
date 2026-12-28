@@ -2,7 +2,7 @@ import '../src/ride/same-math.ts';
 import { expect, test } from 'vitest';
 import type { RiderInput } from '../src/contracts/bike.ts';
 import type { Fitted } from '../src/contracts/upgrades.ts';
-import { BIKES_IN_ORDER, gaugesOf, levelOfBike, looksOf, nextBike, rideOf, toHundred, usable } from '../src/garage/choice.ts';
+import { BIKES_IN_ORDER, gaugesOf, levelOfBike, lookSlot, looksOf, nextBike, rideOf, toHundred, usable } from '../src/garage/choice.ts';
 import { DEFAULT_TUNING } from '../src/input/bindings.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
 import { getMap } from '../src/maps/index.ts';
@@ -66,7 +66,12 @@ test('the launch time shown is that of the simulation', () => {
 });
 
 test('every kit, paint job and plate changes how the rider looks', () => {
-  for (const i of ITEMS) if (i.type === 'cosmetic') expect(colorsOf(i.id).length, i.id).toBeGreaterThan(0);
+  for (const i of ITEMS) if (i.type === 'cosmetic') {
+    const slot = lookSlot(i.id), c = career('open', 'bike-gas-125');
+    expect(Object.keys(lookOf({ ...c, garage: { ...c.garage, looks: { [slot]: i.id } } })), i.id).not.toEqual([]);
+    // Fenders have the color of the bike.
+    if (slot !== 'fender') expect(colorsOf(i.id).length, i.id).toBeGreaterThan(0);
+  }
   const c = career('career', 'bike-gas-125');
   const worn = { ...c, garage: { ...c.garage, looks: { gear: 'gear-neon' } } };
   expect(lookOf(worn)).toEqual({});
@@ -78,7 +83,8 @@ test('every kind of look has something free from the start, and most to earn', (
   for (const slot of LOOK_SLOTS) {
     const all = looksOf(slot), free = all.filter((i) => usable(c, i.id));
     expect(all.length, slot).toBeGreaterThanOrEqual(2);
-    expect(free.length, slot).toBeGreaterThanOrEqual(1);
+    // A finish, fire and light have to be earned.
+    expect(free.length, slot).toBeGreaterThanOrEqual(slot === 'wear' || slot === 'fx' ? 0 : 1);
     expect(free.length, slot).toBeLessThanOrEqual(2);
     expect(all.length, slot).toBeGreaterThan(free.length);
   }
@@ -96,7 +102,7 @@ test('the look sent to others gives the same bike there, whatever is chosen', ()
   expect(new Set(codesOf()).size).toBe(codesOf().length);
   expect(lookText(newCareer(1))).toBe('');
   expect(readLook('')).toEqual({});
-  for (let n = 0; n < 7; n++) {
+  for (let n = 0; n < 10; n++) {
     const c = dressed(n, 999 - n), text = lookText(c);
     expect(text).toMatch(/^[0-9A-Za-z.]{1,80}$/);
     expect(readLook(text)).toEqual(lookOf(c));

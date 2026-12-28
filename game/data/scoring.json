@@ -25,13 +25,24 @@
     "86": "bike-electric-pro",
     "110": "livery-gold"
   },
-  "lookEvery": 2,
+  "lookEvery": 1,
+  "mastery": {
+    "tracks": {
+      "test-track": "num-stencil", "pine-ridge": "pants-camo", "stadium-cross": "helmet-checks", "dust-bowl": "wear-dusty",
+      "iowa": "gear-flannel", "city": "fender-stubby", "snowline": "lens-blue"
+    },
+    "bikes": {
+      "bike-gas-125": "pipe-cone", "bike-electric-mx": "fx-pop", "bike-gas-250": "pipe-dual", "bike-gas-450": "fx-blue", "bike-electric-pro": "fx-plasma"
+    }
+  },
   "starterItems": [
     "bike-gas-125",
     "gear-classic", "livery-red", "plate-yellow", "bars-low", "bars-high",
     "grips-gray", "grips-red", "tires-letters", "tires-line", "rims-silver",
     "rims-blue", "seat-gray", "seat-stripe", "stickers-none", "stickers-bolts",
-    "guards-none", "guards-black", "chain-black", "pipe-black"
+    "guards-none", "guards-black", "chain-black", "pipe-black",
+    "fender-sharp", "num-block", "frame-black", "cover-black", "fork-gold",
+    "helmet-matte", "lens-smoke", "pants-white", "boots-black", "gloves-red"
   ],
   "rarityWeights": { "common": 6, "rare": 3, "epic": 1 }
 }

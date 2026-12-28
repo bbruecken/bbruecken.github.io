@@ -2,6 +2,7 @@
 import raw from '../../data/challenges.json';
 import type { Path, Upgrade } from '../contracts/upgrades.ts';
 import { TRICKS, type TrickId } from '../tricks/catalog.ts';
+import { ITEM_BY_ID, MASTERY } from './catalog.ts';
 import { PATHS, stageOwned, WON } from './upgrades.ts';
 
 /** From the easiest to the hardest; they may be done in any order. */
@@ -54,6 +55,15 @@ const idOf = (bike: string, path: string, map: string, which: ChallengeId): stri
 export const isDone = (owned: readonly string[], bike: string, map: string, which: ChallengeId): boolean =>
   owned.some((id) => id.startsWith(`${WON}${bike}/`) && id.endsWith(`/${map}/${which}`));
 
+/** Looks earned by doing all of a track, or all of a bike, that are not owned yet. */
+export function mastered(owned: readonly string[]): string[] {
+  const all = (bike: string, map: string) => CHALLENGES.every((which) => isDone(owned, bike, map, which)), bikes = [...PATHS.keys()], maps = [...TRACKS.keys()];
+  return [
+    ...[...MASTERY.tracks].filter(([map]) => bikes.some((bike) => all(bike, map))),
+    ...[...MASTERY.bikes].filter(([bike]) => maps.every((map) => all(bike, map))),
+  ].map(([, look]) => look).filter((id) => ITEM_BY_ID.has(id) && !owned.includes(id));
+}
+
 /** A full lap, s, or the tricks of a combo that was kept. */
 export type Feat = { time: number } | { tricks: ReadonlyMap<TrickId, number> };
 
@@ -71,6 +81,8 @@ export interface Won {
   stages: Upgrade[];
   /** The stage the path is at now. */
   stage: number;
+  /** What doing all of the track, or of the bike, brought on top. */
+  looks: string[];
 }
 
 /** What a feat earns that was not done before with this bike, or null. */
@@ -79,6 +91,6 @@ export function win(owned: readonly string[], bike: string, map: string, feat: F
   if (!track || !path) return null;
   const ids = met(track, bike, feat).filter((which) => !isDone(owned, bike, map, which)).map((which) => idOf(bike, path.id, map, which));
   if (ids.length === 0) return null;
-  const before = stageOwned(owned, bike, path.id), stage = stageOwned([...owned, ...ids], bike, path.id);
-  return { ids, path, stages: path.stages.slice(before, stage), stage };
+  const before = stageOwned(owned, bike, path.id), now = [...owned, ...ids], stage = stageOwned(now, bike, path.id), looks = mastered(now);
+  return { ids: [...ids, ...looks], path, stages: path.stages.slice(before, stage), stage, looks };
 }

@@ -38,6 +38,8 @@ export const RARITY_NAMES = { common: 'Common', rare: 'Rare', epic: 'Epic' } as 
 const LOOK_NAMES: Record<string, string> = {
   paint: 'Paint', livery: 'Paint', stickers: 'Stickers', plate: 'Number', bars: 'Handlebars', grips: 'Grips', guards: 'Hand guards', seat: 'Seat',
   tires: 'Tires', rims: 'Wheels', chain: 'Chain', pipe: 'Exhaust', gear: 'Riding gear',
+  num: 'Number style', fender: 'Fenders', frame: 'Frame', cover: 'Engine covers', fork: 'Forks', helmet: 'Helmet', lens: 'Goggles', pants: 'Pants', boots: 'Boots',
+  gloves: 'Gloves', wear: 'Finish', fx: 'Fire and light',
 };
 /** Of a look's slot, or the first word of its id. */
 export const lookName = (what: string): string => LOOK_NAMES[what] ?? what;

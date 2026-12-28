@@ -1,7 +1,7 @@
 /** The designs printed on a bike: stickers, seat covers and tire walls. Drawn from scratch, a page of the sheet at a time. */
 import { bright, css, type Livery } from './decals.ts';
 import { seeded } from './rand.ts';
-import type { StickerDesign, Style } from './style.ts';
+import type { Digits, StickerDesign, Style } from './style.ts';
 
 type Pen = CanvasRenderingContext2D;
 type XY = readonly [number, number];
@@ -117,8 +117,178 @@ export function paintSticker(c: Pen, design: StickerDesign, l: Livery, flip: boo
         c.fillStyle = tone;
         c.fillRect(256 - x * 16 - 16, y * 16, 16.5, 16.5);
       }
+  } else if (design === 'topo') {
+    contours(c, bright(l.plastic) ? 'rgba(16,17,19,0.75)' : 'rgba(255,255,255,0.75)', trim);
+  } else if (design === 'camo') {
+    camo(c, 256, 256, ['#4d5a34', '#2c3324', '#8a7a52'], 11);
+  } else if (design === 'checks') {
+    flag(c, 256, 256, 22);
+  } else if (design === 'shards') {
+    shards(c, 256, 256, l);
   }
   c.restore();
+}
+
+/** Lines of equal height round a few hills, every fourth one in the second color. */
+function contours(c: Pen, ink: string, strong: string): void {
+  const hill = (x: number, y: number) => 0.9 * Math.exp(-(((x - 80) / 62) ** 2) - ((y - 90) / 50) ** 2) + 0.8 * Math.exp(-(((x - 196) / 60) ** 2) - ((y - 60) / 46) ** 2)
+    + 0.7 * Math.exp(-(((x - 130) / 70) ** 2) - ((y - 200) / 44) ** 2);
+  const step = 6, n = Math.ceil(256 / step);
+  for (let k = 1; k < 13; k++) {
+    const level = k * 0.075;
+    c.strokeStyle = k % 4 === 0 ? strong : ink;
+    c.lineWidth = k % 4 === 0 ? 4 : 2;
+    c.beginPath();
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [i * step, j * step], corners: readonly XY[] = [[x, y], [x + step, y], [x + step, y + step], [x, y + step]];
+        const cuts: XY[] = [];
+        corners.forEach(([ax, ay], m) => {
+          const [bx, by] = corners[(m + 1) % 4]!, a = hill(ax, ay) - level, b = hill(bx, by) - level;
+          if (a * b < 0) cuts.push([ax + ((bx - ax) * a) / (a - b), ay + ((by - ay) * a) / (a - b)]);
+        });
+        for (let m = 0; m + 1 < cuts.length; m += 2) {
+          c.moveTo(...(cuts[m] as [number, number]));
+          c.lineTo(...(cuts[m + 1] as [number, number]));
+        }
+      }
+    c.stroke();
+  }
+}
+
+/** Angular patches that lie over each other. */
+function camo(c: Pen, w: number, h: number, tones: readonly string[], seed: number): void {
+  const next = seeded(seed);
+  c.fillStyle = tones[0]!;
+  c.fillRect(0, 0, w, h);
+  const many = Math.round((w * h) / 2100);
+  for (let i = 0; i < many; i++) {
+    const x = next() * w, y = next() * h, r = 16 + 26 * next(), turn = next() * 6;
+    shape(c, Array.from({ length: 7 }, (_, k): XY => {
+      const a = turn + (k / 7) * Math.PI * 2, q = r * (0.45 + 0.75 * next());
+      return [x + Math.cos(a) * q * 1.5, y + Math.sin(a) * q * 0.75];
+    }), tones[1 + (i % (tones.length - 1))]!);
+  }
+}
+
+/** A checkered flag in the wind, gone at the front and whole at the back. */
+function flag(c: Pen, w: number, h: number, cell: number): void {
+  for (let i = 0; i < w / cell; i++)
+    for (let j = -2; j < h / cell + 2; j++) {
+      const at = (a: number, b: number): XY => [a * cell, b * cell + 13 * Math.sin((a * cell) / 38)], k = Math.min(1, (i * cell) / (w * 0.42));
+      if (k <= 0.12) continue;
+      c.globalAlpha = k;
+      shape(c, [at(i, j), at(i + 1.03, j), at(i + 1.03, j + 1.03), at(i, j + 1.03)], (i + j) % 2 === 0 ? DARK : WHITE);
+    }
+  c.globalAlpha = 1;
+}
+
+/** Splinters of the bike's own two colors, lighter and darker, that point forward. */
+function shards(c: Pen, w: number, h: number, l: Livery): void {
+  const next = seeded(23), tones = [css(l.trim), css(l.trim), DARK, 'rgba(255,255,255,0.55)', 'rgba(0,0,0,0.35)'];
+  for (let i = 0; i < 26; i++) {
+    const x = w * (0.1 + 1.0 * next()), y = h * next(), long = w * (0.2 + 0.4 * next()), wide = h * (0.04 + 0.1 * next()), up = h * (next() - 0.5) * 0.35;
+    shape(c, [[x - long, y + up], [x, y - wide], [x + long * 0.25, y + wide * 0.6]], tones[Math.floor(next() * tones.length)]!);
+  }
+}
+
+/** The ground of a number plate. */
+export function paintPlate(c: Pen, ground: string, weave: boolean, w: number, h: number): void {
+  c.fillStyle = ground;
+  c.fillRect(0, 0, w, h);
+  if (!weave) return;
+  // Bundles of fiber, over and under.
+  for (let y = 0; y < h / 8; y++)
+    for (let x = 0; x < w / 8; x++) {
+      const over = (x + y) % 4 < 2;
+      c.fillStyle = over ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.4)';
+      c.fillRect(x * 8, y * 8, 8, 8);
+      c.fillStyle = 'rgba(255,255,255,0.07)';
+      c.fillRect(x * 8, y * 8 + (over ? 1 : 5), 8, 2);
+    }
+}
+
+/** The race number in another hand than the usual one. `ground` is what is under it. */
+export function paintDigits(c: Pen, digits: Digits, t: string, x: number, y: number, size: number, width: number, ink: string, ground: string, accent: string): void {
+  const upright = `900 ${size}px "Arial Black", Impact, system-ui, sans-serif`, slanted = `italic ${upright}`;
+  c.save();
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineJoin = digits === 'block' ? 'miter' : 'round';
+  c.miterLimit = 2;
+  c.font = digits === 'shadow' ? slanted : upright;
+  c.fillStyle = c.strokeStyle = ink;
+  if (digits === 'block') {
+    // Fat slabs with a line cut round them.
+    c.lineWidth = size * 0.2;
+    c.strokeText(t, x, y, width * 0.94);
+    c.strokeStyle = ground;
+    c.lineWidth = size * 0.09;
+    c.strokeText(t, x, y, width * 0.94);
+    c.fillText(t, x, y, width * 0.94);
+  } else if (digits === 'outline') {
+    c.shadowColor = accent;
+    c.shadowBlur = size * 0.16;
+    c.strokeStyle = accent;
+    c.lineWidth = size * 0.27;
+    c.strokeText(t, x, y, width);
+    c.shadowBlur = 0;
+    c.strokeStyle = ink;
+    c.lineWidth = size * 0.17;
+    c.strokeText(t, x, y, width);
+    c.fillStyle = ground;
+    c.fillText(t, x, y, width);
+  } else if (digits === 'stencil') {
+    c.fillText(t, x, y, width);
+    // The bridges that hold a stencil together.
+    const full = Math.min(width, c.measureText(t).width), each = full / t.length;
+    c.fillStyle = ground;
+    for (let i = 0; i < t.length; i++) c.fillRect(x - full / 2 + (i + 0.5) * each - size * 0.035, y - size * 0.6, size * 0.07, size * 1.2);
+  } else {
+    c.fillStyle = accent;
+    for (let i = 8; i > 0; i--) c.fillText(t, x + i * size * 0.011, y + i * size * 0.011, width);
+    c.strokeStyle = ground;
+    c.lineWidth = size * 0.05;
+    c.strokeText(t, x, y, width);
+    c.fillStyle = ink;
+    c.fillText(t, x, y, width);
+  }
+  c.restore();
+}
+
+/** One side of the helmet: the brow to the left, the middle of the back to the right. */
+export function paintHelmet(c: Pen, s: Style, l: Livery, w: number, h: number): void {
+  const mark = css(s.helmetMark ?? l.trim);
+  if (s.helmetPrint === 'checks') {
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) {
+      c.fillStyle = (i + j) % 2 ? DARK : WHITE;
+      c.fillRect((i * w) / 16, h * 0.2 + j * h * 0.1, w / 16 + 0.5, h * 0.1 + 0.5);
+    }
+  } else if (s.helmetPrint === 'stripe') {
+    shape(c, [[w * 0.2, h * 0.36], [w, h * 0.16], [w, h * 0.32], [w * 0.3, h * 0.44]], mark);
+    shape(c, [[w * 0.34, h * 0.5], [w, h * 0.38], [w, h * 0.45], [w * 0.38, h * 0.55]], DARK);
+  }
+}
+
+/** Both fenders, seen from above: the tip is up, where it is bolted on is down. */
+export function paintFender(c: Pen, s: Style, l: Livery, w: number, h: number): void {
+  if (s.stickers === 'camo') camo(c, w, h, ['#4d5a34', '#2c3324', '#8a7a52'], 19);
+  else if (s.stickers === 'shards') {
+    c.save();
+    c.translate(0, h);
+    c.rotate(-Math.PI / 2);
+    shards(c, h, w, l);
+    c.restore();
+  } else if (s.stickers === 'checks') {
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) {
+      c.fillStyle = (i + j) % 2 ? DARK : WHITE;
+      c.fillRect((i * w) / 12, h * 0.12 + (j * w) / 12, w / 12 + 0.5, w / 12 + 0.5);
+    }
+  }
+  if (s.fender === 'retro') {
+    c.fillStyle = css(l.trim);
+    for (const x of [-1, 1]) c.fillRect(w / 2 + x * 20 - 9, 0, 18, h);
+  }
 }
 
 /** Round the number on a side plate, the same on both sides of it. */
@@ -152,7 +322,23 @@ export function paintSide(c: Pen, design: StickerDesign, l: Livery): void {
         c.fillRect(x * 13, y * 13 + 26, 13.4, 13.4);
       }
     });
-  }
+  } else if (design === 'camo') both(() => {
+    c.save();
+    c.beginPath();
+    c.rect(0, 0, 58, 256);
+    c.clip();
+    camo(c, 64, 256, ['#4d5a34', '#2c3324', '#8a7a52'], 5);
+    c.restore();
+  });
+  else if (design === 'checks') both(() => {
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 18; j++) {
+      c.fillStyle = (i + j) % 2 ? DARK : WHITE;
+      c.fillRect(i * 14, j * 14, 14.4, 14.4);
+    }
+  });
+  else if (design === 'shards') both(() => {
+    for (let i = 0; i < 6; i++) shape(c, [[0, 40 + i * 30], [0, 58 + i * 30], [58 - (i % 3) * 12, 30 + i * 30]], i % 2 ? trim : DARK);
+  });
 }
 
 /** From above, the front to the right. */
@@ -175,6 +361,21 @@ export function paintSeat(c: Pen, s: Style, l: Livery, w: number, h: number): vo
     for (let x = 14; x < 390; x += 30) c.fillRect(x, 0, 11, h);
   } else if (s.seat === 'checks') {
     for (let x = 0; x < w / 20; x++) for (let y = 0; y < h / 20; y++) if ((x + y) % 2) c.fillRect(x * 20, y * 20, 20, 20);
+  } else if (s.seat === 'camo') {
+    camo(c, w, h, [css(s.seatColor), mark, '#23261c'], 31);
+  } else if (s.seat === 'splatter') {
+    // Drops flung from somewhere: big ones with little ones round them.
+    const next = seeded(43), paints = [mark, '#c6f21a', '#ff4f9a', '#18c8ff'];
+    for (let i = 0; i < 30; i++) {
+      const x = next() * w, y = next() * h, r = 4 + 10 * next();
+      c.fillStyle = paints[i % paints.length]!;
+      for (let k = 0; k < 9; k++) {
+        const a = next() * 7, far = k ? r * (0.8 + 1.8 * next()) : 0;
+        c.beginPath();
+        c.arc(x + Math.cos(a) * far, y + Math.sin(a) * far, k ? r * (0.12 + 0.25 * next()) : r, 0, 7);
+        c.fill();
+      }
+    }
   } else if (s.seat === 'tiger') {
     const next = seeded(5);
     for (let i = 0; i < 17; i++)

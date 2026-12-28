@@ -3,7 +3,7 @@
  * before the keeper has answered, or while it cannot be reached, is added when it does.
  */
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career, type GarageChoice } from './career.ts';
-import { win, type Feat, type Won } from './challenges.ts';
+import { mastered, win, type Feat, type Won } from './challenges.ts';
 import type { CareerKeeper } from './keeper.ts';
 import { claimReward, nextReward, type Profile } from './profile.ts';
 
@@ -154,7 +154,9 @@ export class CareerStore {
         await this.keeper.setAside(text);
         this.replaced = this.dirty = true;
       } else {
-        const next = joinCareers(read.career, this.career, this.visit);
+        const joined = joinCareers(read.career, this.career, this.visit), looks = mastered(joined.owned);
+        // Done before there was a look for it, or half here and half there.
+        const next = looks.length ? { ...joined, owned: [...joined.owned, ...looks].sort() } : joined;
         const garage = JSON.stringify(next.garage) !== JSON.stringify(this.career.garage);
         this.dirty = JSON.stringify(next) !== JSON.stringify(read.career);
         this.career = next;

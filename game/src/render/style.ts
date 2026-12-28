@@ -3,8 +3,17 @@ export type BarShape = 'stock' | 'low' | 'high' | 'wide' | 'fat';
 export type GuardShape = 'stock' | 'none' | 'full';
 export type Tread = 'knobs' | 'paddle' | 'blocks';
 export type Wall = 'plain' | 'letters' | 'line' | 'gum' | 'checks';
-export type SeatDesign = 'plain' | 'panel' | 'stripe' | 'pleats' | 'checks' | 'tiger' | 'stitched';
-export type StickerDesign = 'slashes' | 'none' | 'bolts' | 'retro' | 'flames' | 'shark' | 'pixels';
+export type SeatDesign = 'plain' | 'panel' | 'stripe' | 'pleats' | 'checks' | 'tiger' | 'stitched' | 'camo' | 'splatter';
+export type StickerDesign = 'slashes' | 'none' | 'bolts' | 'retro' | 'flames' | 'shark' | 'pixels' | 'topo' | 'camo' | 'checks' | 'shards';
+export type FenderShape = 'stock' | 'sharp' | 'stubby' | 'retro';
+export type PipeShape = 'stock' | 'shorty' | 'dual' | 'cone';
+export type HelmetShape = 'stock' | 'aero' | 'retro';
+export type Digits = 'racing' | 'block' | 'outline' | 'stencil' | 'shadow';
+/** In the order the shader counts them. */
+export const CLOTHS = ['plain', 'flannel', 'camo', 'hoops'] as const;
+export type Cloth = (typeof CLOTHS)[number];
+/** What a gas bike does with fire and an electric one with light. */
+export type Effect = 'none' | 'ember' | 'pop' | 'blue' | 'plasma';
 
 /** Colors as 0xRRGGBB. */
 export interface Style {
@@ -29,6 +38,37 @@ export interface Style {
   pipe: number;
   /** The silencer. */
   can: number;
+  pipeShape: PipeShape;
+  fender: FenderShape;
+  seatShape: 'stock' | 'step';
+  frame: number;
+  /** On the engine or motor; as they are made if not given. */
+  cover?: number;
+  /** Fork tubes and the body of the shock; black and gold if not given. */
+  fork?: number;
+  /** The front half of each rim, if it is not all one color. */
+  rimTwo?: number;
+  /** A chain that shimmers in all colors. */
+  oil?: boolean;
+  digits: Digits;
+  plateWeave?: boolean;
+  helmet: HelmetShape;
+  /** The jersey's own and the trim's own if not given. */
+  helmetColor?: number;
+  helmetMark?: number;
+  helmetFinish: 'gloss' | 'matte' | 'chrome';
+  helmetPrint: 'plain' | 'checks' | 'stripe';
+  lens: number;
+  boots: number;
+  gloves: number;
+  /** Over the ones that come with the riding gear. */
+  pants?: number;
+  cloth: Cloth;
+  clothInk: number;
+  pantsCloth: Cloth;
+  pantsInk: number;
+  finish: 'plain' | 'wax' | 'dusty' | 'scarred';
+  effect: Effect;
 }
 
 export const STOCK: Style = {
@@ -37,6 +77,9 @@ export const STOCK: Style = {
   rim: 0x101113, hub: 0xc9983a, spokes: 0xd3d7db,
   seat: 'plain', seatColor: 0x1b1c1f, seatMark: 0xffffff, stickers: 'slashes',
   guards: 'stock', chain: 0x5b5f64, pipe: 0xa39a8c, can: 0xb9bec4,
+  pipeShape: 'stock', fender: 'stock', seatShape: 'stock', frame: 0x8f959c, digits: 'racing',
+  helmet: 'stock', helmetFinish: 'gloss', helmetPrint: 'plain', lens: 0xd86a1c, boots: 0xeeece6, gloves: 0x131416,
+  cloth: 'plain', clothInk: 0x101113, pantsCloth: 'plain', pantsInk: 0x101113, finish: 'plain', effect: 'none',
 };
 
 /** How far the left grip sits from where a stock bar has it, m, in the space of the steering; the right one mirrors it. */

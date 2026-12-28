@@ -169,7 +169,7 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
         ...MODES.map(([id, name, text]) => option(`mode-${id}`, name, id === mode, () => choose({ mode: id }), el('span', {}, text)))),
       ...rewardBlock(),
       el('div', { class: 'row' }, el('button', { type: 'button', 'data-key': 'customize', 'data-test': 'garage-customize', click: () => customize() }, 'Customize'),
-        el('small', {}, 'Handlebars, seat, wheels, stickers, your number and more. Looks only.')),
+        el('small', {}, 'Paint, helmet, exhaust, wheels, your number and more. Looks only.')),
       el('h3', {}, 'Bikes'),
       el('small', {}, 'The dark line in each bar is the bike you ride now.'),
       el('div', { class: 'options bikes' }, ...bikes),

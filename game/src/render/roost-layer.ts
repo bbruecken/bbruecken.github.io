@@ -13,6 +13,7 @@ import { TICK_HZ } from '../contracts/sim.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { createEmitter, shade, type Stream, type Tones, type WheelInput, skid } from './roost.ts';
+import type { Fire } from './exhaust.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
 import { createTumbleDust, newTrail, type Trail } from './tumble-dust.ts';
@@ -551,6 +552,28 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       fumes.speck = electric ? 0x3a3c40 : 0xe6eaeb;
       fumes.alpha = (electric ? 0.55 : 0.5) * (0.35 + 0.65 * much);
       for (smoking += (8 + 24 * much) * share * dt; smoking >= 1; smoking--) spawn(fumes, at.x, at.y, at.z, 0, 1, dt);
+    },
+    /** Moves what is in the air and nothing else. */
+    drift(dt: number): void { move(dt); },
+    /** One lick of flame or a spark from an exhaust, `v` is how it moves. It shines, whatever the light. */
+    flame(at: Vec3, v: Vec3, fire: Fire): void {
+      if (!group.visible) return;
+      const i = next, { sparks } = fire;
+      next = (next + 1) % POOL;
+      paint.setHex(random() < 0.45 ? fire.speck : fire.colour).multiplyScalar(sparks ? 7 : 2.4);
+      const wild = sparks ? 1.3 : 0.35;
+      position.setXYZ(i, at.x, at.y, at.z);
+      colour.setXYZ(i, paint.r, paint.g, paint.b);
+      velocity.set([v.x + (random() - 0.5) * wild, v.y + (random() - 0.4) * wild, v.z + (random() - 0.5) * wild], i * 3);
+      age[i] = 0;
+      life[i] = sparks ? 0.18 + 0.22 * random() : 0.05 + 0.08 * random();
+      floor[i] = at.y - 0.8;
+      gravity[i] = sparks ? 6 : -1;
+      drag[i] = sparks ? 0.5 : 4;
+      grow[i] = sparks ? 0 : 0.7;
+      size[i] = sparks ? 0.022 + 0.02 * random() : 0.08 + 0.08 * random();
+      alpha[i] = sparks ? 1 : 0.85;
+      look.setXYZW(i, size[i]!, alpha[i]!, sparks ? 0 : 0.45, random());
     },
     /** For one who may fall: what body and bike throw up as they strike and slide. */
     faller: () => createTumbleDust({

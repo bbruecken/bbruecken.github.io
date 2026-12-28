@@ -6,7 +6,8 @@ const RARITIES = ['common', 'rare', 'epic'];
 const POWERTRAINS = ['gas', 'electric'];
 
 /** First words of the ids of looks: they say what a look is for. */
-const LOOKS = ['gear', 'livery', 'plate', 'stickers', 'bars', 'grips', 'guards', 'seat', 'tires', 'rims', 'chain', 'pipe'];
+const LOOKS = ['gear', 'livery', 'plate', 'stickers', 'bars', 'grips', 'guards', 'seat', 'tires', 'rims', 'chain', 'pipe',
+  'num', 'fender', 'frame', 'cover', 'fork', 'helmet', 'lens', 'pants', 'boots', 'gloves', 'wear', 'fx'];
 
 /** Checks item data once at start-up, so a bad entry fails loudly. */
 export function parseItems(raw: unknown): Item[] {
@@ -37,5 +38,11 @@ export const MILESTONES: ReadonlyMap<number, string> = new Map(
 );
 export const STARTER_ITEMS: readonly string[] = scoring.starterItems;
 
-for (const id of [...MILESTONES.values(), ...STARTER_ITEMS])
+/** Looks for doing every challenge of a track with any one bike, and of a bike on all tracks. Levels never bring these. */
+export const MASTERY: { readonly tracks: ReadonlyMap<string, string>; readonly bikes: ReadonlyMap<string, string> } = {
+  tracks: new Map(Object.entries(scoring.mastery.tracks)), bikes: new Map(Object.entries(scoring.mastery.bikes)),
+};
+export const MASTERY_LOOKS: readonly string[] = [...MASTERY.tracks.values(), ...MASTERY.bikes.values()];
+
+for (const id of [...MILESTONES.values(), ...STARTER_ITEMS, ...MASTERY_LOOKS])
   if (!ITEM_BY_ID.has(id)) throw new Error(`scoring.json refers to unknown item "${id}"`);

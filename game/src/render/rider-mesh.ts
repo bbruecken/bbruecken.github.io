@@ -7,6 +7,7 @@ import { Vector3 } from 'three';
 import { BONE } from './bike-mesh.ts';
 import { onPage, SHEET } from './decals.ts';
 import type { P3 } from './kit.ts';
+import type { HelmetShape } from './style.ts';
 import { smooth, type Finish, type ModelKit, type Weights } from './model-kit.ts';
 
 const B = BONE.rider;
@@ -25,8 +26,9 @@ export const LEG = [0.435, 0.425] as const;
 const C = {
   jersey: { color: 0xffffff, rough: 0.88, tint: 'jersey' }, trousers: { color: 0xffffff, rough: 0.8, tint: 'trousers' },
   trim: { color: 0xffffff, rough: 0.5, tint: 'trim' }, black: { color: 0x131416, rough: 0.7 },
-  shell: { color: 0xffffff, rough: 0.16, tint: 'jersey' }, white: { color: 0xeeece6, rough: 0.42 },
-  sole: { color: 0x1c1c1d, rough: 0.9 }, lens: { color: 0xd86a1c, rough: 0.06, metal: 1 }, buckle: { color: 0xb4b8bd, rough: 0.35, metal: 0.8 },
+  shell: { color: 0xffffff, rough: 0.16, tint: 'helmet' }, mark: { color: 0xffffff, rough: 0.5, tint: 'helmetMark' }, white: { color: 0xffffff, rough: 0.42, tint: 'boots' },
+  glove: { color: 0xffffff, rough: 0.7, tint: 'gloves' },
+  sole: { color: 0x1c1c1d, rough: 0.9 }, lens: { color: 0xffffff, rough: 0.06, metal: 1, tint: 'lens' }, buckle: { color: 0xb4b8bd, rough: 0.35, metal: 0.8 },
 } as const satisfies Record<string, Finish>;
 
 /** Folds in loose cloth. */
@@ -82,15 +84,15 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     k.use(C.trim).loft([{ at: [x, elbow - 0.105, 0], w: 0.0525, d: 0.0525 }, { at: [x, elbow - 0.135, 0], w: 0.0505, d: 0.0505 }], n, 'y', false);
 
     // ---- Hand: from the wrist, knuckles towards +Z, closed round a bar across X ----
-    k.on(R.hand + side).use(C.black).dirt('back', 0.45);
+    k.on(R.hand + side).use(C.glove).dirt('back', 0.45);
     k.loft([{ at: [0, 0.004, -0.045], w: 0.036, d: 0.032 }, { at: [0, 0.002, 0.0], w: 0.034, d: 0.026 }, { at: [0, 0, 0.045], w: 0.045, d: 0.021, square: 3 }, { at: [0, -0.004, 0.085], w: 0.046, d: 0.019, square: 3 }], fine ? 12 : 8, 'z');
     if (fine)
       for (let i = 0; i < 4; i++) {
         const fx = -0.034 + i * 0.0225;
-        k.use(i % 2 ? C.black : C.trim).pipe([[fx, 0.004, 0.078], [fx, -0.002, 0.112], [fx, -0.032, 0.118], [fx, -0.052, 0.094], [fx, -0.046, 0.07]], 0.0105, 6, 3);
+        k.use(i % 2 ? C.glove : C.trim).pipe([[fx, 0.004, 0.078], [fx, -0.002, 0.112], [fx, -0.032, 0.118], [fx, -0.052, 0.094], [fx, -0.046, 0.07]], 0.0105, 6, 3);
       }
     else k.loft([{ at: [0, -0.012, 0.085], w: 0.044, d: 0.03 }, { at: [0, -0.02, 0.118], w: 0.042, d: 0.026 }], 8, 'z');
-    k.use(C.black).pipe([[-s * 0.034, -0.006, 0.02], [-s * 0.05, -0.03, 0.055], [-s * 0.04, -0.052, 0.082]], 0.012, 6, 3);
+    k.use(C.glove).pipe([[-s * 0.034, -0.006, 0.02], [-s * 0.05, -0.03, 0.055], [-s * 0.04, -0.052, 0.082]], 0.012, 6, 3);
 
     // ---- Leg ----
     const lx = s * REST.hip[0], top = REST.hip[1], knee = top - LEG[0], ankle = knee - LEG[1];
@@ -145,7 +147,10 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     k.use(C.trim).loft([{ at: [0, -0.03, 0.055], w: 0.051, d: 0.038, square: 3 }, { at: [0, -0.04, 0.09], w: 0.0535, d: 0.036, square: 3 }], fine ? 14 : 8, 'z', false);
   }
 
-  // ---- Head: from the base of the skull, looking along +Z ----
+}
+
+/** The head: from the base of the skull, looking along +Z. */
+export function buildHelmet(k: ModelKit, shape: HelmetShape, fine: boolean): void {
   k.on(R.head).dirt('head', (p) => 0.45 + 0.3 * smooth(0.05, 0.16, p.z));
   const m = fine ? 28 : 14, rows = fine ? 16 : 9;
   const shell = (i: number, j: number, grow = 0): P3 => {
@@ -156,9 +161,11 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     const w = 0.122 + grow, d = 0.132 + grow;
     return [Math.sin(a) * r * w, 0.105 + y * (0.132 + grow), Math.cos(a) * r * d * back - 0.005];
   };
-  k.use(C.shell).sheet(m, rows, (i, j) => shell(i, j), true);
+  // Printed the same on both sides, from the brow back to the middle.
+  k.use(C.shell).print((p) => onPage(SHEET.helmet, Math.abs(Math.atan2(p.x, p.z + 0.005)) / Math.PI, (p.y - 0.01) / 0.23))
+    .sheet(m, rows, (i, j) => shell(i, j), true).print(null);
   // A band of the trim colour over the top.
-  k.use(C.trim);
+  k.use(C.mark);
   const band = (off: number, wide: number) => k.sheet(2, 14, (i, j) => {
     const t = -1.0 + (j / 14) * 2.75, x = off + (i - 1) * wide;
     const q = Math.sqrt(Math.max(0, 1 - (x / 0.122) ** 2));
@@ -197,8 +204,18 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     return [Math.sin(a) * 0.1245, 0.08 + j * 0.034, Math.cos(a) * 0.1345 * back - 0.005];
   }, true);
   // Peak.
-  k.use(C.trim).dirt('head', 0.55);
-  k.shell([{ z: 0.02, y: 0.226, half: 0.07, droop: 0.022 }, { z: 0.09, y: 0.222, half: 0.09, droop: 0.034 }, { z: 0.16, y: 0.216, half: 0.094, droop: 0.026 }, { z: 0.235, y: 0.2, half: 0.082, droop: 0.012 }, { z: 0.255, y: 0.194, half: 0.05, droop: 0.004 }], fine ? 8 : 4, 0.004);
+  k.use(C.mark).dirt('head', 0.55);
+  if (shape === 'retro') {
+    // Long and flat, on three studs.
+    k.shell([{ z: 0.05, y: 0.214, half: 0.086, droop: 0.03 }, { z: 0.13, y: 0.212, half: 0.1, droop: 0.022 }, { z: 0.23, y: 0.205, half: 0.102, droop: 0.012 }, { z: 0.3, y: 0.198, half: 0.092, droop: 0.006 }, { z: 0.315, y: 0.196, half: 0.07, droop: 0.003 }], fine ? 8 : 4, 0.005);
+    if (fine) for (const x of [-0.06, 0, 0.06]) k.use(C.buckle).bar([x, 0.205 - 2.2 * x * x, 0.085], [x, 0.223 - 2.2 * x * x, 0.088], 0.008, 0.007, 8);
+  } else k.shell([{ z: 0.02, y: 0.226, half: 0.07, droop: 0.022 }, { z: 0.09, y: 0.222, half: 0.09, droop: 0.034 }, { z: 0.16, y: 0.216, half: 0.094, droop: 0.026 }, { z: 0.235, y: 0.2, half: 0.082, droop: 0.012 }, { z: 0.255, y: 0.194, half: 0.05, droop: 0.004 }], fine ? 8 : 4, 0.004);
+  if (shape === 'aero') {
+    // A tail that carries the line of the shell on, with a keel along it.
+    k.use(C.shell).shell([{ z: 0.0, y: 0.234, half: 0.04, droop: 0.02, ridge: 0.002 }, { z: -0.07, y: 0.222, half: 0.07, droop: 0.04, ridge: 0.012 }, { z: -0.135, y: 0.196, half: 0.082, droop: 0.05, ridge: 0.02 }, { z: -0.185, y: 0.172, half: 0.074, droop: 0.04, ridge: 0.022 }, { z: -0.225, y: 0.158, half: 0.05, droop: 0.016, ridge: 0.014 }, { z: -0.24, y: 0.154, half: 0.024, droop: 0.004, ridge: 0.004 }], fine ? 12 : 6, 0.006);
+    k.use(C.mark);
+    for (const s of [-1, 1]) k.pipe([[s * 0.066, 0.19, -0.08], [s * 0.081, 0.15, -0.14], [s * 0.05, 0.144, -0.226]], 0.004, 5, fine ? 4 : 2);
+  }
 }
 
 function smoothLinear(a: number, b: number, x: number): number {

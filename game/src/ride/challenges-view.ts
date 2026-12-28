@@ -2,6 +2,8 @@
 import { el } from '../lab/dom.ts';
 import { MAPS } from '../maps/index.ts';
 import { CHALLENGES, isDone, mapOf, pathOf, TRACKS, type ChallengeId, type Won } from '../progression/challenges.ts';
+import type { Item } from '../contracts/items.ts';
+import { ITEM_BY_ID, MASTERY, MILESTONES, STARTER_ITEMS } from '../progression/catalog.ts';
 import { stageOwned } from '../progression/upgrades.ts';
 import { TRICKS } from '../tricks/catalog.ts';
 import './challenges.css';
@@ -44,6 +46,17 @@ export function earnedAt(owned: readonly string[], path: string, bike: string): 
 }
 
 /** For the moment one is done, for example "Unlocked: Race pads (Brakes 2 of 3)". */
-export const wonText = ({ path, stages, stage }: Won): string => (stages.length
+export const wonText = ({ path, stages, stage, looks }: Won): string => [(stages.length
   ? `Unlocked: ${stages.map((s) => s.name).join(' and ')} (${path.name} ${stage} of ${path.stages.length})`
-  : `Challenge done! Your ${path.name.toLowerCase()} upgrades are complete already.`);
+  : `Challenge done! Your ${path.name.toLowerCase()} upgrades are complete already.`), ...looks.map((id) => `New look: ${ITEM_BY_ID.get(id)!.name}. Find it in Customize.`)].join('\n');
+
+/** How a look or a bike is come by, for example "A reward from level 9 on". */
+export function howToGet({ id, minLevel }: Item): string {
+  if (STARTER_ITEMS.includes(id)) return 'Yours from the start';
+  const level = [...MILESTONES].find(([, item]) => item === id)?.[0];
+  if (level !== undefined) return `Comes at level ${level}`;
+  const track = [...MASTERY.tracks].find(([, look]) => look === id)?.[0], bike = [...MASTERY.bikes].find(([, look]) => look === id)?.[0];
+  if (track) return `Do all three challenges on ${MAPS.find((m) => m.id === track)?.name ?? 'a track to come'} with one bike`;
+  if (bike) return `Do every challenge on every track with the ${ITEM_BY_ID.get(bike)!.name}`;
+  return `A reward from level ${minLevel} on`;
+}

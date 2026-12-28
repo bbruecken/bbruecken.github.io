@@ -2,16 +2,17 @@
 import { Bone, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import { JOINT, type FallenView } from '../contracts/bike.ts';
 import type { RiderPose } from '../contracts/sim.ts';
-import { BONE, buildBars, buildBike, buildGuards, buildWheels, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
+import { BONE, buildBars, buildBike, buildFenders, buildGuards, buildPipe, buildSeat, buildWheels, chainOffset, hingesOf, type Engine, type Layout } from './bike-mesh.ts';
 import { bikeMaterial, paint, type BikeUniforms } from './bike-material.ts';
 import { Damage } from './damage.ts';
 import { decalSheet, type Livery } from './decals.ts';
+import { ExhaustShow } from './exhaust.ts';
 import { bendJoint, face, hang } from './ik.ts';
 import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
 import { TUNING } from '../sim/tuning.ts';
-import { ARM, buildRider, LEG, R, REST } from './rider-mesh.ts';
+import { ARM, buildHelmet, buildRider, LEG, R, REST } from './rider-mesh.ts';
 import { createShared, type Shared } from './shade.ts';
 import { GRIP_AT, STOCK, type Style } from './style.ts';
 import { LOOKS, tonesOf } from './theme.ts';
@@ -71,7 +72,9 @@ function layoutOf(g: BikeGeometry): Layout {
   };
 }
 
-type Forms = Pick<Style, 'bars' | 'guards' | 'tread'>;
+/** What of the looks is built and not just painted. */
+const SHAPES = ['bars', 'guards', 'tread', 'fender', 'seatShape', 'pipeShape', 'helmet'] as const satisfies readonly (keyof Style)[];
+type Forms = Pick<Style, (typeof SHAPES)[number]>;
 /** What a bike is put together from. Kept, as they take long to build and there are few: a new look only joins them anew. */
 const pieces = new Map<string, BufferGeometry>();
 function piece(key: string, build: (k: ModelKit) => void): BufferGeometry {
@@ -88,22 +91,26 @@ function piece(key: string, build: (k: ModelKit) => void): BufferGeometry {
 const shapes = new Map<string, { geometry: BufferGeometry; users: number }>();
 const SPARE = 10;
 const keyOf = (g: BikeGeometry, f: Forms, fine: boolean): string =>
-  JSON.stringify([g.rearZ, g.frontZ, g.rearRadius, g.frontRadius, g.rake, g.engine, fine, f.bars, f.guards, f.tread].map((n) => (typeof n === 'number' ? Math.round(n * 1e4) : n)));
+  JSON.stringify([g.rearZ, g.frontZ, g.rearRadius, g.frontRadius, g.rake, g.engine, fine, ...SHAPES.map((s) => f[s])].map((n) => (typeof n === 'number' ? Math.round(n * 1e4) : n)));
 
 function hold(g: BikeGeometry, f: Forms, fine: boolean): BufferGeometry {
   const key = keyOf(g, f, fine);
   let made = shapes.get(key);
   if (made) shapes.delete(key);
   else {
-    const electric = g.engine === 'electric';
+    const engine = g.engine ?? 'two-stroke', electric = engine === 'electric', bare = keyOf(g, STOCK, fine);
     made = {
       users: 0,
       geometry: joinShapes([
-        piece(keyOf(g, STOCK, fine), (k) => {
-          buildBike(k, layoutOf(g), g.engine ?? 'two-stroke', fine);
+        piece(bare, (k) => {
+          buildBike(k, layoutOf(g), engine, fine);
           buildRider(k, fine);
         }),
         piece(`bars ${f.bars} ${electric} ${fine}`, (k) => buildBars(k, f.bars, electric, fine)),
+        piece(`seat ${f.seatShape} ${fine}`, (k) => buildSeat(k, f.seatShape, fine)),
+        piece(`fenders ${f.fender} ${bare}`, (k) => buildFenders(k, layoutOf(g), f.fender, fine)),
+        ...(electric ? [] : [piece(`pipe ${f.pipeShape} ${engine} ${fine}`, (k) => buildPipe(k, engine, f.pipeShape, fine))]),
+        piece(`helmet ${f.helmet} ${fine}`, (k) => buildHelmet(k, f.helmet, fine)),
         ...(f.guards === 'none' ? [] : [piece(`guards ${f.guards} ${f.bars} ${fine}`, (k) => buildGuards(k, f.guards, f.bars, fine))]),
         piece(`wheels ${f.tread} ${g.frontRadius} ${g.rearRadius} ${fine}`, (k) => buildWheels(k, g.frontRadius, g.rearRadius, f.tread, fine)),
       ]),
@@ -206,6 +213,8 @@ export class BikeModel {
   readonly mesh: SkinnedMesh;
   readonly mud: Mud;
   readonly uniforms: BikeUniforms;
+  /** Fire from the exhaust, or the light strip. */
+  readonly show = new ExhaustShow(this);
   /** Another player's marks are worked out here, from what is seen of their ride. The rider's own come from the session, tick by tick. */
   private seen = new Damage();
   private marks = this.seen;
@@ -314,11 +323,12 @@ export class BikeModel {
 
   setLivery(l: Livery): void {
     this.livery = { ...l };
-    const { bars, guards, tread } = { ...STOCK, ...l.style }, was = this.forms;
-    if (bars !== was.bars || guards !== was.guards || tread !== was.tread) this.reshape({ bars, guards, tread }, this.fine);
-    this.gripAt.set(...GRIP_AT[bars]);
+    const style = { ...STOCK, ...l.style }, was = this.forms;
+    if (SHAPES.some((s) => style[s] !== was[s])) this.reshape(Object.fromEntries(SHAPES.map((s) => [s, style[s]])) as unknown as Forms, this.fine);
+    this.gripAt.set(...GRIP_AT[style.bars]);
     this.hinge();
-    paint(this.uniforms, l);
+    paint(this.uniforms, l, this.geometry.engine === 'electric');
+    this.show.use(style);
     this.uniforms.uDecals.value.dispose();
     this.uniforms.uDecals.value = decalSheet(l);
   }

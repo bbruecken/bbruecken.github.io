@@ -9,6 +9,7 @@ import { createContact } from '../render/contact.ts';
 import type { Livery } from '../render/decals.ts';
 import { environmentFor } from '../render/environment.ts';
 import { ModelKit } from '../render/model-kit.ts';
+import { createRoost } from '../render/roost-layer.ts';
 import type { Shared } from '../render/shade.ts';
 import { LOOKS, sunDirection } from '../render/theme.ts';
 import { geometryOf } from './pose.ts';
@@ -25,6 +26,7 @@ export interface StageView {
   rider: boolean;
 }
 
+const STAND = { x: 0, y: 0, z: 0 };
 const BACK = '#aeb9c2', FLOOR = '#dfe4e7', FOV = 34;
 const FLAT: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'concrete' };
 const STILL: BikeParts = { frontTravel: 0, rearTravel: 0, frontSpin: 0.4, rearSpin: 0.2, steer: 0.16, rider: 'seated', leanSide: 0, leanForward: 0, leanUp: 0 };
@@ -67,8 +69,14 @@ export class Studio {
   private bike: BikeModel | null = null;
   private key = '';
   private at = new Vector3();
+  /** For fire from the exhaust: the bike is revved now and then. */
+  private fire;
+  private spec: BikeSpec | null = null;
+  private last = 0;
 
   constructor(private renderer: WebGLRenderer, private shared: Shared) {
+    this.fire = createRoost(undefined, shared);
+    this.table.add(this.fire.group);
     const look = LOOKS.training, { scene } = this;
     scene.background = new Color(BACK);
     // The same kinds of light and air as on the maps, so that the bike's shader there serves here too.
@@ -92,6 +100,7 @@ export class Studio {
     const shape = geometryOf(spec), key = JSON.stringify([shape, livery]);
     if (key === this.key) return;
     this.key = key;
+    this.spec = spec;
     if (!this.bike || JSON.stringify(this.bike.geometry) !== JSON.stringify(shape)) {
       this.bike?.dispose();
       this.bike = new BikeModel(shape, this.shared);
@@ -114,6 +123,13 @@ export class Studio {
     this.stand.visible = !view.rider;
     this.table.rotation.y = -view.turn;
     this.table.updateMatrixWorld(true);
+    const now = performance.now() / 1000, dt = Math.min(0.05, now - this.last);
+    this.last = now;
+    if (this.spec && !view.rider) {
+      const on = now % 1.8 < 1.2;
+      bike.show.step(this.spec, this.spec.powertrain.limitRpm * (on ? 0.95 : 0.7), on ? 1 : 0, STAND, dt, this.fire);
+    }
+    this.fire.drift(dt);
     const shape = bike.geometry;
     this.contact.place({ position: this.table.position, quaternion: this.table.quaternion }, shape.frontZ, shape.rearZ, FLAT);
     this.at.set(...view.at).applyQuaternion(this.table.quaternion);
@@ -129,6 +145,7 @@ export class Studio {
 
   dispose(): void {
     this.bike?.dispose();
+    this.fire.dispose();
     this.contact.dispose();
     this.environment.dispose();
     this.sun.dispose();

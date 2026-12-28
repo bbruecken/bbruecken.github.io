@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ITEM_BY_ID, ITEMS, parseItems, STARTER_ITEMS } from '../src/progression/catalog.ts';
+import { ITEM_BY_ID, ITEMS, MASTERY_LOOKS, parseItems, STARTER_ITEMS } from '../src/progression/catalog.ts';
 import { levelForRep, MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { nextStages, parsePaths, PATHS, UPGRADES } from '../src/progression/upgrades.ts';
 import { awardRep, claimReward, newProfile, nextReward, picksTo, rewardsWaiting, type Profile, type Reward } from '../src/progression/profile.ts';
@@ -26,6 +26,8 @@ describe('levels', () => {
 });
 
 describe('rewards', () => {
+  /** Everything but what is earned by doing all of a track or a bike. */
+  const byLevels = ITEMS.map((i) => i.id).filter((id) => !MASTERY_LOOKS.includes(id));
   /** All levels reached before tracks gave upgrades and none claimed yet; `ride` says which bike is ridden at each. */
   function career(seed: number, ride: (owned: readonly string[], level: number) => string, each: (p: Profile, r: Reward) => void = () => {}) {
     const rnd = random(seed);
@@ -62,7 +64,7 @@ describe('rewards', () => {
         expect(bikes).toEqual({ 18: 'bike-electric-mx', 37: 'bike-gas-250', 60: 'bike-gas-450', 86: 'bike-electric-pro' });
         expect(new Set(p.owned).size).toBe(p.owned.length);
         expect(UPGRADES.size).toBe(105);
-        for (const id of [...UPGRADES.keys(), ...ITEMS.map((i) => i.id)]) expect(p.owned, id).toContain(id);
+        for (const id of [...UPGRADES.keys(), ...byLevels]) expect(p.owned, id).toContain(id);
       }
   });
 
@@ -88,7 +90,7 @@ describe('rewards', () => {
       }
       expect(seen).toBe(waiting);
       expect(bikes).toEqual({ 18: 'bike-electric-mx', 37: 'bike-gas-250', 60: 'bike-gas-450', 86: 'bike-electric-pro' });
-      expect(p.owned.toSorted()).toEqual(ITEMS.map((i) => i.id).toSorted());
+      expect(p.owned.toSorted()).toEqual(byLevels.toSorted());
     }
   });
 
@@ -99,8 +101,8 @@ describe('rewards', () => {
       kinds.push(`${r.level} ${r.kind}`);
       now = claimReward(now, r.kind === 'pick' ? r.choices[0]!.id : undefined);
     }
-    expect(kinds).toEqual(['2 pick', '3 pick', '4 pick', '6 look', '8 look']);
-    expect(rewardsWaiting(p)).toBe(5);
+    expect(kinds).toEqual(['2 pick', '3 pick', '4 pick', '5 look', '6 look', '7 look', '8 look']);
+    expect(rewardsWaiting(p)).toBe(7);
   });
 
   /** One level reached with its pick from before. */

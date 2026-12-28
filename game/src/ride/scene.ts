@@ -29,7 +29,7 @@ import type { RideSession } from './session.ts';
 import { Studio, type StageView } from './studio.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
-export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & { sim: { view: BikeView } };
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & Partial<Pick<RideSession, 'input'>> & { sim: { view: BikeView } };
 
 const FOV = 62;
 /** Each bike's own plastics and trim. */
@@ -390,6 +390,8 @@ export class RideScene {
     const { fallen, orientation } = session.sim.view;
     this.scrapes.step(fallen ? { joints: fallen.joints, origin: session.current.origin, orientation } : null, ground, dt, this.roost.much, bike.mud);
     const smoke = session.damage.get('smoke');
+    const { view } = session.sim;
+    bike.show.step(session.spec, view.powertrain.rpm, session.input?.throttle ?? 0, view.velocity, dt, view.crashed ? null : this.roost);
     if (smoke > 0) this.roost.smoke(bike.hot(this.hot), smoke, session.spec.powertrain.kind === 'electric', dt);
   }
 

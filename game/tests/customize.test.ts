@@ -24,7 +24,8 @@ const hand = (m: BikeModel, side: number) => new Vector3().setFromMatrixPosition
 
 test('whatever shapes are chosen, a bike stays one mesh of a sane size with sound vertices', () => {
   for (const id of ['bike-gas-450', 'bike-electric-mx'])
-    for (const style of [{ bars: 'low', tread: 'paddle' }, { bars: 'high', guards: 'full' }, { bars: 'wide', guards: 'none', tread: 'blocks' }, { bars: 'fat' }] as const)
+    for (const style of [{ bars: 'low', tread: 'paddle' }, { bars: 'high', guards: 'full' }, { bars: 'wide', guards: 'none', tread: 'blocks' }, { bars: 'fat' },
+      { fender: 'sharp', pipeShape: 'dual', helmet: 'aero', seatShape: 'step', tread: 'blocks' }, { fender: 'retro', pipeShape: 'cone', helmet: 'retro' }, { fender: 'stubby', pipeShape: 'shorty' }] as const)
       for (const fine of [true, false]) {
         const m = bike(style, id);
         m.setDetail(fine);
@@ -93,4 +94,34 @@ test('others are drawn in the look they sent, and stock without one', () => {
   expect(remoteLivery({ ...who, look: '1.b2.r88' })).toMatchObject({ plastic: 0x112233, number: 88, style: { bars: 'high' } });
   expect(remoteLivery({ ...who, look: 12 })).toEqual(remoteLivery(who));
   expect(remoteLivery(who).style).toBeUndefined();
+});
+
+test('fire comes from a gas exhaust when the gas is let go or the revs are high, and an electric bike only shines', () => {
+  const still = { x: 0, y: 0, z: 0 }, dt = 1 / 60;
+  const ride = (id: string, style: Partial<Style>) => {
+    const spec = BIKES.get(id)!, m = bike(style, id), top = spec.powertrain.limitRpm, at: Vector3[] = [];
+    const flames = { flame: (p: { x: number; y: number; z: number }) => void at.push(new Vector3(p.x, p.y, p.z)) };
+    const run = (rpm: number, throttle: number, seconds: number) => {
+      at.length = 0;
+      for (let t = 0; t < seconds; t += dt) m.show.step(spec, rpm * top, throttle, still, dt, flames);
+      return [...at];
+    };
+    return { m, run };
+  };
+  const pop = ride('bike-gas-250', { effect: 'pop', pipeShape: 'dual' });
+  expect(pop.run(0.9, 1, 1)).toHaveLength(0);
+  const burst = pop.run(0.85, 0, 1);
+  expect(burst.length).toBeGreaterThan(8);
+  // Behind both silencers, then it is over.
+  expect(new Set(burst.map((p) => Math.sign(p.x))).size).toBe(2);
+  for (const p of burst) expect(p.z).toBeLessThan(-0.6);
+  expect(pop.run(0.3, 0, 1)).toHaveLength(0);
+  expect(ride('bike-gas-250', { effect: 'blue' }).run(0.95, 1, 1).length).toBeGreaterThan(20);
+  const ember = ride('bike-gas-125', { effect: 'ember' });
+  expect(ember.run(0.95, 1, 4)).toHaveLength(0);
+  expect(ember.m.uniforms.uShine.value.y).toBeGreaterThan(0.8);
+  const light = ride('bike-electric-mx', { effect: 'plasma' });
+  expect([...light.run(0.9, 1, 1), ...light.run(0.8, 0, 1)]).toHaveLength(0);
+  expect(light.m.uniforms.uShine.value.x).toBeGreaterThan(0.5);
+  expect(ride('bike-electric-mx', {}).m.uniforms.uShine.value.x).toBe(0);
 });

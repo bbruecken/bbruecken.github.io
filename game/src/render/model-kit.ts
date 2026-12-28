@@ -6,6 +6,7 @@ import { ZONES, type Zone } from './zones.ts';
 /** Which of the rider's own colours paints a piece; the shader takes 3 and 4 for cloth. */
 export const TINT = {
   none: 0, plastic: 1, trim: 2, jersey: 3, trousers: 4, bar: 5, grip: 6, gripRib: 7, rim: 8, hub: 9, spokes: 10, seat: 11, guard: 12, chain: 13, pipe: 14, can: 15,
+  frame: 16, cover: 17, fork: 18, shock: 19, helmet: 20, helmetMark: 21, lens: 22, boots: 23, gloves: 24, accent: 25, rimTwo: 26, edge: 27,
 } as const;
 export interface Finish {
   color: number;

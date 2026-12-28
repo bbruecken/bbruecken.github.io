@@ -6,6 +6,9 @@
 .customize > .row { justify-content: space-between; }
 .customize h3 { margin: 0; font-size: 1.05rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.pages button { font-weight: 700; }
+.customize .option.all { grid-column: 1 / -1; }
+.customize .option.all small.mine { opacity: 1; font-weight: 600; }
 .customize .options.looks { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .customize .option .swatch { margin-top: auto; }
 .customize .option.locked { opacity: 0.75; }

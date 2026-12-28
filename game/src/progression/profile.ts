@@ -1,7 +1,7 @@
 import scoring from '../../data/scoring.json';
 import type { BikeItem, CosmeticItem } from '../contracts/items.ts';
 import type { Upgrade } from '../contracts/upgrades.ts';
-import { ITEM_BY_ID, ITEMS, MILESTONES, STARTER_ITEMS } from './catalog.ts';
+import { ITEM_BY_ID, ITEMS, MASTERY_LOOKS, MILESTONES, STARTER_ITEMS } from './catalog.ts';
 import { levelForRep } from './levels.ts';
 import { nextStages } from './upgrades.ts';
 
@@ -95,7 +95,7 @@ function drawUpgrades({ owned, bike = STARTER_ITEMS[0]! }: Profile, random: () =
 }
 
 function drawLook(owned: readonly string[], level: number, random: () => number): CosmeticItem | null {
-  const reserved = [...MILESTONES.values()];
+  const reserved = [...MILESTONES.values(), ...MASTERY_LOOKS];
   const pool = ITEMS.filter((i): i is CosmeticItem =>
     i.type === 'cosmetic' && !owned.includes(i.id) && !reserved.includes(i.id) && i.minLevel <= level);
   const weight = (i: CosmeticItem) => scoring.rarityWeights[i.rarity];

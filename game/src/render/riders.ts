@@ -303,6 +303,7 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
           const near = away < SPRAY * detail;
           o.scrapes.step(fallen ? { joints: fallen.joints, origin, orientation: s.orientation } : null, ground, dt, near ? roost.much * (away < 25 ? 0.7 : 0.35) : 0, o.model.mud);
           const smoke = o.model.damage.get('smoke');
+          o.model.show.step(spec, s.rpm, s.throttle, s.velocity, dt, near && !s.crashed ? roost : null);
           if (smoke > 0 && near) roost.smoke(o.model.hot(hot), smoke, spec.powertrain.kind === 'electric', dt);
         }
 
