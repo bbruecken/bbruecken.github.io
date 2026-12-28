@@ -181,7 +181,7 @@ export function garagePanel(store: CareerStore, { opened, closed, customize }: {
       pathRows(now.bike, now.parts, open ? fit : null, career.owned),
       el('h3', {}, `Settings of the ${name}`),
       el('small', {}, 'Free, and a matter of taste.'),
-      ...settingRows(now.parts, option, fit),
+      ...settingRows(now.bike, now.parts, option, fit),
     ];
   }
 

@@ -6,7 +6,7 @@ import { resolveSpec } from '../garage/resolve.ts';
 import { el } from '../lab/dom.ts';
 import { change } from '../lab/text.ts';
 import type { Career } from '../progression/career.ts';
-import { complete, gains, PATHS, SETTINGS } from '../progression/upgrades.ts';
+import { complete, gains, PATHS, settingsOf } from '../progression/upgrades.ts';
 import { earnedAt } from './challenges-view.ts';
 import './upgrades.css';
 
@@ -105,8 +105,8 @@ export function totals(career: Career, bike: string, fitted: Fitted): HTMLElemen
 }
 
 /** The choices that are a matter of taste. */
-export function settingRows(fitted: Fitted, option: Option, fit: Fit): HTMLElement[] {
-  return SETTINGS.map(({ id, name, options }) => {
+export function settingRows(bike: string, fitted: Fitted, option: Option, fit: Fit): HTMLElement[] {
+  return settingsOf(bike).map(({ id, name, options }) => {
     const now = fitted[id] ?? options[0]!.id;
     return el('div', { class: 'slot' }, el('h4', {}, name), el('div', { class: 'options settings' },
       ...options.map((o) => option(`${id}-${o.id}`, o.name, o.id === now, () => fit(id, o.id), el('span', {}, o.blurb)))));

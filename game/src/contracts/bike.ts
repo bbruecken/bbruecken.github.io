@@ -105,6 +105,8 @@ export interface SuspensionSpec {
   rebound: number;
   /** Extra stiffness near full compression, as a multiple of springRate. */
   bottomOutRate: number;
+  /** Multiplier on damping of sharp hits; 1 if left out. Lower swallows rocks, higher holds up on steep faces. */
+  sharpDamping?: number;
 }
 
 export interface WheelSpec {
@@ -115,6 +117,8 @@ export interface WheelSpec {
   grip: Record<Surface, number>;
   /** Largest brake torque, N·m. */
   brakeTorque: number;
+  /** Multiplier on rolling drag; 1 if left out. */
+  rolling?: number;
 }
 
 export interface GasSpec {
@@ -151,6 +155,8 @@ export interface ElectricSpec {
   /** Multiplier on how fast it warms up. */
   heatRate: number;
   throttleResponse: number;
+  /** Power the throttle is raised to; 1 if left out. Below 1 bites early, above 1 comes on gently. */
+  throttleCurve?: number;
 }
 
 /** A finished bike: base bike plus parts. The sim knows nothing about parts. */

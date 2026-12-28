@@ -26,6 +26,21 @@ export const STAT_NAMES: Record<Stat, string> = {
   gripSand: 'grip on sand',
   gripMud: 'grip in mud',
   gripConcrete: 'grip on concrete',
+  gripLoam: 'grip on soft dirt',
+  gripGrass: 'grip on grass',
+  frontBrake: 'front brake',
+  rearBrake: 'rear brake',
+  bottomOut: 'support on big landings',
+  engineBraking: 'engine braking',
+  stall: 'risk of stalling',
+  gearSpread: 'space between gears',
+  wheelbase: 'length',
+  comHeight: 'height',
+  comForward: 'weight on the front wheel',
+  stability: 'steadiness',
+  sharpDamping: 'firmness on sharp bumps',
+  rolling: 'rolling drag',
+  throttleCurve: 'gentleness on the throttle',
 };
 
 /** For example "5% more pull". */

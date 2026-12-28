@@ -5,6 +5,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
+- [ ] **Five new maps, bigger and more different from each other**: a tropical island, a volcano, a jungle, an open-pit mine and a fun park. Each earns an upgrade path of its own.
 - [ ] **A deeper garage**: more upgrade paths and stages, real choices inside them, and upgrades you can see on the bike. The design is in [GARAGE.md](GARAGE.md). Its new looks are done.
 - [ ] **Move to the home server**, and go on working from there.
 

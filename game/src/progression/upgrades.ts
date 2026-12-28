@@ -1,7 +1,7 @@
 /** The upgrade paths of every bike, and the settings that are free. */
 import raw from '../../data/upgrades.json';
 import type { Powertrain } from '../contracts/items.ts';
-import { STATS, type Effects, type Fitted, type Path, type Setting, type Stat, type Upgrade } from '../contracts/upgrades.ts';
+import { STATS, type Choice, type Effects, type Fitted, type Path, type Setting, type Stat, type Upgrade } from '../contracts/upgrades.ts';
 import { ITEMS } from './catalog.ts';
 
 interface RawPath { id: string; name: string; blurb: string; powertrain?: string; stages: string[] }
@@ -46,6 +46,13 @@ export function parsePaths({ paths, bikes }: Pick<Raw, 'paths' | 'bikes'>): Map<
 
 export const PATHS: ReadonlyMap<string, readonly Path[]> = parsePaths(raw as unknown as Raw);
 export const SETTINGS: readonly Setting[] = (raw as unknown as Raw).settings;
+const SETTINGS_OF: ReadonlyMap<string, readonly Setting[]> = new Map([...PATHS].map(([bike, paths]) => {
+  const powertrain = ITEMS.find((i) => i.id === bike && i.type === 'bike') as { powertrain?: Powertrain } | undefined;
+  return [bike, SETTINGS.filter((s) => !s.path || paths.some((p) => p.id === s.path))
+    .map((s) => ({ ...s, options: s.options.filter((o) => !o.powertrain || o.powertrain === powertrain?.powertrain) }))];
+}));
+/** The settings a bike has, each with the options that fit it, open or not. */
+export const settingsOf = (bike: string): readonly Setting[] => SETTINGS_OF.get(bike) ?? [];
 export const UPGRADES: ReadonlyMap<string, Upgrade> = new Map(
   [...PATHS.values()].flatMap((paths) => paths.flatMap((p) => p.stages.map((u) => [u.id, u]))));
 
@@ -70,6 +77,10 @@ export function gains({ bike, path, stage, effects }: Upgrade): { stat: Stat; pe
     .sort((a, b) => Math.abs(b.percent) - Math.abs(a.percent));
 }
 
+/** Whether an option of a setting may be fitted, with what is owned. */
+export const optionOpen = (owned: readonly string[], bike: string, setting: Setting, option: Choice): boolean =>
+  !setting.path || !option.stage || stageOwned(owned, bike, setting.path) >= option.stage;
+
 /** The next stage of every path of a bike that is not complete. */
 export function nextStages(owned: readonly string[], bike: string): Upgrade[] {
   const paths = PATHS.get(bike);
@@ -86,7 +97,7 @@ export function fittedOn(bike: string, wanted: Readonly<Record<string, unknown>>
     const stage = wanted[id];
     if (Number.isInteger(stage) && (stage as number) > 0) out[id] = Math.min(stage as number, stages.length);
   }
-  for (const { id, options } of SETTINGS)
+  for (const { id, options } of settingsOf(bike))
     if (options.slice(1).some((o) => o.id === wanted[id])) out[id] = wanted[id] as string;
   return out;
 }
@@ -96,7 +107,7 @@ export function effectsOf(bike: string, fitted: Fitted): Effects[] {
   const now = fittedOn(bike, fitted);
   return [
     ...(PATHS.get(bike) ?? []).flatMap((p) => p.stages[(now[p.id] as number | undefined ?? 0) - 1]?.effects ?? []),
-    ...SETTINGS.flatMap((s) => s.options.find((o) => o.id === now[s.id])?.effects ?? []),
+    ...settingsOf(bike).flatMap((s) => s.options.find((o) => o.id === now[s.id])?.effects ?? []),
   ];
 }
 

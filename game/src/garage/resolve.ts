@@ -90,6 +90,49 @@ const APPLY: Record<Stat, Apply> = {
   gripSand: grip('sand'),
   gripMud: grip('mud'),
   gripConcrete: grip('concrete'),
+  gripLoam: grip('loam'),
+  gripGrass: grip('grass'),
+  frontBrake: ({ spec }, v) => {
+    spec.front.wheel.brakeTorque *= v;
+  },
+  rearBrake: ({ spec }, v) => {
+    spec.rear.wheel.brakeTorque *= v;
+  },
+  bottomOut: both(({ suspension }, v) => {
+    suspension.bottomOutRate *= v;
+  }),
+  engineBraking: ({ spec: { powertrain: p } }, v) => {
+    if (p.kind === 'gas') p.engineBraking *= v;
+  },
+  stall: ({ spec: { powertrain: p } }, v) => {
+    if (p.kind === 'gas') p.stallRpm *= v;
+  },
+  gearSpread: ({ spec: { powertrain: p } }, v) => {
+    if (p.kind !== 'gas') return;
+    const middle = p.gears[p.gears.length >> 1]!;
+    p.gears = p.gears.map((g) => middle * (g / middle) ** v);
+  },
+  wheelbase: ({ spec }, v) => {
+    spec.wheelbase *= v;
+  },
+  comHeight: ({ spec }, v) => {
+    spec.comHeight *= v;
+  },
+  comForward: ({ spec }, v) => {
+    spec.comForward *= v;
+  },
+  stability: ({ spec }, v) => {
+    spec.stability *= v;
+  },
+  sharpDamping: both(({ suspension }, v) => {
+    suspension.sharpDamping = (suspension.sharpDamping ?? 1) * v;
+  }),
+  rolling: both(({ wheel }, v) => {
+    wheel.rolling = (wheel.rolling ?? 1) * v;
+  }),
+  throttleCurve: ({ spec: { powertrain: p } }, v) => {
+    if (p.kind === 'electric') p.throttleCurve = (p.throttleCurve ?? 1) * v;
+  },
 };
 
 /** Reshapes the torque curve: `low` and `top` scale its two halves, `revs` stretches the upper one. */

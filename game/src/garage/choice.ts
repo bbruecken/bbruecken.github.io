@@ -5,16 +5,19 @@ import type { Fitted } from '../contracts/upgrades.ts';
 import { ITEMS, MILESTONES } from '../progression/catalog.ts';
 import { STARTER_BIKE, type Career, type LookSlot } from '../progression/career.ts';
 import { torqueAt } from '../sim/powertrain/util.ts';
-import { fittedOn, PATHS, SETTINGS, stageOwned } from '../progression/upgrades.ts';
+import { fittedOn, optionOpen, PATHS, settingsOf, stageOwned } from '../progression/upgrades.ts';
 
 /** Whether an item may be used: all of them in the open garage. */
 export const usable = ({ garage, owned }: Career, id: string): boolean => garage.mode === 'open' || owned.includes(id);
 
-/** What is on a bike: in a career every stage earned, in the open garage those chosen; and its settings. */
+/** What is on a bike: in a career every stage earned and what of the settings is open, in the open garage those chosen; and its settings. */
 export function fittedNow({ garage, owned }: Career, bike: string): Fitted {
   const chosen = garage.parts[bike] ?? {};
   if (garage.mode === 'open') return fittedOn(bike, chosen);
-  const settings = SETTINGS.map(({ id }) => [id, chosen[id]]);
+  const settings = settingsOf(bike).map((s) => {
+    const option = s.options.find((o) => o.id === chosen[s.id]);
+    return [s.id, option && optionOpen(owned, bike, s, option) ? option.id : undefined];
+  });
   return fittedOn(bike, Object.fromEntries([...settings, ...PATHS.get(bike)!.map(({ id }) => [id, stageOwned(owned, bike, id)])]));
 }
 

@@ -3,7 +3,7 @@ import type { BikeSpec, GasSpec } from '../src/contracts/bike.ts';
 import type { Stat, Upgrade } from '../src/contracts/upgrades.ts';
 import { BIKES, parseBikes } from '../src/garage/bikes.ts';
 import { resolveSpec } from '../src/garage/resolve.ts';
-import { complete, fittedOn, PATHS, SETTINGS } from '../src/progression/upgrades.ts';
+import { complete, fittedOn, PATHS, settingsOf } from '../src/progression/upgrades.ts';
 import { drive } from './powertrain-harness.ts';
 
 test('every bike sits about a third of the way into its travel', () => {
@@ -77,6 +77,22 @@ describe('resolveSpec', () => {
     gripConcrete: (s) => s.rear.wheel.grip.concrete,
     brakes: (s) => s.front.wheel.brakeTorque,
     wheelInertia: (s) => s.rear.wheel.inertia,
+    gripLoam: (s) => s.rear.wheel.grip.loam,
+    gripGrass: (s) => s.rear.wheel.grip.grass,
+    frontBrake: (s) => s.front.wheel.brakeTorque,
+    rearBrake: (s) => s.rear.wheel.brakeTorque,
+    bottomOut: (s) => s.rear.suspension.bottomOutRate,
+    engineBraking: (s) => gasOf(s).engineBraking,
+    stall: (s) => gasOf(s).stallRpm,
+    // As a power of the gears: the first against the middle one.
+    gearSpread: (s) => Math.log(gasOf(s).gears[0]! / gasOf(s).gears[gasOf(s).gears.length >> 1]!),
+    wheelbase: (s) => s.wheelbase,
+    comHeight: (s) => s.comHeight,
+    comForward: (s) => s.comForward,
+    stability: (s) => s.stability,
+    sharpDamping: (s) => s.front.suspension.sharpDamping ?? 1,
+    rolling: (s) => s.rear.wheel.rolling ?? 1,
+    throttleCurve: ({ powertrain: p }) => (p.kind === 'gas' ? 1 : p.throttleCurve ?? 1),
   };
 
   test('every stage of every path moves each stat it states further the promised way', () => {
@@ -94,7 +110,7 @@ describe('resolveSpec', () => {
 
   test('every setting does what it says, on every bike', () => {
     for (const bike of BIKES.keys())
-      for (const { id, options } of SETTINGS) {
+      for (const { id, options } of settingsOf(bike)) {
         expect(options[0]!.effects).toEqual({});
         for (const o of options.slice(1)) {
           const [was, now] = [resolveSpec(bike), resolveSpec(bike, { [id]: o.id })];

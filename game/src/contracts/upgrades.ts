@@ -27,6 +27,23 @@ export const STATS = {
   gripSand: 'higher',
   gripMud: 'higher',
   gripConcrete: 'higher',
+  gripLoam: 'higher',
+  gripGrass: 'higher',
+  frontBrake: 'higher',
+  rearBrake: 'higher',
+  bottomOut: 'higher',
+  engineBraking: null,
+  stall: 'lower',
+  /** How far apart the gears are; the middle one stays. */
+  gearSpread: null,
+  wheelbase: null,
+  comHeight: null,
+  comForward: null,
+  stability: null,
+  sharpDamping: null,
+  rolling: 'lower',
+  /** Below 1 the throttle bites early, above 1 it comes on gently. */
+  throttleCurve: null,
 } as const satisfies Record<string, 'higher' | 'lower' | null>;
 
 export type Stat = keyof typeof STATS;
@@ -55,12 +72,25 @@ export interface Path {
   stages: readonly Upgrade[];
 }
 
-/** A choice without better or worse, free on every bike. */
+export interface Choice {
+  id: string;
+  name: string;
+  blurb: string;
+  effects: Effects;
+  /** The stage of the setting's path that opens it; absent = free. */
+  stage?: number;
+  /** Absent = on every bike that has the setting. */
+  powertrain?: Powertrain;
+}
+
+/** A choice without better or worse: what one option gives, it takes elsewhere. */
 export interface Setting {
   id: string;
   name: string;
-  /** The first is how the bike comes. */
-  options: readonly { id: string; name: string; blurb: string; effects: Effects }[];
+  /** The path it belongs to: only bikes with that path have it, and its stages open options. Absent = every bike, all free. */
+  path?: string;
+  /** The first is how the bike comes, always free and without effects. */
+  options: readonly Choice[];
 }
 
 /** What is on a bike: the stage of each path above stock, and each setting away from its first option. */
