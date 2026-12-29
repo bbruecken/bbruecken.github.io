@@ -86,7 +86,7 @@ Recordings are private and never go into this repository.
   then shows only Join.
 - Merging agents: `git merge-tree --write-tree --merge-base=<base> HEAD <theirs>`, check out the result without `game/builds`, then build.
   Leave `CHANGES` and `game/builds` to the lead.
-- `UPGRADED=1 npx vitest run` rides every handling test on complete bikes. 281 of 287 pass; the misses are in BACKLOG.md.
+- `UPGRADED=1 npx vitest run` rides every handling test on complete bikes. All but 6 pass; the misses are in BACKLOG.md.
 - Headless browsers show what is drawn, not how fast: frame rates come from recordings on real computers. The last long session with
   two players held 60 frames a second with no network loss, on a build from before the newest features.
 - Riders like the camera calm and slides longer than real. Leaning to the outside was too weak three times before it felt right.

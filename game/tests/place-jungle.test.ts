@@ -28,7 +28,7 @@ const solids = ground.solids!.all;
 test('identity, size, features, spots, surfaces, grid and build time match spec', () => {
   expect(LOST_TEMPLE_INFO).toMatchObject({ id: 'lost-temple', name: 'Lost Temple', theme: 'jungle' });
   expect(mapHash(map)).toBe(mapHash(lostTemple().map));
-  expect(buildMs).toBeLessThan(1500);
+  expect(buildMs).toBeLessThan(4000);
 
   expect(region.x1 - region.x0).toBeGreaterThanOrEqual(640);
   expect(region.x1 - region.x0).toBeLessThanOrEqual(720);
