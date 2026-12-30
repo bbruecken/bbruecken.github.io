@@ -27,7 +27,7 @@ export const motion = (b: Bike) => {
 };
 
 /** What a track of this length and height must be: smooth ground, a route that knows where it is, and laps that can be ridden. */
-export interface Want { length: [number, number]; rise: [number, number]; steep: number }
+export interface Want { length: [number, number]; rise: [number, number]; steep: number; apart?: number }
 export const trackSuite = (id: string, build: () => BuiltMap, want: Want) => describe(id, () => {
   const built = build();
   const { map } = built;
@@ -107,7 +107,7 @@ export const trackSuite = (id: string, build: () => BuiltMap, want: Want) => des
     const { checkpoints } = route;
     expect(checkpoints[0]).toBe(0);
     expect([...checkpoints].sort((a, b) => a - b)).toEqual(checkpoints);
-    for (let i = 0; i < checkpoints.length; i++) expect((checkpoints[i + 1] ?? route.length) - checkpoints[i]!).toBeLessThan(220);
+    for (let i = 0; i < checkpoints.length; i++) expect((checkpoints[i + 1] ?? route.length) - checkpoints[i]!).toBeLessThan(want.apart ?? 220);
     expect(map.grid.length).toBeGreaterThanOrEqual(8);
     for (const p of map.grid) {
       const at = route.locate(p.x, p.z);
