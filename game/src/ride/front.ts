@@ -3,7 +3,7 @@ import { el, setText } from '../lab/dom.ts';
 import { installButton } from './install.ts';
 import { changePlayer, hostPlayer } from './player-store.ts';
 
-export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'tricks' | 'development';
+export type View = 'home' | 'solo' | 'together' | 'paused' | 'settings' | 'tricks' | 'leaderboard' | 'development';
 
 export interface FrontActions {
   /** A ride is waiting behind the menu. */
@@ -23,15 +23,17 @@ export interface FrontActions {
   quit(): void;
   /** Moves to the Ready button, if there is one. */
   ready(): void;
+  /** The leaderboard is opened. */
+  leaders(): void;
 }
 type Piece = HTMLElement | '';
 export interface FrontPieces {
   notes: Piece[]; career: HTMLElement; maps: HTMLElement; modes: HTMLElement; rival: HTMLElement;
-  you: HTMLElement; room: HTMLElement; settings: Piece[]; tricks: Piece[]; development: Piece[];
+  you: HTMLElement; room: HTMLElement; settings: Piece[]; tricks: Piece[]; leaderboard: HTMLElement; development: Piece[];
 }
 
 const TITLES: Record<View, string> = {
-  home: 'MotoX', solo: 'Ride solo', together: 'Ride together', paused: 'Paused', settings: 'Settings', tricks: 'Tricks', development: 'Development',
+  home: 'MotoX', solo: 'Ride solo', together: 'Ride together', paused: 'Paused', settings: 'Settings', tricks: 'Tricks', leaderboard: 'Leaderboard', development: 'Development',
 };
 
 export function frontPage(act: FrontActions, pieces: FrontPieces) {
@@ -49,6 +51,10 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
   const title = el('h2', {});
   const why = el('p', { class: 'why', role: 'status' });
   const tricks = button('Tricks', 'open-tricks', () => show('tricks'));
+  const leaders = button('Leaderboard', 'open-leaderboard', () => {
+    show('leaderboard');
+    act.leaders();
+  });
   const settings = button('Settings', 'open-settings', () => show('settings'));
   const back = button('Back', 'menu-back', () => goBack());
   back.dataset.back = '';
@@ -89,15 +95,18 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     [['home', 'solo', 'together', 'paused'], pieces.career],
     [['settings'], el('div', { class: 'page' }, ...pieces.settings)],
     [['tricks'], el('div', { class: 'page' }, ...pieces.tricks)],
+    [['leaderboard'], pieces.leaderboard],
     [['development'], el('div', { class: 'page' }, ...pieces.development)],
   ];
   const node = el('div', { class: 'panel sheet front' },
-    el('div', { class: 'front-head' }, title, tricks, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
+    el('div', { class: 'front-head' }, title, leaders, tricks, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
 
   function refresh(): void {
     setText(title, TITLES[view]);
-    const sub = view === 'settings' || view === 'tricks' || view === 'development';
+    const sub = view === 'settings' || view === 'tricks' || view === 'leaderboard' || view === 'development';
     tricks.hidden = settings.hidden = sub;
+    // Only a host that keeps players knows how the others do.
+    leaders.hidden = sub || !player;
     // On these two there is nothing to go back to: the ride goes on, or the first page is this one.
     back.hidden = view === 'home' || view === 'paused';
     pieces.rival.hidden = view !== 'solo';
@@ -113,7 +122,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     (view === 'home' ? solo : go.checkVisibility() ? go : back).focus({ preventScroll: view === 'solo' });
   }
   function show(next: View): void {
-    if (next === 'settings' || next === 'tricks') before = view;
+    if (next === 'settings' || next === 'tricks' || next === 'leaderboard') before = view;
     joining = false;
     setText(why, '');
     view = next;
@@ -125,7 +134,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
   /** One step back. From a paused ride that is the ride itself; from the first page it is nothing. */
   function goBack(): void {
     if (view === 'home') return;
-    if (view === 'settings' || view === 'tricks') return show(before);
+    if (view === 'settings' || view === 'tricks' || view === 'leaderboard') return show(before);
     if (view === 'paused') return act.ride();
     show(act.riding() && act.room() === 'none' ? 'paused' : 'home');
   }

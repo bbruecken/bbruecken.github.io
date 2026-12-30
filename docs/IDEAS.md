@@ -48,6 +48,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] A leaderboard: everyone by rep, and the fastest laps on each track. A lap counts on any bike and with any amount of help; the table names the bike
 - [x] Five new maps of about 2 km each: Palm Island, Ember Peak (a volcano), Lost Temple (a jungle), Copper Pit (an open mine) and Fun Fair. Each earns an upgrade of its own
 - [x] Lava burns you: ride or fall into it on Ember Peak and you go up in flames; others see it too
 - [x] The volcano jump, at the end of the Ember Peak lap: up a second volcano, 28 m high, and over its crater. It erupts every 8 seconds, the same for everyone in a game. Clear it and all that is at stake pays 3 times; too slow or badly timed and you burn. There is a way round

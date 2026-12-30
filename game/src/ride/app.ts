@@ -5,7 +5,7 @@ import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.
 import type { Ground } from '../contracts/bike.ts';
 import type { MapDef } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
-import { number } from '../lab/text.ts';
+import { lapText, number } from '../lab/text.ts';
 import { rideOf } from '../garage/choice.ts';
 import { CareerStore } from '../progression/career-store.ts';
 import type { Feat } from '../progression/challenges.ts';
@@ -31,6 +31,7 @@ import { lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
 import { trickFeed } from './trick-feed.ts';
+import { leaderboardPage } from './leaderboard.ts';
 import { tricksPage } from './tricks-page.ts';
 import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
@@ -64,6 +65,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: a leaderboard! Who has the most rep, and who holds the fastest lap on each track. Find it at the top of the menu.',
   'NEW: five big maps, each about 2 km a lap! Palm Island (beaches, dunes, a lighthouse, a shipwreck), Ember Peak (up and down a volcano), Lost Temple (jungle, river, ruins), Copper Pit (down into an open mine and out again) and Fun Fair (mega-ramps, a funnel, a half-pipe).',
   'NEW: lava burns! Ride or fall into it on Ember Peak and you go up in flames.',
   'NEW: the volcano jump. At the end of the Ember Peak lap, ride up the second volcano on the right, 28 m high, and fly over its crater. It erupts every 8 seconds, and thick glowing smoke tells you it is about to. Make it and everything at stake pays 3 times the rep. Too slow or badly timed, and you burn.',
@@ -294,6 +296,7 @@ export function startRide(root: HTMLElement): void {
     rumble.strength = vibration.strength;
     remember();
   }, () => rumble.test()));
+  const leaderboard = leaderboardPage();
   const tricksGuide = tricksPage();
   tricksGuide.update(input.buttonLabels, input.preset);
   const feel = feelPanel(() => config, change, input, remember, (path, value) => session.setTuning(path, value));
@@ -409,7 +412,6 @@ export function startRide(root: HTMLElement): void {
   const modes = modePicker(() => config, change);
   let lastLap: number | null = null;
   let best: number | null = null;
-  const lapText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   const gapText = (t: number) => `${t > 0 ? '+' : '−'}${Math.abs(t).toFixed(2)}`;
   function showBests(): void {
     const laps = lapClass(config), on = laps === config.bike ? 'on this bike' : 'with upgrades';
@@ -506,10 +508,12 @@ export function startRide(root: HTMLElement): void {
       session.startAt(null);
     },
     ready: () => net.focusReady(),
+    // Over a ride, the track being ridden is what they want to know about.
+    leaders: () => void leaderboard.open(started ? session.map.id : ''),
   }, {
     notes: [net.top], career: garage.strip, maps: maps.node, modes: modes.node, rival: rivalSwitch, you: net.you, room: net.panel,
     settings: [menuSound.node, graphicsBlock.node, setup.node],
-    tricks: [tricksGuide.node],
+    tricks: [tricksGuide.node], leaderboard: leaderboard.node,
     development: [
       tools,
       el('p', { class: 'marking' }, 'Handling sliders, telemetry, frame rate and places to start, at the right of the screen.'),

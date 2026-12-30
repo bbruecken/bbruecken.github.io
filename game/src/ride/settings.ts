@@ -111,7 +111,16 @@ export const BEST_KEY = 'moto.ride.best';
 
 function bests(open: () => KeyValueStore): Record<string, number> {
   try {
-    const data = JSON.parse(open().getItem(BEST_KEY) ?? '{}') as Record<string, unknown>;
+    return readBests(open().getItem(BEST_KEY));
+  } catch {
+    return {};
+  }
+}
+
+/** Best laps as kept, by map and `lapClass`. */
+export function readBests(text: string | null): Record<string, number> {
+  try {
+    const data = JSON.parse(text || '{}') as Record<string, unknown>;
     return Object.fromEntries(Object.entries(data).filter(([, v]) => typeof v === 'number' && v > 0)) as Record<string, number>;
   } catch {
     return {};

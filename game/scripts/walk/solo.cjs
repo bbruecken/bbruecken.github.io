@@ -8,6 +8,7 @@ const PORT=process.env.PORT;const g=await mk(`http://moto-mac.local:${PORT}/`,'S
 await press(g,0);await st(g,'cross->solo');await shot(g,'solo');await press(g,1);await st(g,'circle->home');await press(g,0);await press(g,0);await st(g,'cross->ride');await shot(g,'riding');
 await press(g,9);await st(g,'options->paused');await shot(g,'paused');await press(g,9);await st(g,'options->ride');await press(g,9);
 await click(g,'open-settings');await st(g,'settings');await shot(g,'settings');await press(g,9);await st(g,'options->back');
+await click(g,'open-leaderboard');await g.waitForSelector('[data-test=board] .me');await st(g,'leaderboard');await shot(g,'leaderboard');await press(g,1);await st(g,'circle->back');
 await click(g,'change-track');await st(g,'change');await g.click('[data-map=pine-ridge]');await st(g,'pine');await click(g,'menu-back');await st(g,'back');
 await click(g,'customize');await g.waitForTimeout(1500);await st(g,'customize');await shot(g,'customize');await press(g,1);await st(g,'circle->menu');await click(g,'development');await shot(g,'dev');await click(g,'show-tools');await g.waitForTimeout(200);await st(g,'tools on');await click(g,'menu-back');
 await b.close()})().catch(e=>{console.log('FAILED',e.message.slice(0,400));process.exit(1)})

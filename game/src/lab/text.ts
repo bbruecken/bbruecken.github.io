@@ -84,4 +84,5 @@ export function landingWord(quality: number): string {
   return 'Barely saved';
 }
 
+export const lapText = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
 export const number = (n: number) => n.toLocaleString('en-GB');

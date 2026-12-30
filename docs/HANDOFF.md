@@ -38,7 +38,8 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: five big maps (`game/src/maps/places/`, their models in `game/src/render/places/`), lava that burns and the volcano jump
+Published last: the leaderboard (`game/src/ride/leaderboard.ts`; it reads what the host keeps of each player, so the host needed no change).
+Before that: five big maps (`game/src/maps/places/`, their models in `game/src/render/places/`), lava that burns and the volcano jump
 (`game/src/ride/lava.ts`, `game/src/render/fire.ts`), and the deeper garage of [GARAGE.md](GARAGE.md): twelve upgrade paths a bike, choices
 (`game/data/upgrades.json`), and upgrades seen on the bike (`game/src/ride/visible.ts`). Before that: 68 new looks, Iowa, upgrades earned by
 goals on the tracks, players kept on the server (see [SERVER.md](SERVER.md)).

@@ -105,6 +105,10 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .tricks-table .trick-name { font-weight: 600; }
 .tricks-table .trick-pays { font-variant-numeric: tabular-nums; }
 .tricks-table .tricks-group th { padding: 8px 0 2px; font-size: 0.95rem; border-bottom-color: rgba(22, 25, 29, 0.25); }
+.board { font-size: 1rem; }
+.board td, .board th { padding: 5px 8px 5px 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.board .me { font-weight: 700; background: rgba(29, 78, 160, 0.12); }
+.board-tabs { flex-wrap: wrap; }
 .tricks-rules { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 .drive:has(~ .menu:not([hidden])) { visibility: hidden; }
 /* Who is riding? */
