@@ -59,6 +59,8 @@ export interface DressContext {
 function isClearOffTrack(x: number, z: number, ctx: DressContext, pad: number): boolean {
   if (ctx.track.clearOf(x, z) < pad) return false;
   if (Math.abs(x - ctx.volcano.x) < 52 && Math.abs(z - ctx.volcano.z) < 104) return false;
+  // Room to land, slow down and turn back to the track after the volcano.
+  if (x < -196 && z > ctx.volcano.z && z < 240) return false;
   for (const b of ctx.basins) {
     if (Math.hypot((x - b.x) / (b.rx + 4), (z - b.z) / (b.rz + 4)) < 1.15) return false;
   }
@@ -267,9 +269,9 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
   d.gate(0, 'START · FINISH');
   d.gate(line.straight(17).from + 48, 'EMBER PEAK');
   d.row('fence', length - 56, length + 26, 2.5, 1, 1.5);
-  d.row('fence', length - 56, length + 26, 2.5, -1, 1.5);
+  // None on the right: those who jump the volcano come back to the track there.
   for (const s of [-44, -36, -28]) d.beside('tent', length + s, 1, 6, { turn: -Math.PI / 2, variant: -s % 3 });
-  for (const s of [10, 18, 26]) d.beside('banner', s, -1, 1.2, { text: 'EMBER' });
+  for (const s of [10, 18, 26]) d.beside('banner', s, 1, 1.2, { text: 'EMBER' });
 
   // Corner arrows, hay bales on sharp outsides, and inside tyre stacks.
   for (let i = 0; i < cornerCount; i++) {
@@ -294,7 +296,11 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
 
   // Route guide posts all round the volcano.
   for (let s = 12; s < length; s += 18) {
-    for (const side of [1, -1] as const) d.beside('post', s, side, 0.6, { variant: 1 });
+    for (const side of [1, -1] as const) {
+      const p = line.at(s);
+      if (side < 0 && p.x < -180 && p.z > -45 && p.z < 112) continue;
+      d.beside('post', s, side, 0.6, { variant: 1 });
+    }
   }
 
   // Flags marking the off-track freeride kickers.
@@ -316,6 +322,10 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
     d.props.push({ kind: 'sign', x: vx + side * 13, z: vz - 100, heading: 0, text: 'VOLCANO JUMP' });
     for (const z of [-88, -64, -40, -13, 14, 40, 66]) d.props.push({ kind: 'flag', x: vx + side * 12.5, z: vz + z, heading: 0, variant: 1 });
   }
+
+  // The way back to the track from its foot, along the outside of the turn.
+  for (const [x, z] of [[-294, -14], [-291, 10], [-282, 34], [-268, 56], [-250, 76], [-230, 94], [-212, 108]] as const)
+    d.props.push({ kind: 'flag', x, z, heading: 0, variant: 1 });
 
   researchCamp(d.props, track);
   craterCrown(d.props, track, ctx.crater.x, ctx.crater.z);

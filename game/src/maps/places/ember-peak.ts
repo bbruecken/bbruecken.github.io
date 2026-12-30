@@ -180,7 +180,7 @@ function wildSurface(x: number, z: number): Surface {
 }
 
 export function emberPeak(): BuiltMap {
-  const line = closedLine(CORNERS, 255);
+  const line = closedLine(CORNERS, 295);
   const { straight, bend, length } = line;
   const from = (i: number, m: number) => straight(i).from + m;
   const outside = (i: number, height: number, ease = 12) => {

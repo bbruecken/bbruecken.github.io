@@ -109,3 +109,13 @@ test('a lap that ends over the volcano counts, from the last corner to the line'
   }
   expect(lap).toBe(true);
 });
+
+test('beyond the volcano there is room to slow down and get back to the track', () => {
+  /** Knocked over without a fall. */
+  const light = ['barrel', 'crate', 'pallet', 'carton', 'bin'];
+  const near = map.ground.solids!.all.filter((s) => s.x < -204 && s.x > -290 && s.z > VOLCANO.z + 60 && s.z < 105 && !['flag', 'sign', ...light].includes(s.kind));
+  expect(near.map((s) => `${s.kind} ${s.x.toFixed(0)},${s.z.toFixed(0)}`)).toEqual([]);
+  // Straight on without turning at all: a long way before anything solid.
+  const ahead = map.ground.solids!.all.filter((s) => Math.abs(s.x - VOLCANO.x) < 12 && s.z > VOLCANO.z + 60 && s.z < 230 && s.kind !== 'flag' && !light.includes(s.kind));
+  expect(ahead.map((s) => `${s.kind} ${s.x.toFixed(0)},${s.z.toFixed(0)}`)).toEqual([]);
+});
