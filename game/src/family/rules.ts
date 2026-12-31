@@ -95,16 +95,16 @@ function range(rng: () => number, lo: number, hi: number): number {
  */
 const MOMMY_AI = {
   easy: {
-    delayMin: 1.35,
-    delayMax: 2.24,
-    wrongChance: 0.17,
+    delayMin: 1.46,
+    delayMax: 2.36,
+    wrongChance: 0.19,
     fooledChance: 0.5,
     peekAfter: Infinity,
   },
   hard: {
-    delayMin: 1.31,
-    delayMax: 2.18,
-    wrongChance: 0.16,
+    delayMin: 1.4,
+    delayMax: 2.3,
+    wrongChance: 0.18,
     fooledChance: 0.42,
     peekAfter: 3.0,
   },
@@ -112,8 +112,8 @@ const MOMMY_AI = {
 
 const BABY_AI = {
   easy: {
-    paceMin: 3.5,
-    paceMax: 5.0,
+    paceMin: 2.4,
+    paceMax: 3.9,
     fakeMin: Infinity,
     fakeMax: Infinity,
     rushPace: false,
@@ -338,8 +338,10 @@ export class FamilyGame {
       this.wakeBaby();
     }
 
-    // 6. Decide winner when time runs out.
-    if (this.state.left === 0) {
+    // 6. All the way down or up and it is over; else who is ahead when time runs out.
+    if (this.state.happy <= 0) this.state.winner = 'baby';
+    else if (this.state.happy >= 100) this.state.winner = 'mommy';
+    else if (this.state.left === 0) {
       this.state.winner = this.state.happy >= 50 ? 'mommy' : 'baby';
     }
   }

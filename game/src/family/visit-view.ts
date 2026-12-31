@@ -15,8 +15,8 @@ export function visitView(o: { choose(role: Role): void; again(): void; leave():
   const choose = el('div', { class: 'family-choose', 'data-test': 'family-choose' },
     el('h2', {}, 'Baby and Mommy'), title,
     el('div', { class: 'family-picks' },
-      pick('baby', 'Baby', 'Cry, make a mess, throw toys. Win if Mommy cannot keep up.'),
-      pick('mommy', 'Mommy', 'Give the baby what it needs, quickly. Win if it is happy at the end.')));
+      pick('baby', 'Baby', 'Cry, make a mess, throw toys. Bring the meter down to 0 to win.'),
+      pick('mommy', 'Mommy', 'Give the baby what it needs, quickly. Bring the meter up to 100 to win.')));
   const won = el('p', { class: 'family-won', 'data-test': 'family-won' }, 'You won the baby! It now rides on the back of your bike.');
   const end = el('div', { class: 'family-end', 'data-test': 'family-end' },
     el('button', { type: 'button', click: () => o.again() }, keys.again, 'Play again'),

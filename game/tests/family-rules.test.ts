@@ -29,8 +29,16 @@ function advance(
   }
 }
 
+/** Time goes by with nobody getting ahead. */
+function level(game: FamilyGame, seconds: number, dt: number): void {
+  for (let i = 0; i < Math.round(seconds / dt); i++) {
+    game.state.happy = 50;
+    game.step(dt, NONE, NONE);
+  }
+}
+
 describe('FamilyGame rules', () => {
-  it('starts at 120 s, 50 happiness, plain JSON state, and mommy wins at >= 50', () => {
+  it('starts at 120 s, 50 happiness, plain JSON state, and who is ahead wins when time runs out', () => {
     const game = new FamilyGame({ random: mulberry32(1), baby: 'player', mommy: 'player', hard: false });
     expect(game.state.left).toBe(120);
     expect(game.state.happy).toBe(50);
@@ -38,21 +46,28 @@ describe('FamilyGame rules', () => {
     expect(game.state.winner).toBeNull();
     expect(JSON.parse(JSON.stringify(game.state))).toEqual(game.state);
 
-    // Let time expire while baby stays active enough not to sleep? Actually if baby sleeps happy rises -> mommy wins.
-    advance(game, 120, 1 / 20);
+    // A baby that does nothing falls asleep, which would end it early.
+    level(game, 120, 1 / 20);
     expect(game.state.left).toBe(0);
     expect(game.state.winner).toBe('mommy');
     expect(JSON.parse(JSON.stringify(game.state))).toEqual(game.state);
   });
 
-  it('baby wins when final happiness is below 50', () => {
-    const game = new FamilyGame({ random: mulberry32(2), baby: 'player', mommy: 'player', hard: false });
-    // Repeatedly cry and let mommy time out so happiness stays at 0.
-    for (let i = 0; i < 1200; i++) {
-      game.step(0.1, { pressed: ['a', 'x', 'y'], held: [] }, NONE);
+  it('is over at once when the meter is all the way down or up', () => {
+    for (const [happy, winner] of [[1, 'baby'], [99, 'mommy']] as const) {
+      const game = new FamilyGame({ random: mulberry32(2), baby: 'player', mommy: 'player', hard: false });
+      game.state.happy = happy;
+      // Down: a cry nobody answers. Up: a baby that sleeps.
+      if (winner === 'baby') game.step(0.1, { pressed: ['a'], held: [] }, NONE);
+      advance(game, 12, 0.1);
+      expect(game.state.winner).toBe(winner);
+      expect(game.state.happy).toBe(winner === 'baby' ? 0 : 100);
+      expect(game.state.left).toBeGreaterThan(100);
     }
-    expect(game.state.left).toBe(0);
-    expect(game.state.happy).toBe(0);
+    const game = new FamilyGame({ random: mulberry32(2), baby: 'player', mommy: 'player', hard: false });
+    level(game, 119.9, 0.1);
+    game.state.happy = 49;
+    advance(game, 0.2, 0.1);
     expect(game.state.winner).toBe('baby');
   });
 
@@ -251,7 +266,7 @@ describe('FamilyGame rules', () => {
 
   it('activates bedtime rush in the last 30 s with 30% shorter cooldowns and 0.4 s shorter react', () => {
     const game = new FamilyGame({ random: mulberry32(11), baby: 'player', mommy: 'player', hard: false });
-    advance(game, 89.5, 0.1);
+    level(game, 89.5, 0.1);
     expect(game.state.rush).toBe(false);
     advance(game, 0.6, 0.1); // elapsed 90.1 s -> left 29.9 s
     expect(game.state.rush).toBe(true);
@@ -285,9 +300,8 @@ describe('FamilyGame rules', () => {
     for (const dt of [1 / 240, 1 / 60, 1 / 30, 1 / 10]) {
       const game = new FamilyGame({ random: mulberry32(13), baby: 'player', mommy: 'player', hard: false });
       const totalSteps = Math.round(120 / dt);
-      for (let i = 0; i < totalSteps - 1; i++) {
-        game.step(dt, NONE, NONE);
-      }
+      level(game, (totalSteps - 1) * dt, dt);
+      game.state.happy = 50;
       expect(game.state.winner).toBeNull();
       expect(game.state.left).toBeCloseTo(dt, 4);
       game.step(dt, NONE, NONE);
