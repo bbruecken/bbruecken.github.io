@@ -65,6 +65,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Signs, torches, crates, barriers, benches, bamboo and more on the five new maps now really go down when you hit them. Before, you rode right through the picture.',
   'The menu now tells you when it cannot find your controller, and what to do about it.',
   'Iowa: the tire stacks on the inside of the corners stand further back, so they no longer catch you when you lean over them.',
   'Ember Peak: the volcano now has a clear place to land. No more rocks, trees or fence behind it, and flags lead you back to the track, so the lap counts.',

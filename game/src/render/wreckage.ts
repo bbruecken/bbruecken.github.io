@@ -6,11 +6,11 @@
 import {
   BoxGeometry, Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, MeshPhongMaterial, Quaternion, TorusGeometry, Vector3,
 } from 'three';
-import type { Break, Ground, Solid, Vec3 } from '../contracts/bike.ts';
+import type { Break, Ground, Solid, SolidKind, Vec3 } from '../contracts/bike.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import type { MapDef, Prop } from '../contracts/map.ts';
 import { BOUGH, woodenFences } from '../maps/solids.ts';
-import { flightOf, rollsOf, SHOVED, slewOf, speedOf, thingOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
+import { BREAKS, flightOf, rollsOf, SHOVED, slewOf, speedOf, thingOf, twistOf, wayOf, type World } from '../sim/breaks.ts';
 import { binColour, CLAY, WOOD } from './loose.ts';
 import { GLASS, holeShape, splinterShape } from './glass.ts';
 import type { LooseShade } from './loose-shade.ts';
@@ -54,6 +54,12 @@ const HALVES: Partial<Record<Prop['kind'], readonly [number, number, number]>> =
 };
 /** Of leaves. */
 const SAPLINGS: Fall = { middle: 4.5, lies: 1.1, hop: 0 };
+
+/** What of a map's own model breaks: it does so as any other thing of that kind. */
+const breaksAs = (prop: Prop): SolidKind | undefined => prop.parts?.find((p) => BREAKS[p.kind])?.kind;
+/** What is shoved instead of bent. */
+const shoved = (prop: Prop): boolean =>
+  SHOVED.has(prop.kind === 'made' ? breaksAs(prop)! : prop.kind === 'fence' ? 'barrier' : prop.kind as 'crate');
 
 class Piece {
   live = false;
@@ -235,6 +241,20 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
   const drawn = new Map<number, Break>();
   let moving: Moving[] = [];
 
+  /** Half the sides of a map's own model, at size one. */
+  const halfOf = (prop: Prop): readonly [number, number, number] | undefined => {
+    const box = standIns.sizes.get(prop);
+    return box ? [(box.max.x - box.min.x) / 2, box.max.y / 2, (box.max.z - box.min.z) / 2] : HALVES[prop.kind];
+  };
+  function fallOf(prop: Prop): Fall | undefined {
+    if (prop.kind === 'tree' && theme !== 'desert') return SAPLINGS;
+    const half = prop.kind === 'made' && halfOf(prop);
+    if (!half) return FALLS[prop.kind];
+    if (breaksAs(prop) === 'bush') return SAPLINGS;
+    const [x, middle, z] = half, thin = x > 1.5 * z ? 'along' : z > 1.5 * x ? 'across' : undefined;
+    return { middle, lies: thin ? Math.min(x, z) : Math.max(x, z), hop: 0.4, ...(thin ? { thin } : {}) };
+  }
+
   /** Turns `end` so that the piece lies on the ground there. */
   const lie = (x: number, z: number, turn: number, out: Quaternion) => {
     const n = ground.normal(x, z);
@@ -310,6 +330,18 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         fling(bits, b, home, next, { size: [0.02 + 0.03 * next(), 0.014, long * (0.5 + next())], hex, at: [(next() - 0.5) * 0.2, y * (0.5 + next()), (next() - 0.5) * 0.2], up: 1.5, wide: 0.9 });
     };
     switch (prop.kind) {
+      case 'made': {
+        const [x, y, z] = halfOf(prop)!, as = breaksAs(prop), anywhere = () => [(next() - 0.5) * 2 * x, (0.1 + 0.8 * next()) * 2 * y, (next() - 0.5) * 2 * z] as const;
+        if (as === 'bush') leaves(b, home, next, 16, 0.4, 3, 1.6);
+        else if (as === 'sign' || as === 'barrier') splinters(6, 0x4a4e54, 0.3, 0.1);
+        else if (as !== 'crate') splinters(7, 0xa08562, 0.5);
+        else {
+          for (let i = 0; i < 26; i++)
+            fling(bits, b, home, next, { size: [0.14, 0.025, 0.8 * (next() < 0.3 ? 0.5 : 1)], hex: WOOD, at: anywhere(), up: 1.2, wide: 1 });
+          splinters(10, WOOD, 0.5);
+        }
+        return as === 'crate';
+      }
       case 'post':
         splinters(4, 0xe7e3d6, 0.3);
         return false;
@@ -466,7 +498,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       return t > 1.6;
     }
     if (b.stage === 1) {
-      const pushed = SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'crate');
+      const pushed = shoved(prop);
       const s = Math.min(1, t / 0.45), ease = 1 - (1 - s) * (1 - s);
       const ring = t < 1.6 ? Math.exp(-t * 4) * Math.sin(t * 19) : 0;
       const tilt = pushed ? 0.12 * ring : Math.min(0.55, 0.1 + 0.05 * speed) * ease + 0.16 * ring;
@@ -476,7 +508,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       m.copy(home).setPosition(0, 0, 0).premultiply(m2.makeRotationFromQuaternion(q)).setPosition(v);
       return t > 1.6;
     }
-    const f = prop.kind === 'tree' && theme !== 'desert' ? SAPLINGS : FALLS[prop.kind]!;
+    const f = fallOf(prop)!;
     if (f.level) return drops(o, t, f);
     const far = Math.hypot(end.x - start.x, end.z - start.z);
     const time = Math.min(1.8, Math.max(0.55, far > 0.1 ? (2.4 * far) / Math.max(1, speed) : 0.55) + 0.25);
@@ -511,11 +543,11 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
 
   /** The soft shade under what `pose` has just put into `m`. */
   function darken({ b, prop }: Moving): void {
-    const half = HALVES[prop.kind];
+    const half = halfOf(prop);
     if (!half || (b.stage === 1 && prop.kind === 'bough')) return;
     m.decompose(v, q, one);
     // What is only bent still stands on its foot.
-    const stands = b.stage === 1 && !SHOVED.has(prop.kind === 'fence' ? 'barrier' : prop.kind as 'crate');
+    const stands = b.stage === 1 && !shoved(prop);
     if (stands) {
       under.put(prop, v, q.identity(), one.set(0.06, 0, 0.06), ground);
       return;
@@ -571,7 +603,7 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
       m2.copy(home);
       if (was && straw) m2.compose(v.copy(start).setY(start.y + support(lay)), lay, one.setScalar(1)).multiply(new Matrix4().makeTranslation(0, -BALE_SIZE[1] / 2, 0));
       else if (was) m2.setPosition(start);
-      if (shatter(b, prop, m2.clone()) || !FALLS[prop.kind]) return standIns.put(prop, null);
+      if (shatter(b, prop, m2.clone()) || !fallOf(prop)) return standIns.put(prop, null);
     } else if (straw) {
       lying.set(thing, lain(b, lay, 1, new Quaternion()));
       const next = seeded(b.n * 5 + b.hard), speed = speedOf(b);

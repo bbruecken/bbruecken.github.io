@@ -4,6 +4,7 @@ import {
   ShaderMaterial, Vector2, Vector3, Vector4, type Object3D,
 } from 'three';
 import type { MapDef, Prop, Theme, Water } from '../contracts/map.ts';
+import { BREAKS } from '../sim/breaks.ts';
 import { Kit } from './kit.ts';
 import { FUNPARK } from './places/funpark.ts';
 import { ISLAND } from './places/island.ts';
@@ -11,6 +12,7 @@ import { JUNGLE } from './places/jungle.ts';
 import { MINE } from './places/mine.ts';
 import { VOLCANO } from './places/volcano.ts';
 import { decorate, type Patch, type Shared } from './shade.ts';
+import type { StandIns } from './stand-ins.ts';
 import type { Look } from './theme.ts';
 
 export interface Turning {
@@ -78,6 +80,8 @@ const WORN_GLOW: readonly (readonly [string, string])[] = [
 const SWAY_VERTEX = ['#include <begin_vertex>', `$&
   vec3 home_ = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
   float gust_ = 0.65 + 0.35 * sin( uTime * 0.65 + home_.x * 0.04 + home_.z * 0.03 );
+  // Nothing sways that lies on the ground.
+  gust_ *= max( 0.0, normalize( instanceMatrix[1].xyz ).y );
   float phase_ = uTime * 1.7 + home_.x * 0.13 + home_.z * 0.17;
   transformed.x += aSway * gust_ * ( 0.7 * sin( phase_ ) + 0.3 * sin( phase_ * 2.3 + 1.1 ) );
   transformed.z += aSway * gust_ * 0.6 * cos( phase_ * 0.85 + 0.7 );`] as const;
@@ -242,7 +246,7 @@ function waterMesh(w: Water, map: MapDef, look: Look, shared: Shared): Mesh {
 }
 
 export function createPlace(
-  map: MapDef, look: Look, shared: Shared, height: (x: number, z: number) => number, strict = inTests(),
+  map: MapDef, look: Look, shared: Shared, height: (x: number, z: number) => number, strict = inTests(), standIns?: StandIns,
 ): PlaceView {
   const place = PLACES[map.theme];
   const meshes: Object3D[] = [];
@@ -303,7 +307,15 @@ export function createPlace(
     }
     if (g.getAttribute('position').count === 0) continue;
     const m = keep(new InstancedMesh(g, mat(model.sways ? 'sway' : 'plain', Boolean(model.glow)), list.length));
-    list.forEach((p, i) => m.setMatrixAt(i, home(p)));
+    list.forEach((p, i) => {
+      const at = home(p);
+      m.setMatrixAt(i, at);
+      if (!standIns || !p.parts?.some((part) => BREAKS[part.kind])) return;
+      // What can be ridden over has to fall. What turns, such as gulls about a post, flies on.
+      if (!g.boundingBox) g.computeBoundingBox();
+      standIns.instance(p, m, i, at);
+      standIns.sizes.set(p, g.boundingBox!);
+    });
     m.castShadow = true;
     m.computeBoundingSphere();
     const sphere = m.boundingSphere!;

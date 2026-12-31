@@ -69,7 +69,7 @@ export function createMapView(renderer: WebGLRenderer, map: MapDef, quality: Qua
   const farm = map.farm ? createFarm(map, look, shared, place, backdrop.height) : null;
   if (farm) props.group.add(...farm.meshes);
   const placeView = PLACES[map.theme] || map.waters?.length || map.props.some((p) => p.kind === 'made')
-    ? createPlace(map, look, shared, backdrop.height)
+    ? createPlace(map, look, shared, backdrop.height, undefined, props.standIns)
     : null;
   if (placeView) props.group.add(...placeView.meshes);
   const wreckage = createWreckage(map, look, shared, props.standIns, under);

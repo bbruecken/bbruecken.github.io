@@ -2,7 +2,7 @@
  * Where each prop is drawn, so that one of them can be moved or hidden without
  * touching the rest: a place in an instanced mesh, or a run of corners in a merged one.
  */
-import { InstancedMesh, Matrix4, Vector3, type BufferAttribute, type BufferGeometry } from 'three';
+import { InstancedMesh, Matrix4, Vector3, type Box3, type BufferAttribute, type BufferGeometry } from 'three';
 import type { Prop } from '../contracts/map.ts';
 
 const GONE = new Matrix4().makeScale(0, 0, 0);
@@ -16,6 +16,8 @@ type Slot =
 export class StandIns {
   private slots = new Map<Prop, Slot[]>();
   private homes = new Map<Prop, Matrix4>();
+  /** Size of a model of the map's own, about its foot. */
+  readonly sizes = new Map<Prop, Box3>();
 
   private add(prop: Prop, slot: Slot): void {
     const list = this.slots.get(prop);

@@ -64,6 +64,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Things on the five new maps go down when hit, after a ride straight through a sign on Ember Peak: it was hit and broke, but its picture stayed standing
 - [x] The menu says when it finds no controller, and what to do: press a button, or restart the browser
 - [x] Iowa: tire stacks on the inside of the corners moved back, after one caught a rider leaning over it
 - [x] Room to land behind the volcano: after some twenty good jumps, most ended on a rock or a tree in the field behind it. It is clear now, with flags back to the track
