@@ -76,6 +76,7 @@ const CRASHES: Record<string, string> = {
 /** Shown on the start screen. */
 const CHANGES = [
   'NEW: Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop and a canyon gap. Smooth beats fast. Blue flags show the easy way, orange the big one.',
+  'Fixed: the 360 and the scrub turned into a no-hander when the bumper was pressed in the air.',
   'Benches, planters and the flags at the gates break when you hit them.',
   'NEW: Missouri, a map around a giant puppy. Dodge its tongue, its wagging tail and two people with big hammers, and do not wake up the schnauzer.',
   'NEW: the Grand Tour, on the first page: a goal on every track in four steps, from Rookie to Legend. Each step brings a look, and all four the big one.',
