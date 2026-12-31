@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   Box3, BufferGeometry, Light, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  PerspectiveCamera, PointLight, Raycaster, Vector3, type Material, type Object3D,
+  PerspectiveCamera, Raycaster, Vector3, type Material, type Object3D,
 } from 'three';
 import { Baby, type BabyMood } from '../src/family/baby.ts';
 import { familyHud } from '../src/family/hud.ts';
@@ -130,11 +130,8 @@ describe('FamilyRoom scene, window view, animation, and cleanup', () => {
     room.group.traverse((obj) => {
       if (obj instanceof Light) lights.push(obj);
     });
-    expect(lights.length).toBeLessThanOrEqual(1);
-    for (const light of lights) {
-      expect(light).toBeInstanceOf(PointLight);
-      expect(light.castShadow).toBe(false);
-    }
+    // A lamp more would have every shader of the map built anew.
+    expect(lights.length).toBe(0);
 
     room.dispose();
   });

@@ -303,6 +303,8 @@ export function iowa(): BuiltMap {
         },
         pond: POND, far: distance(),
       },
+      // Before the porch of the farmhouse, which looks at the first straight.
+      door: { x: -32.6, z: 26, heading: Math.PI / 2 },
       spots: [
         { id: 'rollers', name: 'Rollers', s: bend(1).to },
         { id: 'whoops', name: 'Whoops', s: bend(3).to },

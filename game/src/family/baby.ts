@@ -1,13 +1,16 @@
 /** Cute cartoon sitting baby (~0.62 m tall, facing +Z), with optional mini motocross helmet for dirt-bike rides. */
 import {
-  BufferGeometry, Group, Matrix4, Mesh, MeshLambertMaterial, SphereGeometry,
+  BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry,
 } from 'three';
+import { bake } from './bake.ts';
 import { Kit, type P3 } from '../render/kit.ts';
 
 export type BabyMood = 'happy' | 'cry' | 'diaper' | 'food' | 'toy' | 'fake' | 'sleepy' | 'ride';
 
 export interface BabyOptions {
   helmet: boolean;
+  /** Light painted in, for the room; else it is lit as the world is. */
+  baked?: boolean;
 }
 
 const SKIN = 0xffd5b8;
@@ -150,7 +153,7 @@ function buildLeg(side: 1 | -1): BufferGeometry {
 export class Baby {
   readonly group = new Group();
 
-  private readonly material: MeshLambertMaterial;
+  private readonly material: MeshLambertMaterial | MeshBasicMaterial;
   private readonly geometries: BufferGeometry[] = [];
   private readonly body = new Group();
   private readonly torso: Mesh;
@@ -165,10 +168,10 @@ export class Baby {
   private smoothBounce = 0;
 
   constructor(options: BabyOptions = { helmet: false }) {
-    this.material = new MeshLambertMaterial({ vertexColors: true, emissive: 0x1e1814 });
+    this.material = options.baked ? new MeshBasicMaterial({ vertexColors: true }) : new MeshLambertMaterial({ vertexColors: true, emissive: 0x1e1814 });
 
     const make = (g: BufferGeometry, name: string): Mesh => {
-      this.geometries.push(g);
+      this.geometries.push(options.baked ? bake(g) : g);
       const m = new Mesh(g, this.material);
       m.name = name;
       return m;

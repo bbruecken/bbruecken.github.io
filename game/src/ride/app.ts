@@ -4,6 +4,9 @@ import { createMixer, sampleBike } from '../input/rumble-mix.ts';
 import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.ts';
 import type { Ground } from '../contracts/bike.ts';
 import type { MapDef, Swing } from '../contracts/map.ts';
+import { FamilyGame, type FamilyButton, type Hands } from '../family/rules.ts';
+import { atDoor, FAMILY_BUTTONS, FAMILY_KEYS, FamilyVisit } from '../family/visit.ts';
+import { visitView } from '../family/visit-view.ts';
 import { el, setText } from '../lab/dom.ts';
 import { lapText, number } from '../lab/text.ts';
 import { rideOf } from '../garage/choice.ts';
@@ -564,6 +567,7 @@ export function startRide(root: HTMLElement): void {
 
   function pause(reason: string): void {
     if (paused) return;
+    if (visit) leaveHouse();
     paused = true;
     if (late) takeGarage();
     showBests();
@@ -613,6 +617,66 @@ export function startRide(root: HTMLElement): void {
     // Straight to files, with no questions: the dialog is there for notes.
     void capture.save();
   });
+
+  // ---- The house in Iowa ------------------------------------------------------
+  let visit: FamilyVisit | null = null;
+  /** What the room shows before anyone has chosen: a baby and its mommy, at peace. */
+  const atHome = new FamilyGame({ random: () => 0.5, baby: 'player', mommy: 'player', hard: false }).state;
+  const pressedKeys = new Set<string>(), heldKeys = new Set<string>();
+  window.addEventListener('keydown', (e) => {
+    if (!e.repeat) pressedKeys.add(e.code);
+    heldKeys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => heldKeys.delete(e.code));
+  window.addEventListener('blur', () => heldKeys.clear());
+  let padDown: boolean[] = [];
+  /** The six buttons of the family game, from the controller and the keyboard; every press is told once. */
+  function hands(): Hands {
+    const buttons = connectedPad()?.buttons, now = FAMILY_BUTTONS.map((_, i) => (buttons?.[i] ?? 0) > 0.5);
+    const pressed = FAMILY_BUTTONS.filter((b, i) => (now[i] && !padDown[i]) || pressedKeys.has(FAMILY_KEYS[b]));
+    const held = FAMILY_BUTTONS.filter((b, i) => now[i] || heldKeys.has(FAMILY_KEYS[b]));
+    padDown = now;
+    return { pressed, held };
+  }
+  const canVisit = () => !visit && !paused && started && !session.sim.view.crashed && online.room?.mode !== 'race' &&
+    atDoor(session.map.door, session.sim.view.position, session.telemetry?.speed ?? 0);
+  const house = visitView({ choose: (role) => visit?.choose(role), again: () => visit && (visit.phase = 'choose'), leave: () => leaveHouse() });
+  menu.before(house.node);
+  function goIn(): void {
+    visit = new FamilyVisit({ random: Math.random, hard: config.assist <= 0.25 });
+    scene.visit(true);
+    rumble.stop();
+    house.node.hidden = false;
+    drive.hidden = rep.node.hidden = true;
+  }
+  function leaveHouse(): void {
+    visit = null;
+    scene.visit(false);
+    house.node.hidden = true;
+    drive.hidden = false;
+    rep.node.hidden = !repWanted;
+    // Buttons pressed in there are not for the bike.
+    while (input.takeRestart());
+    for (let i = 0; i < 3; i++) input.read(0);
+    while (input.takeMark());
+    mixer.reset();
+  }
+  function visitFrame(dt: number): void {
+    const doing = hands(), pad = connectedPad();
+    if (!visit) {
+      if (!canVisit()) return;
+      const go = pad ? doing.pressed.includes('a') : pressedKeys.has('Enter');
+      if (go) goIn();
+      else if (performance.now() > bannerUntil) flash(`Somebody is home! Press ${pad ? input.buttonLabels[0] : 'Enter'} to go in`, 'good', 0.2);
+      return;
+    }
+    if (session.map.door === undefined || online.racing) return leaveHouse();
+    const over = visit.step(dt, doing);
+    if (over === 'leave') return leaveHouse();
+    scene.family(visit.state ?? atHome, visit.time, dt);
+    const labels = Object.fromEntries(FAMILY_BUTTONS.map((b, i) => [b, pad ? input.buttonLabels[i]! : b.toUpperCase()])) as Record<FamilyButton, string>;
+    house.update(visit, labels, pad ? input.buttonLabels[9] ?? 'Options' : 'Esc');
+  }
 
   // ---- Events --------------------------------------------------------------
   let bannerUntil = 0;
@@ -778,15 +842,26 @@ export function startRide(root: HTMLElement): void {
       return;
     }
     if (input.takePause()) {
-      if (paused && customize.shown) customize.close();
+      if (visit) leaveHouse();
+      else if (paused && customize.shown) customize.close();
       else if (paused && garage.open) garage.close();
       else if (paused) front.back();
       else pause('');
     }
     // A stage earned on the way goes on where a new lap begins anyway.
     if (late && session.onLine && !inRace()) takeGarage(true);
+    visitFrame(dt);
+    pressedKeys.clear();
     let blend = 1;
-    if (!paused) {
+    if (visit) {
+      while (input.takeRestart());
+      while (input.takeMark());
+      // Outside, the others ride on, and the bike stands where it was left.
+      if (online.active) {
+        recorder.frame(dt * 1000, null);
+        blend = session.advance(dt, () => online.controls(HANDS_OFF, session.spec), report);
+      }
+    } else if (!paused) {
       // Instant, and before this frame's ticks.
       if (input.takeRestart() && !online.holding) session.respawn();
       const marked = input.takeMark();
@@ -828,7 +903,7 @@ export function startRide(root: HTMLElement): void {
     updateHud(session, now);
     rivalFrame(blend);
     if (now > bannerUntil) banner.hidden = true;
-    tricks.frame(session.scorer, now, repWanted && !paused);
+    tricks.frame(session.scorer, now, repWanted && !paused && !visit);
     if (now > toastUntil) toast.hidden = true;
     const from = performance.now();
     gpu.begin();
@@ -837,7 +912,7 @@ export function startRide(root: HTMLElement): void {
     gpu.end();
     note(times.render, performance.now() - from);
     const heard = performance.now();
-    soundFrame(paused ? null : session, session.respawns, dt);
+    soundFrame(paused || visit ? null : session, session.respawns, dt);
     note(times.sound, performance.now() - heard);
     const { calls, triangles, step } = scene.info;
     if (paused) graphicsBlock.show({ width: canvas.width, height: canvas.height, step });

@@ -1,7 +1,8 @@
 /** Cozy Midwestern farmhouse kitchen-living room, mommy character, baby in high chair, wall clock, and playful act effects. */
 import {
-  BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PointLight, SphereGeometry,
+  BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry,
 } from 'three';
+import { bake } from './bake.ts';
 import { Kit, type P3 } from '../render/kit.ts';
 import { Baby, type BabyMood } from './baby.ts';
 import type { FamilyState } from './rules.ts';
@@ -323,7 +324,7 @@ interface MommyRig {
   rightUpperArm: Mesh;
   rightForearm: Mesh;
   geometries: BufferGeometry[];
-  material: MeshLambertMaterial;
+  material: MeshBasicMaterial;
 }
 
 /** Builds a friendly ~1.68 m cartoon mommy in blue jeans, checked flannel shirt, and hair bun. */
@@ -337,10 +338,10 @@ function buildMommy(): MommyRig {
   const SHIRT_B = 0xf4e8d2;
   const SHIRT_C = 0x8d2b28;
 
-  const material = new MeshLambertMaterial({ vertexColors: true, emissive: 0x221a14 });
+  const material = new MeshBasicMaterial({ vertexColors: true });
   const geometries: BufferGeometry[] = [];
   const make = (g: BufferGeometry, name: string): Mesh => {
-    geometries.push(g);
+    geometries.push(bake(g));
     const m = new Mesh(g, material);
     m.name = name;
     return m;
@@ -512,7 +513,7 @@ export class FamilyRoom {
   };
 
   private readonly geometries: BufferGeometry[] = [];
-  private readonly materials: (MeshLambertMaterial | MeshBasicMaterial)[] = [];
+  private readonly materials: MeshBasicMaterial[] = [];
   private readonly baby: Baby;
   private readonly mommy: MommyRig;
   private readonly clockHand: Mesh;
@@ -529,7 +530,7 @@ export class FamilyRoom {
   constructor() {
     this.group.name = 'family-room';
 
-    const roomMat = new MeshLambertMaterial({ vertexColors: true, emissive: 0x342a20 });
+    const roomMat = new MeshBasicMaterial({ vertexColors: true });
     const glowMat = new MeshBasicMaterial({ vertexColors: true });
     this.materials.push(roomMat, glowMat);
 
@@ -542,6 +543,8 @@ export class FamilyRoom {
     const rattleGeo = buildRattle();
     this.geometries.push(staticGeo, glowGeo, handGeo, tearsGeo, stinkGeo, splatsGeo, rattleGeo);
 
+    for (const g of [staticGeo, handGeo, stinkGeo, splatsGeo, rattleGeo]) bake(g);
+
     const staticMesh = new Mesh(staticGeo, roomMat);
     staticMesh.name = 'room-static';
 
@@ -552,7 +555,7 @@ export class FamilyRoom {
     this.clockHand.name = 'room-clock-hand';
     this.clockHand.position.set(CLOCK_AT[0], CLOCK_AT[1], CLOCK_AT[2] - 0.032);
 
-    this.baby = new Baby({ helmet: false });
+    this.baby = new Baby({ helmet: false, baked: true });
     this.baby.group.name = 'baby-root';
     this.baby.group.position.set(CHAIR_AT[0], BABY_SEAT_Y, CHAIR_AT[2]);
     // Face toward camera (-Z) and slightly toward mommy (+X).
@@ -579,11 +582,6 @@ export class FamilyRoom {
     this.rattle.name = 'fx-rattle';
     this.rattle.visible = false;
 
-    // One gentle warm PointLight inside the room, with no shadow casting.
-    const lamp = new PointLight(0xffe4b8, 3.6, 9, 1.4);
-    lamp.castShadow = false;
-    lamp.position.set(0, 2.25, 0.2);
-
     this.group.add(
       staticMesh,
       lampGlow,
@@ -594,7 +592,6 @@ export class FamilyRoom {
       this.stink,
       this.splats,
       this.rattle,
-      lamp,
     );
   }
 

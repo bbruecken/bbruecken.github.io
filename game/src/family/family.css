@@ -108,7 +108,7 @@
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  margin: auto 0;
+  margin: 0 0 auto;
 }
 
 .family-prompt {
@@ -277,3 +277,26 @@
   font-weight: 800;
   color: #b5451b;
 }
+
+/* The visit around the game: choosing, and the end. */
+.family-visit { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.family-visit button { pointer-events: auto; }
+.family-choose { position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); padding: 1.4rem 2rem 1.8rem; border-radius: 1.4rem;
+  background: rgb(255 250 240 / 94%); color: #3a2a20; text-align: center; box-shadow: 0 .6rem 2rem rgb(0 0 0 / 30%); }
+.family-choose h2 { margin: 0; font-size: 2.2rem; }
+.family-choose p { margin: .3rem 0 1rem; font-size: 1.2rem; }
+.family-picks { display: flex; gap: 1.2rem; }
+.family-pick { display: grid; justify-items: center; gap: .3rem; width: 17rem; padding: 1rem; border: 0; border-radius: 1rem; font: inherit; color: inherit; cursor: pointer; }
+.family-pick strong { font-size: 1.7rem; }
+.family-pick-baby { background: #cfe6f7; }
+.family-pick-mommy { background: #f9d5dc; }
+.family-key { display: inline-block; min-width: 2.2rem; padding: .25rem .7rem; border-radius: 1.2rem; background: #3a2a20; color: #fff; font-weight: 700; }
+.family-end { position: absolute; left: 50%; bottom: 8vh; transform: translateX(-50%); display: flex; gap: 1rem; }
+.family-end button { padding: .8rem 1.4rem; border: 0; border-radius: 1rem; background: rgb(255 250 240 / 94%); color: #3a2a20; font: inherit; font-size: 1.3rem; cursor: pointer; }
+.family-end .family-key { margin-right: .6rem; }
+.family-leave { position: absolute; right: 1.2rem; top: .8rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(0 0 0 / 45%); color: #fff; }
+.family-visit [hidden] { display: none; }
+.family-visit .family-prompt { min-width: 0; padding: .5rem 1.6rem .7rem; margin-top: .6rem; }
+.family-visit .family-prompt-text { font-size: 1.9rem; }
+.family-visit .family-prompt-sub { font-size: 1.15rem; margin: 0; }
+.family-visit .family-prompt-bar { margin-top: .5rem; height: 12px; }

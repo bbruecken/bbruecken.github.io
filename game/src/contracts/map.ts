@@ -161,6 +161,8 @@ export interface MapDef {
   /** Level sheets of water or lava, hidden wherever the ground rises above them. */
   waters?: readonly Water[];
   volcano?: Volcano;
+  /** The spot before a front door where riders may go in, and which way the house looks. */
+  door?: { x: number; z: number; heading: number };
   swings?: readonly Swing[];
   watchers?: readonly Watcher[];
   /** What lies off the track, for the distance. */

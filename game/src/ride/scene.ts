@@ -10,6 +10,10 @@ import type { Livery } from '../render/decals.ts';
 import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
+import { DoorHeart } from '../family/heart.ts';
+import { FamilyRoom } from '../family/room.ts';
+import type { FamilyState } from '../family/rules.ts';
+import { roomAt } from '../family/visit.ts';
 import { Fire } from '../render/fire.ts';
 import { SwingView } from '../render/swings.ts';
 import { GhostView, type GhostRider } from '../render/ghost.ts';
@@ -71,6 +75,8 @@ export class RideScene {
   private view: MapView;
   private fire!: Fire;
   private swings!: SwingView;
+  private heart: DoorHeart | null = null;
+  private indoors: { room: FamilyRoom; eye: Vector3; to: Vector3 } | null = null;
   private quality: Quality = AUTO[START]!;
   private wanted: QualityName = 'auto';
   private governor = new Governor();
@@ -127,6 +133,8 @@ export class RideScene {
     this.fire = new Fire(this.map);
     this.swings = new SwingView(this.map, this.shared);
     scene.add(this.fire.group, this.swings.group);
+    this.heart = this.map.door ? new DoorHeart(this.map.door, this.map.ground) : null;
+    if (this.heart) scene.add(this.heart.mesh);
     this.wash();
     this.respawns = -1;
     this.early.start();
@@ -143,6 +151,7 @@ export class RideScene {
   private rebuild(): void {
     this.fire.dispose();
     this.swings.dispose();
+    this.heart?.dispose();
     this.view.dispose();
     this.renderer.renderLists.dispose();
     this.view = this.enter();
@@ -306,6 +315,18 @@ export class RideScene {
       this.camera.updateProjectionMatrix();
     }
 
+    this.heart?.update(dt, !this.indoors);
+    // The bike stands where the room is drawn.
+    bike.root.visible = this.contact.mesh.visible = !this.indoors;
+    if (this.indoors) {
+      this.camera.position.copy(this.indoors.eye);
+      this.camera.lookAt(this.indoors.to);
+      if (this.camera.fov !== this.indoors.room.view.fov) {
+        this.camera.fov = this.indoors.room.view.fov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
     const shape = geometryOf(session.spec);
     this.contact.place(bike.root, shape.frontZ, shape.rearZ, ground);
     bike.uniforms.uSunlit.value = this.view.sunAt(position.x, position.z);
@@ -350,7 +371,29 @@ export class RideScene {
     sun.target.position.set(position.x, position.y, position.z);
     sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
     if (this.left !== 'tracks') this.view.wear.flush(this.renderer);
-    this.draw(position, dt, this.options.blur);
+    this.draw(position, dt, this.options.blur && !this.indoors);
+  }
+
+  /** Goes into the house of this map, or comes out with null. What is outside goes on and is seen through the window. */
+  visit(on: boolean): void {
+    if (on === !!this.indoors || (on && !this.map.door)) return;
+    if (!on) {
+      this.indoors!.room.group.removeFromParent();
+      this.indoors!.room.dispose();
+      this.indoors = null;
+      return;
+    }
+    const door = this.map.door!, at = roomAt(door), room = new FamilyRoom();
+    room.group.position.set(at.x, this.map.ground.height(door.x, door.z) + 0.7, at.z);
+    room.group.rotation.y = at.heading;
+    room.group.updateMatrixWorld(true);
+    const world = (p: readonly [number, number, number]) => room.group.localToWorld(new Vector3(...p));
+    this.indoors = { room, eye: world(room.view.eye), to: world(room.view.look) };
+    this.view.scene.add(room.group);
+  }
+  /** Moves the two of them. */
+  family(state: FamilyState, time: number, dt: number): void {
+    this.indoors?.room.update(state, time, dt);
   }
 
   /** Nothing is drawn while this is set, everything else goes on. */
@@ -444,6 +487,7 @@ export class RideScene {
   dispose(): void {
     this.fire.dispose();
     this.swings.dispose();
+    this.heart?.dispose();
     this.view.dispose();
     this.strike();
     this.post?.dispose();
