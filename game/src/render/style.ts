@@ -81,6 +81,8 @@ export interface Style {
   pack: PackShape;
   /** Real training wheels. */
   stabilizers?: boolean;
+  /** A baby on the back. */
+  passenger?: boolean;
 }
 
 export const STOCK: Style = {

@@ -11,6 +11,7 @@ import { bendJoint, face, hang } from './ik.ts';
 import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
+import { Passenger } from '../family/passenger.ts';
 import { Stabilizers } from './stabilizers.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { ARM, buildHelmet, buildRider, LEG, R, REST } from './rider-mesh.ts';
@@ -274,6 +275,8 @@ export class BikeModel {
   empty = false;
   private fine = true;
   private stabilizers: Stabilizers | null = null;
+  private passenger: Passenger | null = null;
+  private animated = 0;
   /** For the training wheels: how far it leans to the left, rad, and whether it rolls on the ground. */
   private tilt = 0;
   private rolls = true;
@@ -388,6 +391,11 @@ export class BikeModel {
       this.stabilizers = style.stabilizers ? new Stabilizers() : null;
       if (this.stabilizers) this.bones[BONE.body]!.add(this.stabilizers.group);
     }
+    if (!!style.passenger !== !!this.passenger) {
+      this.passenger?.dispose();
+      this.passenger = style.passenger ? new Passenger() : null;
+      if (this.passenger) this.inner.add(this.passenger.group);
+    }
     paint(this.uniforms, l, this.geometry.engine === 'electric');
     this.show.use(style);
     this.uniforms.uDecals.value.dispose();
@@ -406,6 +414,7 @@ export class BikeModel {
   /** Gives back what belongs to this bike alone; shapes are shared. */
   dispose(): void {
     this.root.removeFromParent();
+    this.passenger?.dispose();
     letGo(this.mesh.geometry);
     (this.mesh.material as { dispose(): void }).dispose();
     this.uniforms.uDecals.value.dispose();
@@ -492,6 +501,11 @@ export class BikeModel {
     this.stabilizers?.group.position.copy(axle);
     this.stabilizers?.update(this.tilt, g.rearRadius, this.rolls, p.rearSpin, dt);
     this.spinUnder(p.rider === 'tail-whip', dt);
+    this.animated = Math.min(dt, 0.1);
+    if (this.passenger) {
+      this.passenger.group.visible = this.fine;
+      this.passenger.sit(this.whirl === 0 ? null : { q: qTwist.setFromAxisAngle(l.axis, this.whirl), head: l.head }, this.animated);
+    }
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     // Bent bars are held where they are.
     for (let i = R.hips; i < R.count; i++) B[i]!.scale.setScalar(1);
@@ -677,6 +691,7 @@ export class BikeModel {
       L[i]!.set(p.x + (n.x - p.x) * t, p.y + (n.y - p.y) * t, p.z + (n.z - p.z) * t).sub(this.root.position).applyQuaternion(inverse);
     }
     const time = from.time + (to.time - from.time) * t;
+    this.passenger?.float(time, this.root, 0);
     const awake = Math.max(0, from.awake + (to.awake - from.awake) * t);
     // The first moments still have the hands and feet near where the drawn rider held on.
     const held = 1 - fade(0, LET_GO, time);
