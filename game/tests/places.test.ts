@@ -25,7 +25,7 @@ import { defaultConfig } from '../src/ride/setup.ts';
 import { distanceTo } from '../src/sim/obstacles.ts';
 import { IDLE } from './sim-fixture.ts';
 
-const NEW_THEMES: readonly Theme[] = ['island', 'volcano', 'jungle', 'mine', 'funpark', 'missouri'];
+const NEW_THEMES: readonly Theme[] = ['island', 'volcano', 'jungle', 'mine', 'funpark', 'missouri', 'ridge'];
 const STUBS = [
   ['palm-island', palmIsland, ['sea', 'lagoon']],
   ['ember-peak', emberPeak, ['lava', 'lagoon']],
