@@ -1,22 +1,26 @@
-/** Giant golden puppy, swinging tongue/tail/hammers and glaring miniature schnauzer head for Missouri. */
-import { BufferGeometry, Float32BufferAttribute, Matrix4, SphereGeometry, TorusGeometry } from 'three';
+/** Missouri puppy meadow bed, swinging grooved tongue, feathery golden retriever tail, workers' hammers and schnauzer head. */
+import { BufferGeometry, Color, Float32BufferAttribute, Matrix4, SphereGeometry } from 'three';
 import type { Swing } from '../../contracts/map.ts';
 import { Kit, rotation, type P3 } from '../kit.ts';
 import { WORKER } from '../../maps/places/missouri-sizes.ts';
 import type { Model } from '../places.ts';
 
-const GOLD = 0xdca44e;
-const GOLD_LIGHT = 0xedc474;
-const GOLD_DEEP = 0xb87b2e;
-const CREAM = 0xf4e0b4;
-const CREAM_DARK = 0xe4ca96;
+const GOLD = 0xdba04a;
+const GOLD_LIGHT = 0xebc172;
+const GOLD_DEEP = 0xb5752a;
+const CREAM = 0xf4dfb2;
 const NOSE = 0x1c1816;
 const EYE = 0x18110c;
 const GLINT = 0xfcfaf4;
-const PINK = 0xe87a8c;
-const PINK_DARK = 0xc95a6e;
-const COLLAR = 0xc42d26;
-const TAG = 0xf2c642;
+const PINK = 0xe87386;
+const PINK_GROOVE = 0xc24c62;
+const PINK_TIP = 0xf496a6;
+
+const GRASS_DARK = 0x4f782e;
+const GRASS_MID = 0x628c38;
+const GRASS_TIP = 0x82aa4c;
+const DAISY = 0xf7f2e4;
+const DAISY_CENTER = 0xe8b836;
 
 /** Adds an ellipsoid centered at `at` with radii `scale` and optional Euler `turn`. */
 function puff(k: Kit, at: P3, scale: P3, turn: P3 = [0, 0, 0], w = 10, h = 6): void {
@@ -27,153 +31,222 @@ function puff(k: Kit, at: P3, scale: P3, turn: P3 = [0, 0, 0], w = 10, h = 6): v
   k.add(new SphereGeometry(1, w, h), m);
 }
 
-/** What of it never moves: the paws and thighs on the ground. */
+/** Static meadow bed beneath the giant puppy: pressed grass tufts, soil rim and daisies framing flanks and paws. */
 const puppy: Model = {
   view: 950,
-  build: puppyPaws,
+  build: puppyBed,
 };
 
-/** Giant golden puppy body: sphinx pose on its belly, outstretched front legs & paws, fluffy cream chest. */
-export function puppyBody(k: Kit): void {
-    // Grounded belly cushion, main torso, broad shoulders and round rump (minY ~ -0.4, maxY ~ 16.6).
-    puff(k.color(CREAM_DARK), [0, 3.6, -4], [10.4, 4.0, 17.5], [0, 0, 0], 10, 6);
-    puff(k.color(GOLD), [0, 7.6, -4.5], [10.5, 8.2, 17.8], [0, 0, 0], 14, 8);
-    puff(k.color(GOLD_LIGHT), [0, 9.4, 5.5], [10.0, 7.2, 10.2], [0, 0, 0], 12, 7);
-    puff(k.color(GOLD), [0, 7.8, -18.0], [9.5, 7.8, 9.0], [0, 0, 0], 12, 7);
-
-    // Layered golden coat tufts along the spine, flanks and hips.
-    puff(k.color(GOLD_LIGHT), [0, 14.8, -1.5], [6.6, 2.2, 12.0], [0, 0, 0], 8, 5);
-    puff(k.color(GOLD_LIGHT), [0, 14.2, -14.0], [6.0, 2.2, 6.8], [0.1, 0, 0], 8, 5);
-    for (const s of [-1, 1]) {
-      puff(k.color(GOLD_DEEP), [s * 9.0, 6.5, -5.0], [3.4, 4.8, 12.5], [0, 0, s * 0.14], 8, 5);
-      puff(k.color(GOLD_LIGHT), [s * 7.8, 10.8, 2.5], [3.6, 3.2, 7.5], [0, 0, -s * 0.25], 8, 5);
+function puppyBed(k: Kit): void {
+  const tuft = (x: number, z: number, h: number, w: number, yaw: number, hex: number) => {
+    // Soft splayed meadow grass blade cluster resting flush into ground (minY = -0.22).
+    const m = new Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+    const g = new BufferGeometry();
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const baseCol = new Color(hex);
+    const tipCol = new Color(GRASS_TIP);
+    const blades = 3;
+    for (let i = 0; i < blades; i++) {
+      const a = (i / blades) * Math.PI * 2 + 0.3;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const tx = -sa, tz = ca;
+      const lean = w * 0.55;
+      const b = i * 3;
+      pos.push(
+        tx * w * 0.45, -0.22, tz * w * 0.45,
+        -tx * w * 0.45, -0.22, -tz * w * 0.45,
+        ca * lean, h, sa * lean,
+      );
+      col.push(
+        baseCol.r, baseCol.g, baseCol.b,
+        baseCol.r, baseCol.g, baseCol.b,
+        tipCol.r, tipCol.g, tipCol.b,
+      );
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 1);
     }
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    k.add(g, m);
+  };
 
-    // Fluffy cream chest ruff cascading down the front chest.
-    puff(k.color(CREAM), [0, 6.6, 12.4], [7.8, 6.4, 5.4], [0, 0, 0], 10, 6);
-    puff(k.color(CREAM), [0, 10.4, 13.8], [5.8, 4.2, 4.0], [0.15, 0, 0], 8, 5);
-    puff(k.color(CREAM_DARK), [0, 2.4, 13.2], [6.8, 2.8, 4.2], [0, 0, 0], 8, 5);
-    for (const s of [-1, 1]) {
-      puff(k.color(CREAM), [s * 4.8, 7.2, 12.2], [3.6, 4.4, 3.8], [0, s * 0.25, 0], 8, 5);
-    }
+  // Pressed earth & clover rim around the torso flanks and haunches (never enters Paw Alley |x| < 7, z in [18..36]).
+  const rimSpots: readonly (readonly [number, number, number])[] = [
+    [-11.8, -22, 0.9], [11.8, -22, 0.9], [-14.2, -16, 1.1], [14.2, -16, 1.1],
+    [-13.5, -9, 1.0], [13.5, -9, 1.0], [-11.5, -2, 0.95], [11.5, -2, 0.95],
+    [-11.4, 5, 0.9], [11.4, 5, 0.9], [-13.4, 12, 0.85], [13.4, 12, 0.85],
+    [-15.6, 19, 0.8], [15.6, 19, 0.8], [-16.2, 26, 0.78], [16.2, 26, 0.78],
+    [-16.4, 32, 0.72], [16.4, 32, 0.72], [-10.2, 31, 0.65], [10.2, 31, 0.65],
+    [-6.5, -25.8, 0.9], [6.5, -25.8, 0.9], [0, -27.2, 0.85],
+  ];
+  for (let i = 0; i < rimSpots.length; i++) {
+    const [x, z, sc] = rimSpots[i]!;
+    // Lush soft meadow grass tuft clusters nestled around flanks and paws (no dark brown blotches!).
+    tuft(x, z, 0.85 * sc, 1.05 * sc, i * 1.13, i % 2 === 0 ? GRASS_DARK : GRASS_MID);
+    tuft(x + Math.sign(x || 1) * 1.1, z + 0.7, 0.62 * sc, 0.88 * sc, i * 2.17, GRASS_MID);
+    tuft(x - Math.sign(x || 1) * 0.5, z - 0.8, 0.54 * sc, 0.82 * sc, i * 3.05, GRASS_DARK);
+  }
 
+  // Scattered meadow daisies beside the paws and haunches for scale and Missouri charm.
+  const flowers: readonly (readonly [number, number])[] = [
+    [-16.8, 28.5], [17.1, 29.0], [-15.2, 33.4], [15.6, 33.1],
+    [-15.4, -14.2], [15.8, -13.6], [-12.6, -24.0], [12.8, -23.5],
+  ];
+  for (const [fx, fz] of flowers) {
+    puff(k.color(DAISY), [fx, 0.28, fz], [0.42, 0.16, 0.42], [0, 0, 0], 6, 4);
+    puff(k.color(DAISY_CENTER), [fx, 0.36, fz], [0.18, 0.12, 0.18], [0, 0, 0], 5, 3);
+  }
 }
 
-function puppyPaws(k: Kit): void {
-    // Tucked hind thighs and soft hind paws resting beside the rump.
-    for (const s of [-1, 1]) {
-      puff(k.color(GOLD_DEEP), [s * 9.6, 5.2, -16.2], [4.6, 5.0, 7.8], [0, s * 0.2, 0], 10, 6);
-      puff(k.color(CREAM), [s * 11.4, 2.0, -8.5], [3.0, 2.2, 4.4], [0, s * 0.15, 0], 8, 5);
-    }
-
-    // Stretched-out sphinx front legs, feathery cream leg fringes and big round paws with toes.
-    for (const s of [-1, 1]) {
-      puff(k.color(GOLD), [s * 9.8, 6.0, 9.2], [4.0, 4.8, 5.6], [0, s * 0.16, 0], 8, 5);
-      puff(k.color(GOLD), [s * 12.2, 3.1, 19.2], [3.6, 3.4, 9.4], [0, s * 0.18, 0], 10, 6);
-      puff(k.color(CREAM), [s * 13.8, 2.1, 17.5], [2.4, 2.0, 6.8], [0, s * 0.18, 0], 6, 4);
-      // Big round front paw reaching to z = +33.6 m.
-      puff(k.color(GOLD_LIGHT), [s * 13.5, 2.3, 29.2], [3.9, 2.6, 4.4], [0, s * 0.08, 0], 10, 6);
-      puff(k.color(CREAM), [s * 13.5, 1.4, 30.8], [3.6, 1.6, 3.4], [0, s * 0.08, 0], 6, 4);
-      // Three plump rounded puppy toes per front paw.
-      for (const [dx, dz] of [[-1.9, 32.2], [0, 33.1], [1.9, 32.2]] as const) {
-        puff(k.color(GOLD_LIGHT), [s * 13.5 + dx, 1.5, dz], [1.25, 1.35, 1.55], [0, 0, 0], 6, 4);
-      }
-    }
-}
-
-/** Giant golden puppy head, red collar, big glossy eyes, black button nose, happy open mouth and floppy ears. */
-export function puppyHead(k: Kit): void {
-    // Hidden inner neck core grounding the split piece at y = -0.4 inside the torso.
-    k.color(GOLD_DEEP).bar([0, -0.4, 8.5], [0, 12.2, 11.5], 3.2, 4.0, 8);
-
-    // Thick golden neck, bright red leather collar and hanging gold name tag.
-    puff(k.color(GOLD), [0, 12.8, 12.0], [6.2, 6.0, 6.0], [-0.15, 0, 0], 10, 6);
-    k.color(COLLAR).add(
-      new TorusGeometry(6.1, 0.72, 6, 16),
-      new Matrix4().makeRotationX(Math.PI / 2 + 0.28).setPosition(0, 11.8, 13.2),
-    );
-    puff(k.color(TAG), [0, 9.8, 19.2], [1.1, 1.2, 0.32], [0.2, 0, 0], 8, 5);
-
-    // Big adorable round cranium (top at y = 24.2 m), forehead tuft and chubby cheeks.
-    puff(k.color(GOLD), [0, 17.6, 15.8], [7.8, 6.6, 7.6], [0, 0, 0], 14, 9);
-    puff(k.color(GOLD_LIGHT), [0, 23.2, 16.4], [4.4, 1.8, 4.6], [0, 0, 0], 8, 5);
-    for (const s of [-1, 1]) {
-      puff(k.color(GOLD_LIGHT), [s * 5.8, 15.6, 16.8], [3.8, 3.3, 4.2], [0, s * 0.2, 0], 8, 5);
-      puff(k.color(GOLD_LIGHT), [s * 3.1, 21.0, 20.6], [2.2, 1.2, 2.0], [0.2, s * 0.25, -s * 0.2], 8, 5);
-    }
-
-    // Soft cream muzzle, smiling jowl puffs and glossy black button nose with highlight.
-    puff(k.color(CREAM), [0, 15.6, 21.8], [4.4, 2.7, 4.6], [0.06, 0, 0], 10, 6);
-    for (const s of [-1, 1]) {
-      puff(k.color(CREAM), [s * 2.6, 14.3, 22.8], [2.4, 1.8, 2.7], [0, s * 0.25, 0], 8, 5);
-    }
-    puff(k.color(NOSE), [0, 16.5, 26.2], [1.8, 1.35, 1.45], [0, 0, 0], 10, 6);
-    puff(k.color(GLINT), [0.55, 17.1, 27.35], [0.42, 0.28, 0.22], [0, 0, 0], 6, 4);
-
-    // Wide happy open mouth (pink roof, lower jaw with chin around y = 10 m).
-    puff(k.color(PINK_DARK), [0, 13.0, 21.2], [3.2, 2.1, 3.5], [0, 0, 0], 8, 5);
-    puff(k.color(PINK), [0, 12.1, 22.2], [2.8, 1.1, 3.0], [0.1, 0, 0], 8, 5);
-    puff(k.color(CREAM_DARK), [0, 11.2, 21.2], [3.6, 1.4, 4.1], [0.18, 0, 0], 10, 6);
-
-    // Big shiny dark puppy eyes with bright double white catchlights!
-    for (const s of [-1, 1]) {
-      puff(k.color(EYE), [s * 3.7, 18.6, 21.8], [1.65, 1.85, 1.35], [0, s * 0.22, 0], 10, 6);
-      puff(k.color(GLINT), [s * 3.7 + 0.55, 19.35, 22.9], [0.54, 0.64, 0.38], [0, 0, 0], 6, 4);
-      puff(k.color(GLINT), [s * 3.7 - 0.45, 17.85, 22.95], [0.26, 0.26, 0.22], [0, 0, 0], 6, 4);
-      puff(k.color(CREAM), [s * 3.7, 16.9, 21.9], [1.5, 0.65, 1.0], [0, s * 0.22, 0], 6, 4);
-    }
-
-    // Long feathery floppy golden ears hanging down on both sides.
-    for (const s of [-1, 1]) {
-      puff(k.color(GOLD_DEEP), [s * 7.6, 19.2, 14.6], [2.4, 3.6, 3.8], [0, 0, s * 0.35], 8, 5);
-      puff(k.color(GOLD), [s * 8.8, 15.2, 14.8], [2.1, 4.4, 3.6], [0.05, 0, s * 0.14], 8, 5);
-      puff(k.color(GOLD_DEEP), [s * 8.9, 11.4, 15.4], [1.8, 3.2, 3.2], [0.1, 0, -s * 0.06], 8, 5);
-      puff(k.color(GOLD_LIGHT), [s * 9.3, 10.2, 16.4], [1.3, 2.2, 2.0], [0.1, 0, 0], 6, 4);
-      puff(k.color(CREAM), [s * 8.6, 9.4, 14.4], [1.1, 1.8, 1.8], [0, 0, 0], 6, 4);
-    }
-}
-
-
-/** Swinging parts: pink grooved tongue, golden feathery tail, and two workers' arms holding big hammers. */
+/** Swinging parts: broad wet grooved tongue, feathery golden retriever tail, and two workers' arms holding big hammers. */
 export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thick: number, n: number) => void>> = {
   tongue(k, reach, thick) {
-    // One smooth wet ribbon: wide where it leaves the mouth, a groove down the middle, a round tip.
-    const along = 22, around = 14, at: number[] = [], index: number[] = [];
+    // Broad, fleshy, wet pink dog tongue: sculpted central groove, damp rounded edges, spatulate tip.
+    const along = 26, around = 16;
+    const at: number[] = [], col: number[] = [], index: number[] = [];
+    const baseC = new Color(PINK), grooveC = new Color(PINK_GROOVE), tipC = new Color(PINK_TIP), tmp = new Color();
+
     for (let i = 0; i <= along; i++) {
-      const t = i / along, toTip = (1 - t) * reach, wide = thick * 1.75;
-      const half = wide * (0.8 + 0.2 * Math.sin(t * Math.PI)) * Math.sqrt(Math.max(0.0004, 1 - Math.max(0, 1 - toTip / wide) ** 2));
-      const deep = thick * 0.42 * (1 - 0.35 * t) * Math.min(1, 0.15 + half / wide);
+      const t = i / along;
+      const toTip = (1 - t) * reach;
+      const wide = thick * 1.92;
+      // Broadens slightly past the middle like a real dog tongue, then rounds smoothly into a spatulate tip.
+      const shape = (0.76 + 0.30 * Math.sin(Math.pow(t, 0.85) * Math.PI * 0.92))
+        * Math.sqrt(Math.max(0.0004, 1 - Math.max(0, 1 - toTip / (wide * 1.15)) ** 2));
+      const half = wide * shape;
+      // Plump fleshy dog tongue thickness tapering gently to the damp flexible spatulate tip.
+      const deep = thick * 0.56 * (1 - 0.38 * t) * Math.min(1, 0.20 + half / wide);
+      // Slight gentle curling scoop along the tip.
+      const tipLift = 0.28 * thick * Math.sin(t * Math.PI * 0.85) - 0.35 * thick * t * t * t;
+
       for (let j = 0; j < around; j++) {
-        const a = (j / around) * 2 * Math.PI, x = Math.cos(a), y = Math.sin(a);
-        at.push(x * half, y * deep - (y > 0 ? 0.55 * deep * Math.exp(-((x / 0.22) ** 2)) : 0) + 0.12 * deep, t * reach);
+        const a = (j / around) * 2 * Math.PI;
+        const cx = Math.cos(a), sy = Math.sin(a);
+        const groove = sy > 0 ? Math.exp(-((cx / 0.26) ** 2)) * (1 - 0.35 * t) : 0;
+        const px = cx * half;
+        const py = sy * deep - 0.58 * deep * groove + 0.10 * deep + tipLift;
+        const pz = t * reach;
+        at.push(px, py, pz);
+
+        // Rich wet pink shading: deeper rose in the central sulcus & base, brighter damp pink along edges & tip.
+        const edge = Math.abs(cx) * 0.5 + t * 0.5;
+        const papilla = 0.96 + 0.05 * Math.sin(pz * 3.5 + cx * 7.0);
+        tmp.copy(baseC).lerp(grooveC, groove * 0.72 + (1 - t) * 0.18).lerp(tipC, edge * 0.42);
+        col.push(Math.min(1, tmp.r * papilla), Math.min(1, tmp.g * papilla), Math.min(1, tmp.b * papilla));
+
         if (i < along) {
-          const [p, q, r, s] = [i * around + j, i * around + ((j + 1) % around), (i + 1) * around + j, (i + 1) * around + ((j + 1) % around)];
+          const p = i * around + j;
+          const q = i * around + ((j + 1) % around);
+          const r = (i + 1) * around + j;
+          const s = (i + 1) * around + ((j + 1) % around);
           index.push(p, q, r, q, s, r);
         }
       }
     }
     const ribbon = new BufferGeometry();
     ribbon.setAttribute('position', new Float32BufferAttribute(at, 3));
+    ribbon.setAttribute('color', new Float32BufferAttribute(col, 3));
     ribbon.setIndex(index);
     ribbon.computeVertexNormals();
-    k.color(PINK).add(ribbon);
+    k.add(ribbon);
   },
 
   tail(k, reach, thick) {
-    // Bushy golden retriever tail thicker in the middle with feathery cream underside along +Z.
-    const segs = 9;
-    for (let i = 0; i < segs; i++) {
-      const t = (i + 0.5) / segs;
+    // One smooth continuous lofted golden retriever tail with lush feathery cream-gold underside plume.
+    const along = 22, around = 14;
+    const at: number[] = [], col: number[] = [], index: number[] = [];
+    const deepC = new Color(GOLD_DEEP), goldC = new Color(GOLD), lightC = new Color(GOLD_LIGHT), creamC = new Color(CREAM), tmp = new Color();
+
+    // 1. Continuous muscular-furry tail shaft along +Z, thicker through mid-tail and tapering softly to a feathery tip.
+    for (let i = 0; i <= along; i++) {
+      const t = i / along;
       const z = t * reach;
-      const swell = 0.78 + 0.58 * Math.sin(t * Math.PI * 0.92);
-      const rx = thick * swell * 1.15;
-      const ry = thick * swell * 1.05;
-      const rz = (reach / segs) * 0.78;
-      puff(k.color(i % 2 === 0 ? GOLD : GOLD_LIGHT), [0, 0.12 * ry, z], [rx, ry, rz], [0, 0, 0], 8, 5);
-      // Feathery cream plume hanging beneath the golden shaft.
-      puff(k.color(CREAM), [0, -ry * 0.72, z + 0.25], [rx * 0.72, ry * 0.78, rz * 0.92], [0.15, 0, 0], 6, 4);
+      // Full bushy golden retriever tail tapering gracefully to a soft rounded feathery tip!
+      const env = Math.pow(Math.max(0.002, 1 - t), 0.48) * (0.96 + 0.46 * Math.sin(t * Math.PI * 0.90));
+      const rx = thick * (0.10 + 1.08 * env);
+      const ryTop = thick * (0.10 + 1.00 * env);
+      // Lush hanging golden-cream plume stretches smoothly underneath the shaft!
+      const plume = Math.sin(Math.pow(t, 0.68) * Math.PI) * thick * 1.65;
+      const ryBot = ryTop + plume;
+      // Graceful happy golden retriever upward sweep toward the tip!
+      const archY = 1.35 * thick * Math.sin(t * Math.PI * 0.78) + 0.55 * thick * t * t;
+
+      for (let j = 0; j < around; j++) {
+        const a = (j / around) * 2 * Math.PI;
+        const cx = Math.cos(a), sy = Math.sin(a);
+        // Narrower feathery keel at the bottom of the hanging plume, rounded muscular top.
+        const plumeNarrow = sy < 0 ? 1 - 0.48 * Math.pow(-sy, 1.4) : 1;
+        const wave = sy < -0.25 ? 0.14 * thick * Math.sin(t * 22.0 + cx * 3.0) * (-sy) : 0;
+        const px = cx * rx * plumeNarrow + wave;
+        const py = archY + (sy >= 0 ? sy * ryTop : sy * ryBot);
+        at.push(px, py, z);
+
+        // Honey-gold dorsal top, warm gold sides, lush cream feathery underside plume & tip.
+        const dorsal = Math.max(0, sy);
+        const under = Math.max(0, -sy);
+        const streak = 0.94 + 0.09 * Math.sin(z * 1.6 + a * 4.0);
+        tmp.copy(goldC)
+          .lerp(deepC, dorsal * 0.52 * (1 - 0.4 * t))
+          .lerp(lightC, (1 - dorsal) * 0.25)
+          .lerp(creamC, under * 0.82 + t * 0.35);
+        col.push(Math.min(1, tmp.r * streak), Math.min(1, tmp.g * streak), Math.min(1, tmp.b * streak));
+
+        if (i < along) {
+          const p = i * around + j;
+          const q = i * around + ((j + 1) % around);
+          const r = (i + 1) * around + j;
+          const s = (i + 1) * around + ((j + 1) % around);
+          index.push(p, q, r, q, s, r);
+        }
+      }
     }
-    puff(k.color(CREAM), [0, 0, reach - thick * 0.5], [thick * 0.72, thick * 0.72, thick * 1.2], [0, 0, 0], 8, 5);
+    const shaft = new BufferGeometry();
+    shaft.setAttribute('position', new Float32BufferAttribute(at, 3));
+    shaft.setAttribute('color', new Float32BufferAttribute(col, 3));
+    shaft.setIndex(index);
+    shaft.computeVertexNormals();
+    k.add(shaft);
+
+    // 2. Smooth continuous waving feathery cream-gold tail flag following the exact same archY curve underneath the shaft!
+    const fAlong = 20, fAround = 10;
+    const fAt: number[] = [], fCol: number[] = [], fIdx: number[] = [];
+    for (let i = 0; i <= fAlong; i++) {
+      const t = i / fAlong;
+      const uTail = 0.08 + t * 0.86;
+      const z = uTail * reach;
+      const archY = 1.35 * thick * Math.sin(uTail * Math.PI * 0.78) + 0.55 * thick * uTail * uTail;
+      const env = Math.sin(Math.pow(t, 0.68) * Math.PI);
+      const drop = thick * (0.28 + 2.05 * env);
+      const halfX = thick * (0.14 + 0.64 * env);
+      const swayX = 0.22 * thick * Math.sin(t * 10.5) * env;
+      for (let j = 0; j < fAround; j++) {
+        const a = (j / fAround) * 2 * Math.PI;
+        const cx = Math.cos(a), sy = Math.sin(a);
+        const taper = sy < 0 ? 1 - 0.55 * (-sy) : 1;
+        const px = swayX + cx * halfX * taper;
+        const py = archY - thick * 0.15 + (sy >= 0 ? sy * thick * 0.42 : sy * drop);
+        const pz = z + (sy < 0 ? (-sy) * thick * 0.55 : 0);
+        fAt.push(px, py, pz);
+        const u = Math.max(0, -sy);
+        const waveShade = 0.94 + 0.08 * Math.sin(z * 2.2 + a * 3.0);
+        tmp.copy(goldC).lerp(lightC, 0.4 + 0.3 * u).lerp(creamC, 0.35 + 0.6 * u);
+        fCol.push(Math.min(1, tmp.r * waveShade), Math.min(1, tmp.g * waveShade), Math.min(1, tmp.b * waveShade));
+        if (i < fAlong) {
+          const p = i * fAround + j, q = i * fAround + ((j + 1) % fAround);
+          const r = (i + 1) * fAround + j, s = (i + 1) * fAround + ((j + 1) % fAround);
+          fIdx.push(p, q, r, q, s, r);
+        }
+      }
+    }
+    const flag = new BufferGeometry();
+    flag.setAttribute('position', new Float32BufferAttribute(fAt, 3));
+    flag.setAttribute('color', new Float32BufferAttribute(fCol, 3));
+    flag.setIndex(fIdx);
+    flag.computeVertexNormals();
+    k.add(flag);
   },
 
   hammer(out, reach, thick, n) {
