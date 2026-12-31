@@ -18,14 +18,13 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] Missouri (being built): a more realistic dog, whose whole body moves when it goes for you.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 
 ## Waiting for a test ride
 
 - [ ] Razorback, a first draft of the rough terrain track, to ride and then talk through: is the suspension satisfying in the rock garden, on the ledges and at the big drop? Is anything too hard, too easy or missing (ruts, roots, more lines)?
   - Still open from the first wish: ruts, roots and loose rock; rep for smooth lines, clean drops and staying on the wheels; suspension upgrades and the soft/standard/firm setting mattering most here.
-- [ ] Missouri: are the hammers, the tongue and the tail fair to dodge, and does it hold 60 frames a second?
+- [ ] Missouri: does the dog lick too often or too rarely, is the tail up long enough to ride under, are the bigger hammers fair, and does it hold 60 frames a second with the new dog?
 - [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
 - [ ] The new tricks: do the five poses look right, do the 360 and the scrub feel right, and is the rep right?
 - [ ] The Grand Tour: are the goals right for each step?
@@ -42,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Missouri: a realistic dog, golden with a curly cream chest, whose whole body moves when it goes for you
 - [x] Missouri: the dog goes for riders with its tongue, the tail goes up and down to be passed under, and bigger hammers come down in the middle of the lane
 - [x] Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 or 100
 - [x] Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop, a canyon gap; blue flags for the easy way, orange for the big one
