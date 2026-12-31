@@ -5,6 +5,8 @@ const st=(p,n)=>p.evaluate(()=>({title:[...document.querySelectorAll('.front h2'
 const press=async(p,i)=>{await p.evaluate(i=>{pad.buttons[i]={value:1,pressed:true}},i);await p.waitForTimeout(400);await p.evaluate(i=>{pad.buttons[i]={value:0,pressed:false}},i);await p.waitForTimeout(500)};
 const click=(p,t)=>p.evaluate(t=>document.querySelector(`[data-test=${t}]`).click(),t);const shot=(p,n)=>p.screenshot({path:S+n+'.png'});
 const PORT=process.env.PORT;const g=await mk(`http://moto-mac.local:${PORT}/`,'Solo');await st(g,'home');await shot(g,'home');
+const hint=(want,when)=>g.waitForFunction(w=>document.querySelector('[data-test=no-pad]').checkVisibility()===w,want,{timeout:5000}).then(()=>console.log('no-pad hint',when,'ok'),()=>console.log('FAILED no-pad hint',when));
+await g.evaluate(()=>{Object.defineProperty(window,'isSecureContext',{value:true,configurable:true});window.kept=navigator.getGamepads;navigator.getGamepads=()=>[null,null,null,null]});await hint(true,'without controller');await shot(g,'no-pad');await g.evaluate(()=>{navigator.getGamepads=window.kept});await hint(false,'with controller');
 await press(g,0);await st(g,'cross->solo');await shot(g,'solo');await press(g,1);await st(g,'circle->home');await press(g,0);await press(g,0);await st(g,'cross->ride');await shot(g,'riding');
 await press(g,9);await st(g,'options->paused');await shot(g,'paused');await press(g,9);await st(g,'options->ride');await press(g,9);
 await click(g,'open-settings');await st(g,'settings');await shot(g,'settings');await press(g,9);await st(g,'options->back');

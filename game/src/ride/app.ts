@@ -65,6 +65,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'The menu now tells you when it cannot find your controller, and what to do about it.',
+  'Iowa: the tire stacks on the inside of the corners stand further back, so they no longer catch you when you lean over them.',
   'Ember Peak: the volcano now has a clear place to land. No more rocks, trees or fence behind it, and flags lead you back to the track, so the lap counts.',
   'NEW: a leaderboard! Who has the most rep, and who holds the fastest lap on each track. Find it at the top of the menu.',
   'NEW: five big maps, each about 2 km a lap! Palm Island (beaches, dunes, a lighthouse, a shipwreck), Ember Peak (up and down a volcano), Lost Temple (jungle, river, ruins), Copper Pit (down into an open mine and out again) and Fun Fair (mega-ramps, a funnel, a half-pipe).',
@@ -789,7 +791,7 @@ export function startRide(root: HTMLElement): void {
       tricksGuide.update(input.buttonLabels, input.preset);
       feel.update();
       modes.update();
-      front.frame();
+      front.frame(pad !== null);
       if (capture.dialog.hidden) navigate(pad);
       while (input.takeMark());
       if (online.active) {

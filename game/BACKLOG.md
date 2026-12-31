@@ -24,3 +24,8 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - Falls seen by other players: over a planter or nose-first above about 85 km/h they can still end up 1 to 10 m from where they really did. Closing that needs a crash message through the host (exact state at the moment of parting, then the hips a few times a second).
 - An arm of a fallen rider can jump by 35 degrees in one frame as it comes to rest (`tests/fall-look.test.ts`, 'across'). Seen since the bikes got their new weights.
 - Flat out on Snowline, the last jump lands at 9 to 12 m/s, hardest on the heavy bikes. Nobody crashes, but its landing could be longer.
+- **Loose things stay where they were knocked** until a restart from the line. A bale shoved into the lane is still there when practising one
+  feature, and caught a rider so on Iowa (s 881). `startAt` in `src/ride/session.ts` could put back what lies in the lane.
+- **Copper Pit, s 889 to 896**: the slope steepens from about 13 to 37% just before the bend at 902, so everyone flies into it. Easing that crest
+  would help. Iowa's last bend (s 1070 to 1083) may have a bump that unsettles leaned bikes; not confirmed.
+- **Replays in Node** of long rides recorded in Chrome sometimes drift, though the page calls them exact. Cause unknown.

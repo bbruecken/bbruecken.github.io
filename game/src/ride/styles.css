@@ -85,6 +85,7 @@ textarea { width: 100%; margin-top: 6px; font: 11px/1.3 ui-monospace, monospace;
 .sound-hint { display: block; font-weight: 600; }
 .sound-hint[hidden] { display: none; }
 .front h3 { margin: 4px 0 6px; font-size: 1rem; }
+.front .no-pad { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdf0d2; border: 1px solid #e3b95b; }
 .front-head { display: flex; gap: 8px; align-items: center; }
 .front-head h2 { flex: 1; font-size: 1.6rem; }
 .doors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }

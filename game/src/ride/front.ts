@@ -50,6 +50,10 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
 
   const title = el('h2', {});
   const why = el('p', { class: 'why', role: 'status' });
+  /** A browser keeps a controller back until a button is pressed, and Chrome on a Mac sometimes until it is restarted. */
+  const noPad = el('p', { class: 'no-pad', role: 'status', hidden: '', 'data-test': 'no-pad' },
+    el('strong', {}, 'No controller found.'), ' Turn it on, click here and press a button on it. Still nothing? Quit the browser completely ' +
+    '(Cmd+Q on a Mac) and open the game again. The keyboard works too.');
   const tricks = button('Tricks', 'open-tricks', () => show('tricks'));
   const leaders = button('Leaderboard', 'open-leaderboard', () => {
     show('leaderboard');
@@ -99,7 +103,7 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
     [['development'], el('div', { class: 'page' }, ...pieces.development)],
   ];
   const node = el('div', { class: 'panel sheet front' },
-    el('div', { class: 'front-head' }, title, leaders, tricks, settings, back), why, ...pieces.notes, ...pages.map((p) => p[1]));
+    el('div', { class: 'front-head' }, title, leaders, tricks, settings, back), noPad, why, ...pieces.notes, ...pages.map((p) => p[1]));
 
   function refresh(): void {
     setText(title, TITLES[view]);
@@ -153,8 +157,10 @@ export function frontPage(act: FrontActions, pieces: FrontPieces) {
       act.ready();
     },
     /** Once a frame while the menu is open: the room changes by itself. */
-    frame(): void {
+    frame(pad: boolean): void {
       refresh();
+      // Over plain http the browser holds it back for good, and the page to ride together says what to do.
+      noPad.hidden = pad || !window.isSecureContext || !(view === 'home' || view === 'solo' || view === 'together' || view === 'paused');
       if (!joining || act.room() === 'joining') return;
       joining = false;
       if (act.room() !== 'joined') return;

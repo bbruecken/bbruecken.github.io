@@ -273,7 +273,8 @@ export function iowa(): BuiltMap {
     if (i !== 6) for (const back of [14, 8]) d.beside('arrow', a - back, -turn as 1 | -1, 1.3, { variant: turn > 0 ? 0 : 1 });
     // Straw where the corn does not do it already.
     if (![5, 6].includes(i)) d.row('bale', a + 4, to - 4, 2, -turn as 1 | -1, 1.5, { variant: 0 });
-    if (i !== 6) d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 0.6);
+    // Far enough in that a rider leaning over them from the lane's edge does not touch them.
+    if (i !== 6) d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 1.4);
   }
   for (const [text, s] of [
     ['ROLLERS', rollers.at], ['WHOOPS', whoops.at], ['POND', pondJump.at], ['CORN TABLE', cornTable.at], ['STEP-DOWN', step.at], ['TRIPLE', triple.at],

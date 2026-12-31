@@ -1,6 +1,7 @@
 # MotoX ideas
 
 Every wish and idea for the game, and where it stands. Say an idea in the chat and it goes under **New**.
+A first plan for the new ones is in [NEW-IDEAS.md](NEW-IDEAS.md).
 This page is public: no names, addresses or rides. Technical notes are in [game/BACKLOG.md](../game/BACKLOG.md).
 
 ## Being built
@@ -17,6 +18,21 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
+- [ ] **Grand Tour**, in the style of Descenders: a list of challenges across all the maps, in several difficulties.
+  - Finish a difficulty and you get a smaller item; complete the whole tour and you get a big one.
+- [ ] **Real training wheels** on the bike when riding in Training.
+- [ ] **Missouri**, a new map around a giant puppy.
+  - The track wraps around the puppy; dodge its licking tongue and its wagging tail.
+  - Two people swing big hammers, to be dodged too.
+  - A miniature schnauzer glares as you ride by, and growls if you come close.
+- [ ] **Baby and Mommy**, a simple family mini game inside the game, in the house beside the track in Iowa.
+  - Ride up to the front door: the game offers to start it with A (X on a PlayStation controller).
+  - Pick the baby or the mommy; the computer plays the other. If two players show up, they play against each other.
+  - The baby can cry, make a messy diaper, make a mess with the food while being fed, or play with a toy, and tries to make the mommy slip up.
+  - The mommy answers what the baby needs and has to keep it happy for 2 minutes.
+  - Through the window you see the other players riding the track while you play.
+  - Win, and you get a baby on the back of your bike.
+  - Riders can also pick up the player who is the baby, put them on the bike and ride the track together.
 - [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
   - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
   - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
@@ -48,6 +64,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] The menu says when it finds no controller, and what to do: press a button, or restart the browser
+- [x] Iowa: tire stacks on the inside of the corners moved back, after one caught a rider leaning over it
 - [x] Room to land behind the volcano: after some twenty good jumps, most ended on a rock or a tree in the field behind it. It is clear now, with flags back to the track
 - [x] A leaderboard: everyone by rep, and the fastest laps on each track. A lap counts on any bike and with any amount of help; the table names the bike
 - [x] Five new maps of about 2 km each: Palm Island, Ember Peak (a volcano), Lost Temple (a jungle), Copper Pit (an open mine) and Fun Fair. Each earns an upgrade of its own
