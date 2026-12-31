@@ -24,6 +24,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## Waiting for a test ride
 
 - [ ] Razorback, a first draft of the rough terrain track, to ride and then talk through: is the suspension satisfying in the rock garden, on the ledges and at the big drop? Is anything too hard, too easy or missing (ruts, roots, more lines)?
+  - Still open from the first wish: ruts, roots and loose rock; rep for smooth lines, clean drops and staying on the wheels; suspension upgrades and the soft/standard/firm setting mattering most here.
 - [ ] Missouri: are the hammers, the tongue and the tail fair to dodge, and does it hold 60 frames a second?
 - [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
 - [ ] The new tricks: do the five poses look right, do the 360 and the scrub feel right, and is the rep right?
