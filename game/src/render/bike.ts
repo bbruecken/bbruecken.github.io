@@ -11,6 +11,7 @@ import { bendJoint, face, hang } from './ik.ts';
 import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
+import { Stabilizers } from './stabilizers.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { ARM, buildHelmet, buildRider, LEG, R, REST } from './rider-mesh.ts';
 import { createShared, type Shared } from './shade.ts';
@@ -272,6 +273,10 @@ export class BikeModel {
   /** Nobody on it, to look at the bike alone. */
   empty = false;
   private fine = true;
+  private stabilizers: Stabilizers | null = null;
+  /** For the training wheels: how far it leans to the left, rad, and whether it rolls on the ground. */
+  private tilt = 0;
+  private rolls = true;
   /** How far the rider has stood up, 0 to 1, and hangs a leg out: + left, - right. */
   private stand = 0;
   private corner = 0;
@@ -378,6 +383,11 @@ export class BikeModel {
     this.livery = { ...l };
     const style = { ...STOCK, ...l.style };
     this.setShapes(l.style);
+    if (!!style.stabilizers !== !!this.stabilizers) {
+      this.stabilizers?.group.removeFromParent();
+      this.stabilizers = style.stabilizers ? new Stabilizers() : null;
+      if (this.stabilizers) this.bones[BONE.body]!.add(this.stabilizers.group);
+    }
     paint(this.uniforms, l, this.geometry.engine === 'electric');
     this.show.use(style);
     this.uniforms.uDecals.value.dispose();
@@ -421,6 +431,8 @@ export class BikeModel {
     const speed = Math.hypot(velocity.x, velocity.z);
     // The bike's left side dips as it leans left.
     const lean = -2 * (o.x * o.y + o.w * o.z), upright = 1 - 2 * (o.x * o.x + o.z * o.z);
+    this.tilt = Math.atan2(lean, Math.max(0.05, upright));
+    this.rolls = grounded && upright > 0.2;
     const deep = fade(0.24, 0.5, Math.abs(lean));
     const corner = grounded && upright > 0.35 ? Math.sign(lean) * deep * fade(2, 5, speed) * (1 - fade(16, 22, speed)) * (1 - 0.7 * this.bumpy) : 0;
     const stand = upright < 0.35 ? 0 : !grounded ? 1 : Math.max(this.bumpy, fade(8, 13, speed) * 0.85) * (1 - deep) * fade(1.5, 4, speed);
@@ -477,6 +489,8 @@ export class BikeModel {
         this.joints[side][j].lerp(a, k);
       }
     }
+    this.stabilizers?.group.position.copy(axle);
+    this.stabilizers?.update(this.tilt, g.rearRadius, this.rolls, p.rearSpin, dt);
     this.spinUnder(p.rider === 'tail-whip', dt);
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     // Bent bars are held where they are.

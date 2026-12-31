@@ -38,7 +38,7 @@ import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
 import { careerKeeper } from './player-store.ts';
-import { bestLap, loadRival, loadSettings, loadSound, loadTools, noteLap, rodeBefore, saveRival, saveSettings, saveSound, saveTools } from './settings.ts';
+import { bestLap, loadRival, loadSettings, loadSound, loadStabilizers, loadTools, noteLap, rodeBefore, saveRival, saveSettings, saveSound, saveStabilizers, saveTools } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, lapClass, type RideConfig } from './setup.ts';
 import { gpuTimer, Meter } from './perf.ts';
@@ -234,6 +234,7 @@ export function startRide(root: HTMLElement): void {
   const change = (next: RideConfig) => {
     config = next;
     session.configure(next);
+    dress();
     remember();
     lastLap = null;
     showBests();
@@ -241,11 +242,13 @@ export function startRide(root: HTMLElement): void {
   // ---- Career and garage -----------------------------------------------------
   let who = { name: 'Rider', colour: 0 };
   let look = '';
+  let trainingWheels = loadStabilizers();
   const dress = () => {
-    const livery = { ...playerLivery(who), ...lookOf(career.career) }, now = JSON.stringify(livery);
+    const also = trainingWheels && config.assist >= 1 ? { stabilizers: true } : {};
+    const livery = { ...playerLivery(who), ...lookOf(career.career, also) }, now = JSON.stringify(livery);
     if (now !== look) scene.setLivery(livery);
     look = now;
-    online.setLook(lookText(career.career));
+    online.setLook(lookText(career.career, also));
   };
   /** The bike to ride has changed, but not yet the one being ridden: by another tab, a late answer or a stage just earned. */
   let late = false;
@@ -302,7 +305,14 @@ export function startRide(root: HTMLElement): void {
   const setup = setupPanel(() => config, change, input, remember, vibrationPanel(vibration, () => {
     rumble.strength = vibration.strength;
     remember();
-  }, () => rumble.test()));
+  }, () => rumble.test()), {
+    on: trainingWheels,
+    change: (on) => {
+      trainingWheels = on;
+      saveStabilizers(on);
+      dress();
+    },
+  });
   const leaderboard = leaderboardPage();
   const tricksGuide = tricksPage();
   tricksGuide.update(input.buttonLabels, input.preset);

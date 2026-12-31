@@ -79,6 +79,8 @@ export interface Style {
   spokeSet: SpokeSet;
   damper: boolean;
   pack: PackShape;
+  /** Real training wheels. */
+  stabilizers?: boolean;
 }
 
 export const STOCK: Style = {
