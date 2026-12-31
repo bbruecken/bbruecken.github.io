@@ -24,7 +24,7 @@ export interface Backdrop {
   /** How far past the edge of the map a spot lies, m. */
   past(x: number, z: number): number;
   trees: Prop[];
-  /** Low plants and flags that dress the map itself; all of them things a bike goes through. */
+  /** Low plants that dress the map itself; all of them things a bike goes through. */
   dressing: Prop[];
   seaward: Vector3;
   dispose(): void;
@@ -145,7 +145,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
 
   if (map.farm) trees.push(...map.farm.far.filter((p) => p.kind === 'tree'));
 
-  // ---- On the map: bushes well off the track, and flags at each gate ----
+  // ---- On the map: bushes well off the track ----
   const dressing: Prop[] = [];
   const bushes = {
     forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90,
@@ -156,15 +156,6 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;
     if (map.waters?.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && map.ground.height(x, z) < w.level + 0.2)) continue;
     dressing.push({ kind: 'bush', x, z, heading: next() * 6.28, scale: 0.5 + next() * 0.6, variant: Math.floor(next() * 5) });
-  }
-  for (const gate of map.props) {
-    if (gate.kind !== 'gate') continue;
-    const half = map.route.halfWidth(map.route.locate(gate.x, gate.z).s) + 2.1, sin = Math.sin(gate.heading), cos = Math.cos(gate.heading);
-    for (const side of [-1, 1])
-      for (let i = 0; i < 3; i++) {
-        const across = side * (half + 0.25 * i), along = -5 + i * 2.6;
-        dressing.push({ kind: 'flag', x: gate.x + across * cos + along * sin, z: gate.z - across * sin + along * cos, heading: gate.heading + 0.5 * side, scale: 1.15, variant: i + (side > 0 ? 1 : 0) });
-      }
   }
 
   // ---- Sea ----

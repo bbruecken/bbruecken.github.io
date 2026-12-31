@@ -5,6 +5,7 @@ import {
 } from 'three';
 import type { MapDef, Prop, Theme } from '../contracts/map.ts';
 import { woodenFences } from '../maps/solids.ts';
+import { BREAKS } from '../sim/breaks.ts';
 import { BARK, foliageTexture } from './foliage-texture.ts';
 import { boughShape } from './bough.ts';
 import { builtShape, SkinKit } from './built.ts';
@@ -497,7 +498,7 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
 
   // Buildings, ledges and the like, merged by neighbourhood.
   const built = map.props.filter((p) => p.size);
-  const blocks = new Map<string, SkinKit>();
+  const blocks = new Map<string, { kit: SkinKit; runs: { p: Prop; home: Matrix4; from: number; count: number }[] }>();
   /** Does another of them go on from this end at the same height? */
   const goesOn = (p: Prop, end: 1 | -1) => {
     const reach = (q: Prop, e: number) => ({
@@ -514,18 +515,21 @@ export function createProps(renderer: WebGLRenderer, map: MapDef, look: Look, sh
     const shape = builtShape(p, theme, [goesOn(p, -1), goesOn(p, 1)]);
     if (!shape) continue;
     const key = `${Math.floor(p.x / 100)}|${Math.floor(p.z / 100)}`;
-    let kit = blocks.get(key);
-    if (!kit) blocks.set(key, kit = new SkinKit());
-    kit.add(shape.build(), at(p));
+    let block = blocks.get(key);
+    if (!block) blocks.set(key, block = { kit: new SkinKit(), runs: [] });
+    const home = at(p), from = block.kit.vertices;
+    block.kit.add(shape.build(), home);
+    if (p.kind in BREAKS) block.runs.push({ p, home, from, count: block.kit.vertices - from });
   }
   if (blocks.size > 0) {
     const skinned = keep(skinMaterial(shared, look));
-    for (const kit of blocks.values()) {
+    for (const { kit, runs } of blocks.values()) {
       const m = new Mesh(keep(kit.build()), skinned);
       m.castShadow = m.receiveShadow = true;
       // The shade baked from above falls on their tops too.
       m.userData.top = true;
       group.add(m);
+      for (const r of runs) standIns.merged(r.p, m.geometry, r.from, r.count, r.home);
     }
   }
 

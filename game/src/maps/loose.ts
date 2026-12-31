@@ -127,3 +127,22 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
     }
   return out;
 }
+
+/** Flags flanking each gate, added after everything else so existing thing numbers stay put. */
+export function gateFlags(map: Pick<MapDef, 'props' | 'route'>): Prop[] {
+  const out: Prop[] = [];
+  for (const gate of map.props) {
+    if (gate.kind !== 'gate') continue;
+    const half = map.route.halfWidth(map.route.locate(gate.x, gate.z).s) + 2.1;
+    const sin = Math.sin(gate.heading), cos = Math.cos(gate.heading);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 3; i++) {
+        const across = side * (half + 0.25 * i), along = -5 + i * 2.6;
+        out.push({
+          kind: 'flag', x: gate.x + across * cos + along * sin, z: gate.z - across * sin + along * cos,
+          heading: gate.heading + 0.5 * side, scale: 1.15, variant: i + (side > 0 ? 1 : 0),
+        });
+      }
+  }
+  return out;
+}

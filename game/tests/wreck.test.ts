@@ -1,8 +1,16 @@
 /** Things that break: how hard, what it costs, what is left, and that it all repeats exactly. */
 import '../src/ride/same-math.ts';
-import { describe, expect, test } from 'vitest';
+import { InstancedMesh, Mesh, type BufferAttribute, type WebGLRenderer } from 'three';
+import { describe, expect, test, vi } from 'vitest';
 import type { Break, Ground, Solid, SolidKind } from '../src/contracts/bike.ts';
 import { TICK_HZ } from '../src/contracts/sim.ts';
+import { getMap } from '../src/maps/index.ts';
+import { solidsOf } from '../src/maps/solids.ts';
+import { LooseShade } from '../src/render/loose-shade.ts';
+import { createProps } from '../src/render/props.ts';
+import { createShared } from '../src/render/shade.ts';
+import { LOOKS } from '../src/render/theme.ts';
+import { createWreckage } from '../src/render/wreckage.ts';
 import { solidsFrom } from '../src/sim/cells.ts';
 import { BREAKS, World } from '../src/sim/breaks.ts';
 import { flatGround } from '../src/sim/index.ts';
@@ -24,6 +32,7 @@ export const THINGS: Partial<Record<SolidKind, Solid[]>> = {
   bale: [thing('bale', { shape: 'box', heading: WALL, radius: 0.26, half: 0.58, top: 0.46 })],
   tyres: [thing('tyres', { radius: 0.36, top: 0.84 })],
   bench: [thing('bench', { shape: 'box', heading: WALL, radius: 0.25, half: 0.9, top: 0.45, deck: true })],
+  planter: [thing('planter', { shape: 'box', radius: 0.7, half: 0.7, top: 0.6, deck: true })],
   cactus: [thing('cactus', { radius: 0.14, top: 2 })],
   bush: [thing('bush', { radius: 0.12, top: 0.5 })],
   branch: [thing('branch', { shape: 'box', heading: WALL, radius: 0.05, half: 0.7, bottom: 1.1, top: 1.35 })],
@@ -83,9 +92,92 @@ describe.each((Object.keys(THINGS) as SolidKind[]).filter((k) => !BREAKS[k]!.who
 
   test('gives way at speed, and it is ridden on', () => {
     for (const [mode, assist] of MODES) {
+      if (kind === 'planter') {
+        expect(ride(parts, 45, assist, 'bike-gas-250', 2).w.stage(7), `${mode} at 45`).toBe(0);
+        expect(ride(parts, 75, assist, 'bike-gas-250', 2).w.stage(7), `${mode} at 75`).toBe(2);
+        continue;
+      }
       const r = ride(parts, 45, assist, 'bike-gas-250', 2);
       expect(r.w.stage(7), mode).toBe(2);
       expect(r.crash, mode).toBeNull();
     }
   });
+});
+
+test('planters stay put below ~60 km/h, crack above it, and are never harder on the rider than before', () => {
+  const parts = THINGS.planter!;
+  expect(ride(parts, 45, 0.5).w.stage(7)).toBe(0);
+  expect(ride(parts, 55, 0.5).w.stage(7)).toBe(0);
+  const hard = ride(parts, 70, 0.5);
+  expect(hard.w.stage(7)).toBe(2);
+  const at = hard.w.rest(hard.w.list[0]!);
+  expect(hard.w.litter(at.x, at.z).length).toBeGreaterThan(0);
+  // In an old recording nothing breaks.
+  const old = new World({ ...flatGround('loam'), solids: solidsFrom(parts) } as Ground, false);
+  const ob = bike(0.5, old.ground, 'bike-gas-250');
+  ob.start(20 - 3 - (75 / 3.6) * 0.3, 75 / 3.6);
+  for (let i = 0; i < 2 * TICK_HZ; i++) ob.step({});
+  expect(old.list).toEqual([]);
+  // Never crashes where an unbreakable planter did not.
+  for (const [mode, assist] of MODES)
+    for (const kmh of [5, 15, 22, 35, 55, 75, 95]) {
+      const solid = bike(assist, { ...flatGround('loam'), solids: solidsFrom(parts.map((p) => ({ ...p, thing: undefined }))) } as Ground, 'bike-gas-250');
+      solid.start(20 - 3 - (kmh / 3.6) * 0.3, kmh / 3.6);
+      for (let i = 0; i < 2 * TICK_HZ; i++) solid.step({});
+      const r = ride(parts, kmh, assist, 'bike-gas-250', 2);
+      if (!solid.sim.crashReason) expect(r.crash, `${mode} at ${kmh} km/h`).toBeNull();
+    }
+});
+
+test('city benches and planters hide when broken, fling their pieces, and come back on restore', () => {
+  const city = getMap('city');
+  const targets = city.props.filter((p) => p.kind === 'bench' || p.kind === 'planter');
+  expect(targets.filter((p) => p.kind === 'bench').length).toBeGreaterThan(0);
+  expect(targets.filter((p) => p.kind === 'planter').length).toBeGreaterThan(0);
+  for (const p of targets) {
+    const idx = city.props.indexOf(p);
+    expect(city.ground.solids!.all.some((s) => s.thing === idx && s.kind === p.kind)).toBe(true);
+  }
+  const grad = () => ({ addColorStop() {} });
+  const ctx = () => new Proxy({}, {
+    get: (_, k: string) => (k === 'getImageData'
+      ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+      : k === 'createLinearGradient' || k === 'createRadialGradient' ? grad : () => {}),
+  });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: ctx }) });
+  try {
+    const sub = { ...city, props: targets };
+    const ground: Ground = { ...city.ground, solids: solidsOf(sub) };
+    const shared = createShared();
+    const scenery = { trees: [], dressing: [], height: ground.height, past: () => 0 };
+    const props = createProps({} as WebGLRenderer, { ...sub, ground }, LOOKS.city, shared, scenery);
+    const wreckage = createWreckage({ ...sub, ground }, LOOKS.city, shared, props.standIns, new LooseShade());
+    const meshes = props.group.children.filter((o): o is Mesh => o instanceof Mesh && !(o instanceof InstancedMesh));
+    const bits = wreckage.group.children[0] as InstancedMesh;
+    const before = meshes.map((m) => Float32Array.from((m.geometry.getAttribute('position') as BufferAttribute).array));
+    const world = new World(ground);
+    for (const kind of ['bench', 'planter'] as const) {
+      const n = targets.findIndex((p) => p.kind === kind);
+      expect(props.standIns.home(targets[n]!), kind).toBeDefined();
+      world.set({ n, stage: 2, dir: 32, hard: 72, at: 0 });
+      wreckage.update(world, 1);
+      expect(bits.count, `${kind} pieces`).toBeGreaterThan(0);
+      const changed = meshes.some((m, i) => {
+        const now = (m.geometry.getAttribute('position') as BufferAttribute).array;
+        return before[i]!.some((v, k) => v !== now[k]);
+      });
+      expect(changed, `${kind} mesh updated`).toBe(true);
+      world.restore();
+      wreckage.update(world, 1);
+      expect(bits.count, `${kind} cleared`).toBe(0);
+      meshes.forEach((m, i) => {
+        const now = (m.geometry.getAttribute('position') as BufferAttribute).array;
+        expect(Array.from(now)).toEqual(Array.from(before[i]!));
+      });
+    }
+    wreckage.dispose();
+    props.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
