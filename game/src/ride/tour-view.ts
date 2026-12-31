@@ -17,10 +17,10 @@ const STEP_HELP_SHORT: Readonly<Record<StepId, string>> = {
 };
 
 const STEP_HELP_LONG: Readonly<Record<StepId, string>> = {
-  rookie: 'Any mode (Training, Weekend, or Pro)',
-  rider: 'Any mode (Training, Weekend, or Pro)',
-  expert: 'Weekend or Pro only (assist 50% or less)',
-  legend: 'Pro only (assist 25% or less)',
+  rookie: 'Any mode',
+  rider: 'Any mode',
+  expert: 'Weekend or Pro only',
+  legend: 'Pro only',
 };
 
 const TOUR_PRIZES = new Set<string>([...TOUR.map((s) => s.prize), TOUR_PRIZE]);

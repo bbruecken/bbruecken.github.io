@@ -18,21 +18,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] **Grand Tour**, in the style of Descenders: a list of challenges across all the maps, in several difficulties.
-  - Finish a difficulty and you get a smaller item; complete the whole tour and you get a big one.
-- [ ] **Real training wheels** on the bike when riding in Training.
-- [ ] **Missouri**, a new map around a giant puppy.
-  - The track wraps around the puppy; dodge its licking tongue and its wagging tail.
-  - Two people swing big hammers, to be dodged too.
-  - A miniature schnauzer glares as you ride by, and growls if you come close.
-- [ ] **Baby and Mommy**, a simple family mini game inside the game, in the house beside the track in Iowa.
-  - Ride up to the front door: the game offers to start it with A (X on a PlayStation controller).
-  - Pick the baby or the mommy; the computer plays the other. If two players show up, they play against each other.
-  - The baby can cry, make a messy diaper, make a mess with the food while being fed, or play with a toy, and tries to make the mommy slip up.
-  - The mommy answers what the baby needs and has to keep it happy for 2 minutes.
-  - Through the window you see the other players riding the track while you play.
-  - Win, and you get a baby on the back of your bike.
-  - Riders can also pick up the player who is the baby, put them on the bike and ride the track together.
 - [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
   - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
   - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
@@ -40,7 +25,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - Suspension upgrades and the soft/standard/firm setting should matter most here.
   - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
 - [ ] Make a 360 and a scrub possible: they are in the rules, but the bike cannot be turned that far in the air.
-- [ ] More tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 - [ ] Several games at the same time, each with its own track.
 - [ ] Reward for matching the slope when landing.
@@ -51,6 +35,10 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Waiting for a test ride
 
+- [ ] Missouri: are the hammers, the tongue and the tail fair to dodge, and does it hold 60 frames a second?
+- [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
+- [ ] The five new tricks: do they look right, and is the rep right?
+- [ ] The Grand Tour: are the goals right for each step?
 - [ ] The five new maps: which jumps feel wrong, are the laps too long or too short, and do they hold 60 frames a second? The jungle has the most to draw.
 - [ ] The volcano jump: is it big enough, is the time between eruptions right, and is the smoke warning clear?
 - [ ] The deeper garage: can you feel the choices, and is it easy to find your way with the controller?
@@ -64,6 +52,12 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Missouri: a track around a giant puppy with a licking tongue and a wagging tail, two people swinging hammers, and a schnauzer that growls
+- [x] Grand Tour: a goal on each of the 13 tracks in four steps; each step brings a look, all four the big one
+- [x] Baby and Mommy, a family game in the farmhouse in Iowa: alone against the computer or two players; the track is seen through the window. The winner gets the baby on the back of the bike
+- [x] Riders can take a player who is the baby along for a ride
+- [x] Five more air tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip
+- [x] Real training wheels in Training
 - [x] Things on the five new maps go down when hit, after a ride straight through a sign on Ember Peak: it was hit and broke, but its picture stayed standing
 - [x] The menu says when it finds no controller, and what to do: press a button, or restart the browser
 - [x] Iowa: tire stacks on the inside of the corners moved back, after one caught a rider leaning over it

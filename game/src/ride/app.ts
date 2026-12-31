@@ -75,6 +75,13 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: Missouri, a map around a giant puppy. Dodge its tongue, its wagging tail and two people with big hammers, and do not wake up the schnauzer.',
+  'NEW: the Grand Tour, on the first page: a goal on every track in four steps, from Rookie to Legend. Each step brings a look, and all four the big one.',
+  'NEW: Baby and Mommy, a small game in the farmhouse in Iowa. Stop at the front door (look for the heart) and press Cross. Play against the computer, or against whoever comes in after you.',
+  'NEW: win Baby and Mommy and the baby rides on the back of your bike, helmet on. In a fall it floats down with a parachute. Take it off in Customize.',
+  'NEW: is another player the baby in the house? Stop at the door and press Square to take them along for a ride. They look around with the right stick.',
+  'NEW: five more air tricks: one-hander, nac-nac, heel clicker, can-can and tail whip. Hold the left or right bumper and push the left stick; the Tricks page shows which way.',
+  'NEW: real training wheels on the bike in Training. Settings turns them off.',
   'Signs, torches, crates, barriers, benches, bamboo and more on the five new maps now really go down when you hit them. Before, you rode right through the picture.',
   'The menu now tells you when it cannot find your controller, and what to do about it.',
   'Iowa: the tire stacks on the inside of the corners stand further back, so they no longer catch you when you lean over them.',

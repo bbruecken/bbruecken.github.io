@@ -38,7 +38,10 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: things on the five new maps are seen to break when hit (`src/render/stand-ins.ts`). Before that: a message in the menu when no controller is found (`noPad` in `game/src/ride/front.ts`), and room to land behind the volcano. Before that: the leaderboard (`game/src/ride/leaderboard.ts`; it reads what the host keeps of each player, so the host needed no change).
+Published last: Missouri (`src/maps/places/missouri.ts`) and things that swing and knock you off (`src/ride/swings.ts`, told to the sim as a push), the
+Grand Tour (`data/tour.json`, `src/progression/tour.ts`), the family game in the Iowa farmhouse (`src/family/`: `rules.ts` is the game, `visit.ts` the visit,
+`link.ts` what two players tell each other inside the forty bytes of a rider's state, so the host needed no change), five air tricks and training wheels.
+Before that: things on the five new maps are seen to break when hit (`src/render/stand-ins.ts`). Before that: a message in the menu when no controller is found (`noPad` in `game/src/ride/front.ts`), and room to land behind the volcano. Before that: the leaderboard (`game/src/ride/leaderboard.ts`; it reads what the host keeps of each player, so the host needed no change).
 Before that: five big maps (`game/src/maps/places/`, their models in `game/src/render/places/`), lava that burns and the volcano jump
 (`game/src/ride/lava.ts`, `game/src/render/fire.ts`), and the deeper garage of [GARAGE.md](GARAGE.md): twelve upgrade paths a bike, choices
 (`game/data/upgrades.json`), and upgrades seen on the bike (`game/src/ride/visible.ts`). Before that: 68 new looks, Iowa, upgrades earned by
