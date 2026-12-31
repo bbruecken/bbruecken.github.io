@@ -299,8 +299,8 @@ function buildFrontLegs(coat: SkinBuilder, gloss: SkinBuilder): void {
     // Smooth muscular shoulder blending seamlessly from ribcage into heavy grounded elbow & forearm!
     const secs: readonly { cx: number; cy: number; cz: number; rx: number; ryTop: number; ryBot: number; tilt: number; w: WeightList; reg: CoatRegion; fur: number; grounded?: boolean }[] = [
       { cx: side * 5.0,  cy: 11.2, cz: 5.0,  rx: 4.4, ryTop: 3.8, ryBot: 3.6, tilt: 1.18, w: [[BONE.chest, 0.94], [sh, 0.06]], reg: 'body', fur: 0.85 },
-      { cx: side * 7.2,  cy: 9.2,  cz: 7.2,  rx: 4.1, ryTop: 3.8, ryBot: 3.8, tilt: 0.92, w: [[BONE.chest, 0.58], [sh, 0.42]], reg: 'body', fur: 0.85 },
-      { cx: side * 9.3,  cy: 6.2,  cz: 9.2,  rx: 3.6, ryTop: 3.3, ryBot: 3.5, tilt: 0.48, w: [[BONE.chest, 0.16], [sh, 0.60], [el, 0.24]], reg: 'leg', fur: 0.82 },
+      { cx: side * 6.6,  cy: 8.6,  cz: 6.6,  rx: 3.7, ryTop: 3.2, ryBot: 3.8, tilt: 0.92, w: [[BONE.chest, 0.58], [sh, 0.42]], reg: 'body', fur: 0.85 },
+      { cx: side * 9.0,  cy: 5.4,  cz: 9.0,  rx: 3.6, ryTop: 2.9, ryBot: 3.3, tilt: 0.48, w: [[BONE.chest, 0.16], [sh, 0.60], [el, 0.24]], reg: 'leg', fur: 0.82 },
       { cx: side * 11.0, cy: 3.0,  cz: 11.5, rx: 3.4, ryTop: 2.95, ryBot: 2.9, tilt: 0.12, w: [[sh, 0.18], [el, 0.68], [BONE.root, 0.14]], reg: 'leg', fur: 0.78, grounded: true },
       { cx: side * 11.8, cy: 2.55, cz: 14.6, rx: 3.05, ryTop: 2.65, ryBot: 2.45, tilt: 0.02, w: [[el, 0.80], [pw, 0.08], [BONE.root, 0.12]], reg: 'leg', fur: 0.68, grounded: true },
       { cx: side * 12.2, cy: 2.35, cz: 18.2, rx: 2.82, ryTop: 2.35, ryBot: 2.25, tilt: 0.0, w: [[el, 0.68], [pw, 0.22], [BONE.root, 0.10]], reg: 'leg', fur: 0.56, grounded: true },

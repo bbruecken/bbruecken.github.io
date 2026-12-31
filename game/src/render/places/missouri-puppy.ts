@@ -7,9 +7,9 @@ import type { Model } from '../places.ts';
 
 // Matching natural pale golden retriever palette (~0xc99a5b back, ~0xe6c794 flanks, ~0xf3e3c3 cream).
 const GOLD_ROOT = 0x8f693e;
-const GOLD_BACK = 0xc99a5b;
-const GOLD_FLANK = 0xe6c794;
-const CREAM = 0xf3e3c3;
+const GOLD_BACK = 0xb5803e;
+const GOLD_FLANK = 0xd0a262;
+const CREAM = 0xead6ae;
 const NOSE = 0x1c1816;
 const EYE = 0x18110c;
 const GLINT = 0xfcfaf4;
@@ -261,13 +261,13 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
       const shaftEnv = z < 0
         ? 1.24 + 0.62 * (-z / 4.2)
         : Math.pow(Math.max(0.002, 1 - t * 0.99), 0.50) * (1.04 + 0.24 * Math.sin(t * Math.PI * 0.80));
-      const rx = thick * (0.08 + 1.56 * shaftEnv);
+      const rx = thick * (0.08 + (1.56 + 0.7 * Math.sin(Math.PI * t)) * shaftEnv);
       const ryTop = thick * (0.08 + 1.32 * shaftEnv);
       // Deep, silky, softly scalloped golden-retriever hanging feather banner along the WHOLE tail!
       const banner = z < 0
         ? 0.42 * Math.max(0, 1 + z / 3.0)
         : Math.sin(Math.pow(t, 0.56) * Math.PI * 0.98);
-      const ryBot = ryTop + thick * (0.30 + 4.85 * banner);
+      const ryBot = ryTop + thick * (0.25 + 1.6 * banner);
 
       for (let j = 0; j < around; j++) {
         const a = (j / around) * 2 * Math.PI;
@@ -276,7 +276,7 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
         const waveX = sy < -0.15 ? 0.44 * thick * Math.sin(z * 0.72 + sy * 2.5) * Math.pow(-sy, 1.1) : 0;
         // Multi-frequency soft feathery scallop waves along the hanging bottom edge of the plume!
         const scallopY = sy < -0.40
-          ? thick * (0.58 * Math.sin(z * 0.95) + 0.34 * Math.sin(z * 2.15 + Math.abs(cx) * 1.8)) * Math.pow(-sy, 1.2) * banner
+          ? thick * (0.2 * Math.sin(z * 0.95) + 0.12 * Math.sin(z * 2.15 + Math.abs(cx) * 1.8)) * Math.pow(-sy, 1.2) * banner
           : 0;
         const px = cx * rx * curtainThin + waveX;
         const py = archY + (sy >= 0 ? sy * ryTop : sy * ryBot - scallopY);
@@ -307,8 +307,8 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
     let seed = 419;
     const rnd = () => hash1(seed++ * 1.6180339);
 
-    for (const side of [-1, 0, 1] as const) {
-      const count = side === 0 ? 22 : 18;
+    for (const side of [0]) {
+      const count = 26;
       for (let i = 0; i < count; i++) {
         const t = i / (count - 1);
         const z = lerp(-0.8, reach * 0.84, t);
@@ -324,8 +324,8 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
 
         const sweepZ = lerp(0.52, 0.90, Math.pow(t, 1.35));
         const hangY = -lerp(0.85, 0.42, Math.pow(t, 1.35));
-        const len = thick * (2.6 + 4.3 * banner) * (side === 0 ? 1.05 : 0.94) * (0.90 + 0.18 * rnd());
-        const width = thick * (1.50 + 1.15 * banner) * (0.92 + 0.14 * rnd());
+        const len = thick * (2.0 + 1.9 * banner) * (side === 0 ? 1.05 : 0.94) * (0.90 + 0.18 * rnd());
+        const width = thick * (1.1 + 0.8 * banner) * (0.92 + 0.14 * rnd());
         const thk = thick * 0.19;
 
         lockRoot.copy(flankC).lerp(backC, side === 0 ? 0.22 : 0.48).lerp(rootC, 0.12);

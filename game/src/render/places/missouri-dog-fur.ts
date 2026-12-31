@@ -15,12 +15,12 @@ export const smoothstep = (e0: number, e1: number, x: number): number => {
 
 // Natural pale golden retriever palette (~0xc99a5b back, ~0xe6c794 flanks, ~0xf3e3c3 cream, darker ears).
 export const C_ROOT = new Color(0x845c33);      // Warm earthy shadow at fur roots & deep undercoat
-export const C_EAR = new Color(0x9b6e39);       // Darker warm toasted-gold ears
-export const C_BACK = new Color(0xc99a5b);      // Natural pale golden back, crown & upper tail
-export const C_SADDLE = new Color(0xbc8b4a);    // Subtle warm golden ridge along spine & neck top
-export const C_FLANK = new Color(0xe6c794);     // Soft pale sunlit flanks, legs, cheeks & muzzle
-export const C_CREAM = new Color(0xf3e3c3);     // Curly cream chest, throat, belly & tail feathering
-export const C_CREAM_LO = new Color(0xd8bf94);  // Shaded warm cream roots & underbelly folds
+export const C_EAR = new Color(0x8a5522);       // Darker warm toasted-gold ears
+export const C_BACK = new Color(0xb5803e);      // Natural pale golden back, crown & upper tail
+export const C_SADDLE = new Color(0xa16c30);    // Subtle warm golden ridge along spine & neck top
+export const C_FLANK = new Color(0xd0a262);     // Soft pale sunlit flanks, legs, cheeks & muzzle
+export const C_CREAM = new Color(0xead6ae);     // Curly cream chest, throat, belly & tail feathering
+export const C_CREAM_LO = new Color(0xcda870);  // Shaded warm cream roots & underbelly folds
 export const C_LIP = new Color(0x1b1410);       // Crisp dark brown-black lips, eye rims, claws & pads
 export const C_NOSE = new Color(0x26201e);      // Wet charcoal nose leather
 export const C_NOSTRIL = new Color(0x040303);   // Deep recessed pitch-black nostrils
@@ -694,20 +694,20 @@ export function buildFurLocks(
       const curlSign = (i + ri) % 2 === 0 ? 1 : -1;
       const outer = smoothstep(0.48, 0.98, Math.abs(uu));
       // Warm soft cream-gold curls (gentler root/tip contrast so they merge into lush fluffy curly fur!).
-      rootC.copy(C_CREAM_LO).lerp(C_BACK, 0.10 + outer * 0.45);
+      rootC.copy(C_CREAM_LO).lerp(C_CREAM, 0.45).lerp(C_FLANK, outer * 0.5);
       tipC.copy(C_CREAM).lerp(C_FLANK, outer * 0.34);
       locks.furLock({
         x, y, z,
         dx: uu * 0.24, dy: -0.95, dz: 0.04 * (1 - Math.abs(uu)) - 0.24 * Math.abs(uu),
         nx: outX, ny: 0.04, nz: outZ,
         len: row.len * (0.90 + 0.20 * rnd()),
-        width: row.width * (0.92 + 0.16 * rnd()),
-        thick: 0.54,
-        outOffset: 0.68,
-        lift: 0.34 + 0.12 * rnd(),
-        tipHug: -0.02,
+        width: row.width * (1.25 + 0.2 * rnd()),
+        thick: 0.5,
+        outOffset: 1.0,
+        lift: 0.2 + 0.1 * rnd(),
+        tipHug: 0.45,
         droop: 0.20,
-        curl: curlSign * (0.62 + 0.38 * rnd()),
+        curl: curlSign * (0.4 + 0.25 * rnd()),
         curlPhase: rnd() * 3.0,
         segs: 4,
         rootCol: rootC,
@@ -825,49 +825,6 @@ export function buildFurLocks(
           rootCol: rootC,
           tipCol: tipC,
           w,
-          minY: 0.08,
-        });
-      }
-    }
-  }
-
-  // ---- 5. DENSE LUSH HAUNCH BREECH FEATHERING & RUMP-TO-TAIL COLLAR (organically staggered, zero vertical stripes!) ----
-  for (const side of [1, -1] as const) {
-    const haunch = side > 0 ? BONE.haunchL : BONE.haunchR;
-
-    // 4 staggered horizontal rows fanning seamlessly across the whole rear haunch from inner rump to outer thigh!
-    const breechRows: readonly { y: number; count: number; len: number; zPush: number }[] = [
-      { y: 7.4, count: 8,  len: 3.6, zPush: 0.0 },
-      { y: 5.5, count: 10, len: 4.0, zPush: 0.55 },
-      { y: 3.7, count: 10, len: 3.8, zPush: 0.70 },
-      { y: 2.1, count: 9,  len: 2.8, zPush: 0.45 },
-    ];
-    for (let ri = 0; ri < breechRows.length; ri++) {
-      const row = breechRows[ri]!;
-      for (let i = 0; i < row.count; i++) {
-        const u = clamp(i / (row.count - 1) + (rnd() - 0.5) * 0.09, 0, 1); // 0 inner rump -> 1 outer rear thigh
-        const x = side * lerp(5.2, 13.6, u);
-        const z = lerp(-25.4, -22.2, u * u * 0.75 + u * 0.25) - row.zPush + (rnd() - 0.5) * 0.30;
-        const y = row.y + (rnd() - 0.5) * 0.45 - u * 0.6;
-        // Blend smoothly from warm golden flank at upper/outer thigh to silky cream along lower inner breech.
-        const creamShare = smoothstep(7.8, 2.2, y) * 0.65 + (1 - u) * 0.22;
-        tint(ri === 0 && u > 0.5 ? C_BACK : C_FLANK, C_CREAM, 0.22, clamp(creamShare, 0.25, 0.80));
-        locks.furLock({
-          x, y, z,
-          dx: side * (0.04 + 0.14 * u), dy: -0.86, dz: -0.48,
-          nx: side * lerp(0.18, 0.76, u), ny: 0.05, nz: -lerp(0.98, 0.64, u),
-          len: row.len * (0.86 + 0.26 * rnd()),
-          width: 2.25 + 0.35 * rnd(),
-          thick: 0.40,
-          outOffset: 0.30,
-          lift: 0.16,
-          tipHug: -0.08,
-          droop: 0.22,
-          curl: side * ((i + ri) % 2 === 0 ? 0.36 : -0.32),
-          segs: 4,
-          rootCol: rootC,
-          tipCol: tipC,
-          w: ri >= 3 ? [[haunch, 0.42], [BONE.root, 0.58]] : [[BONE.pelvis, 0.54 * (1 - u * 0.4)], [haunch, 0.46 + 0.4 * 0.54 * u]],
           minY: 0.08,
         });
       }
