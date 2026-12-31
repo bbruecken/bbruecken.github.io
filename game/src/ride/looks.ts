@@ -181,8 +181,12 @@ export function lookOf(c: Career, also: Partial<Style> = {}): Partial<Livery> {
 /** The version of the text below, the code prefix for fitted parts, and the most characters it may have; `host.py` checks the same. */
 const VERSION = '1', LONGEST = 80;
 export const PARTS_PREFIX = 'U';
+/** Followed by the number of the player who sits on the back as the baby. */
+const CARRIES = 'C';
+/** Which player this rider has on the back, or 0. */
+export const carriedBy = (text: unknown): number => Number((typeof text === 'string' && /(?:^|\.)C(\d{1,3})(?:\.|$)/.exec(text)?.[1]) || 0);
 /** For the other players: the version, then a code for each look, `U` for fitted parts, and `r` with the race number, as in "1.b2.w5.U01.r27". */
-export function lookText(c: Career, also: Partial<Style> = {}): string {
+export function lookText(c: Career, also: Partial<Style> = {}, carries = 0): string {
   const { bike, parts } = rideOf(c), electric = BIKES.get(bike)?.powertrain.kind === 'electric';
   const looks = wornOn(c, electric);
   const chosen: Partial<Style> = {};
@@ -191,6 +195,7 @@ export function lookText(c: Career, also: Partial<Style> = {}): string {
   const packed = packParts(unhiddenParts({ ...partsSeen(bike, parts), ...also }, chosen));
   if (packed) codes.push(`${PARTS_PREFIX}${packed}`);
   if (number !== undefined) codes.push(`r${number}`);
+  if (carries > 0) codes.push(`${CARRIES}${carries}`);
   let text = codes.length ? [VERSION, ...codes].join('.') : '';
   if (text.length > LONGEST && packed) {
     const without = codes.filter((code) => code[0] !== PARTS_PREFIX);
@@ -209,5 +214,6 @@ export function readLook(text: unknown): Partial<Livery> {
   const number = raceNumber(Number(/^r(\d{1,3})$/.exec(kinds.get('r') ?? '')?.[1]));
   const partCode = kinds.get(PARTS_PREFIX);
   const seen = partCode ? unpackParts(partCode.slice(1)) : {};
+  if (kinds.has(CARRIES)) seen.passenger = true;
   return wearAll([...kinds.values()].map((c) => BY_CODE.get(c)), number, seen);
 }

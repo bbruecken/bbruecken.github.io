@@ -5,7 +5,8 @@ import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.
 import type { Ground } from '../contracts/bike.ts';
 import type { MapDef, Swing } from '../contracts/map.ts';
 import { FamilyGame, type FamilyButton, type Hands } from '../family/rules.ts';
-import { atDoor, FAMILY_BUTTONS, FAMILY_KEYS, FamilyVisit } from '../family/visit.ts';
+import { packHome, readHome } from '../family/link.ts';
+import { atDoor, FAMILY_BUTTONS, FAMILY_KEYS, FamilyVisit, type Neighbor } from '../family/visit.ts';
 import { visitView } from '../family/visit-view.ts';
 import { el, setText } from '../lab/dom.ts';
 import { lapText, number } from '../lab/text.ts';
@@ -30,7 +31,7 @@ import { garagePanel } from './garage.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { frontPage } from './front.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
-import { lookOf, lookText } from './looks.ts';
+import { carriedBy, lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
 import { trickFeed } from './trick-feed.ts';
@@ -246,12 +247,17 @@ export function startRide(root: HTMLElement): void {
   let who = { name: 'Rider', colour: 0 };
   let look = '';
   let trainingWheels = loadStabilizers();
+  /** The player who sits on the back as the baby, 0 for nobody, and since when, s. */
+  let carrying = 0, carriedFor = 0;
+  /** The players who are in the house. */
+  let neighbors: Neighbor[] = [];
+  let visit: FamilyVisit | null = null;
   const dress = () => {
-    const also = trainingWheels && config.assist >= 1 ? { stabilizers: true } : {};
+    const also = { ...(trainingWheels && config.assist >= 1 ? { stabilizers: true } : {}), ...(carrying ? { passenger: true } : {}) };
     const livery = { ...playerLivery(who), ...lookOf(career.career, also) }, now = JSON.stringify(livery);
     if (now !== look) scene.setLivery(livery);
     look = now;
-    online.setLook(lookText(career.career, also));
+    online.setLook(lookText(career.career, also, carrying));
   };
   /** The bike to ride has changed, but not yet the one being ridden: by another tab, a late answer or a stage just earned. */
   let late = false;
@@ -385,11 +391,15 @@ export function startRide(root: HTMLElement): void {
       capture.share(sendRides);
     } else if (online.status === 'off') capture.share(null);
     const riders: RemoteRider[] = online.active
-      ? online.frame({ state: riderState(session), respawns: session.respawns, bike: config.bike, cut: session.progress.cut }, dt * 1000)
+      ? online.frame({ state: visit ? { ...riderState(session), pose: 'indoors', home: packHome(visit.home) } : riderState(session), respawns: session.respawns, bike: config.bike, cut: session.progress.cut }, dt * 1000)
       : [];
+    neighbors = riders.flatMap((r) => {
+      const home = readHome(r.state.home, neighbors.find((n) => n.id === r.id)?.home.state, dt);
+      return home ? [{ id: r.id, name: r.name, home }] : [];
+    });
     audible = replay.active ? [] : riders;
     if (riders.length || others)
-      scene.setRemote(replay.active ? [] : riders);
+      scene.setRemote(replay.active ? [] : visit && visit.phase !== 'carried' ? riders.filter((r) => !r.state.home) : riders);
     if (riders.length || others) {
       session.me = online.me;
       session.meet(replay.active ? [] : online.solid);
@@ -619,7 +629,6 @@ export function startRide(root: HTMLElement): void {
   });
 
   // ---- The house in Iowa ------------------------------------------------------
-  let visit: FamilyVisit | null = null;
   /** What the room shows before anyone has chosen: a baby and its mommy, at peace. */
   const atHome = new FamilyGame({ random: () => 0.5, baby: 'player', mommy: 'player', hard: false }).state;
   const pressedKeys = new Set<string>(), heldKeys = new Set<string>();
@@ -640,10 +649,11 @@ export function startRide(root: HTMLElement): void {
   }
   const canVisit = () => !visit && !paused && started && !session.sim.view.crashed && online.room?.mode !== 'race' &&
     atDoor(session.map.door, session.sim.view.position, session.telemetry?.speed ?? 0);
-  const house = visitView({ choose: (role) => visit?.choose(role), again: () => visit && (visit.phase = 'choose'), leave: () => leaveHouse() });
+  const house = visitView({ choose: (role) => visit?.choose(role), again: () => visit?.again(), leave: () => leaveHouse() });
   menu.before(house.node);
   function goIn(): void {
-    visit = new FamilyVisit({ random: Math.random, hard: config.assist <= 0.25 });
+    if (carrying) letDown();
+    visit = new FamilyVisit({ random: Math.random, hard: config.assist <= 0.25, me: online.active ? online.me : 0 });
     scene.visit(true);
     rumble.stop();
     house.node.hidden = false;
@@ -652,6 +662,7 @@ export function startRide(root: HTMLElement): void {
   function leaveHouse(): void {
     visit = null;
     scene.visit(false);
+    scene.sitWith(null);
     house.node.hidden = true;
     drive.hidden = false;
     rep.node.hidden = !repWanted;
@@ -661,18 +672,41 @@ export function startRide(root: HTMLElement): void {
     while (input.takeMark());
     mixer.reset();
   }
+  /** Takes the baby along, or lets it down. */
+  function carry(id: number): void {
+    carrying = id;
+    carriedFor = 0;
+    dress();
+  }
+  function letDown(): void {
+    carry(0);
+  }
   function visitFrame(dt: number): void {
-    const doing = hands(), pad = connectedPad();
+    const doing = hands(), pad = connectedPad(), name = (i: number, key: string) => (pad ? input.buttonLabels[i]! : key);
+    if (carrying) {
+      carriedFor += dt;
+      const baby = neighbors.find((n) => n.id === carrying);
+      // The word takes a moment to get there and back.
+      if (baby ? carriedFor > 5 && !(baby.home.phase === 'carried' && baby.home.with === online.me) : carriedFor > 2) letDown();
+    }
     if (!visit) {
       if (!canVisit()) return;
-      const go = pad ? doing.pressed.includes('a') : pressedKeys.has('Enter');
-      if (go) goIn();
-      else if (performance.now() > bannerUntil) flash(`Somebody is home! Press ${pad ? input.buttonLabels[0] : 'Enter'} to go in`, 'good', 0.2);
+      const pressed = (b: FamilyButton, key: string) => (pad ? doing.pressed.includes(b) : pressedKeys.has(key));
+      const baby = neighbors.find((n) => n.home.role === 'baby' && n.home.phase !== 'choose' && n.home.phase !== 'carried');
+      if (pressed('a', 'Enter')) return goIn();
+      if (pressed('x', 'KeyX') && (carrying || baby)) return carry(carrying ? 0 : baby!.id);
+      if (performance.now() > bannerUntil)
+        flash([`Somebody is home! Press ${name(0, 'Enter')} to go in`,
+          carrying ? `${name(2, 'X')}: let the baby down` : baby ? `${name(2, 'X')}: take ${baby.name}, the baby, along for a ride` : ''].filter(Boolean).join('\n'), 'good', 0.2);
       return;
     }
     if (session.map.door === undefined || online.racing) return leaveHouse();
+    const was = visit.phase, carrier = audible.find((r) => !r.state.home && online.me > 0 && carriedBy(r.look) === online.me);
+    visit.meet(neighbors, carrier ?? null);
     const over = visit.step(dt, doing);
     if (over === 'leave') return leaveHouse();
+    if ((was === 'carried') !== (visit.phase === 'carried')) scene.visit(visit.phase !== 'carried');
+    scene.sitWith(visit.phase === 'carried' ? visit.with : null, pad?.axes[2] ?? 0);
     scene.family(visit.state ?? atHome, visit.time, dt);
     const labels = Object.fromEntries(FAMILY_BUTTONS.map((b, i) => [b, pad ? input.buttonLabels[i]! : b.toUpperCase()])) as Record<FamilyButton, string>;
     house.update(visit, labels, pad ? input.buttonLabels[9] ?? 'Options' : 'Esc');

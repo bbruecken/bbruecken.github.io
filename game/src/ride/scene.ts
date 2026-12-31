@@ -315,6 +315,7 @@ export class RideScene {
       this.camera.updateProjectionMatrix();
     }
 
+    this.follow(dt);
     this.heart?.update(dt, !this.indoors);
     // The bike stands where the room is drawn.
     bike.root.visible = this.contact.mesh.visible = !this.indoors;
@@ -390,6 +391,26 @@ export class RideScene {
     const world = (p: readonly [number, number, number]) => room.group.localToWorld(new Vector3(...p));
     this.indoors = { room, eye: world(room.view.eye), to: world(room.view.look) };
     this.view.scene.add(room.group);
+  }
+  /** The player whose bike this one sits on as the baby, how far they look round, rad, and the camera for it. */
+  private along: { id: number; look: number; turned: number; chase: ChaseCamera; fresh: boolean } | null = null;
+  /** Sits on the back of another player's bike: the camera follows that one. Null gets off. */
+  sitWith(id: number | null, look = 0): void {
+    if (id === null) this.along = null;
+    else if (this.along?.id === id) this.along.look = look;
+    else this.along = { id, look, turned: 0, chase: new ChaseCamera(), fresh: true };
+  }
+  private follow(dt: number): void {
+    const { along } = this, r = along && this.remote.find((o) => o.id === along.id);
+    if (!along || !r) return;
+    const { position, velocity, orientation, crashed, rearGrounded } = r.state;
+    along.chase.update({ position, velocity, forward: rotate(orientation, { x: 0, y: 0, z: 1 }), settled: !crashed && rearGrounded }, this.map.ground, dt, along.fresh);
+    along.fresh = false;
+    along.turned += (along.look * 2.6 - along.turned) * (1 - Math.exp(-5 * dt));
+    const { eye, target } = along.chase, c = Math.cos(along.turned), s = Math.sin(along.turned), dx = eye.x - target.x, dz = eye.z - target.z;
+    const x = target.x + dx * c + dz * s, z = target.z + dz * c - dx * s;
+    this.camera.position.set(x, Math.max(eye.y, this.map.ground.height(x, z) + 0.6), z);
+    this.camera.lookAt(target.x, target.y, target.z);
   }
   /** Moves the two of them. */
   family(state: FamilyState, time: number, dt: number): void {

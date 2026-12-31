@@ -25,6 +25,8 @@ export interface Sample {
 }
 
 const TAU = Math.PI * 2;
+/** The pose of one who is in the house, and where in the record they tell about it. */
+const INDOORS = 31, HOME_AT = 23, HOME_BYTES = 11;
 const STEER = 1.5;
 const BIG = Math.SQRT1_2;
 
@@ -77,11 +79,14 @@ export function encodeSample(s: Sample, out = new Uint8Array(STATE_BYTES), at = 
   v.setInt8(31, int(r.rearSpin * 4, -127, 127));
   v.setUint8(32, int(r.rpm / 64, 0, 255));
   v.setUint8(33, int(r.throttle * 255, 0, 255));
-  const pose = Math.max(0, POSES.indexOf(r.pose as RiderPose));
+  const home = r.home?.length === HOME_BYTES && !r.crashed ? r.home : null;
+  const pose = home ? INDOORS : Math.max(0, POSES.indexOf(r.pose as RiderPose));
   v.setUint8(34, (r.frontGrounded ? 1 : 0) | (r.rearGrounded ? 2 : 0) | (r.crashed ? 4 : 0) |
     ((pose & 3) << 3) |
     // The top three say how a rider falls, or for one who does not the rest of the pose.
     ((r.crashed ? (r.fall ? FALL_KINDS.indexOf(r.fall) + 1 : 0) : pose >> 2) << 5));
+  // How the parts of a parked bike stand is of no interest: these bytes tell what its rider does indoors.
+  home?.forEach((b, i) => v.setUint8(HOME_AT + i, b & 255));
   v.setUint8(35, s.respawns & 0xff);
   v.setUint8(36, int(s.lap, 0, 255));
   i24(37, int((s.distance + 1000) * 16, 0, 0xffffff));
@@ -99,6 +104,8 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
   if (Math.abs(position.x) > 20000 || Math.abs(position.y) > 2000 || Math.abs(position.z) > 20000) return null;
   const flags = v.getUint8(34);
   const crashed = (flags & 4) !== 0, fall = crashed ? FALL_KINDS[(flags >> 5) - 1] : undefined;
+  const pose = ((flags >> 3) & 3) + (crashed ? 0 : (flags >> 5) * 4), indoors = pose === INDOORS;
+  const home = indoors ? Array.from({ length: HOME_BYTES }, (_, i) => v.getUint8(HOME_AT + i)) : undefined;
   return {
     time: v.getUint32(0, true),
     respawns: v.getUint8(35),
@@ -108,19 +115,20 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
       position,
       orientation: unpackQuat(v.getUint32(13, true)),
       velocity: vec((i) => v.getInt16(17 + i * 2, true) / 100),
-      rider: vec((i) => v.getInt8(23 + i) / 100),
-      steer: (v.getInt8(26) / 127) * STEER,
-      front: v.getUint8(27) / 400,
-      rear: v.getUint8(28) / 400,
-      frontAngle: v.getUint8(29) * (TAU / 256),
-      rearAngle: v.getUint8(30) * (TAU / 256),
-      rearSpin: v.getInt8(31) / 4,
-      rpm: v.getUint8(32) * 64,
-      throttle: v.getUint8(33) / 255,
+      rider: indoors ? { x: 0, y: 0, z: 0 } : vec((i) => v.getInt8(23 + i) / 100),
+      steer: indoors ? 0 : (v.getInt8(26) / 127) * STEER,
+      front: indoors ? 0.06 : v.getUint8(27) / 400,
+      rear: indoors ? 0.06 : v.getUint8(28) / 400,
+      frontAngle: indoors ? 0 : v.getUint8(29) * (TAU / 256),
+      rearAngle: indoors ? 0 : v.getUint8(30) * (TAU / 256),
+      rearSpin: indoors ? 0 : v.getInt8(31) / 4,
+      rpm: indoors ? 0 : v.getUint8(32) * 64,
+      throttle: indoors ? 0 : v.getUint8(33) / 255,
       frontGrounded: (flags & 1) !== 0,
       rearGrounded: (flags & 2) !== 0,
       crashed,
-      pose: POSES[((flags >> 3) & 3) + (crashed ? 0 : (flags >> 5) * 4)] ?? 'seated',
+      pose: indoors ? 'indoors' : POSES[pose] ?? 'seated',
+      ...(home ? { home } : {}),
       ...(fall ? { fall } : {}),
     },
   };

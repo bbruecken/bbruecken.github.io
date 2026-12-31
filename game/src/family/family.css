@@ -300,3 +300,5 @@
 .family-visit .family-prompt-text { font-size: 1.9rem; }
 .family-visit .family-prompt-sub { font-size: 1.15rem; margin: 0; }
 .family-visit .family-prompt-bar { margin-top: .5rem; height: 12px; }
+.family-mate { position: absolute; left: 1.2rem; top: .8rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(255 250 240 / 90%); color: #3a2a20; font-weight: 700; }
+.family-along { position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); padding: .7rem 1.5rem; border-radius: 1.4rem; background: rgb(255 250 240 / 92%); color: #3a2a20; font-size: 1.3rem; font-weight: 700; }

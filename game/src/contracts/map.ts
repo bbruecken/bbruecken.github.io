@@ -200,6 +200,8 @@ export interface RiderState {
   crashed: boolean;
   /** How rider and bike came apart, once crashed. Players with an older game do not say. */
   fall?: FallKind;
+  /** The rider is in the house, and this is what they do there (`family/link.ts`); the pose is then `indoors`. */
+  home?: readonly number[];
 }
 
 /** Another player, ready to draw this frame: network delay is already smoothed out. */

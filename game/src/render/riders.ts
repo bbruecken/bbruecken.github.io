@@ -178,6 +178,7 @@ export function poseRider(model: BikeModel, s: RiderState, frame: Frame, sag: { 
   parts.frontSpin = s.frontAngle;
   parts.rearSpin = s.rearAngle;
   parts.steer = s.steer;
+  model.empty = !!s.home;
   parts.rider = ((POSES as readonly string[]).includes(s.pose) ? s.pose : 'seated') as RiderPose;
   parts.leanSide = s.rider.x;
   parts.leanUp = s.rider.y;

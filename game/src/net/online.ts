@@ -449,7 +449,8 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
         other.position = state.position;
         out.push({ id: p.id, name: p.name, colour: p.colour, look: p.look, spec, state, respawns: shown.respawns });
         // One who has stopped sending is a ghost until they are heard again.
-        if (bumps && !holding() && other.latest && time - other.latest.time < STALE)
+        // Nor is the bike of one who is in the house in anyone's way at the door.
+        if (bumps && !holding() && !state.home && other.latest && time - other.latest.time < STALE)
           solid.push({
             id: p.id, position: state.position, velocity: state.velocity, orientation: state.orientation,
             rider: state.rider, crashed: state.crashed, respawns: shown.respawns, mass: spec.mass + spec.riderMass,

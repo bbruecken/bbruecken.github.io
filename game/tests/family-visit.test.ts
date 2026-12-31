@@ -23,7 +23,7 @@ test('the door is in Iowa, off the lane, on open ground, and only for those who 
 
 test('choose, play the two minutes, hear who won once, and play again or leave', () => {
   let n = 0;
-  const visit = new FamilyVisit({ random: () => (n = (n * 16807 + 11) % 2147483647) / 2147483647, hard: false });
+  const visit = new FamilyVisit({ random: () => (n = (n * 16807 + 11) % 2147483647) / 2147483647, hard: false, me: 0 });
   expect(visit.step(0.1, press('x'))).toBeNull();
   expect(visit.phase).toBe('choose');
   visit.step(0.1, press('b'));
