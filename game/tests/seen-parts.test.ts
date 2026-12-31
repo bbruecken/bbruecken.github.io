@@ -258,7 +258,7 @@ test('the upgrade code prefix is unused and the longest possible text fits in 80
   const used = new Set([...codesOf().map((c) => c[0]!), 'r']);
   expect(used.has(PARTS_PREFIX)).toBe(false);
 
-  // Pick one real look for every one of the 24 slots.
+  // Pick one real look for every one of the 25 slots.
   const allLooks: Career['garage']['looks'] = {};
   for (const slot of LOOK_SLOTS) {
     const prefix = slot === 'paint' ? 'livery-' : `${slot}-`;
@@ -266,7 +266,7 @@ test('the upgrade code prefix is unused and the longest possible text fits in 80
     if (!item) throw new Error(`missing cosmetic for ${slot}`);
     allLooks[slot] = item.id;
   }
-  expect(Object.keys(allLooks)).toHaveLength(24);
+  expect(Object.keys(allLooks)).toHaveLength(25);
 
   const fullParts: Fitted = { tread: 'mud', brakes: 3, suspension: 3, exhaust: 3, chassis: 2 };
   for (const bike of ['bike-gas-450', 'bike-electric-pro']) {
@@ -275,10 +275,12 @@ test('the upgrade code prefix is unused and the longest possible text fits in 80
     expect(text).toMatch(/^[0-9A-Za-z.]+$/);
     expect(readLook(text).number).toBe(999);
   }
+  // With the baby on the back as well there is no room for upgrades; without it there is.
+  const { passenger: _, ...noBaby } = allLooks;
   // Electric bikes omit the unused pipe look so all 23 valid looks + 3-digit number + upgrades fit together.
-  const electricText = lookText(openCareer('bike-electric-pro', fullParts, allLooks, 999));
+  const electricText = lookText(openCareer('bike-electric-pro', fullParts, noBaby, 999));
   expect(electricText.split('.').some((code) => code.startsWith(PARTS_PREFIX))).toBe(true);
-  expect(readLook(electricText)).toEqual(lookOf(openCareer('bike-electric-pro', fullParts, allLooks, 999)));
+  expect(readLook(electricText)).toEqual(lookOf(openCareer('bike-electric-pro', fullParts, noBaby, 999)));
 
   // When every upgrade visual is already hidden by chosen looks, no upgrade code is sent at all.
   const hidden = openCareer('bike-gas-450', { tread: 'sand', exhaust: 3, chassis: 2 }, { tires: 'tires-blocks', pipe: 'pipe-shorty', rims: 'rims-gold' }, 7);

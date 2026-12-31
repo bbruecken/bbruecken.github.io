@@ -37,7 +37,7 @@ export type RideEvent =
   /** Something of the map's own swung into the rider. */
   | { type: 'swat'; by: Swing['kind'] }
   /** `full` when timed from the start line. */
-  | { type: 'lap'; time: number; rep: number; full: boolean };
+  | { type: 'lap'; time: number; rep: number; falls: number; full: boolean };
 
 /** What the bike broke in the last tick, and the marks that leaves on it. A bike lying down is hurt enough by the fall. */
 export function scars(damage: Damage, world: World, view: BikeView): Break[] {
@@ -331,7 +331,7 @@ export class RideSession {
     if (this.crossing.step(this.map.volcano, p, !view.front.grounded && !view.rear.grounded, view.crashed)) styled.tricks.push({ id: 'volcano', amount: 1, air: false });
     out.push(...this.scorer.step(scored, styled));
     if (lapDone) {
-      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, full: this.fromLine });
+      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, falls: this.scorer.crashes, full: this.fromLine });
       if (this.whole) this.style.lap();
       this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
       this.lapTime = 0;

@@ -294,11 +294,12 @@
 .family-end { position: absolute; left: 50%; bottom: 8vh; transform: translateX(-50%); display: flex; gap: 1rem; }
 .family-end button { padding: .8rem 1.4rem; border: 0; border-radius: 1rem; background: rgb(255 250 240 / 94%); color: #3a2a20; font: inherit; font-size: 1.3rem; cursor: pointer; }
 .family-end .family-key { margin-right: .6rem; }
-.family-leave { position: absolute; right: 1.2rem; top: .8rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(0 0 0 / 45%); color: #fff; }
+.family-leave { position: absolute; left: 1.2rem; bottom: .8rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(0 0 0 / 45%); color: #fff; }
 .family-visit [hidden] { display: none; }
 .family-visit .family-prompt { min-width: 0; padding: .5rem 1.6rem .7rem; margin-top: .6rem; }
 .family-visit .family-prompt-text { font-size: 1.9rem; }
 .family-visit .family-prompt-sub { font-size: 1.15rem; margin: 0; }
 .family-visit .family-prompt-bar { margin-top: .5rem; height: 12px; }
-.family-mate { position: absolute; left: 1.2rem; top: .8rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(255 250 240 / 90%); color: #3a2a20; font-weight: 700; }
+.family-mate { position: absolute; left: 1.2rem; bottom: 3.2rem; margin: 0; padding: .3rem .8rem; border-radius: 1rem; background: rgb(255 250 240 / 90%); color: #3a2a20; font-weight: 700; }
 .family-along { position: absolute; left: 50%; bottom: 5vh; transform: translateX(-50%); padding: .7rem 1.5rem; border-radius: 1.4rem; background: rgb(255 250 240 / 92%); color: #3a2a20; font-size: 1.3rem; font-weight: 700; }
+.family-won { position: absolute; left: 50%; bottom: 24vh; transform: translateX(-50%); margin: 0; padding: .7rem 1.5rem; border-radius: 1.4rem; background: #fff3c4; color: #3a2a20; font-size: 1.4rem; font-weight: 700; text-align: center; }

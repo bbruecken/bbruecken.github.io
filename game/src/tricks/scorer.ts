@@ -65,7 +65,8 @@ export class RunScorer {
   private objectives = new Set<string>();
   private cleanTime = 0;
   private down = false;
-  private crashes = 0;
+  /** Falls since the lap began. */
+  crashes = 0;
   private over = false;
   private total = 0;
   /** What tricks pay now, and the least since the lap began, which is what finishing it pays. */

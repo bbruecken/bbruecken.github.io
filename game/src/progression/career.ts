@@ -14,7 +14,7 @@ export const CAREER_VERSION = 1;
 
 export const LOOK_SLOTS = [
   'paint', 'stickers', 'plate', 'bars', 'grips', 'guards', 'seat', 'tires', 'rims', 'chain', 'pipe', 'gear',
-  'num', 'fender', 'frame', 'cover', 'fork', 'helmet', 'lens', 'pants', 'boots', 'gloves', 'wear', 'fx',
+  'num', 'fender', 'frame', 'cover', 'fork', 'helmet', 'lens', 'pants', 'boots', 'gloves', 'wear', 'fx', 'passenger',
 ] as const;
 export type LookSlot = (typeof LOOK_SLOTS)[number];
 /** `career`: only what is earned. `open`: everything. Rep counts in both. */

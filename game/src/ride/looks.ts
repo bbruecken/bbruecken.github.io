@@ -143,6 +143,8 @@ const LOOKS: Readonly<Record<string, Look>> = {
   'fx-pop': { code: 'z2', colors: [0xff7a1c, 0x18c8ff], wear: { style: { effect: 'pop' } } },
   'fx-blue': { code: 'z3', colors: [0x3a7cff, 0xa8ff18], wear: { style: { effect: 'blue' } } },
   'fx-plasma': { code: 'z4', colors: [0xffc030, 0x8a3cff, 0x18d8ff], wear: { style: { effect: 'plasma' } } },
+  // Every other kind takes two characters: with one of each and a race number the text is full.
+  'passenger-baby': { code: 'q', colors: [0x6cc5f0, 0xe8453c, 0xffe08a], wear: { style: { passenger: true } } },
   'plate-compass': { code: 'n6', colors: [0x18385c, 0xd8a838], wear: { plate: 0x18385c, style: { plateWeave: true } } },
   'gloves-checks': { code: 'v4', colors: [0x16171a, 0xf4f2ec, 0x16171a, 0xf4f2ec], wear: { style: { gloves: 0x181a1e } } },
   'lens-mirror': { code: 'l5', colors: [0xe6edf5, 0x9aa8b8, 0xffffff], wear: { style: { lens: 0xe6edf5 } } },
@@ -216,14 +218,16 @@ export function lookText(c: Career, also: Partial<Style> = {}, carries = 0): str
   const looks = wornOn(c, electric);
   const chosen: Partial<Style> = {};
   for (const l of looks) Object.assign(chosen, l.wear.style);
-  const codes = looks.map((l) => l.code), { number } = c.garage;
+  const codes = looks.filter((l) => !carries || l.code !== 'q').map((l) => l.code), { number } = c.garage;
   const packed = packParts(unhiddenParts({ ...partsSeen(bike, parts), ...also }, chosen));
   if (packed) codes.push(`${PARTS_PREFIX}${packed}`);
   if (number !== undefined) codes.push(`r${number}`);
   if (carries > 0) codes.push(`${CARRIES}${carries}`);
   let text = codes.length ? [VERSION, ...codes].join('.') : '';
-  if (text.length > LONGEST && packed) {
+  if (text.length > LONGEST) {
     const without = codes.filter((code) => code[0] !== PARTS_PREFIX);
+    // Who sits on the back has to arrive, whatever else there is to tell.
+    while (carries > 0 && without.join('.').length > LONGEST - 2) without.shift();
     text = without.length ? [VERSION, ...without].join('.') : '';
   }
   return text;

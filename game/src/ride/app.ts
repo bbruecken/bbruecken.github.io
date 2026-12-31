@@ -31,6 +31,9 @@ import { garagePanel } from './garage.ts';
 import { graphicsPanel, loadGraphics, saveGraphics } from './graphics.ts';
 import { frontPage } from './front.ts';
 import { connectedPad, feelPanel, mapPicker, modePicker, padNavigator, setupPanel, soundPanel, startButtons, vibrationPanel } from './menu.ts';
+import type { TourFeat } from '../progression/tour.ts';
+import { FAMILY_LOOK } from '../progression/catalog.ts';
+import { tourPage, tourWonText } from './tour-view.ts';
 import { carriedBy, lookOf, lookText } from './looks.ts';
 import { Recorder } from './record.ts';
 import { repLine } from './rep.ts';
@@ -521,6 +524,15 @@ export function startRide(root: HTMLElement): void {
     // Runs once before there is anything to show.
     queueMicrotask(() => (side.hidden = build.hidden = !on));
   });
+  const tour = tourPage({
+    ride: (id) => {
+      const room = online.status === 'off' || online.status === 'stopped' ? null : online.room;
+      // In a game with others, whoever runs it picks the track.
+      if (room && !online.chooseMap(id)) return say('Whoever started the game picks the track.');
+      switchMap(id);
+      front.show(room ? 'together' : 'solo');
+    },
+  });
   const front = frontPage({
     riding: () => started,
     room: () => (online.status === 'off' || online.status === 'stopped' ? 'none' : online.active && online.room && !net.busy ? 'joined' : 'joining'),
@@ -539,11 +551,12 @@ export function startRide(root: HTMLElement): void {
     },
     ready: () => net.focusReady(),
     // Over a ride, the track being ridden is what they want to know about.
+    tour: () => tour.update(career.career.owned, { map: session.map.id }),
     leaders: () => void leaderboard.open(started ? session.map.id : ''),
   }, {
     notes: [net.top], career: garage.strip, maps: maps.node, modes: modes.node, rival: rivalSwitch, you: net.you, room: net.panel,
     settings: [menuSound.node, graphicsBlock.node, setup.node],
-    tricks: [tricksGuide.node], leaderboard: leaderboard.node,
+    tricks: [tricksGuide.node], leaderboard: leaderboard.node, tour: tour.node,
     development: [
       tools,
       el('p', { class: 'marking' }, 'Handling sliders, telemetry, frame rate and places to start, at the right of the screen.'),
@@ -651,6 +664,8 @@ export function startRide(root: HTMLElement): void {
     atDoor(session.map.door, session.sim.view.position, session.telemetry?.speed ?? 0);
   const house = visitView({ choose: (role) => visit?.choose(role), again: () => visit?.again(), leave: () => leaveHouse() });
   menu.before(house.node);
+  /** The game just won brought the baby for the bike. */
+  let prize = false;
   function goIn(): void {
     if (carrying) letDown();
     visit = new FamilyVisit({ random: Math.random, hard: config.assist <= 0.25, me: online.active ? online.me : 0 });
@@ -705,11 +720,16 @@ export function startRide(root: HTMLElement): void {
     visit.meet(neighbors, carrier ?? null);
     const over = visit.step(dt, doing);
     if (over === 'leave') return leaveHouse();
+    if (over) {
+      prize = over === 'won' && career.give(FAMILY_LOOK);
+      // It climbs on by itself; Customize lets it stay at home.
+      if (prize) career.choose({ ...career.career.garage, looks: { ...career.career.garage.looks, passenger: FAMILY_LOOK } });
+    }
     if ((was === 'carried') !== (visit.phase === 'carried')) scene.visit(visit.phase !== 'carried');
     scene.sitWith(visit.phase === 'carried' ? visit.with : null, pad?.axes[2] ?? 0);
     scene.family(visit.state ?? atHome, visit.time, dt);
     const labels = Object.fromEntries(FAMILY_BUTTONS.map((b, i) => [b, pad ? input.buttonLabels[i]! : b.toUpperCase()])) as Record<FamilyButton, string>;
-    house.update(visit, labels, pad ? input.buttonLabels[9] ?? 'Options' : 'Esc');
+    house.update(visit, prize, labels, pad ? input.buttonLabels[9] ?? 'Options' : 'Esc');
   }
 
   // ---- Events --------------------------------------------------------------
@@ -726,11 +746,18 @@ export function startRide(root: HTMLElement): void {
   /** A challenge done with a bike of the career brings the next stage of the track's path. */
   function achieved(feat: Feat): void {
     const won = rides === 'career' ? career.achieve(config.bike, session.map.id, feat) : null;
-    if (!won) return;
+    if (won) tell(wonText(won));
+  }
+  function toured(feat: TourFeat): void {
+    const won = rides === 'career' ? career.tour(session.map.id, config.assist, feat) : null;
+    if (won) tell(tourWonText(won));
+  }
+  /** Good news, for five seconds. */
+  function tell(text: string): void {
     const now = performance.now(), said = now < bannerUntil ? banner.textContent! : '';
-    news = [now < newsUntil ? news : '', wonText(won)].filter(Boolean).join('\n');
+    news = [now < newsUntil ? news : '', text].filter(Boolean).join('\n');
     bannerUntil = newsUntil = now + 5000;
-    banner.textContent = [said, wonText(won)].filter(Boolean).join('\n');
+    banner.textContent = [said, text].filter(Boolean).join('\n');
     if (!said) banner.className = 'banner good';
     banner.hidden = false;
   }
@@ -745,7 +772,10 @@ export function startRide(root: HTMLElement): void {
     else if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
     tricks.on(e, performance.now());
     if (e.type === 'banked') rep.earn(e.rep, performance.now());
-    if (e.type === 'kept') achieved({ tricks: e.tricks });
+    if (e.type === 'kept') {
+      achieved({ tricks: e.tricks });
+      toured({ tricks: e.tricks });
+    }
     if (e.type === 'lap' && e.full) {
       lastLap = e.time;
       const before = best;
@@ -756,6 +786,7 @@ export function startRide(root: HTMLElement): void {
       if (bonus) rep.earn(bonus, performance.now());
       flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with upgrades'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
       achieved({ time: e.time });
+      toured({ lap: { time: e.time, falls: e.falls, rep: e.rep } });
     }
   }
 

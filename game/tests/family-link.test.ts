@@ -3,6 +3,9 @@ import { expect, test } from 'vitest';
 import { HOME_BYTES, packHome, readHome } from '../src/family/link.ts';
 import { FamilyVisit, type Neighbor } from '../src/family/visit.ts';
 import type { FamilyButton, Hands } from '../src/family/rules.ts';
+import { looksOf } from '../src/garage/choice.ts';
+import { LOOK_SLOTS, newCareer } from '../src/progression/career.ts';
+import { carriedBy, lookText, readLook } from '../src/ride/looks.ts';
 import { decodeSample, encodeSample, STATE_BYTES, type Sample } from '../src/net/protocol.ts';
 
 const press = (...pressed: FamilyButton[]): Hands => ({ pressed, held: pressed });
@@ -107,4 +110,17 @@ test('a rider takes the baby along and lets it down again', () => {
   expect(a.step(0.1, press('b'))).toBe('leave');
   a.meet([], null);
   expect(a.phase).toBe('choose');
+});
+
+test('who sits on the back is told with the look, however much else there is to tell', () => {
+  const looks = Object.fromEntries(LOOK_SLOTS.map((s) => [s, looksOf(s)[0]!.id]));
+  const c = { ...newCareer(1), owned: Object.values(looks) };
+  for (const garage of [c.garage, { ...c.garage, mode: 'open' as const, looks, number: 999 }]) {
+    const text = lookText({ ...c, garage }, {}, 123);
+    expect(text.length).toBeLessThanOrEqual(80);
+    expect(carriedBy(text)).toBe(123);
+    expect(readLook(text).style?.passenger).toBe(true);
+  }
+  expect(carriedBy(lookText(c))).toBe(0);
+  expect(carriedBy(undefined)).toBe(0);
 });

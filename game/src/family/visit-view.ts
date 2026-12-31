@@ -17,18 +17,21 @@ export function visitView(o: { choose(role: Role): void; again(): void; leave():
     el('div', { class: 'family-picks' },
       pick('baby', 'Baby', 'Cry, make a mess, throw toys. Win if Mommy cannot keep up.'),
       pick('mommy', 'Mommy', 'Give the baby what it needs, quickly. Win if it is happy at the end.')));
+  const won = el('p', { class: 'family-won', 'data-test': 'family-won' }, 'You won the baby! It now rides on the back of your bike.');
   const end = el('div', { class: 'family-end', 'data-test': 'family-end' },
     el('button', { type: 'button', click: () => o.again() }, keys.again, 'Play again'),
     el('button', { type: 'button', click: () => o.leave() }, keys.leave, 'Back to the bike'));
   const along = el('div', { class: 'family-along', 'data-test': 'family-along' });
   const mate = el('p', { class: 'family-mate' });
   const how = el('p', { class: 'family-leave' });
-  const node = el('div', { class: 'family-visit', 'data-test': 'family' }, hud.node, choose, end, mate, along, how);
+  const node = el('div', { class: 'family-visit', 'data-test': 'family' }, hud.node, choose, won, end, mate, along, how);
   node.hidden = true;
   return {
     node,
-    update(visit: FamilyVisit, labels: Readonly<Record<FamilyButton, string>>, leave: string): void {
+    /** `prize`: the baby for the bike was just won. */
+    update(visit: FamilyVisit, prize: boolean, labels: Readonly<Record<FamilyButton, string>>, leave: string): void {
       choose.hidden = visit.phase !== 'choose';
+      won.hidden = !prize || visit.phase !== 'over';
       end.hidden = visit.phase !== 'over';
       along.hidden = visit.phase !== 'carried';
       hud.node.hidden = visit.phase === 'choose' || visit.phase === 'carried';

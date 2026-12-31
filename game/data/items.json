@@ -137,5 +137,6 @@
   {"id": "gloves-checks", "type": "cosmetic", "name": "Checkered gloves", "blurb": "Finish-flag style right on your hands.", "rarity": "rare", "minLevel": 1},
   {"id": "lens-mirror", "type": "cosmetic", "name": "Mirror goggles", "blurb": "Bright silver glass that throws the sun right back.", "rarity": "epic", "minLevel": 1},
   {"id": "boots-gold", "type": "cosmetic", "name": "White-gold boots", "blurb": "Crisp pearl white, earned at the very top of the tour.", "rarity": "epic", "minLevel": 1},
-  {"id": "livery-prism", "type": "cosmetic", "name": "Prism", "blurb": "Deep violet to teal, chrome helmet, oil-slick chain and plasma fire.", "rarity": "epic", "minLevel": 1}
+  {"id": "livery-prism", "type": "cosmetic", "name": "Prism", "blurb": "Deep violet to teal, chrome helmet, oil-slick chain and plasma fire.", "rarity": "epic", "minLevel": 1},
+  {"id": "passenger-baby", "type": "cosmetic", "name": "The baby", "blurb": "Rides along on the back, helmet on. In a fall it floats down with a parachute.", "rarity": "epic", "minLevel": 1}
 ]

@@ -2,6 +2,7 @@
  * The career being played, kept in step with its keeper. It can be used at once: rep earned
  * before the keeper has answered, or while it cannot be reached, is added when it does.
  */
+import { tourWin, type TourFeat, type TourWin } from './tour.ts';
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career, type GarageChoice } from './career.ts';
 import { mastered, win, type Feat, type Won } from './challenges.ts';
 import type { CareerKeeper } from './keeper.ts';
@@ -74,6 +75,20 @@ export class CareerStore {
     const won = win(this.career.owned, bike, map, feat);
     if (won) this.change({ ...this.career, owned: [...this.career.owned, ...won.ids] });
     return won;
+  }
+
+  /** Something done for the Grand Tour, on any bike. */
+  tour(map: string, assist: number, feat: TourFeat): TourWin | null {
+    const won = tourWin(this.career.owned, map, assist, feat);
+    if (won) this.change({ ...this.career, owned: [...this.career.owned, ...won.ids] });
+    return won;
+  }
+
+  /** A look that is won outright. False if it was there already. */
+  give(id: string): boolean {
+    if (this.career.owned.includes(id)) return false;
+    this.change({ ...this.career, owned: [...this.career.owned, id] });
+    return true;
   }
 
   choose(garage: Omit<GarageChoice, 'rev'>): void {

@@ -104,7 +104,7 @@ export function tourPage(o: { ride: (map: string) => void }): {
   const rules = el(
     'p',
     { class: 'tour-rules' },
-    'Any bike works. Goals can be done in any order; step prizes unlock in order once earlier steps are done. Rep goals count base rep before mode bonuses.',
+    'Any bike of your career works, in any order. A step pays out once the steps before it are done too. Rep goals count the same in every mode. Press a track to go there.',
   );
 
   const tabs = TOUR.map((step) => {
@@ -155,7 +155,7 @@ export function tourPage(o: { ride: (map: string) => void }): {
   const node = el(
     'div',
     { class: 'page tour-page', 'data-test': 'tour-page' },
-    el('div', { class: 'tour-head' }, el('h2', { class: 'tour-title' }, 'Grand Tour'), count, grand),
+    el('div', { class: 'tour-head' }, count, grand),
     bar,
     rules,
     el('div', { class: 'tour-tabs', role: 'group', 'aria-label': 'Grand Tour steps' }, ...tabs.map((t) => t.button)),

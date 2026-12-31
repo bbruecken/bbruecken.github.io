@@ -85,6 +85,8 @@ test('every kit, paint job and plate changes how the rider looks', () => {
 test('every kind of look has something free from the start, and most to earn', () => {
   const c = newCareer(1);
   for (const slot of LOOK_SLOTS) {
+    // There is one baby, and it has to be won.
+    if (slot === 'passenger') continue;
     const all = looksOf(slot), free = all.filter((i) => usable(c, i.id));
     expect(all.length, slot).toBeGreaterThanOrEqual(2);
     // A finish, fire and light have to be earned.

@@ -513,7 +513,7 @@ describe('tour page UI', () => {
     const { root, page } = mount();
     page.update([]);
 
-    expect(root.textContent).toContain('Grand Tour');
+    expect(root.textContent).toContain('All 4 steps');
     expect(root.byTest('tour-count').textContent).toBe('0 of 52 done');
     expect(root.byTest('tour-rookie').tagName).toBe('BUTTON');
     expect(root.byTest('tour-rookie').getAttribute('aria-pressed')).toBe('true');

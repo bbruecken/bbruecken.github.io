@@ -22,18 +22,18 @@ const VIEWS: Record<LookSlot, StageView> = {
   chain: see(98, 8, 1.7, [0, 0.42, -0.4]), pipe: see(-78, 10, 2.9, [0, 0.62, -0.1]), gear: see(38, 9, 4.1, [0, 0.9, 0], true),
   num: see(24, 9, 2.5, [0, 0.9, 0.2]), fender: see(58, 26, 4.1, [0, 0.8, 0]), frame: see(94, 8, 2.8, [0, 0.62, 0]), cover: see(-86, 8, 2, [0, 0.5, 0]),
   fork: see(34, 10, 2.7, [0, 0.72, 0.4]), helmet: see(52, 12, 1.9, [0, 1.62, 0.05], true), lens: see(20, 6, 1.7, [0, 1.6, 0.1], true), pants: see(78, 8, 2.8, [0, 0.95, 0], true),
-  boots: see(74, 8, 2.1, [0, 0.55, 0], true), gloves: see(48, 14, 1.8, [0, 1.15, 0.3], true), wear: see(62, 13, 4.1, [0, 0.62, 0]), fx: see(-104, 10, 3.2, [0, 0.66, -0.25]),
+  boots: see(74, 8, 2.1, [0, 0.55, 0], true), gloves: see(48, 14, 1.8, [0, 1.15, 0.3], true), wear: see(62, 13, 4.1, [0, 0.62, 0]), fx: see(-104, 10, 3.2, [0, 0.66, -0.25]), passenger: see(118, 12, 2.4, [0, 1.15, -0.45], true),
 };
 /** The kinds of look, a page of them at a time; and one page with everything. */
 const PAGES: readonly (readonly [name: string, slots: readonly LookSlot[]])[] = [
   ['Colors', ['paint', 'stickers', 'plate', 'num', 'fender', 'wear']],
   ['Controls', ['bars', 'grips', 'guards', 'seat']],
   ['Metal', ['frame', 'cover', 'fork', 'rims', 'tires', 'chain', 'pipe', 'fx']],
-  ['Rider', ['gear', 'pants', 'helmet', 'lens', 'gloves', 'boots']],
+  ['Rider', ['gear', 'pants', 'helmet', 'lens', 'gloves', 'boots', 'passenger']],
 ];
 const ALL = PAGES.length;
 const TILT = [-4 * DEG, 75 * DEG] as const;
-const STOCK_NAMES: Partial<Record<LookSlot, string>> = { paint: 'Starter color', gear: 'Starter color', plate: 'White plate', stickers: 'Slashes', num: 'Racing numbers', helmet: 'Matches the jersey', pants: 'Go with the jersey', wear: 'Plain', fx: 'None' } as Partial<Record<LookSlot, string>>;
+const STOCK_NAMES: Partial<Record<LookSlot, string>> = { paint: 'Starter color', gear: 'Starter color', plate: 'White plate', stickers: 'Slashes', num: 'Racing numbers', helmet: 'Matches the jersey', pants: 'Go with the jersey', wear: 'Plain', fx: 'None', passenger: 'Nobody' } as Partial<Record<LookSlot, string>>;
 
 export function customizePanel(store: CareerStore, { opened, closed, color }: { opened(): void; closed(): void; /** The player's own. */ color(): number }) {
   let slot: LookSlot = 'paint', all = false, drawn = '', live = false;
