@@ -84,6 +84,12 @@ export class RunScorer {
     this.lapPays = fresh ? pays : Math.min(this.lapPays, pays);
   }
 
+  /** Back at the line before the lap got going: its falls, rep and mode are forgotten, what was done and is at stake is not. */
+  startOver(): void {
+    this.crashes = this.total = 0;
+    this.lapPays = this.pays;
+  }
+
   /** Trick counts for the next run: cleared by finishing, kept by abandoning. */
   get carry(): TrickCounts {
     return this.over ? new Map() : new Map(this.timesDone);
