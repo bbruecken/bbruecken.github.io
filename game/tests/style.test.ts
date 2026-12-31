@@ -170,9 +170,13 @@ test('on the real bike the same bend pays much more with the stick to the outsid
 test('standing still, falling over and circling at the start pay nothing much', () => {
   const s = new RideSession(map, defaultConfig());
   expect(banked(ride(s, 30, () => ({})))).toBe(0);
-  const round = banked(ride(s, 120, (r) => ({ throttle: (r.telemetry?.speed ?? 0) < 9 ? 0.5 : 0, steer: 0.7, leanSide: -0.7 })));
-  console.log('two minutes of circles', round);
-  expect(round).toBeLessThan(400);
+  const events = ride(s, 120, (r) => ({ throttle: (r.telemetry?.speed ?? 0) < 9 ? 0.5 : 0, steer: 0.7, leanSide: -0.7 }));
+  const corners = events.reduce((n, e) => n + (e.type === 'trick' && e.id === 'corner' ? e.points : 0), 0);
+  console.log('two minutes of circles', corners, 'and all in all', banked(events));
+  expect(corners).toBeLessThan(400);
+  // Round and round it may come over a jump, which pays as a jump does, but not again and again.
+  expect(events.filter((e) => e.type === 'trick' && e.id === 'air-time').length).toBeLessThan(3);
+  expect(banked(events)).toBeLessThan(1000);
 });
 
 test('a practice spot by the line pays no lap, and less each time', () => {

@@ -169,7 +169,8 @@ export class RideSession {
       this.whole = true;
       this.lapTime = 0;
       this.fromLine = true;
-      this.fresh();
+      this.scorer.startOver();
+      this.helped = this.config.assist;
     }
   }
 
