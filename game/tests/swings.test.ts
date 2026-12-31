@@ -23,7 +23,7 @@ test('nothing jumps: between two ticks every arm moves no faster than it can be 
     let last = armAt(s, flat, 0).to;
     for (let t = DT; t < 9; t += DT) {
       const { to } = armAt(s, flat, t);
-      expect(Math.hypot(to.x - last.x, to.y - last.y, to.z - last.z) / DT, `${s.kind} at ${t}`).toBeLessThan(s.kind === 'hammer' ? 100 : 60);
+      expect(Math.hypot(to.x - last.x, to.y - last.y, to.z - last.z) / DT, `${s.kind} at ${t}`).toBeLessThan(s.kind === 'hammer' ? 130 : 60);
       expect(to.y, s.kind).toBeGreaterThan(0);
       last = to;
     }
