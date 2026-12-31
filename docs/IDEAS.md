@@ -19,7 +19,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## New
 
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
-- [ ] Several games at the same time, each with its own track.
 
 ## Waiting for a test ride
 
@@ -94,6 +93,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Decided
 
+- Playing together is always one game: no several games at the same time.
 - Hard hits from another rider still knock you off in Pro.
 - Bike damage is only for looks.
 - No punishment for leaning far or braking hard.
