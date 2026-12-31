@@ -14,7 +14,7 @@ describe('tricks page data', () => {
 
     const rows = guide.groups.flatMap((g) => g.tricks);
     const ids = rows.map((r) => r.id);
-    const expected = (Object.keys(TRICKS) as TrickId[]).filter((id) => !['near-miss', 'spin-360', 'scrub'].includes(id));
+    const expected = (Object.keys(TRICKS) as TrickId[]).filter((id) => id !== 'near-miss');
 
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual([...expected].sort());
