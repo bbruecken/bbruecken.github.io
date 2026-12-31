@@ -73,7 +73,7 @@ export interface InputOptions {
   env?: InputEnv;
 }
 
-interface TrickPush { button: boolean; x: number; y: number; bindings: PadBindings }
+interface TrickPush { buttons: readonly boolean[]; x: number; y: number; bindings: PadBindings }
 
 interface PadState {
   id: string;
@@ -135,7 +135,9 @@ export function createInput(options: InputOptions = {}): Input {
   let activePad: number | null = null;
   let labelId = '';
   let out = neutralControls();
-  const hold = new TrickHold();
+  /** One for each button that does tricks with the stick. */
+  const holds = [new TrickHold(), new TrickHold()];
+  const letGo = () => holds.forEach((h) => h.reset());
   let blurred = false;
   /** Set once an interruption has happened, for pads that show up afterwards. */
   let lockNewPads = false;
@@ -153,14 +155,14 @@ export function createInput(options: InputOptions = {}): Input {
     for (const state of pads.values()) state.stale = state.locked = true;
     for (const name of PRESSES) pending[name] = 0;
     out = neutralControls();
-    hold.reset();
+    letGo();
     lockNewPads = true;
   };
   const use = (next: Device) => {
     if (next === device) return;
     device = next;
     out = neutralControls(); // ramps of one device do not carry over to the other
-    hold.reset();
+    letGo();
   };
 
   /** The pad's state in standard positions, with the bindings that suit it. */
@@ -192,7 +194,7 @@ export function createInput(options: InputOptions = {}): Input {
       seen.add(pad.index);
       const { snap, bindings } = read(pad);
       const mapped = mapPad(snap, bindings, tuning);
-      const trick: TrickPush = { button: (snap.buttons[bindings.trickHold] ?? 0) > 0.5, x: snap.axes[0] ?? 0, y: snap.axes[1] ?? 0, bindings };
+      const trick: TrickPush = { buttons: bindings.tricks.map((t) => (snap.buttons[t.hold] ?? 0) > 0.5), x: snap.axes[0] ?? 0, y: snap.axes[1] ?? 0, bindings };
       const sticks = [bindings.steer, bindings.leanForward, bindings.leanSide].filter((i) => i !== null);
       const buttonCount = snap.buttons.length;
       const raw = [...snap.buttons, ...sticks.map((i) => snap.axes[i] ?? 0)];
@@ -227,7 +229,7 @@ export function createInput(options: InputOptions = {}): Input {
       if (woke || edges.length > 0) {
         if (activePad !== pad.index) {
           out = neutralControls();
-          hold.reset();
+          letGo();
         }
         activePad = pad.index;
         labelId = pad.id;
@@ -251,7 +253,7 @@ export function createInput(options: InputOptions = {}): Input {
 
   function drop(index: number): void {
     if (!pads.delete(index) || index !== activePad) return;
-    hold.reset();
+    letGo();
     activePad = null;
     if (device !== 'gamepad') return;
     for (const name of PRESSES) pending[name] = 0;
@@ -277,15 +279,17 @@ export function createInput(options: InputOptions = {}): Input {
       return;
     }
     const { rearBrake, clutch } = out;
-    const wanted = { ...state.controls }, { button, x, y, bindings: b } = state.trick;
-    const held = hold.step(button, x, y, airborne, b.tricks, dt);
+    const wanted = { ...state.controls }, { buttons, x, y, bindings: b } = state.trick;
+    const each = b.tricks.map((t, i) => ({ ...holds[i]!.step(buttons[i]!, x, y, airborne, t.ways, dt), at: t.hold }));
+    // With both held, the first that has a trick; the stick is taken by either.
+    const held = each.find((h) => h.pose !== 'seated') ?? each.find((h) => h.stick) ?? each[0]!;
     if (held.pose !== 'seated') wanted.pose = held.pose;
     if (held.stick) {
       for (const a of ['steer', 'leanForward', 'leanSide'] as const) if (b[a] === 0 || b[a] === 1) wanted[a] = 0;
     }
     // Over the front with the body and the rear brake is a frontflip, for which the brake must not wait.
     const flipping = held.pose === 'seated' && wanted.leanForward > 0.5;
-    if (held.button && !flipping) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === b.trickHold) wanted[a] = 0;
+    if (!flipping) for (const h of each) if (h.button) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === h.at) wanted[a] = 0;
     out = { ...wanted };
     // These are on/off on a standard pad, so ease them like keys.
     out.rearBrake = ramp(rearBrake, wanted.rearBrake, tuning.padButtons.rearBrake, dt);
@@ -377,7 +381,7 @@ export function createInput(options: InputOptions = {}): Input {
       for (const state of pads.values()) state.stale = true;
       for (const n of PRESSES) pending[n] = 0;
       out = neutralControls();
-      hold.reset();
+      letGo();
     },
     get tuning() {
       return tuning;

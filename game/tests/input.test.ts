@@ -74,7 +74,7 @@ describe('tricks on the left bumper and the left stick', () => {
     const { pad, r } = start(preset);
     pad.set(BTN.l1, 1);
     expect(go(r, 0.05)).toMatchObject({ pose: 'seated', rearBrake: 0, clutch: 0 });
-    for (const [x, y, pose] of [[0, -1, 'superman'], [-1, 0, 'no-hander'], [1, 0, 'no-footer'], [0, 1, 'seated']] as const) {
+    for (const [x, y, pose] of [[0, -1, 'superman'], [-1, 0, 'no-hander'], [1, 0, 'no-footer'], [0, 1, 'can-can']] as const) {
       pad.axes = [x, y, 0, 0];
       expect(go(r, 0.4)).toMatchObject({ pose, steer: 0, leanForward: 0, rearBrake: 0, clutch: 0 });
     }
@@ -83,6 +83,17 @@ describe('tricks on the left bumper and the left stick', () => {
     expect(go(r, 0.1)).toMatchObject({ pose: 'superman', leanSide: -1 });
     pad.set(BTN.l1, 0);
     expect(go(r, 0.1).pose).toBe('seated');
+  });
+
+  test('the right bumper has four more', () => {
+    const { pad, r } = start();
+    pad.set(BTN.r1, 1);
+    for (const [x, y, pose] of [[0, -1, 'heel-clicker'], [-1, 0, 'one-hander'], [1, 0, 'nac-nac'], [0, 1, 'tail-whip']] as const) {
+      pad.axes = [x, y, 0, 0];
+      expect(go(r, 0.4)).toMatchObject({ pose, steer: 0, clutch: 0 });
+    }
+    // On the ground it is the clutch.
+    expect(go(r, 0.4, false)).toMatchObject({ pose: 'seated', clutch: 1 });
   });
 
   test('stick and bumper pushed together count, and a diagonal does not flicker', () => {

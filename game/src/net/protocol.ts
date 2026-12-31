@@ -5,7 +5,7 @@
  */
 import { FALL_KINDS } from '../contracts/bike.ts';
 import type { RiderState } from '../contracts/map.ts';
-import type { RiderPose } from '../contracts/sim.ts';
+import { POSES, type RiderPose } from '../contracts/sim.ts';
 
 export const PROTOCOL = 1;
 export const STATE_BYTES = 40;
@@ -24,7 +24,6 @@ export interface Sample {
   distance: number;
 }
 
-const POSES: readonly RiderPose[] = ['seated', 'no-hander', 'no-footer', 'superman'];
 const TAU = Math.PI * 2;
 const STEER = 1.5;
 const BIG = Math.SQRT1_2;
@@ -78,10 +77,11 @@ export function encodeSample(s: Sample, out = new Uint8Array(STATE_BYTES), at = 
   v.setInt8(31, int(r.rearSpin * 4, -127, 127));
   v.setUint8(32, int(r.rpm / 64, 0, 255));
   v.setUint8(33, int(r.throttle * 255, 0, 255));
+  const pose = Math.max(0, POSES.indexOf(r.pose as RiderPose));
   v.setUint8(34, (r.frontGrounded ? 1 : 0) | (r.rearGrounded ? 2 : 0) | (r.crashed ? 4 : 0) |
-    (Math.max(0, POSES.indexOf(r.pose as RiderPose)) << 3) |
-    // Older games do not look at these three bits, and send zeros.
-    ((r.crashed && r.fall ? FALL_KINDS.indexOf(r.fall) + 1 : 0) << 5));
+    ((pose & 3) << 3) |
+    // The top three say how a rider falls, or for one who does not the rest of the pose.
+    ((r.crashed ? (r.fall ? FALL_KINDS.indexOf(r.fall) + 1 : 0) : pose >> 2) << 5));
   v.setUint8(35, s.respawns & 0xff);
   v.setUint8(36, int(s.lap, 0, 255));
   i24(37, int((s.distance + 1000) * 16, 0, 0xffffff));
@@ -98,7 +98,7 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
   const position = vec((i) => i24(4 + i * 3) / 256);
   if (Math.abs(position.x) > 20000 || Math.abs(position.y) > 2000 || Math.abs(position.z) > 20000) return null;
   const flags = v.getUint8(34);
-  const fall = FALL_KINDS[(flags >> 5) - 1];
+  const crashed = (flags & 4) !== 0, fall = crashed ? FALL_KINDS[(flags >> 5) - 1] : undefined;
   return {
     time: v.getUint32(0, true),
     respawns: v.getUint8(35),
@@ -119,8 +119,8 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
       throttle: v.getUint8(33) / 255,
       frontGrounded: (flags & 1) !== 0,
       rearGrounded: (flags & 2) !== 0,
-      crashed: (flags & 4) !== 0,
-      pose: POSES[(flags >> 3) & 3]!,
+      crashed,
+      pose: POSES[((flags >> 3) & 3) + (crashed ? 0 : (flags >> 5) * 4)] ?? 'seated',
       ...(fall ? { fall } : {}),
     },
   };

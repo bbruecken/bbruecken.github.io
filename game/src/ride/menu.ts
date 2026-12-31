@@ -1,4 +1,5 @@
 /** The setup panel, the feel sliders, and moving round them with a controller. */
+import { TRICKS } from '../tricks/catalog.ts';
 import {
   ANALOG_PARTS, DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
   type AnalogPart, type PadPresetName, type StickTuning,
@@ -132,11 +133,11 @@ function controlList(labels: readonly string[], preset: PadPresetName): HTMLElem
     ['Rider side to side, whip', STICK_AXES[P.leanSide]!, k(K.leanLeft, K.leanRight)],
     ['Clutch', b(P.clutch), k(K.clutch)],
     ['Gear up / down', `${b(...P.shiftUp)} / ${b(...P.shiftDown)}`, k(K.shiftUp, K.shiftDown)],
-    ...(['no-hander', 'no-footer', 'superman'] as const).map((pose, i): [string, string, string] => [
-      { 'no-hander': 'No-hander', 'no-footer': 'No-footer', superman: 'Superman' }[pose],
+    ...K.poses.map(({ pose, hold }): [string, string, string] => [
+      TRICKS[pose].name,
       [...P.poses.filter((p) => p.pose === pose).map((p) => b(...p.hold)),
-        ...Object.entries(P.tricks).filter(([, p]) => p === pose).map(([way]) => `${b(P.trickHold)} in the air + left stick ${way}`)].join(', or '),
-      ['J', 'K', 'L'][i]!,
+        ...P.tricks.flatMap((t) => Object.entries(t.ways).filter(([, p]) => p === pose).map(([way]) => `${b(t.hold)} in the air + left stick ${way}`))].join(', or '),
+      k(hold),
     ]),
     ['Reset', b(...P.restart), k(K.restart)],
     ['Pause', b(...P.pause), k(K.pause)],

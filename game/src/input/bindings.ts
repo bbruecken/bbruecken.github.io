@@ -27,14 +27,15 @@ export interface PadBindings {
   markBad: readonly number[];
   markGood: readonly number[];
   poses: readonly PoseBinding<number>[];
-  /** Held in the air, the left stick does tricks. */
-  trickHold: number;
-  tricks: StickTricks;
+  /** Held in the air, each of these buttons has the left stick do tricks of its own. */
+  tricks: readonly { hold: number; ways: StickTricks }[];
 }
 
 const STICK_TRICKS = {
-  trickHold: 4, // L1 / LB
-  tricks: { up: 'superman', left: 'no-hander', right: 'no-footer' },
+  tricks: [
+    { hold: 4, ways: { up: 'superman', left: 'no-hander', right: 'no-footer', down: 'can-can' } }, // L1 / LB
+    { hold: 5, ways: { up: 'heel-clicker', left: 'one-hander', right: 'nac-nac', down: 'tail-whip' } }, // R1 / RB
+  ],
 } as const;
 
 /** Layouts to offer in settings. Named as DualShock 4 / Xbox. */
@@ -133,6 +134,11 @@ export const DEFAULT_KEYS: KeyBindings = {
     { pose: 'no-hander', hold: ['KeyJ'] },
     { pose: 'no-footer', hold: ['KeyK'] },
     { pose: 'superman', hold: ['KeyL'] },
+    { pose: 'one-hander', hold: ['KeyU'] },
+    { pose: 'nac-nac', hold: ['KeyI'] },
+    { pose: 'heel-clicker', hold: ['KeyO'] },
+    { pose: 'can-can', hold: ['KeyH'] },
+    { pose: 'tail-whip', hold: ['KeyY'] },
   ],
 };
 

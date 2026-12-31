@@ -27,6 +27,11 @@ export const MOVES: readonly Move[] = [
   { id: 'no-hander', label: 'No-hander', group: 'air', script: (s, fault) => s.jump(1.3, { pose: 'no-hander', fault }) },
   { id: 'no-footer', label: 'No-footer', group: 'air', script: (s, fault) => s.jump(1.3, { pose: 'no-footer', fault }) },
   { id: 'superman', label: 'Superman', group: 'air', script: (s, fault) => s.jump(1.5, { pose: 'superman', fault }) },
+  { id: 'one-hander', label: 'One-hander', group: 'air', script: (s, fault) => s.jump(1.4, { pose: 'one-hander', fault }) },
+  { id: 'nac-nac', label: 'Nac-nac', group: 'air', script: (s, fault) => s.jump(1.4, { pose: 'nac-nac', fault }) },
+  { id: 'heel-clicker', label: 'Heel clicker', group: 'air', script: (s, fault) => s.jump(1.4, { pose: 'heel-clicker', fault }) },
+  { id: 'can-can', label: 'Can-can', group: 'air', script: (s, fault) => s.jump(1.4, { pose: 'can-can', fault }) },
+  { id: 'tail-whip', label: 'Tail whip', group: 'air', script: (s, fault) => s.jump(1.4, { pose: 'tail-whip', fault }) },
   {
     id: 'big-combo',
     label: 'Big combo',
