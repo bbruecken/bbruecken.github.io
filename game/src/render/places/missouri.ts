@@ -1,25 +1,30 @@
-/** Missouri: warm late summer light over green hills. */
+/** Missouri: warm late summer afternoon light over green hills, limestone bluffs, brown river and a giant golden puppy. */
 import type { Place } from '../places.ts';
+import { BUILDING_MODELS } from './missouri-buildings.ts';
+import { PROP_MODELS } from './missouri-props.ts';
+import { PUPPY_MODELS, schnauzerHead, SWINGING } from './missouri-puppy.ts';
 
 export const MISSOURI: Place = {
   look: {
-    sunHeading: 205, sunHeight: 42, sun: 0xffe8c0, sunPower: 4.6, skyLight: 0xb4d0ee, bounce: 0x7a8452, skyPower: 1.7,
-    exposure: 1.05, zenith: 0x3f7fc4, horizon: 0xc4d8e2, glow: 0xffe2ae, clouds: 0.4, cloud: 0xfbf7ee, wisps: 0.3, haze: 0.0013,
-    hills: [0x4d6b34, 0x66854a, 0x86a06a], hillHeight: 0.09, hillKind: 3,
+    sunHeading: 210, sunHeight: 37, sun: 0xffe2b4, sunPower: 4.7, skyLight: 0xb6d2ee, bounce: 0x7c8654, skyPower: 1.75,
+    exposure: 1.06, zenith: 0x3b7bc2, horizon: 0xc8dae2, glow: 0xffd89e, clouds: 0.42, cloud: 0xfbf5ea, wisps: 0.32, haze: 0.00125,
+    hills: [0x4c6a32, 0x668448, 0x86a06a], hillHeight: 0.09, hillKind: 1,
     soil: {
-      hardpack: [0x7c6248, 0xa88c6c], loam: [0x5c4030, 0x8a664a], sand: [0xb49a70, 0xd8c298],
-      mud: [0x46342a, 0x6a5040], grass: [0x4a6c2c, 0x7a9c48], concrete: [0x8c8a86, 0xb8b6b0],
+      hardpack: [0x7e644a, 0xaa8e6e],
+      loam: [0x5a3e2e, 0x886448],
+      sand: [0xb49c74, 0xd8c49a],
+      mud: [0x48362a, 0x6c5240],
+      grass: [0x4a6c2c, 0x7a9c48],
+      concrete: [0x9a968c, 0xc8c4b8],
     },
     grass: [0x4c742c, 0x8aac50], grassAmount: 1, leaves: [0x3c6a28, 0x4c7c34, 0x628e40],
     shafts: 0, indoors: false, snow: false, sea: false,
   },
   models: {
-    puppy: { view: 900, build(k) { k.color(0xd9a860).box([10, 20, 12], [0, 10, 0]); } },
+    ...PUPPY_MODELS,
+    ...BUILDING_MODELS,
+    ...PROP_MODELS,
   },
-  swinging: {
-    tongue(k, reach, thick) { k.color(0xe07a8a).box([thick * 4, thick, reach], [0, 0, reach / 2]); },
-    tail(k, reach, thick) { k.color(0xe6c88a).bar([0, 0, 0], [0, 0, reach], thick, thick * 0.7); },
-    hammer(k, reach, thick) { k.color(0x8a6a48).bar([0, 0, 0], [0, 0, reach], 0.12).color(0x70767e).box([thick * 1.6, thick * 2, thick * 2], [0, 0, reach - thick * 0.5]); },
-  },
-  head(k) { k.color(0x6c6c70).box([0.24, 0.24, 0.4], [0, 0.1, 0.15]); },
+  swinging: SWINGING,
+  head: schnauzerHead,
 };
