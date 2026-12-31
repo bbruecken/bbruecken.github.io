@@ -38,7 +38,8 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: Razorback (`src/maps/places/razorback.ts`), a first draft of the rough terrain track, and benches, planters and gate flags that break.
+Published last: Missouri's dog picks a rider (`Dog` in `src/ride/swings.ts`; each player's game works out for itself whom it goes for), its look is `src/render/places/missouri-dog.ts`.
+Before that: Razorback (`src/maps/places/razorback.ts`), a first draft of the rough terrain track, and benches, planters and gate flags that break.
 Before that: Missouri (`src/maps/places/missouri.ts`) and things that swing and knock you off (`src/ride/swings.ts`, told to the sim as a push), the
 Grand Tour (`data/tour.json`, `src/progression/tour.ts`), the family game in the Iowa farmhouse (`src/family/`: `rules.ts` is the game, `visit.ts` the visit,
 `link.ts` what two players tell each other inside the forty bytes of a rider's state, so the host needed no change), five air tricks and training wheels.

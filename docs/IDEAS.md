@@ -18,8 +18,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] Missouri (being built): a more realistic dog whose whole body moves when it goes for you with its tongue; it aims at riders; the tail goes up and down, to be passed under in time; bigger hammers that reach the middle of the lane.
-- [ ] Baby and Mommy (being built): the meter starts at 50, and the game is over as soon as it reaches 0 or 100.
+- [ ] Missouri (being built): a more realistic dog, whose whole body moves when it goes for you.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 
 ## Waiting for a test ride
@@ -43,6 +42,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Missouri: the dog goes for riders with its tongue, the tail goes up and down to be passed under, and bigger hammers come down in the middle of the lane
+- [x] Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 or 100
 - [x] Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop, a canyon gap; blue flags for the easy way, orange for the big one
 - [x] Town benches, planters and the flags at the gates break (branches high in the trees were left out: no tree stands near enough to a track to be reached)
 - [x] Matching the slope when landing pays: it is the "Clean landing" in Tricks
