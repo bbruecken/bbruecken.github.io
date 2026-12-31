@@ -33,7 +33,7 @@ const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
   { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift', 'bunny-hop'] },
   {
     title: 'In the air',
-    ids: ['air-time', 'whip', 'backflip', 'frontflip', 'no-hander', 'no-footer', 'superman', 'volcano'],
+    ids: ['air-time', 'whip', 'backflip', 'frontflip', 'one-hander', 'no-footer', 'no-hander', 'can-can', 'nac-nac', 'heel-clicker', 'superman', 'tail-whip', 'volcano'],
   },
 ];
 
@@ -51,9 +51,9 @@ function paysText(def: TrickDef): string {
 function poseHow(pose: Exclude<RiderPose, 'seated'>, labels: readonly string[], preset: PadPresetName): string {
   const P = PAD_PRESETS[preset];
   const button = (...ids: readonly number[]) => ids.map((n) => labels[n] ?? '').join(' + ');
-  const hold = Object.entries(P.tricks)
+  const hold = P.tricks.flatMap((t) => Object.entries(t.ways)
     .filter(([, p]) => p === pose)
-    .map(([way]) => `Hold ${button(P.trickHold)} and push the left stick ${way}`);
+    .map(([way]) => `Hold ${button(t.hold)} and push the left stick ${way}`));
   const buttons = P.poses
     .filter((p) => p.pose === pose)
     .map((p) => `hold ${button(...p.hold)}`);
@@ -86,6 +86,11 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     'no-hander': poseHow('no-hander', labels, preset),
     'no-footer': poseHow('no-footer', labels, preset),
     superman: poseHow('superman', labels, preset),
+    'one-hander': poseHow('one-hander', labels, preset),
+    'nac-nac': poseHow('nac-nac', labels, preset),
+    'heel-clicker': poseHow('heel-clicker', labels, preset),
+    'can-can': poseHow('can-can', labels, preset),
+    'tail-whip': poseHow('tail-whip', labels, preset),
     volcano: `At the end of Ember Peak, ride up the second volcano on the right. Thick smoke means it is about to erupt: fly over between two eruptions. All that is at stake pays ${SCORING.volcanoPays}x.`,
   };
 }

@@ -4,7 +4,7 @@ import {
 } from 'three';
 import type { BikeSpec, FallenView, Ground, Quat, Vec3 } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
-import type { RiderPose } from '../contracts/sim.ts';
+import { POSES, type RiderPose } from '../contracts/sim.ts';
 import { readLook } from '../ride/looks.ts';
 import { geometryOf } from '../ride/pose.ts';
 import { compressionAt } from '../sim/suspension.ts';
@@ -24,7 +24,6 @@ export const MOST_RIDERS = 7;
 /** Beyond this a plain shape will do, m. */
 const PLAIN = 32;
 const SPRAY = 70;
-const POSES: readonly string[] = ['seated', 'no-hander', 'no-footer', 'superman'] satisfies RiderPose[];
 
 const dim = (hex: number, k: number) =>
   [16, 8, 0].reduce((sum, s) => sum | (Math.round(((hex >> s) & 255) * k) << s), 0);
@@ -179,7 +178,7 @@ export function poseRider(model: BikeModel, s: RiderState, frame: Frame, sag: { 
   parts.frontSpin = s.frontAngle;
   parts.rearSpin = s.rearAngle;
   parts.steer = s.steer;
-  parts.rider = (POSES.includes(s.pose) ? s.pose : 'seated') as RiderPose;
+  parts.rider = ((POSES as readonly string[]).includes(s.pose) ? s.pose : 'seated') as RiderPose;
   parts.leanSide = s.rider.x;
   parts.leanUp = s.rider.y;
   parts.leanForward = s.rider.z;

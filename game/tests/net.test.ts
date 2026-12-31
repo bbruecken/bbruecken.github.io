@@ -1,3 +1,4 @@
+import { POSES } from '../src/contracts/sim.ts';
 import { describe, expect, it } from 'vitest';
 import type { RiderState } from '../src/contracts/map.ts';
 import { isLocalHost, parseAddress } from '../src/net/address.ts';
@@ -38,6 +39,12 @@ describe('the state record', () => {
     expect(out.state.rider.y).toBeCloseTo(-0.2, 2);
     expect(out.state.rpm).toBeGreaterThan(8900);
     expect(out.state).toMatchObject({ pose: 'superman', frontGrounded: true, crashed: false });
+  });
+
+  it('carries every pose, and in a fall how it is', () => {
+    for (const pose of POSES) expect(decodeSample(encodeSample(sample(1, { pose })))!.state).toMatchObject({ pose, crashed: false });
+    const down = decodeSample(encodeSample(sample(1, { pose: 'tail-whip', crashed: true, fall: 'high-side' as never })))!;
+    expect(down.state.crashed).toBe(true);
   });
 
   it('turns nonsense into numbers and refuses short or far-fetched records', () => {

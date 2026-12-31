@@ -11,6 +11,7 @@ import { bendJoint, face, hang } from './ik.ts';
 import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
 import type { BikePose } from './pose.ts';
+import { Stabilizers } from './stabilizers.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { ARM, buildHelmet, buildRider, LEG, R, REST } from './rider-mesh.ts';
 import { createShared, type Shared } from './shade.ts';
@@ -138,8 +139,10 @@ function letGo(geometry: BufferGeometry): void {
 
 // ---- How the rider sits ----
 
-/** Joint positions for one side; x is mirrored for the other. */
+/** Joint positions for the left side; x is mirrored for the right, where below 0 is across the bike. */
 interface Stance { hip: V; shoulder: V; head: V; elbow: V; hand: V; knee: V; foot: V }
+/** `right`: what that side does otherwise. Hips further out on one side than on the other lean the body over that way. */
+type Posed = Stance & { right?: Partial<Stance> };
 
 const HAND: V = [0.325, 1.147, 0.387];
 const PEG: V = [0.19, 0.42, -0.085];
@@ -147,7 +150,7 @@ const SEATED: Stance = {
   hip: [0.11, 1.03, -0.27], shoulder: [0.19, 1.44, 0.0], head: [0, 1.55, 0.07],
   elbow: [0.5, 1.36, 0.12], hand: HAND, knee: [0.2, 0.92, 0.15], foot: PEG,
 };
-const STANCES: Record<RiderPose, Stance> = {
+const STANCES: Record<RiderPose, Posed> = {
   seated: SEATED,
   'no-hander': {
     ...SEATED, shoulder: [0.2, 1.51, -0.16], head: [0, 1.66, -0.13],
@@ -157,6 +160,31 @@ const STANCES: Record<RiderPose, Stance> = {
   superman: {
     hip: [0.11, 1.34, -0.66], shoulder: [0.19, 1.42, -0.14], head: [0, 1.5, 0.0],
     elbow: [0.4, 1.3, 0.14], hand: HAND, knee: [0.14, 1.37, -1.08], foot: [0.15, 1.4, -1.52],
+  },
+  // The left hand waves.
+  'one-hander': {
+    ...SEATED, hip: [0.11, 1.12, -0.3], shoulder: [0.19, 1.5, -0.06], head: [0, 1.63, 0.0], elbow: [0.55, 1.58, -0.06], hand: [0.8, 1.82, 0.02],
+    right: { hand: HAND, elbow: [0.5, 1.36, 0.12] },
+  },
+  // The right leg goes over the back of the bike to the left, and the body looks back with it.
+  'nac-nac': {
+    ...SEATED, hip: [0.24, 1.24, -0.42], shoulder: [0.19, 1.5, -0.05], head: [0, 1.62, 0.02], knee: [0.26, 0.92, 0.1],
+    right: { hip: [0.02, 1.24, -0.42], knee: [-0.24, 1.1, -0.78], foot: [-0.6, 0.98, -1.02] },
+  },
+  // Both legs up outside the arms, boots together in front of the bars.
+  'heel-clicker': {
+    hip: [0.11, 1.2, -0.16], shoulder: [0.19, 1.52, -0.22], head: [0, 1.66, -0.14],
+    elbow: [0.34, 1.26, 0.1], hand: HAND, knee: [0.56, 1.42, 0.22], foot: [0.07, 1.42, 0.62],
+  },
+  // The right leg comes over the tank to the left.
+  'can-can': {
+    ...SEATED, hip: [0.2, 1.2, -0.36], shoulder: [0.19, 1.52, -0.16], head: [0, 1.66, -0.1], knee: [0.24, 0.92, 0.14],
+    right: { hip: [0.03, 1.2, -0.36], knee: [-0.1, 1.36, 0.02], foot: [-0.48, 1.2, 0.3] },
+  },
+  // Up over the bars with the legs tucked in, while the bike goes round below.
+  'tail-whip': {
+    hip: [0.11, 1.68, -0.24], shoulder: [0.19, 1.74, 0.16], head: [0, 1.84, 0.28],
+    elbow: [0.46, 1.5, 0.2], hand: HAND, knee: [0.24, 1.56, 0.12], foot: [0.16, 1.3, -0.16],
   },
 };
 /** Up on the pegs with bent arms and legs, ready for whatever comes. */
@@ -169,10 +197,15 @@ const OUT_FOOT: V = [0.42, 0.47, 0.5], OUT_KNEE: V = [0.4, 0.95, 0.4];
 /** Standing still: one foot down beside the bike. */
 const REST_FOOT: V = [0.37, 0.15, -0.02], REST_KNEE: V = [0.46, 0.72, 0.3];
 const JOINTS = Object.keys(SEATED) as (keyof Stance)[];
+type Joints = Record<keyof Stance, Vector3>;
+const jointsOf = (s: Stance) => Object.fromEntries(JOINTS.map((j) => [j, v(s[j])])) as Joints;
+/** Left, then right. */
 const TARGETS = Object.fromEntries(Object.entries(STANCES).map(([pose, s]) =>
-  [pose, Object.fromEntries(JOINTS.map((j) => [j, v(s[j])]))])) as Record<RiderPose, Record<keyof Stance, Vector3>>;
+  [pose, [jointsOf(s), jointsOf({ ...s, ...s.right })]])) as unknown as Record<RiderPose, readonly [Joints, Joints]>;
+/** How fast the bike goes round under the rider in a tail whip, and to finish the turn when they come back down, rad/s. */
+const WHIRL = { on: (2 * Math.PI) / 0.75, back: (2 * Math.PI) / 0.4 };
 
-const ATTACK_AT = Object.fromEntries(JOINTS.map((j) => [j, v(ATTACK[j])])) as Record<keyof Stance, Vector3>;
+const ATTACK_AT = jointsOf(ATTACK);
 const outFoot = v(OUT_FOOT), outKnee = v(OUT_KNEE), restFoot = v(REST_FOOT), restKnee = v(REST_KNEE);
 
 /** How much of the rider's movement each joint follows. */
@@ -230,7 +263,9 @@ export class BikeModel {
   private marks = this.seen;
   private bones: Bone[] = [];
   private layout: Layout;
-  private joints = Object.fromEntries(JOINTS.map((k) => [k, v(SEATED[k])])) as Record<keyof Stance, Vector3>;
+  private joints = [jointsOf(SEATED), jointsOf(SEATED)] as const;
+  /** How far round the bike is in a tail whip, rad. */
+  private whirl = 0;
   private livery: Livery = DEFAULT_LIVERY;
   private forms: Forms = STOCK;
   /** Of the left hand, from where a stock bar has it. */
@@ -238,6 +273,10 @@ export class BikeModel {
   /** Nobody on it, to look at the bike alone. */
   empty = false;
   private fine = true;
+  private stabilizers: Stabilizers | null = null;
+  /** For the training wheels: how far it leans to the left, rad, and whether it rolls on the ground. */
+  private tilt = 0;
+  private rolls = true;
   /** How far the rider has stood up, 0 to 1, and hangs a leg out: + left, - right. */
   private stand = 0;
   private corner = 0;
@@ -344,6 +383,11 @@ export class BikeModel {
     this.livery = { ...l };
     const style = { ...STOCK, ...l.style };
     this.setShapes(l.style);
+    if (!!style.stabilizers !== !!this.stabilizers) {
+      this.stabilizers?.group.removeFromParent();
+      this.stabilizers = style.stabilizers ? new Stabilizers() : null;
+      if (this.stabilizers) this.bones[BONE.body]!.add(this.stabilizers.group);
+    }
     paint(this.uniforms, l, this.geometry.engine === 'electric');
     this.show.use(style);
     this.uniforms.uDecals.value.dispose();
@@ -387,6 +431,8 @@ export class BikeModel {
     const speed = Math.hypot(velocity.x, velocity.z);
     // The bike's left side dips as it leans left.
     const lean = -2 * (o.x * o.y + o.w * o.z), upright = 1 - 2 * (o.x * o.x + o.z * o.z);
+    this.tilt = Math.atan2(lean, Math.max(0.05, upright));
+    this.rolls = grounded && upright > 0.2;
     const deep = fade(0.24, 0.5, Math.abs(lean));
     const corner = grounded && upright > 0.35 ? Math.sign(lean) * deep * fade(2, 5, speed) * (1 - fade(16, 22, speed)) * (1 - 0.7 * this.bumpy) : 0;
     const stand = upright < 0.35 ? 0 : !grounded ? 1 : Math.max(this.bumpy, fade(8, 13, speed) * 0.85) * (1 - deep) * fade(1.5, 4, speed);
@@ -419,7 +465,7 @@ export class BikeModel {
     B[BONE.fork]!.position.copy(l.axis).multiplyScalar(p.frontTravel - l.forkLength);
     this.frontWheel.rotation.x = p.frontSpin;
     const axle = this.rearWheel.position.set(0, g.rearRadius + p.rearTravel, g.rearZ);
-    this.rearWheel.rotation.x = p.rearSpin;
+    this.rearWheel.rotation.set(p.rearSpin, 0, 0);
     this.uniforms.uChain.value = chainOffset(p.rearSpin);
     const arm = B[BONE.swingarm]!;
     arm.position.copy(l.pivot);
@@ -437,10 +483,15 @@ export class BikeModel {
     const k = 1 - Math.exp(-dt * 16);
     const target = TARGETS[p.rider];
     for (const j of JOINTS) {
-      a.copy(target[j]);
-      if (p.rider === 'seated') a.lerp(ATTACK_AT[j], this.stand);
-      this.joints[j].lerp(a, k);
+      for (const side of [0, 1] as const) {
+        a.copy(target[side][j]);
+        if (p.rider === 'seated') a.lerp(ATTACK_AT[j], this.stand);
+        this.joints[side][j].lerp(a, k);
+      }
     }
+    this.stabilizers?.group.position.copy(axle);
+    this.stabilizers?.update(this.tilt, g.rearRadius, this.rolls, p.rearSpin, dt);
+    this.spinUnder(p.rider === 'tail-whip', dt);
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     // Bent bars are held where they are.
     for (let i = R.hips; i < R.count; i++) B[i]!.scale.setScalar(1);
@@ -453,10 +504,27 @@ export class BikeModel {
     }
   }
 
+  /** Tail whip: all but the bars, fork and front wheel goes round the steering, always on to a whole turn. */
+  private spinUnder(on: boolean, dt: number): void {
+    const B = this.bones, body = B[BONE.body]!, whole = 2 * Math.PI;
+    if (on) this.whirl = (this.whirl + WHIRL.on * dt) % whole;
+    else if (this.whirl > 0) this.whirl = this.whirl + WHIRL.back * dt >= whole ? 0 : this.whirl + WHIRL.back * dt;
+    body.position.set(0, 0, 0);
+    body.quaternion.identity();
+    if (this.whirl === 0) return;
+    q.setFromAxisAngle(this.layout.axis, this.whirl);
+    for (const i of [BONE.body, BONE.swingarm, BONE.shock, BONE.rearWheel]) {
+      const o = B[i]!;
+      o.position.sub(this.layout.head).applyQuaternion(q).add(this.layout.head);
+      o.quaternion.premultiply(q);
+    }
+  }
+
   private placeRider(steer: number, moved: Vector3): void {
-    const J = this.joints, B = this.bones, l = this.layout;
-    const onBar = 1 - fade(0.04, 0.22, J.hand.distanceTo(GRIP));
-    const onPeg = 1 - fade(0.04, 0.22, J.foot.distanceTo(REST_PEG));
+    const B = this.bones, l = this.layout, both = this.joints, J = both[0];
+    const barOf = both.map((j) => 1 - fade(0.04, 0.22, j.hand.distanceTo(GRIP))), pegOf = both.map((j) => 1 - fade(0.04, 0.22, j.foot.distanceTo(REST_PEG)));
+    // Riding as usual only with both hands and both feet where they belong.
+    const onBar = Math.min(barOf[0]!, barOf[1]!), onPeg = Math.min(pegOf[0]!, pegOf[1]!);
 
     // The leg on the inside of a corner is off its peg, higher the further the bike leans over it.
     const out = this.corner * onPeg * onBar;
@@ -465,9 +533,9 @@ export class BikeModel {
     const rest = this.down * onPeg * onBar * (1 - Math.abs(out));
 
     // Where the hands and ankles have to be.
-    q.setFromAxisAngle(l.axis, steer * onBar);
     for (const side of [0, 1] as const) {
-      const s = side ? -1 : 1;
+      const s = side ? -1 : 1, J = both[side], onBar = barOf[side]!, onPeg = pegOf[side]!;
+      q.setFromAxisAngle(l.axis, steer * onBar);
       const grip = grips[side].copy(J.hand).addScaledVector(this.gripAt, onBar);
       grip.x *= s;
       grip.sub(l.head).applyQuaternion(q).add(l.head).addScaledVector(moved, FOLLOW.hand * (1 - onBar));
@@ -478,7 +546,7 @@ export class BikeModel {
       if (side === 0 && rest > 0) ankle.lerp(restFoot, rest);
     }
 
-    hipMid.set(0, J.hip.y, J.hip.z).addScaledVector(moved, FOLLOW.hip);
+    hipMid.set((J.hip.x - both[1].hip.x) / 2, J.hip.y, J.hip.z).addScaledVector(moved, FOLLOW.hip);
     chestMid.set(0, J.shoulder.y, J.shoulder.z).addScaledVector(moved, FOLLOW.shoulder);
     // Weight: back under braking, forwards under power, the hips to the outside of a corner and off to one side over a foot on the ground.
     const seated = onBar * onPeg;
@@ -555,7 +623,7 @@ export class BikeModel {
     head.quaternion.setFromAxisAngle(UP, Math.max(-0.95, Math.min(0.95, steer * 0.7 + this.corner * 0.3 + this.round * 0.3))).multiply(q2.setFromAxisAngle(FRONT, -roll)).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), nod));
 
     for (const side of [0, 1] as const) {
-      const s = side ? -1 : 1;
+      const s = side ? -1 : 1, J = both[side], onBar = barOf[side]!, onPeg = pegOf[side]!;
       // ---- Arm: hand on the grip, or held out at the end of the forearm ----
       const hand = B[R.hand + side]!;
       q.setFromAxisAngle(l.axis, steer).multiply(q2.setFromAxisAngle(a.set(1, 0, 0), 0.3));

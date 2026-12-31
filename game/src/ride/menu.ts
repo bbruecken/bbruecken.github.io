@@ -1,4 +1,5 @@
 /** The setup panel, the feel sliders, and moving round them with a controller. */
+import { TRICKS } from '../tricks/catalog.ts';
 import {
   ANALOG_PARTS, DEFAULT_KEYS, DEFAULT_TUNING, PAD_PRESETS, TUNING_LIMITS,
   type AnalogPart, type PadPresetName, type StickTuning,
@@ -132,11 +133,11 @@ function controlList(labels: readonly string[], preset: PadPresetName): HTMLElem
     ['Rider side to side, whip', STICK_AXES[P.leanSide]!, k(K.leanLeft, K.leanRight)],
     ['Clutch', b(P.clutch), k(K.clutch)],
     ['Gear up / down', `${b(...P.shiftUp)} / ${b(...P.shiftDown)}`, k(K.shiftUp, K.shiftDown)],
-    ...(['no-hander', 'no-footer', 'superman'] as const).map((pose, i): [string, string, string] => [
-      { 'no-hander': 'No-hander', 'no-footer': 'No-footer', superman: 'Superman' }[pose],
+    ...K.poses.map(({ pose, hold }): [string, string, string] => [
+      TRICKS[pose].name,
       [...P.poses.filter((p) => p.pose === pose).map((p) => b(...p.hold)),
-        ...Object.entries(P.tricks).filter(([, p]) => p === pose).map(([way]) => `${b(P.trickHold)} in the air + left stick ${way}`)].join(', or '),
-      ['J', 'K', 'L'][i]!,
+        ...P.tricks.flatMap((t) => Object.entries(t.ways).filter(([, p]) => p === pose).map(([way]) => `${b(t.hold)} in the air + left stick ${way}`))].join(', or '),
+      k(hold),
     ]),
     ['Reset', b(...P.restart), k(K.restart)],
     ['Pause', b(...P.pause), k(K.pause)],
@@ -172,7 +173,11 @@ export function vibrationPanel(settings: RumbleSettings, onChange: () => void, t
 /** Gearbox, vibration and the control list. How much help is the mode picker's; bikes are in the garage. */
 export function setupPanel(
   get: () => RideConfig, change: Change, input: Input, onPreset: () => void, vibration: HTMLElement,
+  helpers: { on: boolean; change(on: boolean): void },
 ) {
+  const wheels = el('input', { type: 'checkbox', 'data-test': 'training-wheels' });
+  wheels.checked = helpers.on;
+  wheels.addEventListener('change', () => helpers.change(wheels.checked));
   const gearbox = el('input', { type: 'checkbox', 'data-test': 'auto' });
   const controls = el('div');
   const preset = el('select', { 'data-test': 'preset' },
@@ -191,7 +196,8 @@ export function setupPanel(
   return {
     node: el('div', { class: 'setup' },
       el('div', {}, pad, el('label', { class: 'field' }, el('span', {}, 'Controls'), preset),
-        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox), vibration),
+        el('label', { class: 'field' }, el('span', {}, 'Automatic gearbox'), gearbox),
+        el('label', { class: 'field' }, el('span', {}, 'Training wheels in Training'), wheels), vibration),
       el('div', {}, controls)),
     update(detected: string | null, labels: readonly string[]) {
       const key = `${detected}|${labels.join()}|${input.preset}`;

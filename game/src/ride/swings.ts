@@ -12,7 +12,7 @@ const TAU = 2 * Math.PI;
 /** Shares of a lick: in the mouth, out at one side, across, and back in. */
 export const LICK = { out: 0.42, across: 0.56, back: 0.86, least: 0.12 } as const;
 /** Shares of a blow: held high, wound up further, down, lying there, and up again. Angles over level, rad. */
-export const BLOW = { wind: 0.5, down: 0.68, lies: 0.75, up: 0.87, high: 1.35, back: 2.05 } as const;
+export const BLOW = { wind: 0.5, down: 0.66, lies: 0.77, up: 0.87, high: 1.35, back: 2.05 } as const;
 /** How a hit goes: what share of the arm's speed it gives, the least and the most, m/s, upwards, s it takes, and how long until the next. */
 const HIT = {
   tongue: { share: 0.7, least: 2, most: 5, up: 0.6, down: Infinity },

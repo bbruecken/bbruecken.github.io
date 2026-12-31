@@ -5,7 +5,7 @@
 import type { Push } from '../sim/bump.ts';
 import type { BikeSpec, Break, RiderInput, Vec3 } from '../contracts/bike.ts';
 import { pack, PACKED } from '../sim/breaks.ts';
-import { TICK_HZ, type RiderPose } from '../contracts/sim.ts';
+import { POSES, TICK_HZ } from '../contracts/sim.ts';
 import type { PadPresetName, Tuning } from '../input/bindings.ts';
 import type { MotoSim } from '../sim/index.ts';
 import { ANALOG, STEPS, type Start } from './rig.ts';
@@ -17,7 +17,6 @@ export const VERSION = 2;
 /** A state checkpoint every this many ticks. */
 export const CHECK_EVERY = TICK_HZ / 4;
 export const KEEP_TICKS = 20 * 60 * TICK_HZ;
-const POSES: readonly RiderPose[] = ['seated', 'no-hander', 'no-footer', 'superman'];
 
 /** Numbers per tick run: count, seven analog changes, flags. */
 const RUN = 9;

@@ -6,6 +6,7 @@ import type { RiderPose } from '../src/contracts/sim.ts';
 import { riderState } from '../src/net/state.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { getMap, MAPS } from '../src/maps/index.ts';
+import { BONE } from '../src/render/bike-mesh.ts';
 import { BikeModel, type BikeParts } from '../src/render/bike.ts';
 import { createFeel, type Rush } from '../src/render/feel.ts';
 import { pastEdge, readGround, routeField, tiled } from '../src/render/ground-maps.ts';
@@ -193,6 +194,15 @@ test.each([...BIKES.values()].map((b) => [b.id, b] as const))('%s: hands stay on
   expect(off('no-footer')).toEqual([false, true]);
   expect(off('superman')).toEqual([false, true]);
   expect(off('seated')).toEqual([false, false]);
+  expect(off('one-hander')).toEqual([true, false]);
+  expect(off('heel-clicker')).toEqual([false, true]);
+  expect(off('tail-whip')).toEqual([false, true]);
+  // One leg over to the other side, the other foot on its peg: over the back, or over the tank.
+  for (const [pose, ahead] of [['nac-nac', false], ['can-can', true]] as const) {
+    expect(off(pose), pose).toEqual([false, false]);
+    expect(at(R.foot + 1).x, pose).toBeGreaterThan(0.3);
+    expect(at(R.foot + 1).z > 0, pose).toBe(ahead);
+  }
 });
 
 test('leaned right over at speed, both hands keep the bars whichever side the body hangs, and no limb stretches', () => {
@@ -494,4 +504,20 @@ test('tracks and dust find the roof under a wheel, and the street when it is dow
   expect(under(ground, street + 3.2).height(60, 10)).toBeCloseTo(street + 3.2, 3);
   expect(under(ground, street).height(60, 10)).toBeCloseTo(street, 3);
   expect(under(ground, 9).surface(60, 10)).toBe('concrete');
+});
+
+test('a tail whip takes the bike round the bars, not the bars with it, and it always ends straight', () => {
+  const model = new BikeModel(), bone = (i: number) => model.mesh.skeleton.bones[i]!;
+  model.animate(parts(), 1);
+  const wheel = bone(BONE.rearWheel).position.clone(), bars = bone(BONE.steering).position.clone();
+  let far = 0;
+  for (let i = 0; i < 50; i++) {
+    model.animate(parts({ rider: 'tail-whip', rearSpin: i }), 1 / 60);
+    far = Math.max(far, bone(BONE.rearWheel).position.distanceTo(wheel));
+    expect(bone(BONE.steering).position.distanceTo(bars)).toBe(0);
+  }
+  expect(far).toBeGreaterThan(2);
+  for (let i = 0; i < 30; i++) model.animate(parts(), 1 / 60);
+  expect(bone(BONE.rearWheel).position.distanceTo(wheel)).toBeLessThan(1e-6);
+  expect(bone(BONE.body).quaternion.w).toBe(1);
 });

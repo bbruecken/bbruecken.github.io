@@ -172,23 +172,23 @@ function wearAll(looks: readonly (Look | undefined)[], number: number | undefine
 const worn = (c: Career): Look[] => Object.values(c.garage.looks).flatMap((id) => (usable(c, id) && LOOKS[id] ? [LOOKS[id]] : []));
 const wornOn = (c: Career, electric: boolean): Look[] => worn(c).filter((l) => !electric || l.code[0] !== 'x');
 
-/** What the rider has chosen, over their own colors and fitted parts. */
-export function lookOf(c: Career): Partial<Livery> {
+/** What the rider has chosen, over their own colors and fitted parts. `also`: what comes from how they ride, such as training wheels. */
+export function lookOf(c: Career, also: Partial<Style> = {}): Partial<Livery> {
   const { bike, parts } = rideOf(c), electric = BIKES.get(bike)?.powertrain.kind === 'electric';
-  return wearAll(wornOn(c, electric), c.garage.number, partsSeen(bike, parts));
+  return wearAll(wornOn(c, electric), c.garage.number, { ...partsSeen(bike, parts), ...also });
 }
 
 /** The version of the text below, the code prefix for fitted parts, and the most characters it may have; `host.py` checks the same. */
 const VERSION = '1', LONGEST = 80;
 export const PARTS_PREFIX = 'U';
 /** For the other players: the version, then a code for each look, `U` for fitted parts, and `r` with the race number, as in "1.b2.w5.U01.r27". */
-export function lookText(c: Career): string {
+export function lookText(c: Career, also: Partial<Style> = {}): string {
   const { bike, parts } = rideOf(c), electric = BIKES.get(bike)?.powertrain.kind === 'electric';
   const looks = wornOn(c, electric);
   const chosen: Partial<Style> = {};
   for (const l of looks) Object.assign(chosen, l.wear.style);
   const codes = looks.map((l) => l.code), { number } = c.garage;
-  const packed = packParts(unhiddenParts(partsSeen(bike, parts), chosen));
+  const packed = packParts(unhiddenParts({ ...partsSeen(bike, parts), ...also }, chosen));
   if (packed) codes.push(`${PARTS_PREFIX}${packed}`);
   if (number !== undefined) codes.push(`r${number}`);
   let text = codes.length ? [VERSION, ...codes].join('.') : '';

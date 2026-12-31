@@ -175,6 +175,25 @@ export function saveRival(on: boolean, open: () => KeyValueStore = browser): voi
   }
 }
 
+/** Whether the bike has real training wheels in Training. */
+export const STABILIZERS_KEY = 'moto.ride.training-wheels';
+
+export function loadStabilizers(open: () => KeyValueStore = browser): boolean {
+  try {
+    return open().getItem(STABILIZERS_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export function saveStabilizers(on: boolean, open: () => KeyValueStore = browser): void {
+  try {
+    open().setItem(STABILIZERS_KEY, on ? 'on' : 'off');
+  } catch {
+    // Lasts until the page is closed.
+  }
+}
+
 export const TOOLS_KEY = 'moto.ride.tools';
 
 /** Whether the development tools are shown while riding. Off for everyone who has not asked for them. */

@@ -100,7 +100,7 @@ const SPOKE_LIST: readonly SpokeSet[] = ['stock', 'race', 'rally'];
 const PACK_LIST: readonly PackShape[] = ['stock', 'sprint', 'long'];
 const TREAD_LIST: readonly Tread[] = ['knobs', 'paddle', 'blocks', 'spikes'];
 const PIPE_LIST: readonly PipeShape[] = ['stock', 'torque', 'screamer'];
-const RADICES = [ROTOR_LIST.length, 2, SPOKE_LIST.length, 2, PACK_LIST.length, TREAD_LIST.length, 2, 2, PIPE_LIST.length, 3] as const;
+const RADICES = [ROTOR_LIST.length, 2, SPOKE_LIST.length, 2, PACK_LIST.length, TREAD_LIST.length, 2, 2, PIPE_LIST.length, 3, 2] as const;
 const MAX_PACK = RADICES.reduce((a, b) => a * b, 1);
 
 /** Packs visible upgrade changes into 2 to 3 base-62 characters, or empty if stock. */
@@ -117,6 +117,7 @@ export function packParts(seen: Partial<Style>): string {
     seen.hub === LIGHT_HUB ? 1 : 0,
     Math.max(0, PIPE_LIST.indexOf(pipe)),
     seen.pipeCap ? 2 : seen.pipe === WORKS_PIPE ? 1 : 0,
+    seen.stabilizers ? 1 : 0,
   ] as const;
   let n = 0;
   for (let i = values.length - 1; i >= 0; i--) n = n * RADICES[i]! + values[i]!;
@@ -158,5 +159,6 @@ export function unpackParts(payload: string | undefined): Partial<Style> {
   if (pipeShape !== 'stock') out.pipeShape = pipeShape;
   if (digits[9]! >= 1) out.pipe = WORKS_PIPE;
   if (digits[9] === 2) out.pipeCap = true;
+  if (digits[10] === 1) out.stabilizers = true;
   return out;
 }
