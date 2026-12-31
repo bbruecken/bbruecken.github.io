@@ -539,6 +539,14 @@ const START = {
       diagonal: [0.35, 0.7],
     },
     /**
+     * Both sticks to one side with the rear brake: all the way round, given this much flight still to come, s. Rate,
+     * rad/s, how hard it is stopped at the end, rad/s², torque, N·m. Past `over` it goes on round by itself; let go
+     * before that it swings back. The last `last` of it is left to what straightens a whip. (FEEL)
+     */
+    spin: { sticks: [0.6, 0.85], brake: [0.3, 0.6], air: 1.15, rate: 7.4, slow: 22, torque: 900, over: 170 * DEG, last: 30 * DEG },
+    /** The sticks to opposite sides with the rear brake: laid flat towards the side steered to, this far, rad. (FEEL) */
+    scrub: 52 * DEG,
+    /**
      * Held by arms, legs and the spinning wheels, the nose turns towards a steady rate and
      * no more spin than that is left after a moment: gas brings it up, brake down, body
      * either way, rad/s; 1/s, and the most torque in Pro, Weekend and Training, N·m. Each fades

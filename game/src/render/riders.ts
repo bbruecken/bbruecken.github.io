@@ -2,14 +2,14 @@
 import {
   CanvasTexture, CircleGeometry, Group, Mesh, Quaternion, ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
-import type { BikeSpec, FallenView, Ground, Quat, Vec3 } from '../contracts/bike.ts';
+import { JOINT, type BikeSpec, type FallenView, type Ground, type Quat, type Vec3 } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState } from '../contracts/map.ts';
 import { POSES, type RiderPose } from '../contracts/sim.ts';
 import { readLook } from '../ride/looks.ts';
 import { geometryOf } from '../ride/pose.ts';
 import { compressionAt } from '../sim/suspension.ts';
 import { Fall, separationOf } from '../sim/fall.ts';
-import { multiply, rotate, scale } from '../sim/math.ts';
+import { add, multiply, rotate, scale } from '../sim/math.ts';
 import { TICK_HZ } from '../contracts/sim.ts';
 import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
@@ -105,10 +105,12 @@ interface Other {
   scrapes: TumbleDust;
 }
 
+/** 1/s: how fast a fallen body goes over to where it really is. */
+const NEARING = 6;
+
 /**
- * Another player's rider after a crash. Only the bike comes over the network; the body is worked
- * out here, from how they were riding just before. Near enough: the same kind of fall and mostly
- * to the same place, not the same last bounce.
+ * Another player's rider after a crash. How the body tumbles is worked out here, from how they were
+ * riding just before; where it does so comes over the network, so that it ends in the same place for everyone.
  */
 export class Tumble {
   private fall: Fall | null = null;
@@ -117,6 +119,22 @@ export class Tumble {
   /** The last moment they were still on the bike, and how it was turning. */
   private riding: { s: RiderState; spin: Vec3 } | null = null;
   view: FallenView | null = null;
+  /** How far the body worked out here is moved to be where it really is. */
+  private off: Vec3 = { x: 0, y: 0, z: 0 };
+
+  /** Goes over to the true place, a little each frame. */
+  private correct(s: RiderState, ground: Ground, dt: number): void {
+    const view = this.fall!.view, waist = view.joints[JOINT.waist]!;
+    if (s.body) {
+      const k = 1 - Math.exp(-NEARING * dt), x = s.position.x + s.body.x - waist.x, z = s.position.z + s.body.z - waist.z;
+      const off = { x: this.off.x + (x - this.off.x) * k, y: 0, z: this.off.z + (z - this.off.z) * k };
+      // It lies as high above the ground there as here, unless they came to lie on something.
+      const over = ground.height(waist.x + off.x, waist.z + off.z) - ground.height(waist.x, waist.z), up = s.position.y + s.body.y - waist.y;
+      off.y = this.off.y + ((Math.abs(up - over) > 0.45 ? up : over) - this.off.y) * k;
+      this.off = off;
+    }
+    this.view = { ...view, joints: view.joints.map((j) => add(j, this.off)) };
+  }
 
   step(s: RiderState, spec: BikeSpec, ground: Ground, dt: number, jumped: boolean): void {
     const q = s.orientation, l = this.last;
@@ -153,7 +171,8 @@ export class Tumble {
       }
       this.fall = new Fall(from, true);
       this.fall.follow(now);
-      this.view = this.fall.view;
+      this.off = { x: 0, y: 0, z: 0 };
+      this.correct(s, ground, dt);
       this.left = 0;
       return;
     }
@@ -163,7 +182,7 @@ export class Tumble {
       this.left -= 1 / TICK_HZ;
       this.fall.step();
     }
-    this.view = this.fall.view;
+    this.correct(s, ground, dt);
   }
 }
 

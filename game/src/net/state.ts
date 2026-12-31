@@ -6,11 +6,11 @@
  * offset from seated in bike axes, and `rearSpin` is the rear tyre's surface
  * speed less the bike's speed along its own heading.
  */
-import type { BikeSpec, BikeView } from '../contracts/bike.ts';
+import { JOINT, type BikeSpec, type BikeView } from '../contracts/bike.ts';
 import type { RiderState } from '../contracts/map.ts';
 import { TICK_HZ, type RiderPose } from '../contracts/sim.ts';
 import type { RideSession } from '../ride/session.ts';
-import { rotate, wrapAngle } from '../sim/math.ts';
+import { rotate, sub, wrapAngle } from '../sim/math.ts';
 
 export function stateOfView(
   view: BikeView, extra: { rearOmega: number; rearRadius: number; throttle: number; pose: RiderPose },
@@ -28,7 +28,7 @@ export function stateOfView(
     throttle: extra.throttle,
     pose: extra.pose,
     crashed: view.crashed,
-    ...(view.fallen ? { fall: view.fallen.kind } : {}),
+    ...(view.fallen ? { fall: view.fallen.kind, body: sub(view.fallen.joints[JOINT.waist]!, view.position) } : {}),
   };
 }
 

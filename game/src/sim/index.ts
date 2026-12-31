@@ -254,6 +254,10 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   let drift = 0;
   /** How far round it has gone since leaving the ground, rad, + = nose up. */
   let flipped = 0;
+  /** Going all the way round to a side: which, + = left, how far it has come, rad, and whether it may begin (once a jump, or after the sticks were let go). */
+  let rounding = 0;
+  let rounded = 0;
+  let mayRound = true;
   /** How long full gas has been getting the bike nowhere, s. */
   let stuck = 0;
   /** The furthest that has been. */
@@ -467,13 +471,36 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     // held mostly fore and aft is a slip of the thumb.
     const W = T.whip;
     const meant = meantSide(input);
-    const time = mode('whip') * nimble('whip') * room * (1 - flip) * smoothstep(W.back[0], W.back[1], landingIn);
+    const R = T.spin;
+    const sticks = smoothstep(R.sticks[0]!, R.sticks[1]!, Math.min(Math.abs(input.steer), Math.abs(meant))) * smoothstep(R.brake[0]!, R.brake[1]!, input.rearBrake);
+    const same = input.steer * meant > 0;
+    if (!same || sticks < 0.2) mayRound = true;
+    if (rounding === 0 && mayRound && same && sticks > 0.5 && upright && airTime + landingIn > R.air && landingIn > R.air - 0.25) {
+      rounding = Math.sign(input.steer);
+      rounded = 0;
+      mayRound = false;
+    }
+    if (rounding !== 0) {
+      rounded += rounding * dot(worldSpin(), UP) * DT;
+      const rest = 2 * Math.PI - rounded;
+      // Done, or let go too early: what straightens a whip does the rest.
+      if (rest < R.last || (rounded < R.over && (!same || sticks < 0.2))) rounding = 0;
+      else if (upright) {
+        const roll = Math.atan2(a.left.y, a.up.y);
+        return vec(x,
+          clamp(whole.y * T.rateGain * (rounding * Math.min(R.rate, Math.sqrt(1 + 2 * R.slow * rest)) - spin.y), -R.torque, R.torque),
+          clamp(whole.z * (W.stiffness * -roll - W.damping * spin.z), -W.torque, W.torque));
+      }
+    }
+    const scrub = same ? 0 : sticks;
+    const held = (mayRound ? 1 : 0) * room * (1 - flip) * smoothstep(W.back[0], W.back[1], landingIn);
+    const time = held * mode('whip') * nimble('whip');
     let y: number;
     let z: number;
     if (upright) {
       const roll = Math.atan2(a.left.y, a.up.y);
-      const yaw = time * (input.steer * W.yaw[0] + meant * W.yaw[1]);
-      const tilt = time * (input.steer * W.lean[0] + meant * W.lean[1]);
+      const yaw = time * (1 - scrub) * (input.steer * W.yaw[0] + meant * W.yaw[1]);
+      const tilt = lerp(time * (input.steer * W.lean[0] + meant * W.lean[1]), held * input.steer * T.scrub, scrub);
       const turn = Math.hypot(velocity.x, velocity.z) > 2 ? yaw - headingError(a) : 0;
       y = clamp(whole.y * (W.stiffness * turn - W.damping * spin.y), -W.torque, W.torque);
       z = clamp(whole.z * (W.stiffness * (-tilt - roll) - W.damping * spin.z), -W.torque, W.torque);
@@ -1253,7 +1280,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     if (airborne && airTime > TUNING.balance.flight) landedFor = 0;
     airTime = airborne ? airTime + DT : 0;
     pushed = airborne ? Math.max(pushed, Math.abs(input.leanForward)) : 0;
-    if (!airborne) flipped = furthest = 0;
+    if (!airborne) flipped = furthest = rounding = 0;
+    if (!airborne) mayRound = true;
     if (!airborne) trim = trimRate = 0;
     groundTime = airborne ? 0 : groundTime + DT;
     landedFor = airborne ? landedFor : landedFor + DT;
@@ -1329,7 +1357,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     hopping = false;
     landedFor = dropped ? 0 : Infinity;
     lastVelocity = ZERO;
-    gaining = slowing = turning = lying = trimmed = body = bodyRight = slideAim = lit = spot = wheelieAim = stoppie = drift = flipped = stuck = furthest = frontUpTime = frontPressure = slammed = slapped = pushed = 0;
+    gaining = slowing = turning = lying = trimmed = body = bodyRight = slideAim = lit = spot = wheelieAim = stoppie = drift = flipped = stuck = furthest = frontUpTime = frontPressure = slammed = slapped = pushed = rounding = rounded = 0;
+    mayRound = true;
     skew = leant = 0;
     for (const w of wheels) {
       w.state.omega = w.state.stretchLat = w.state.stretchLong = w.state.loose = 0;

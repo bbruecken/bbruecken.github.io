@@ -3,9 +3,8 @@ import { describe, expect, it } from 'vitest';
 import '../src/ride/same-math.ts';
 import { PLACES, seen, type How } from './fall-seen.ts';
 
-// Over a low planter at speed, and nose first, the last bounces still differ by several metres.
 const CASES: [string, How, number[]][] = [
-  ['open', 'knocked', [60, 85, 110]], ['wall', 'hit', [60, 85, 110]], ['pole', 'hit', [60, 85, 110]], ['planter', 'hit', [60]],
+  ['open', 'knocked', [60, 85, 110]], ['wall', 'hit', [60, 85, 110]], ['pole', 'hit', [60, 85, 110]], ['planter', 'hit', [60, 85, 110]],
 ];
 
 describe('a fall seen by others', () => {
@@ -13,7 +12,7 @@ describe('a fall seen by others', () => {
     it(`${how}, ${place}: the same path and resting place`, { timeout: 60_000 }, () => {
       for (const kmh of speeds) {
         const o = seen(how, PLACES[place]!, kmh)!;
-        expect(o.rest, `at rest, ${kmh} km/h`).toBeLessThan(2);
+        expect(o.rest, `at rest, ${kmh} km/h`).toBeLessThan(0.5);
         expect(o.path, `on the way, ${kmh} km/h`).toBeLessThan(2);
       }
     });

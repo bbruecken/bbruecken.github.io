@@ -81,6 +81,7 @@ const CHANGES = [
   'NEW: win Baby and Mommy and the baby rides on the back of your bike, helmet on. In a fall it floats down with a parachute. Take it off in Customize.',
   'NEW: is another player the baby in the house? Stop at the door and press Square to take them along for a ride. They look around with the right stick.',
   'NEW: five more air tricks: one-hander, nac-nac, heel clicker, can-can and tail whip. Hold the left or right bumper and push the left stick; the Tricks page shows which way.',
+  'NEW: the 360 and the scrub work now. Off a big jump, both sticks to one side with the rear brake spin you round; sticks apart with the rear brake lay the bike flat.',
   'NEW: real training wheels on the bike in Training. Settings turns them off.',
   'Signs, torches, crates, barriers, benches, bamboo and more on the five new maps now really go down when you hit them. Before, you rode right through the picture.',
   'The menu now tells you when it cannot find your controller, and what to do about it.',

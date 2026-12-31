@@ -49,6 +49,8 @@ const BIKE: readonly Ball[] = [
   { x: 0, y: 0.42, z: -0.05, r: 0.26, rider: true },
 ];
 const DOWNED: readonly Ball[] = [{ x: 0, y: -0.2, z: 0, r: 0.45 }];
+/** The one who came off it, m. */
+const BODY = 0.34;
 /** Further apart than this nothing can touch, m. */
 const REACH = 2.8;
 
@@ -61,6 +63,8 @@ export interface Other {
   /** The rider's movement on the bike, bike axes. */
   rider: Vec3;
   crashed: boolean;
+  /** Where the rider lies who has come off. */
+  lying?: Vec3;
   /** Changes when they are put somewhere else. */
   respawns: number;
   /** Bike and rider, kg. */
@@ -145,8 +149,8 @@ export function createBumps(options: BumpOptions): Bumps {
         const o = m.other;
         m.age += dt;
         const there = addScaled(o.position, o.velocity, m.age);
-        const gap = sub(view.position, there);
-        if (dot(gap, gap) > REACH * REACH) {
+        const gap = sub(view.position, there), lying = o.crashed && o.lying;
+        if (dot(gap, gap) > REACH * REACH && !(lying && length(sub(view.position, lying)) < REACH)) {
           m.armed = true;
           m.touching = false;
           m.fade = 1;
@@ -154,6 +158,7 @@ export function createBumps(options: BumpOptions): Bumps {
         }
         mine ??= balls(view.position, view.orientation, view.rider, BIKE);
         const theirs = balls(there, o.orientation, o.rider, o.crashed ? DOWNED : BIKE);
+        if (lying) theirs.push({ at: lying, r: BODY });
         let depth = -Infinity;
         let apart = vec(0, 0, 0);
         let at = view.position;

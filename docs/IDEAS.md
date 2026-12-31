@@ -24,20 +24,17 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
   - Suspension upgrades and the soft/standard/firm setting should matter most here.
   - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
-- [ ] Make a 360 and a scrub possible: they are in the rules, but the bike cannot be turned that far in the air.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 - [ ] Several games at the same time, each with its own track.
 - [ ] Reward for matching the slope when landing.
 - [ ] More things that break: benches, planters, flags at the gates, branches higher up in the trees.
-- [ ] Ride into a fallen rider, not only the fallen bike.
-- [ ] Fast falls end in exactly the same place on every player's screen.
 - [ ] A second rider on a shared computer.
 
 ## Waiting for a test ride
 
 - [ ] Missouri: are the hammers, the tongue and the tail fair to dodge, and does it hold 60 frames a second?
 - [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
-- [ ] The five new tricks: do they look right, and is the rep right?
+- [ ] The new tricks: do the five poses look right, do the 360 and the scrub feel right, and is the rep right?
 - [ ] The Grand Tour: are the goals right for each step?
 - [ ] The five new maps: which jumps feel wrong, are the laps too long or too short, and do they hold 60 frames a second? The jungle has the most to draw.
 - [ ] The volcano jump: is it big enough, is the time between eruptions right, and is the smoke warning clear?
@@ -57,6 +54,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 - [x] Baby and Mommy, a family game in the farmhouse in Iowa: alone against the computer or two players; the track is seen through the window. The winner gets the baby on the back of the bike
 - [x] Riders can take a player who is the baby along for a ride
 - [x] Five more air tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip
+- [x] The 360 and the scrub can be done: both sticks to one side, or apart, with the rear brake
+- [x] A fallen rider lies in the same place on every player's screen, and can be bumped into
 - [x] Real training wheels in Training
 - [x] Things on the five new maps go down when hit, after a ride straight through a sign on Ember Peak: it was hit and broke, but its picture stayed standing
 - [x] The menu says when it finds no controller, and what to do: press a button, or restart the browser

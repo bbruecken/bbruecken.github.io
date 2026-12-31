@@ -5,6 +5,7 @@
  */
 import type { BikeSpec, Break, RiderInput } from '../contracts/bike.ts';
 import type { MapDef, RemoteRider, RiderState, TrackPoint } from '../contracts/map.ts';
+import { add } from '../sim/math.ts';
 import { getMap, MAPS } from '../maps/index.ts';
 import { BIKES } from '../garage/bikes.ts';
 import { pack, PACKED, unpack } from '../sim/breaks.ts';
@@ -454,6 +455,7 @@ export function createOnline(game: NetGame, options: OnlineOptions) {
           solid.push({
             id: p.id, position: state.position, velocity: state.velocity, orientation: state.orientation,
             rider: state.rider, crashed: state.crashed, respawns: shown.respawns, mass: spec.mass + spec.riderMass,
+            ...(state.body ? { lying: add(state.position, state.body) } : {}),
           });
       }
       return out;

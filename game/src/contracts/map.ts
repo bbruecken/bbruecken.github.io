@@ -200,6 +200,8 @@ export interface RiderState {
   crashed: boolean;
   /** How rider and bike came apart, once crashed. Players with an older game do not say. */
   fall?: FallKind;
+  /** Once crashed: from `position` to the middle of the rider, m, wherever they lie. */
+  body?: Vec3;
   /** The rider is in the house, and this is what they do there (`family/link.ts`); the pose is then `indoors`. */
   home?: readonly number[];
 }

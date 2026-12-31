@@ -69,7 +69,10 @@ export function encodeSample(s: Sample, out = new Uint8Array(STATE_BYTES), at = 
   (['x', 'y', 'z'] as const).forEach((k, i) => i24(4 + i * 3, int(r.position[k] * 256, -0x800000, 0x7fffff)));
   v.setUint32(13, packQuat(r.orientation), true);
   (['x', 'y', 'z'] as const).forEach((k, i) => v.setInt16(17 + i * 2, int(r.velocity[k] * 100, -32767, 32767), true));
-  (['x', 'y', 'z'] as const).forEach((k, i) => v.setInt8(23 + i, int(r.rider[k] * 100, -127, 127)));
+  // A rider who is off the bike has no place on it and no hand on the gas: then these say where they
+  // are, in steps, half centimeters each, that get longer the further they lie from the bike.
+  const { body } = r, steps = r.crashed && body ? int(Math.ceil((200 * Math.max(...Object.values(body).map(Math.abs))) / 127), 1, 255) : 0;
+  (['x', 'y', 'z'] as const).forEach((k, i) => v.setInt8(23 + i, steps ? int((body![k] * 200) / steps, -127, 127) : r.crashed ? 0 : int(r.rider[k] * 100, -127, 127)));
   v.setInt8(26, int((r.steer / STEER) * 127, -127, 127));
   v.setUint8(27, int(r.front * 400, 0, 255));
   v.setUint8(28, int(r.rear * 400, 0, 255));
@@ -78,7 +81,7 @@ export function encodeSample(s: Sample, out = new Uint8Array(STATE_BYTES), at = 
   v.setUint8(30, angle(r.rearAngle));
   v.setInt8(31, int(r.rearSpin * 4, -127, 127));
   v.setUint8(32, int(r.rpm / 64, 0, 255));
-  v.setUint8(33, int(r.throttle * 255, 0, 255));
+  v.setUint8(33, r.crashed ? steps : int(r.throttle * 255, 0, 255));
   const home = r.home?.length === HOME_BYTES && !r.crashed ? r.home : null;
   const pose = home ? INDOORS : Math.max(0, POSES.indexOf(r.pose as RiderPose));
   v.setUint8(34, (r.frontGrounded ? 1 : 0) | (r.rearGrounded ? 2 : 0) | (r.crashed ? 4 : 0) |
@@ -115,7 +118,7 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
       position,
       orientation: unpackQuat(v.getUint32(13, true)),
       velocity: vec((i) => v.getInt16(17 + i * 2, true) / 100),
-      rider: indoors ? { x: 0, y: 0, z: 0 } : vec((i) => v.getInt8(23 + i) / 100),
+      rider: indoors || crashed ? { x: 0, y: 0, z: 0 } : vec((i) => v.getInt8(23 + i) / 100),
       steer: indoors ? 0 : (v.getInt8(26) / 127) * STEER,
       front: indoors ? 0.06 : v.getUint8(27) / 400,
       rear: indoors ? 0.06 : v.getUint8(28) / 400,
@@ -123,13 +126,14 @@ export function decodeSample(data: Uint8Array, at = 0): Sample | null {
       rearAngle: indoors ? 0 : v.getUint8(30) * (TAU / 256),
       rearSpin: indoors ? 0 : v.getInt8(31) / 4,
       rpm: indoors ? 0 : v.getUint8(32) * 64,
-      throttle: indoors ? 0 : v.getUint8(33) / 255,
+      throttle: indoors || crashed ? 0 : v.getUint8(33) / 255,
       frontGrounded: (flags & 1) !== 0,
       rearGrounded: (flags & 2) !== 0,
       crashed,
       pose: indoors ? 'indoors' : POSES[pose] ?? 'seated',
       ...(home ? { home } : {}),
       ...(fall ? { fall } : {}),
+      ...(crashed && v.getUint8(33) > 0 ? { body: vec((i) => (v.getInt8(23 + i) * v.getUint8(33)) / 200) } : {}),
     },
   };
 }

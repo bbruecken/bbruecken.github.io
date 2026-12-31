@@ -136,6 +136,26 @@ it('costs little with seven others close', () => {
   expect((performance.now() - from) / 2400).toBeLessThan(0.4);
 });
 
+it('a rider lying on the track can be run into: a nudge, never a fall, and only where they lie', () => {
+  const view = { position: { x: 0, y: 0.6, z: 0 }, velocity: { x: 0, y: 0, z: 8 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, rider: { x: 0, y: 0, z: 0 }, crashed: false };
+  const over = (x: number) => {
+    const bumps = createBumps({ id: () => 1, mass: 180, assist: 0.25 });
+    const pushes = [];
+    for (let i = 0; i < 240; i++) {
+      // Their bike lies twenty meters on; they lie in the way.
+      bumps.set([{ ...bumper(2, 20, 20), crashed: true, velocity: { x: 0, y: 0, z: 0 }, lying: { x, y: 0.25, z: 4 } }]);
+      const p = bumps.step({ ...view, position: { x: 0, y: 0.6, z: (8 * i) / 240 } } as never, 1 / 240);
+      if (p) pushes.push(p);
+    }
+    return { pushes, knocks: bumps.knocks };
+  };
+  const hit = over(0.1);
+  expect(hit.knocks).toBeGreaterThan(0);
+  expect(hit.pushes.length).toBeGreaterThan(0);
+  expect(hit.pushes.every((p) => p[6] !== 2)).toBe(true);
+  expect(over(3).pushes).toEqual([]);
+});
+
 describe('in the game', () => {
   const config = { ...defaultConfig(), assist: 0.25 };
   const input = { ...IDLE, throttle: 0.4 };

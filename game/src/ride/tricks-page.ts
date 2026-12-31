@@ -5,8 +5,8 @@ import { el } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
 import { SCORING, TRICKS, type TrickDef, type TrickId } from '../tricks/catalog.ts';
 
-/** Left out: nothing reports a near miss, and the bike cannot be turned far enough in the air for a 360 or a scrub. */
-export type HiddenTrickId = 'near-miss' | 'spin-360' | 'scrub';
+/** Left out: nothing reports a near miss. */
+export type HiddenTrickId = 'near-miss';
 export type ShownTrickId = Exclude<TrickId, HiddenTrickId>;
 
 export interface TrickRow {
@@ -33,7 +33,7 @@ const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
   { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift', 'bunny-hop'] },
   {
     title: 'In the air',
-    ids: ['air-time', 'whip', 'backflip', 'frontflip', 'one-hander', 'no-footer', 'no-hander', 'can-can', 'nac-nac', 'heel-clicker', 'superman', 'tail-whip', 'volcano'],
+    ids: ['air-time', 'whip', 'scrub', 'spin-360', 'backflip', 'frontflip', 'one-hander', 'no-footer', 'no-hander', 'can-can', 'nac-nac', 'heel-clicker', 'superman', 'tail-whip', 'volcano'],
   },
 ];
 
@@ -81,6 +81,8 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     'bunny-hop': `Quickly pull the ${bodyFB} back, then flick it forward.`,
     'air-time': 'Hit a jump fast and stay in the air, then land on your tires.',
     whip: 'Push both sticks the same way, then let go to straighten before you land.',
+    scrub: `Off a jump, push the ${steer} to one side and the ${bodySide} to the other, and hold ${rear}. The bike lies down flat. Let go before you land.`,
+    'spin-360': `Off a big jump, push both sticks all the way to the same side and hold ${rear}. Hold on until you are half way round; it comes round straight by itself.`,
     backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}. In Weekend and Pro, let go when you are most of the way round; Training finishes it for you.`,
     frontflip: `Off a big jump, push the ${bodyFB} all the way forward and hold ${rear}. Let go to stop turning.`,
     'no-hander': poseHow('no-hander', labels, preset),

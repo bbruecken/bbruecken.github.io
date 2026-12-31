@@ -83,6 +83,7 @@ export function between(a: Sample, b: Sample, time: number): Shown {
       crashed: near.crashed,
       pose: near.pose,
       ...(near.fall ? { fall: near.fall } : {}),
+      ...(from.body && to.body ? { body: mixVec(from.body, to.body, t) } : near.body ? { body: near.body } : {}),
       ...(near.home ? { home: near.home } : {}),
     },
   };

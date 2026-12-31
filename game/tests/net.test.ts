@@ -428,3 +428,15 @@ it('measures a gap by the latest time round after a rider is put back', () => {
   h.add(99, 60);
   expect(h.timeAt(100)).toBe(50);
 });
+
+it('where a fallen rider lies is told to within a step, near the bike and far from it', () => {
+  for (const body of [{ x: 0.3, y: -0.4, z: 1.1 }, { x: -9, y: 1.5, z: 4 }, { x: 40, y: -12, z: 70 }]) {
+    const { state } = decodeSample(encodeSample(sample(1, { crashed: true, fall: 'low side', body, throttle: 1 })))!;
+    const step = Math.max(...Object.values(body).map(Math.abs)) / 127 + 0.005;
+    for (const k of ['x', 'y', 'z'] as const) expect(Math.abs(state.body![k] - body[k])).toBeLessThanOrEqual(step);
+    expect(state.rider).toEqual({ x: 0, y: 0, z: 0 });
+    expect(state.throttle).toBe(0);
+  }
+  expect(decodeSample(encodeSample(sample(1, { crashed: true, fall: 'low side' })))!.state.body).toBeUndefined();
+  expect(decodeSample(encodeSample(sample(1, {})))!.state.body).toBeUndefined();
+});
