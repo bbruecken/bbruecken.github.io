@@ -75,7 +75,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
-  'Missouri: the puppy now goes for you with its tongue, its whole body behind it. The tail goes up and down: time it and ride under. The hammers are bigger and come down in the middle of the track.',
+  'Missouri: the puppy looks and moves like a real dog. It goes for you with its tongue, its whole body behind it. The tail goes up and down: time it and ride under. The hammers are bigger and come down in the middle of the track.',
   'Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 (the baby wins) or 100 (the mommy wins).',
   'NEW: Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop and a canyon gap. Smooth beats fast. Blue flags show the easy way, orange the big one.',
   'Fixed: the 360 and the scrub turned into a no-hander when the bumper was pressed in the air.',
