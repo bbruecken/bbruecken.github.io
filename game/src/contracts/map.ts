@@ -23,7 +23,7 @@ export interface Route {
 export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
 export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine' | 'farm'
-  | 'island' | 'volcano' | 'jungle' | 'mine' | 'funpark' | 'missouri';
+  | 'island' | 'volcano' | 'jungle' | 'mine' | 'funpark' | 'missouri' | 'ridge';
 
 /** One solid part of a prop of natural size, `x` to its left and `z` ahead of it. */
 export interface SolidPart {

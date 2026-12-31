@@ -39,7 +39,7 @@ export function trunk(theme: Theme, variant: number): { radius: number; height: 
   if (theme === 'farm' || theme === 'missouri') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
-  if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
+  if (theme === 'desert' || theme === 'ridge') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
   if (theme === 'island') return of(PALMS, palm, n, 0.88);
   if (theme === 'volcano') return of(BURNT, leafy, n, 0.9);
   if (theme === 'jungle') return of(JUNGLE_TREES, leafy);
@@ -82,7 +82,7 @@ export function partsOf(prop: Prop, theme: Theme, laneHalf: number): readonly So
     case 'tree': {
       const { radius, height } = trunk(theme, variant);
       if ((prop.scale ?? 1) < SAPLING) return [round('bush', radius, height)];
-      if (theme === 'desert' && variant % 2 === 0 && (prop.scale ?? 1) < SMALL_CACTUS) return [round('cactus', radius, height)];
+      if ((theme === 'desert' || theme === 'ridge') && variant % 2 === 0 && (prop.scale ?? 1) < SMALL_CACTUS) return [round('cactus', radius, height)];
       return [round('tree', radius, height)];
     }
     case 'rock':

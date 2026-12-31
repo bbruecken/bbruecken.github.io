@@ -26,6 +26,7 @@ const OUT: Record<Theme, readonly Out[]> = {
   mine: [['barrel', 2, 3], ['crate', 0, 3], ['pallet', 2, 2]],
   funpark: [['bin', 1, 3], ['carton', 0, 3], ['crate', 2, 2], ['pot', 0, 2]],
   missouri: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 0, 2]],
+  ridge: [['barrel', 0, 2], ['crate', 0, 2], ['pallet', 1, 2]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
 const EVERY = 34;
@@ -105,7 +106,7 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
       if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant: theme === 'alpine' || theme === 'mine' ? variant % 3 : variant, scale: size });
     }
 
-  if (theme === 'desert')
+  if (theme === 'desert' || theme === 'ridge')
     for (let s = 20; s < route.length; s += 30 * (0.6 + 0.8 * pick())) {
       const p = route.at(s), side = pick() < 0.5 ? -1 : 1, off = side * (route.halfWidth(s) + 3 + 8 * pick());
       const x = p.x + off * Math.cos(p.heading), z = p.z - off * Math.sin(p.heading), size = 0.32 + 0.3 * pick(), heading = pick() * 6;
@@ -113,7 +114,7 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
     }
 
   // Boughs at the height of bars and chest, on the side the track is, short of it.
-  if (theme !== 'desert' && theme !== 'island' && theme !== 'volcano')
+  if (theme !== 'desert' && theme !== 'ridge' && theme !== 'island' && theme !== 'volcano')
     for (const t of props) {
       if (t.kind !== 'tree' || (t.scale ?? 1) < 0.5) continue;
       const { s, off } = route.locate(t.x, t.z);

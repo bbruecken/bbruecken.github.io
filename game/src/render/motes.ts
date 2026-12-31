@@ -33,6 +33,7 @@ const KINDS: Record<Theme, Kind> = {
   mine: { count: 600, colour: 0xdca87c, alpha: 0.48, size: 0.016, wind: [3.2, 1.3], up: 4, down: 3.5, glow: false },
   funpark: { count: 320, colour: 0xffe4a0, alpha: 0.48, size: 0.013, wind: [0.4, 0.2], up: 8, down: 3, glow: true },
   missouri: { count: 380, colour: 0xf8f0c8, alpha: 0.5, size: 0.013, wind: [0.5, 0.3], up: 6, down: 3, glow: false },
+  ridge: { count: 600, colour: 0xe3a878, alpha: 0.48, size: 0.016, wind: [4.2, 1.6], up: 3.5, down: 3.5, glow: false },
 };
 const BOX = 26;
 
