@@ -8,7 +8,7 @@ import { TRACKS } from '../src/progression/challenges.ts';
 import { MAX_LEVEL, repForLevel } from '../src/progression/levels.ts';
 import { awardRep, claimReward, newProfile, nextReward } from '../src/progression/profile.ts';
 import {
-  goalText, parseTour, STEPS, TOUR, TOUR_PRIZE, tourDone, tourId, tourWin,
+  goalText, parseTour, STEPS, TOUR, TOUR_PRIZE, tourDone, tourId, tourPrizes, tourWin,
   type Goal, type StepId, type TourFeat,
 } from '../src/progression/tour.ts';
 import { howToGet } from '../src/ride/challenges-view.ts';
@@ -598,4 +598,11 @@ describe('tour page UI', () => {
     expect(doc.activeElement).toBe(tab);
     expect(root.byTest('tour-expert').textContent).toContain('1/14');
   });
+});
+
+test('prizes missing after two careers were joined are found again', () => {
+  const rookie = MAPS.map((m) => tourId('rookie', m.id));
+  expect(tourPrizes(rookie)).toEqual([TOUR.find((s) => s.id === 'rookie')!.prize]);
+  expect(tourPrizes([...rookie, ...tourPrizes(rookie)])).toEqual([]);
+  expect(tourPrizes(rookie.slice(1))).toEqual([]);
 });

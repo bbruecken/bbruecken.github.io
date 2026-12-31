@@ -37,7 +37,8 @@ export type RideEvent =
   /** Something of the map's own swung into the rider. */
   | { type: 'swat'; by: Swing['kind'] }
   /** `full` when timed from the start line. */
-  | { type: 'lap'; time: number; rep: number; falls: number; full: boolean };
+  /** `assist`: the most help there was on the way. */
+  | { type: 'lap'; time: number; rep: number; falls: number; full: boolean; assist: number };
 
 /** What the bike broke in the last tick, and the marks that leaves on it. A bike lying down is hurt enough by the fall. */
 export function scars(damage: Damage, world: World, view: BikeView): Break[] {
@@ -58,6 +59,8 @@ export class RideSession {
   spec!: BikeSpec;
   private base!: BikeSpec;
   scorer = new RunScorer();
+  /** The most help since the lap began. */
+  private helped = 0;
   private style = new RidingStyle();
   /** Whether this lap began at or before the line, on a grid too: only then does ending it earn rep. */
   private whole = true;
@@ -166,7 +169,14 @@ export class RideSession {
       this.whole = true;
       this.lapTime = 0;
       this.fromLine = true;
+      this.fresh();
     }
+  }
+
+  /** Nothing of a lap yet: no falls, no rep, no help. */
+  private fresh(): void {
+    this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
+    this.helped = this.config.assist;
   }
 
   /** Goes to the start line of another map. */
@@ -176,7 +186,7 @@ export class RideSession {
     this.map = map;
     this.world = new World(map.ground);
     this.progress = new Progress(map);
-    this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
+    this.fresh();
     this.lapTime = 0;
     this.respawn();
   }
@@ -200,7 +210,7 @@ export class RideSession {
       this.damage.mend();
       if (!this.shared) this.world.restore();
     }
-    this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
+    this.fresh();
     this.progress.startAt(feature);
     this.lapTime = 0;
     this.fromLine = this.whole = feature === null;
@@ -251,7 +261,11 @@ export class RideSession {
     const other = lapClass(next) !== lapClass(old) || JSON.stringify(next.parts) !== JSON.stringify(old.parts);
     if (next.bike !== old.bike) this.damage.mend();
     this.config = next;
-    if (next.assist !== old.assist) this.scorer.setPays(modePays(next.assist), this.lapTime === 0 || this.progress.index === 0);
+    if (next.assist !== old.assist) {
+      const fresh = this.lapTime === 0 || this.progress.index === 0;
+      this.scorer.setPays(modePays(next.assist), fresh);
+      this.helped = fresh ? next.assist : Math.max(this.helped, next.assist);
+    }
     if (!rebuild) {
       applyFeel(this.spec, this.base, next.feel);
       this.recorder?.change({ config: next, spec: this.spec });
@@ -331,9 +345,9 @@ export class RideSession {
     if (this.crossing.step(this.map.volcano, p, !view.front.grounded && !view.rear.grounded, view.crashed)) styled.tricks.push({ id: 'volcano', amount: 1, air: false });
     out.push(...this.scorer.step(scored, styled));
     if (lapDone) {
-      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, falls: this.scorer.crashes, full: this.fromLine });
+      out.push({ type: 'lap', time: this.lapTime, rep: this.scorer.banked, falls: this.scorer.crashes, full: this.fromLine, assist: this.helped });
       if (this.whole) this.style.lap();
-      this.scorer = new RunScorer(this.scorer.carry, modePays(this.config.assist));
+      this.fresh();
       this.lapTime = 0;
       // On an open route the next lap begins with a reset to the line.
       this.fromLine = this.whole = this.map.route.closed;

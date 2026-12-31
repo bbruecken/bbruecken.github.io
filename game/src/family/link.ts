@@ -3,7 +3,7 @@
  * that say how the parts of a bike move, which stand still while its rider is indoors, so the host needs to know nothing of it.
  * One of the two runs the game (`play`); the other (`guest`) tells its buttons and shows what it hears.
  */
-import { ACTS, type Act, type FamilyButton, type FamilyState, type Hands, type Role } from './rules.ts';
+import { ACTS, RUSH_COOLDOWN_SCALE, type Act, type FamilyButton, type FamilyState, type Hands, type Role } from './rules.ts';
 
 export const HOME_BYTES = 11;
 export const PHASES = ['choose', 'play', 'guest', 'over', 'carried'] as const;
@@ -51,11 +51,12 @@ export function readHome(b: readonly number[] | undefined, before: FamilyState |
   if (b[0]! & 16) {
     const kind = KINDS[(b[6]! & 7) - 1], winner = (b[0]! >> 5) & 3, what = SAID[b[9]! & 7]!, n = b[9]! >> 3;
     const total = kind ? ACTS[kind].react : 0;
+    const pace = b[4]! / 2 <= 30 ? RUSH_COOLDOWN_SCALE : 1;
     const cooldown = { ...(before?.cooldown ?? { cry: 0, diaper: 0, food: 0, toy: 0, fake: 0, peek: 0 }) };
     for (const k of Object.keys(cooldown) as (keyof typeof cooldown)[]) cooldown[k] = Math.max(0, cooldown[k] - dt);
-    if (kind && before?.act?.kind !== kind) cooldown[kind] = ACTS[kind].cooldown;
-    if (b[6]! & 8 && !before?.fake) cooldown.fake = 8;
-    if (b[6]! & 16 && !before?.peek) cooldown.peek = 6;
+    if (kind && before?.act?.kind !== kind) cooldown[kind] = ACTS[kind].cooldown * pace;
+    if (b[6]! & 8 && !before?.fake) cooldown.fake = 8 * pace;
+    if (b[6]! & 16 && !before?.peek) cooldown.peek = 6 * pace;
     state = {
       left: b[4]! / 2, happy: b[5]!, rush: b[4]! / 2 <= 30, streak: 0, sleepy: (b[6]! & 64) !== 0, cooldown,
       act: kind ? { kind, total, left: (b[7]! / 255) * total, held: (b[8]! / 255) * HOLD } : null,

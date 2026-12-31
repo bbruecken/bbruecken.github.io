@@ -316,6 +316,10 @@ export class RideScene {
     }
 
     this.follow(dt);
+    // On somebody else's bike, that is where to look.
+    const { along } = this, centre = (along && this.remote.find((r) => r.id === along.id)?.state.position) ?? position;
+    bike.empty = !!along;
+    if (centre !== position) this.shared.uClear.value.set(centre.x, centre.y + 0.2, centre.z, 0);
     this.heart?.update(dt, !this.indoors);
     // The bike stands where the room is drawn.
     bike.root.visible = this.contact.mesh.visible = !this.indoors;
@@ -355,7 +359,7 @@ export class RideScene {
     if (fallen) reach = Math.min(6, 2.2 + Math.ceil(Math.hypot(position.x - machine.x, position.z - machine.z)));
     for (let i = 0; i < this.remote.length; i++) {
       const p = this.remote[i]!.state.position;
-      if (Math.hypot(p.x - position.x, p.z - position.z) < near) reach = Math.max(reach, 4);
+      if (Math.hypot(p.x - centre.x, p.z - centre.z) < near) reach = Math.max(reach, 4);
     }
     const map = reach > 3 ? this.quality.shadow : this.quality.shadow / 2;
     if (lens.right !== reach) {
@@ -369,10 +373,10 @@ export class RideScene {
     }
     // The higher the bike is, the softer the edge of its shadow; plain shadows on all other levels.
     sun.shadow.radius = this.post ? 1 + 2.4 * Math.min(3, Math.max(0, position.y - ground.height(position.x, position.z) - 1.1)) : 1;
-    sun.target.position.set(position.x, position.y, position.z);
+    sun.target.position.set(centre.x, centre.y, centre.z);
     sun.position.copy(sun.target.position).addScaledVector(this.shared.uSun.value, 30);
     if (this.left !== 'tracks') this.view.wear.flush(this.renderer);
-    this.draw(position, dt, this.options.blur && !this.indoors);
+    this.draw(centre, dt, this.options.blur && !this.indoors);
   }
 
   /** Goes into the house of this map, or comes out with null. What is outside goes on and is seen through the window. */

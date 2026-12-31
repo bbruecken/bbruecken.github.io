@@ -103,6 +103,8 @@ export class Swings {
       break;
     }
     if (!this.left) return null;
+    // Who goes down gets all of it at once: from then on nothing more is given.
+    if (down) this.left = { change: scale(this.left.change, TAKES), ticks: 1 };
     const { change } = this.left, whole = (v: number) => Math.round(v / UNIT) || 0;
     if (--this.left.ticks <= 0) this.left = null;
     return [whole(change.x), whole(change.y), whole(change.z), 0, 0, 0, down ? 4 : 0];

@@ -152,6 +152,25 @@ describe('tricks on the left bumper and the left stick', () => {
     expect(go(r, 0.2)).toMatchObject({ pose: 'superman', rearBrake: 0 });
   });
 
+  test.each([[-1, 1], [1, -1]])('both sticks to a side with it are a 360 or a scrub, no trick: right stick at %d', (rx, side) => {
+    for (const late of [0, 0.1]) {
+      const { pad, r } = start();
+      pad.set(BTN.l1, 1);
+      // The left stick may be there first.
+      pad.axes = [-1, 0, 0, 0];
+      if (late) go(r, late);
+      pad.axes = [-1, 0, rx, 0];
+      expect(go(r, 0.2)).toMatchObject({ pose: 'seated', rearBrake: 1, steer: 1, leanSide: side });
+    }
+    // A trick that is on stays on when the body moves over.
+    const { pad, r } = start();
+    pad.set(BTN.l1, 1);
+    pad.axes = [-1, 0, 0, 0];
+    go(r, 0.5);
+    pad.axes = [-1, 0, rx, 0];
+    expect(go(r, 0.2)).toMatchObject({ pose: 'no-hander', rearBrake: 0 });
+  });
+
   test('letting the stick go while braking keeps the brake; pushing it again is a trick', () => {
     const { pad, r } = start();
     pad.axes = [-1, 0, 0, 0];

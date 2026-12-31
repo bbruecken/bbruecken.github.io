@@ -280,7 +280,8 @@ export function createInput(options: InputOptions = {}): Input {
     }
     const { rearBrake, clutch } = out;
     const wanted = { ...state.controls }, { buttons, x, y, bindings: b } = state.trick;
-    const each = b.tricks.map((t, i) => ({ ...holds[i]!.step(buttons[i]!, x, y, airborne, t.ways, dt), at: t.hold }));
+    const aside = Math.abs(wanted.leanSide) > 0.5;
+    const each = b.tricks.map((t, i) => ({ ...holds[i]!.step(buttons[i]!, x, y, airborne, t.ways, dt, aside && t.hold === b.rearBrake), at: t.hold }));
     // With both held, the first that has a trick; the stick is taken by either.
     const held = each.find((h) => h.pose !== 'seated') ?? each.find((h) => h.stick) ?? each[0]!;
     if (held.pose !== 'seated') wanted.pose = held.pose;

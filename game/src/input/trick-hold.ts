@@ -14,6 +14,8 @@ const PUSHED = { begin: 0.5, go: 0.35 };
 const CLEARLY = 1.3;
 /** Stick over for longer than this before the button: that was steering, s. */
 const STEERING = 0.25;
+/** With the other stick to a side as well it is a 360 or a scrub: also when that stick comes this much later, s. */
+const BOTH = 0.3;
 /** The button alone for this long in the air is meant as itself, and stays so until it is pressed again, s. */
 const ALONE = 0.5;
 
@@ -44,8 +46,11 @@ export class TrickHold {
     this.armed = false;
   }
 
-  /** `x` is + to the right and `y` + towards the rider, as pads have it. */
-  step(button: boolean, x: number, y: number, airborne: boolean, tricks: StickTricks, dt: number): Held {
+  /**
+   * `x` is + to the right and `y` + towards the rider, as pads have it. `other`: the right stick is over to a
+   * side, which with this one over as well leaves the button to the brake.
+   */
+  step(button: boolean, x: number, y: number, airborne: boolean, tricks: StickTricks, dt: number, other = false): Held {
     const way = this.push(x, y);
     this.over = way === this.way ? this.over + dt : 0;
     this.way = way;
@@ -61,6 +66,7 @@ export class TrickHold {
       this.since = 0;
       this.steering = this.over > STEERING ? way : null;
     }
+    if (this.armed && other && (way === 'left' || way === 'right') && (!this.used || this.since < BOTH)) this.armed = false;
     if (!this.armed) return FREE;
     if (this.steering) {
       if (way === null) this.back = true;

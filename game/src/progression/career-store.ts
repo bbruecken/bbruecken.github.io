@@ -2,7 +2,7 @@
  * The career being played, kept in step with its keeper. It can be used at once: rep earned
  * before the keeper has answered, or while it cannot be reached, is added when it does.
  */
-import { tourWin, type TourFeat, type TourWin } from './tour.ts';
+import { tourPrizes, tourWin, type TourFeat, type TourWin } from './tour.ts';
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career, type GarageChoice } from './career.ts';
 import { mastered, win, type Feat, type Won } from './challenges.ts';
 import type { CareerKeeper } from './keeper.ts';
@@ -169,7 +169,7 @@ export class CareerStore {
         await this.keeper.setAside(text);
         this.replaced = this.dirty = true;
       } else {
-        const joined = joinCareers(read.career, this.career, this.visit), looks = mastered(joined.owned);
+        const joined = joinCareers(read.career, this.career, this.visit), looks = [...mastered(joined.owned), ...tourPrizes(joined.owned)];
         // Done before there was a look for it, or half here and half there.
         const next = looks.length ? { ...joined, owned: [...joined.owned, ...looks].sort() } : joined;
         const garage = JSON.stringify(next.garage) !== JSON.stringify(this.career.garage);
