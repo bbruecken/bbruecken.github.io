@@ -4,7 +4,7 @@ import type { BuiltKind, LooseKind, MapDef, Prop, SolidPart, Theme } from '../co
 import { BREAKS } from '../sim/breaks.ts';
 import { panesOf, SHOPS } from '../sim/panes.ts';
 import { solidsFrom } from '../sim/cells.ts';
-import { furnish } from './loose.ts';
+import { furnish, gateFlags } from './loose.ts';
 
 export { solidsFrom };
 
@@ -232,7 +232,7 @@ function singly(props: readonly Prop[]): Prop[] {
 /** The map with its props made solid, and loose things put out to ride into. */
 export function withSolids(plain: MapDef, more = true): MapDef {
   const bare = more ? { ...plain, props: singly(plain.props) } : plain;
-  const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare))] } : bare;
+  const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare)), ...gateFlags(bare)] } : bare;
   const ground: Ground = { ...map.ground, solids: solidsOf(map) };
   return { ...map, ground };
 }

@@ -559,11 +559,13 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
           const felt: Touch = isRider ? t : { ...t, arm: scale(t.arm, setup.upset) };
           const into = -dot(speedAt(felt), t.normal);
           const r = response(felt, t.normal);
+          let shock = 0;
           if (into > 0) {
             const spent = s.whole ? Math.min(breaks ? s.whole.takes : 120, energy * 0.15) : breaks ? need : energy * 0.5;
             // First what it takes to break it, then what it takes to bring it to the same speed.
             const left = Math.sqrt(Math.max(0, into * into - 2 * r * spent));
             const push = ((into - left) / r + (breaks || s.whole ? left / (r + 1 / s.mass) : 0)) * setup.loss;
+            shock = push * r;
             if (s.whole) {
               const ticks = Math.round(BREAKING.shove * TICK_HZ);
               shoves.push({ isRider, arm: unrotate(q, felt.arm), normal: t.normal, push: push / ticks, ticks });
@@ -576,6 +578,8 @@ export function createObstacles(solids: Solids, setup: ObstacleSetup) {
           if (!s.whole) breakage.hit(thing, breaks ? 2 : 1, way, Math.max(closing, 0.7 * level));
           const hurts = BREAKING.rider.speed * setup.forgiving / Math.sqrt(Math.max(0.2, 1 + (s.mass / 10 - 1) * BREAKING.rider.mass));
           if (breaks && isRider && closing > hurts * (s.whole ? 1.5 : 1)) crash(`hit ${OBSTACLES.materials[kind].name}` as HitReason);
+          if (breaks && s.heavy && shock > OBSTACLES.materials[kind][t.ball.part === 'frame' ? 'wheel' : t.ball.part] * forgiving)
+            crash(`hit ${OBSTACLES.materials[kind].name}` as HitReason);
         }
         // Gone, or moved out of the way.
         for (let i = touches.length - 1; i >= 0; i--) {

@@ -399,6 +399,50 @@ export function createWreckage(map: MapDef, look: Look, shared: Shared, standIns
         for (let i = 0; i < 9; i++)
           fling(bits, b, home, next, { size: [0.07, 0.01, 0.26], hex: 0x4d7a35, at: [(next() - 0.5) * 0.3, 0.55, (next() - 0.5) * 0.3], far: 0.8 });
         return true;
+      case 'bench': {
+        const { wide, high, long } = prop.size ?? { wide: 0.5, high: 0.45, long: 1.8 };
+        const wx = wide / 2, wz = long / 2;
+        for (const x of [-0.69, 0, 0.69]) {
+          const cut = 0.35 + 0.3 * next();
+          for (const [mid, len] of [[-wz + wz * cut, long * cut], [wz - wz * (1 - cut), long * (1 - cut)]] as const)
+            fling(bits, b, home, next, { size: [wide * 0.3, 0.06, len], hex: 0xb98850, at: [x * wx, high - 0.035, mid], far: 0.85, wide: 0.4, up: 1.1 });
+        }
+        for (const z of [-0.75, 0.75])
+          fling(bits, b, home, next, { size: [wide * 0.8, 0.08, high], hex: 0x44494e, at: [0, high / 2, z * wz], far: 0.65, wide: 0.35, up: 0.9 });
+        splinters(8, 0xb98850, high, 0.2);
+        return true;
+      }
+      case 'planter': {
+        const { wide, high, long } = prop.size ?? { wide: 1.4, high: 0.6, long: 1.4 };
+        const wx = wide / 2, wz = long / 2;
+        for (let i = 0; i < 12; i++) {
+          const side = i % 4, along = (next() - 0.5) * 1.6, coping = i % 3 === 0;
+          const ax = side < 2 ? along * wx : (side === 2 ? -1 : 1) * wx;
+          const az = side < 2 ? (side === 0 ? -1 : 1) * wz : along * wz;
+          fling(bits, b, home, next, {
+            size: [0.16 + 0.2 * next(), coping ? 0.07 : 0.1 + 0.08 * next(), 0.18 + 0.24 * next()],
+            hex: coping ? 0xf3efe4 : [0xb9b4aa, 0xc4beb2, 0xaaa89f][i % 3]!,
+            at: [ax, coping ? high - 0.04 : high * (0.2 + 0.65 * next()), az],
+            far: 0.65, wide: 0.75, up: 0.75,
+          });
+        }
+        for (let i = 0; i < 8; i++)
+          fling(bits, b, home, next, {
+            size: [0.22 + 0.2 * next(), 0.07 + 0.06 * next(), 0.2 + 0.18 * next()],
+            hex: i % 2 ? 0x3b2c20 : 0x4b3828,
+            at: [(next() - 0.5) * wide * 0.7, high * (0.3 + 0.55 * next()), (next() - 0.5) * long * 0.7],
+            far: 0.55, wide: 0.65, up: 0.55,
+          });
+        for (let i = 0; i < 10; i++)
+          fling(bits, b, home, next, {
+            size: [0.08 + 0.06 * next(), 0.014, 0.24 + 0.18 * next()],
+            hex: [0x4d7a35, 0x5f8d3c, 0x3f6a31][i % 3]!,
+            at: [(next() - 0.5) * wide * 0.6, high + 0.05, (next() - 0.5) * long * 0.6],
+            far: 0.7, wide: 0.6, up: 0.9,
+          });
+        leaves(b, home, next, 8, high, high + 0.3, wide * 0.7);
+        return true;
+      }
       case 'bough': {
         const y = BOUGH.heights[(prop.variant ?? 0) % 3]!;
         for (let i = 0; i < 9; i++)
