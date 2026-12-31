@@ -132,5 +132,10 @@
   {"id": "frame-lava", "type": "cosmetic", "name": "Lava frame", "blurb": "Still looks too hot to touch.", "rarity": "epic", "minLevel": 1},
   {"id": "fork-jade", "type": "cosmetic", "name": "Jade forks", "blurb": "Green as an old temple mask.", "rarity": "epic", "minLevel": 1},
   {"id": "rims-copper", "type": "cosmetic", "name": "Copper wheels", "blurb": "Dug up, melted and polished.", "rarity": "epic", "minLevel": 1},
-  {"id": "seat-candy", "type": "cosmetic", "name": "Candy seat", "blurb": "Pink and white, like the stalls at the fair.", "rarity": "epic", "minLevel": 1}
+  {"id": "seat-candy", "type": "cosmetic", "name": "Candy seat", "blurb": "Pink and white, like the stalls at the fair.", "rarity": "epic", "minLevel": 1},
+  {"id": "plate-compass", "type": "cosmetic", "name": "Compass plate", "blurb": "Deep navy with a woven finish, for riders who know every road.", "rarity": "rare", "minLevel": 1},
+  {"id": "gloves-checks", "type": "cosmetic", "name": "Checkered gloves", "blurb": "Finish-flag style right on your hands.", "rarity": "rare", "minLevel": 1},
+  {"id": "lens-mirror", "type": "cosmetic", "name": "Mirror goggles", "blurb": "Bright silver glass that throws the sun right back.", "rarity": "epic", "minLevel": 1},
+  {"id": "boots-gold", "type": "cosmetic", "name": "White-gold boots", "blurb": "Crisp pearl white, earned at the very top of the tour.", "rarity": "epic", "minLevel": 1},
+  {"id": "livery-prism", "type": "cosmetic", "name": "Prism", "blurb": "Deep violet to teal, chrome helmet, oil-slick chain and plasma fire.", "rarity": "epic", "minLevel": 1}
 ]
