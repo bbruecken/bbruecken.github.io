@@ -66,6 +66,6 @@ for (const { id } of MAPS) {
   }
 }
 
-test('the five big maps and Missouri have such models at all', () => {
-  expect(MAPS.filter(({ id }) => getMap(id).props.some(breakable)).length).toBe(6);
+test('the big maps, Missouri and Razorback have such models at all', () => {
+  expect(MAPS.filter(({ id }) => getMap(id).props.some(breakable)).length).toBe(7);
 });
