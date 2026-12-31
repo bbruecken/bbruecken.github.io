@@ -50,7 +50,7 @@ export interface TourStep {
 }
 
 /** Tricks in `tricks.json` that the ride cannot produce yet: never allowed in tour goals. */
-const UNSUPPORTED_TRICKS: ReadonlySet<string> = new Set(['near-miss', 'scrub', 'spin-360']);
+const UNSUPPORTED_TRICKS: ReadonlySet<string> = new Set(['near-miss']);
 
 /** Maximum assist allowed for each step: Weekend or less for Expert, Pro only for Legend. */
 export const STEP_MAX_ASSIST: Readonly<Record<StepId, number>> = {

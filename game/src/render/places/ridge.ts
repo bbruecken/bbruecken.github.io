@@ -14,7 +14,7 @@ export const RIDGE: Place = {
       sand: [0xc27e4e, 0xe8b280],
       mud: [0x502f20, 0x744934],
       grass: [0x826c40, 0xb09660],
-      concrete: [0x9c6b50, 0xc6987a],
+      concrete: [0xa88a74, 0xdcc4ac],
     },
     grass: [0x7c7040, 0xb2a266], grassAmount: 0.2, leaves: [0x586a38, 0x6c7c44, 0x869458],
     shafts: 0, indoors: false, snow: false, sea: false,

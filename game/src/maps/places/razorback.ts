@@ -348,7 +348,6 @@ export function razorback(): BuiltMap & { zones: RazorbackZones } {
     ],
     surface: 'hardpack',
     surfaces: [
-      on('concrete', gardenAt - 2, gardenAt + 78),           // Bare pale rock of the garden
       on('sand', bend(8).to + 10, bend(14).from - 6),        // Loose scree switchbacks
       on('sand', canyonAt + 14, canyonAt + 28),              // Dry sandy canyon floor
       on('loam', washFrom, length + 50),                     // Dry cottonwood wash silt
@@ -414,8 +413,30 @@ export function razorback(): BuiltMap & { zones: RazorbackZones } {
     for (const side of [-1, 1] as const) d.beside('post', s, side, 0.6, { variant: 1 });
   }
 
+  // Pale stone on the humps of the rock garden, so that a rider sees where they are.
+  const pick = random(977);
+  const high = (s: number, off: number) => {
+    const p = track.beside(s, off);
+    return track.ground.height(p.x, p.z);
+  };
+  const stones: { s: number; off: number }[] = [];
+  for (let s = gardenAt + 0.5; s < gardenAt + gardenLen; s += 0.3)
+    for (let off = -7.5; off < 3; off += 0.75) {
+      const o = off + 0.5 * pick(), hump = high(s, o) - (high(s - 0.7, o) + high(s + 0.7, o)) / 2;
+      if (hump < 0.04 || pick() < 0.35 || stones.some((q) => Math.hypot(q.s - s, q.off - o) < 0.95)) continue;
+      stones.push({ s, off: o });
+      const p = track.beside(s, o);
+      d.props.push({ kind: 'made', make: 'garden_stone', x: p.x, z: p.z, heading: 6 * pick(), variant: Math.floor(3 * pick()) });
+    }
   dressRazorback({
     track, region: REGION, chuteFrom, chuteTo, canyonAt, washFrom, finishAt: length, out: d.props,
+  });
+
+  /** Room to run wide past anything with a trunk. */
+  const props = d.props.filter((p) => {
+    if (p.kind !== 'tree' && p.make !== 'juniper') return true;
+    const { s, off } = track.route.locate(p.x, p.z);
+    return off > track.route.halfWidth(s) + 4.8;
   });
 
   const jump = (from: number, lip: number, land: number, kind: Feature['kind'] = 'table'): Feature => ({ kind, from, lip, land });
@@ -461,7 +482,7 @@ export function razorback(): BuiltMap & { zones: RazorbackZones } {
         { id: 'canyon-gap', name: 'Canyon gap', s: Math.round(bend(14).to + 6) },
         { id: 'dry-wash', name: 'Dry wash', s: Math.round(bend(15).from - 14) },
       ],
-      props: d.props,
+      props,
       laps: 1,
       parTime: 132,
       grid: [3, 8].flatMap((back) => [6, 3.6, 1.2, -1.2, -3.6, -6].map((off) => track.beside(-back, off))),

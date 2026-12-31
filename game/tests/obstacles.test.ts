@@ -216,8 +216,8 @@ test.each(MAPS.map((m) => m.id))('%s: respawns, grid, lane and run-off are clear
   // Markers stand right at the edge of the lane.
   const isLight = (s: Solid) => !(s.kind in KINDS);
   const isSoft = (s: Solid) => ['bale', 'tyres', 'sign'].includes(s.kind);
-  // Built over the track on purpose, or to ride on: tunnel, arch, lights, boardwalk and causeway stand as near as a fence may. So do the bridge, the puppy with the lane between its paws, and those who swing hammers.
-  const over = map.props.filter((p) => ['rib', 'arch', 'stringlights', 'hammerWoman', 'hammerMan', 'coveredBridge', 'puppyPaws', 'puppyBody', 'puppyHead', 'puppy'].includes(p.make ?? '')).flatMap((p) => (p.parts ?? []).map((q) => ({
+  // Built over the track on purpose, or to ride on: tunnel, arch, lights, boardwalk and causeway stand as near as a fence may. So do the bridge, the chute, the crowd at its fence, the puppy with the lane between its paws, and those who swing hammers.
+  const over = map.props.filter((p) => ['rib', 'arch', 'stringlights', 'hammerWoman', 'hammerMan', 'coveredBridge', 'chute_wall', 'log_stand', 'puppyPaws', 'puppyBody', 'puppyHead', 'puppy'].includes(p.make ?? '')).flatMap((p) => (p.parts ?? []).map((q) => ({
     x: p.x + q.x * Math.cos(p.heading) + q.z * Math.sin(p.heading), z: p.z - q.x * Math.sin(p.heading) + q.z * Math.cos(p.heading),
   })));
   const spans = new Set(all.filter((s) => s.kind === 'plank' || over.some((o) => Math.hypot(o.x - s.x, o.z - s.z) < 0.05)));

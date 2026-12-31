@@ -1,5 +1,5 @@
 /** Layered red sandstone formations, desert flora and circling hawk for Razorback. */
-import { ConeGeometry, CylinderGeometry, Matrix4, SphereGeometry } from 'three';
+import { ConeGeometry, CylinderGeometry, Matrix4, SphereGeometry, Vector3 } from 'three';
 import { Kit, type P3 } from '../kit.ts';
 import type { Model } from '../places.ts';
 import { seeded } from '../rand.ts';
@@ -334,6 +334,16 @@ const juniper: Model = {
 };
 
 /** Spiky desert agave rosette with radiating curved leaves and a tall central flower stalk. */
+/** The top of a worn rock that sits in the lane, to be seen, not felt: what the wheels feel is the ground itself. */
+const gardenStone: Model = {
+  view: 160,
+  build(k, variant) {
+    const pick = seeded(633 + variant * 17), R = 1.5 + 0.35 * variant, up = 0.07;
+    const g = new SphereGeometry(R, 14, 5, 0, Math.PI * 2, 0, Math.acos(1 - (up * 3.4) / R));
+    k.color([0xa87350, 0x966042, 0xb58260][variant % 3]!, 0.95 + 0.1 * pick()).add(g, new Matrix4().makeRotationY(pick() * 3).scale(new Vector3(1.15, 1, 0.8)).setPosition(0, up - R, 0));
+  },
+};
+
 const agave: Model = {
   view: 220,
   sways: 0.08,
@@ -418,4 +428,5 @@ export const RIDGE_ROCKS: Record<string, Model> = {
   juniper,
   agave,
   hawk,
+  garden_stone: gardenStone,
 };

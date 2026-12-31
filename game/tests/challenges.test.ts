@@ -29,8 +29,8 @@ describe('the data', () => {
       for (const { id } of PATHS.get(bike)!) expect(pathOf(mapOf(id)!, bike)!.id).toBe(id);
     }
     // Missouri has no upgrade path; its goals live in the Grand Tour.
-    expect(MAPS.filter((m) => !TRACKS.has(m.id)).map((m) => m.id)).toEqual(['missouri']);
-    for (const step of TOUR) expect(step.goals.has('missouri'), step.id).toBe(true);
+    expect(MAPS.filter((m) => !TRACKS.has(m.id)).map((m) => m.id)).toEqual(['missouri', 'razorback']);
+    for (const step of TOUR) for (const id of ['missouri', 'razorback']) expect(step.goals.has(id), step.id).toBe(true);
     // fun-fair shares backflip with dust-bowl.
     expect(new Set([...TRACKS.values()].map((t) => t.trick.id)).size).toBe(TRACKS.size - 1);
   });
@@ -165,7 +165,7 @@ describe('looks for doing all of something', () => {
   test('all tracks with one bike give its look, and every look for this can be had', () => {
     const all = MAPS_.flatMap((map) => done('bike-gas-450', map));
     expect(mastered(all).toSorted()).toEqual([...MASTERY.tracks.values(), 'fx-blue'].toSorted());
-    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS.map((m) => m.id).filter((id) => id !== 'missouri').toSorted());
+    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS.map((m) => m.id).filter((id) => !['missouri', 'razorback'].includes(id)).toSorted());
     expect([...MASTERY.bikes.keys()].toSorted()).toEqual([...PATHS.keys()].toSorted());
   });
 });

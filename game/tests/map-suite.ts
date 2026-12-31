@@ -148,6 +148,8 @@ export const trackSuite = (id: string, build: () => BuiltMap, want: Want) => des
     for (const p of map.props) {
       // A gate and a bridge span the lane; what is solid of them is looked at below.
       if (p.kind === 'gate' || p.make === 'logBridge') continue;
+      // Stones that are only seen: the ground has their shape.
+      if (p.make === 'garden_stone' && !p.parts) continue;
       const { s, off } = route.locate(p.x, p.z);
       expect(off, `${p.kind} at ${s.toFixed(0)}`).toBeGreaterThan(route.halfWidth(s) + (p.kind !== 'tree' ? 0.3 : (p.scale ?? 1) < SMALL_CACTUS ? 2.2 : 5));
     }

@@ -106,7 +106,7 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
       if (clear(x, z, 0.9)) out.push({ kind: 'tree', x, z, heading, variant: theme === 'alpine' || theme === 'mine' ? variant % 3 : variant, scale: size });
     }
 
-  if (theme === 'desert' || theme === 'ridge')
+  if (theme === 'desert')
     for (let s = 20; s < route.length; s += 30 * (0.6 + 0.8 * pick())) {
       const p = route.at(s), side = pick() < 0.5 ? -1 : 1, off = side * (route.halfWidth(s) + 3 + 8 * pick());
       const x = p.x + off * Math.cos(p.heading), z = p.z - off * Math.sin(p.heading), size = 0.32 + 0.3 * pick(), heading = pick() * 6;
