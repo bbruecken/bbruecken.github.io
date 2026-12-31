@@ -348,6 +348,7 @@ export function razorback(): BuiltMap & { zones: RazorbackZones } {
     ],
     surface: 'hardpack',
     surfaces: [
+      on('concrete', gardenAt - 2, gardenAt + 78),           // Bare pale rock of the garden
       on('sand', bend(8).to + 10, bend(14).from - 6),        // Loose scree switchbacks
       on('sand', canyonAt + 14, canyonAt + 28),              // Dry sandy canyon floor
       on('loam', washFrom, length + 50),                     // Dry cottonwood wash silt
