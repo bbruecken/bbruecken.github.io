@@ -2,6 +2,7 @@
 import { BufferGeometry, Float32BufferAttribute, Matrix4, SphereGeometry, TorusGeometry } from 'three';
 import type { Swing } from '../../contracts/map.ts';
 import { Kit, rotation, type P3 } from '../kit.ts';
+import { WORKER } from '../../maps/places/missouri-sizes.ts';
 import type { Model } from '../places.ts';
 
 const GOLD = 0xdca44e;
@@ -26,10 +27,14 @@ function puff(k: Kit, at: P3, scale: P3, turn: P3 = [0, 0, 0], w = 10, h = 6): v
   k.add(new SphereGeometry(1, w, h), m);
 }
 
-/** Giant golden puppy body: sphinx pose on its belly, outstretched front legs & paws, fluffy cream chest. */
+/** What of it never moves: the paws and thighs on the ground. */
 const puppy: Model = {
   view: 950,
-  build(k) {
+  build: puppyPaws,
+};
+
+/** Giant golden puppy body: sphinx pose on its belly, outstretched front legs & paws, fluffy cream chest. */
+export function puppyBody(k: Kit): void {
     // Grounded belly cushion, main torso, broad shoulders and round rump (minY ~ -0.4, maxY ~ 16.6).
     puff(k.color(CREAM_DARK), [0, 3.6, -4], [10.4, 4.0, 17.5], [0, 0, 0], 10, 6);
     puff(k.color(GOLD), [0, 7.6, -4.5], [10.5, 8.2, 17.8], [0, 0, 0], 14, 8);
@@ -52,6 +57,9 @@ const puppy: Model = {
       puff(k.color(CREAM), [s * 4.8, 7.2, 12.2], [3.6, 4.4, 3.8], [0, s * 0.25, 0], 8, 5);
     }
 
+}
+
+function puppyPaws(k: Kit): void {
     // Tucked hind thighs and soft hind paws resting beside the rump.
     for (const s of [-1, 1]) {
       puff(k.color(GOLD_DEEP), [s * 9.6, 5.2, -16.2], [4.6, 5.0, 7.8], [0, s * 0.2, 0], 10, 6);
@@ -71,13 +79,10 @@ const puppy: Model = {
         puff(k.color(GOLD_LIGHT), [s * 13.5 + dx, 1.5, dz], [1.25, 1.35, 1.55], [0, 0, 0], 6, 4);
       }
     }
-  },
-};
+}
 
 /** Giant golden puppy head, red collar, big glossy eyes, black button nose, happy open mouth and floppy ears. */
-const puppyHead: Model = {
-  view: 950,
-  build(k) {
+export function puppyHead(k: Kit): void {
     // Hidden inner neck core grounding the split piece at y = -0.4 inside the torso.
     k.color(GOLD_DEEP).bar([0, -0.4, 8.5], [0, 12.2, 11.5], 3.2, 4.0, 8);
 
@@ -126,8 +131,8 @@ const puppyHead: Model = {
       puff(k.color(GOLD_LIGHT), [s * 9.3, 10.2, 16.4], [1.3, 2.2, 2.0], [0.1, 0, 0], 6, 4);
       puff(k.color(CREAM), [s * 8.6, 9.4, 14.4], [1.1, 1.8, 1.8], [0, 0, 0], 6, 4);
     }
-  },
-};
+}
+
 
 /** Swinging parts: pink grooved tongue, golden feathery tail, and two workers' arms holding big hammers. */
 export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thick: number, n: number) => void>> = {
@@ -171,7 +176,8 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
     puff(k.color(CREAM), [0, 0, reach - thick * 0.5], [thick * 0.72, thick * 0.72, thick * 1.2], [0, 0, 0], 8, 5);
   },
 
-  hammer(k, reach, thick, n) {
+  hammer(out, reach, thick, n) {
+    const k = new Kit();
     // Two cartoon worker arms in rolled-up sleeves reaching from shoulders (origin) to the hammer handle along +Z.
     const woman = n % 2 === 0;
     const shirt = woman ? 0x2c8c88 : 0xb8382c;
@@ -179,6 +185,10 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
     const metal = woman ? 0x5c646e : 0xb08a38;
     const trim = woman ? 0xdca428 : 0x3a3e44;
     const gripZ = 2.0;
+    // Built for a worker of life size and a hammer in proportion, made as big as the ones that stand there.
+    const big = WORKER;
+    reach /= big;
+    thick /= big;
 
     // Two shoulders, rolled-up sleeves, forearms and gloved hands meeting on the handle.
     for (const s of [-1, 1]) {
@@ -205,6 +215,7 @@ export const SWINGING: Partial<Record<Swing['kind'], (k: Kit, reach: number, thi
     k.color(metal, 1.18)
       .bar([0, thick * 0.95, headZ], [0, thick * 1.22, headZ], thick * 0.68, thick * 0.56, 10)
       .bar([0, -thick * 0.95, headZ], [0, -thick * 1.22, headZ], thick * 0.68, thick * 0.56, 10);
+    out.add(k.build(), new Matrix4().makeScale(big, big, big));
   },
 };
 
@@ -247,5 +258,4 @@ export function schnauzerHead(k: Kit): void {
 
 export const PUPPY_MODELS: Record<string, Model> = {
   puppy,
-  puppyHead,
 };

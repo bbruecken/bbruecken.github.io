@@ -3,7 +3,7 @@ import {
   BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion,
   ShaderMaterial, Vector2, Vector3, Vector4, type Object3D,
 } from 'three';
-import type { MapDef, Prop, Swing, Theme, Water } from '../contracts/map.ts';
+import type { DogPose, MapDef, Prop, Swing, Theme, Water } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
 import { Kit } from './kit.ts';
 import { FUNPARK } from './places/funpark.ts';
@@ -36,6 +36,15 @@ export interface Model {
   sways?: number;
 }
 
+/** Makes a lit material with vertex colors; `patch` adds to its shader. */
+export type DogPaint = (patch?: Patch) => MeshLambertMaterial;
+export interface DogView {
+  readonly group: Object3D;
+  /** Once a frame. */
+  update(pose: DogPose, clock: number, dt: number): void;
+  dispose(): void;
+}
+
 export interface Place {
   look: Look;
   models: Record<string, Model>;
@@ -44,6 +53,8 @@ export interface Place {
    * up is +Y. `n` counts those of its kind. Of a hammer it is the arms with the hammer in both hands.
    */
   swinging?: Partial<Record<Swing['kind'], (k: Kit, reach: number, thick: number, n: number) => void>>;
+  /** The big dog the tongue and the tail belong to. Its neck is `DOG_NECK` ahead of its middle, where the tongue's swing hangs. */
+  dog?: (material: DogPaint) => DogView;
   /** Head of the animal that looks after riders: its neck is the origin, it looks along +Z. */
   head?: (k: Kit) => void;
   /** Height of the far land past the map's edge, m, where the map has no `beyond`. */

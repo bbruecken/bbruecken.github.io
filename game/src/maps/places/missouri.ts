@@ -54,10 +54,10 @@ const CORNERS: readonly Corner[] = [
 
 /** Moving hazards: puppy's licking tongue, wagging tail, and two out-of-step cartoon workers' hammers. */
 export const SWINGS: readonly Swing[] = [
-  { kind: 'tongue', x: 0, z: 20.5, high: 10.5, reach: 26.0, thick: 1.1, mid: 0, arc: 0.5, every: 5.0 },
-  { kind: 'tail', x: 0, z: -26.0, high: 3.2, reach: 20.0, thick: 0.9, mid: Math.PI, arc: 0.6, every: 4.0, offset: 0.35 },
-  { kind: 'hammer', x: -142.1, z: -128, high: 2.2, reach: 8.0, thick: 1.0, mid: Math.PI / 2, arc: 0, every: 4.0, offset: 0.1 },
-  { kind: 'hammer', x: -121.9, z: -88, high: 2.2, reach: 8.0, thick: 1.0, mid: -Math.PI / 2, arc: 0, every: 4.6, offset: 0.6 },
+  { kind: 'tongue', x: 0, z: 9, high: 10.5, reach: 27.0, thick: 1.2, mid: 0, arc: 1.1, every: 4.4, neck: 11.5 },
+  { kind: 'tail', x: 0, z: -26.0, high: 3.4, reach: 24.0, thick: 1.1, mid: Math.PI, arc: 0.68, every: 4.6, offset: 0.35 },
+  { kind: 'hammer', x: -142.4, z: -128, high: 3.74, reach: 12.0, thick: 2.1, mid: Math.PI / 2, arc: 0, every: 4.0, offset: 0.1 },
+  { kind: 'hammer', x: -121.6, z: -88, high: 3.74, reach: 12.0, thick: 2.1, mid: -Math.PI / 2, arc: 0, every: 4.6, offset: 0.6 },
 ];
 
 /** Glaring miniature schnauzer sitting on a porch step beside Hammer Alley. */

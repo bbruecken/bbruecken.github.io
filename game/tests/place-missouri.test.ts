@@ -113,7 +113,7 @@ test('meets size, feature, prop, draw-call, model and build-time budgets', () =>
   view.dispose();
 
   const swingsView = new SwingView(map, shared);
-  expect(swingsView.group.children.length).toBe(SWINGS.length + WATCHERS.length);
+  expect(swingsView.group.children.length).toBe(SWINGS.length + WATCHERS.length + 1);
   swingsView.update(1.2, { x: 0, y: 6, z: 44 }, new Vector3(0, 10, 60), 1 / 60);
   swingsView.dispose();
 });
@@ -257,7 +257,6 @@ test('each swing reaches over the lane, has >= 1.5 s free windows, and a waiting
 test('Missouri specials: giant puppy, Paw Alley under chin, glaring schnauzer, riverboat dock, Silver Arch and freeride jumps', () => {
   // Giant puppy stands at center with solid body & paws clear of the lanes, and Paw Alley open under its chin.
   expect(map.props.some((p) => p.make === 'puppy' && p.x === PUPPY_AT.x && p.z === PUPPY_AT.z)).toBe(true);
-  expect(map.props.some((p) => p.make === 'puppyHead' && p.x === PUPPY_AT.x && p.z === PUPPY_AT.z)).toBe(true);
   const pawAlley = straightOver(map, 'bike-gas-250', { x: 0, z: 36, heading: Math.PI }, 16, 10);
   expect(pawAlley.crash).toBeNull();
   expect(pawAlley.along).toBeGreaterThanOrEqual(16);

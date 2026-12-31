@@ -2,6 +2,7 @@
 import type { Place } from '../places.ts';
 import { BUILDING_MODELS } from './missouri-buildings.ts';
 import { PROP_MODELS } from './missouri-props.ts';
+import { createDog } from './missouri-dog.ts';
 import { PUPPY_MODELS, schnauzerHead, SWINGING } from './missouri-puppy.ts';
 
 export const MISSOURI: Place = {
@@ -26,5 +27,6 @@ export const MISSOURI: Place = {
     ...PROP_MODELS,
   },
   swinging: SWINGING,
+  dog: createDog,
   head: schnauzerHead,
 };

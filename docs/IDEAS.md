@@ -18,6 +18,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
+- [ ] Missouri (being built): a more realistic dog whose whole body moves when it goes for you with its tongue; it aims at riders; the tail goes up and down, to be passed under in time; bigger hammers that reach the middle of the lane.
+- [ ] Baby and Mommy (being built): the meter starts at 50, and the game is over as soon as it reaches 0 or 100.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 
 ## Waiting for a test ride

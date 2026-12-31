@@ -304,7 +304,7 @@ export class RideSession {
     this.ridden += DT;
     const burnt = !this.sim.view.crashed && burns(this.map, this.sim.view.position, this.clock);
     const before = this.swings.hits;
-    const swat = this.swings.step(this.map.swings, this.map.ground, this.sim.view, this.clock, this.config.assist, DT);
+    const swat = this.swings.step(this.map.swings, this.map.ground, this.sim.view, this.clock, this.config.assist, DT, this.others);
     const given = burnt ? BURN : swat ?? push;
     const step = this.rig.step(input, given ?? undefined);
     this.recorder?.tick(input, this.sim, given);

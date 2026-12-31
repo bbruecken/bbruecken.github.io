@@ -8,13 +8,13 @@ import { parseSession, Recorder } from '../src/ride/record.ts';
 import { rerun, simBuild } from '../src/ride/rerun.ts';
 import { DT, RideSession } from '../src/ride/session.ts';
 import { defaultConfig } from '../src/ride/setup.ts';
-import { armAt, BLOW, LICK, meets } from '../src/ride/swings.ts';
+import { armAt, BLOW, Dog, LICK, meets } from '../src/ride/swings.ts';
 import { IDLE } from './sim-fixture.ts';
 
 const flat = { height: () => 0 };
 const base = { x: 0, z: 0, mid: 0, arc: 0.6, every: 4 };
 const tongue: Swing = { ...base, kind: 'tongue', high: 3, reach: 14, thick: 0.6 };
-const tail: Swing = { ...base, kind: 'tail', high: 2.5, reach: 14, thick: 0.5 };
+const tail: Swing = { ...base, kind: 'tail', high: 2.5, reach: 14, thick: 0.5, offset: 0.5 };
 const hammer: Swing = { ...base, kind: 'hammer', high: 2.4, reach: 8, thick: 0.9, arc: 0 };
 const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 
@@ -99,4 +99,37 @@ test('a replay is hit at the same tick without a clock', () => {
   const check = rerun(attempt, getMap('test-track').ground, ({ rig }) => void (reason = rig.sim.crashReason), simBuild());
   expect(check).toMatchObject({ sameBuild: true, mismatch: null });
   expect(reason).toBe('swatted');
+});
+
+test('the dog goes for whoever is near, ahead of one who rides, and lets go before it licks', () => {
+  const s: Swing = { ...tongue, reach: 27, arc: 1.1, neck: 11.5, high: 10.5 }, dog = new Dog(s), still = { x: 0, y: 0, z: 0 };
+  const run = (from: number, to: number, at: (t: number) => { position: typeof still; velocity: typeof still }[]) => {
+    for (let t = from * s.every; t < to * s.every; t += DT) dog.step(t, at(t), DT);
+  };
+  const near = { position: { x: 12, y: 0.7, z: 28 }, velocity: still }, far = { position: { x: -20, y: 0.7, z: 34 }, velocity: still };
+  run(0, LICK.aim, () => [far, near]);
+  expect(dog.aim.heading).toBeCloseTo(Math.atan2(12, 28), 1);
+  expect(dog.eager).toBeGreaterThan(0.9);
+  // It gets one who waits there.
+  let hit = false;
+  for (let b = LICK.aim; b < 1; b += 0.002) hit ||= !!meets(s, flat, near.position, UPRIGHT, b * s.every, dog.aim);
+  expect(hit).toBe(true);
+  // Once it goes, it no longer follows.
+  const { heading } = dog.aim;
+  run(LICK.aim, LICK.home - 0.01, () => [far]);
+  expect(dog.aim.heading).toBe(heading);
+  // One riding by is led, and nobody far off or behind is looked at.
+  run(1, 1 + LICK.aim, () => [{ position: { x: 0, y: 0.7, z: 30 }, velocity: { x: 12, y: 0, z: 0 } }]);
+  expect(dog.aim.heading).toBeGreaterThan(0.12);
+  run(2, 2 + LICK.aim, () => [{ position: { x: 0, y: 0.7, z: 90 }, velocity: still }]);
+  expect(dog.aim.heading).toBeCloseTo(0, 1);
+  expect(dog.eager).toBeLessThan(0.1);
+});
+
+test('the tail is high enough to pass under at the far side of its beat, and low otherwise', () => {
+  const s: Swing = { ...tail, high: 3.4, reach: 24, thick: 1.1, arc: 0.68, offset: 0 };
+  const at = (b: number) => meets(s, flat, { x: 0, y: 0.7, z: 16 }, UPRIGHT, b * s.every);
+  expect(at(0.05)).not.toBeNull();
+  for (const b of [0.4, 0.5, 0.6, 0.7]) expect(at(b)).toBeNull();
+  expect(at(0.95)).not.toBeNull();
 });

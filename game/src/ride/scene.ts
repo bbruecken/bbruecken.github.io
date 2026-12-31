@@ -36,7 +36,7 @@ import type { RideSession } from './session.ts';
 import { Studio, type StageView } from './studio.ts';
 
 /** What can be drawn: the ride, or a replay of one. */
-export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & Partial<Pick<RideSession, 'input' | 'clock'>> & { crashReason?: string | null; reason?: string | null } & { sim: { view: BikeView } };
+export type Drawable = Pick<RideSession, 'previous' | 'current' | 'spec' | 'respawns' | 'damage' | 'world'> & Partial<Pick<RideSession, 'input' | 'clock' | 'swings'>> & { crashReason?: string | null; reason?: string | null } & { sim: { view: BikeView } };
 
 const FOV = 62;
 /** Each bike's own plastics and trim. */
@@ -347,7 +347,7 @@ export class RideScene {
     const burning = this.remote.filter((r) => r.state.crashed && onFire(this.map, r.state.position)).map((r) => r.state.position);
     if (crashed && (session.crashReason ?? session.reason) === 'burned') burning.unshift(machine, ...(body ? [body] : []));
     this.fire.update(session.clock ?? 0, burning, this.eye, dt);
-    this.swings.update(session.clock ?? 0, position, this.eye, dt);
+    this.swings.update(session.clock ?? 0, position, this.eye, dt, session.swings);
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun } = this.view;
     // No wider than a bike can fill, or than reaches others close by: ground outside it skips the shadow's lookups.

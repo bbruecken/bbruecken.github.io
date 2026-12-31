@@ -1,4 +1,5 @@
 /** Missouri scenery: solid footprints, rideable riverboat wooden dock, off-track jumps, landmarks and oak woods. */
+import { WORKER } from './missouri-sizes.ts';
 import type { Prop, SolidPart, TrackPoint } from '../../contracts/map.ts';
 import type { BuiltTrack, Loose, Region } from '../build.ts';
 import { leap, mound, together } from '../build.ts';
@@ -139,12 +140,12 @@ export function dressMissouri({ track, region, bridgeAt, riverDist, inWater, out
   const { route } = track;
 
   const put = (
-    make: keyof typeof PARTS | 'puppy' | 'puppyHead',
+    make: keyof typeof PARTS | 'puppy',
     x: number, z: number, heading: number,
     opts?: { variant?: number; scale?: number; parts?: readonly SolidPart[]; force?: boolean },
   ) => {
     const scale = opts?.scale ?? 1;
-    const parts = opts?.parts ?? (make === 'puppy' ? PUPPY_PARTS : make === 'puppyHead' ? undefined : PARTS[make]);
+    const parts = opts?.parts ?? (make === 'puppy' ? PUPPY_PARTS : PARTS[make]);
     if (!opts?.force && parts) {
       const rad = Math.max(...parts.map((p) => Math.hypot(p.x, p.z) + Math.max(p.radius, p.half))) * scale;
       const loc = route.locate(x, z);
@@ -160,7 +161,6 @@ export function dressMissouri({ track, region, bridgeAt, riverDist, inWater, out
 
   // ---- Centerpiece: Giant Cute Golden Puppy at (0, 0) in patch (0, 0) ----
   put('puppy', PUPPY_AT.x, PUPPY_AT.z, PUPPY_AT.heading, { parts: PUPPY_PARTS, force: true });
-  put('puppyHead', PUPPY_AT.x, PUPPY_AT.z, PUPPY_AT.heading, { force: true });
 
   // Flags framing Paw Alley (between the two outstretched front paws and under the chin!).
   for (const sx of [-8.8, 8.8]) {
@@ -168,8 +168,8 @@ export function dressMissouri({ track, region, bridgeAt, riverDist, inWater, out
   }
 
   // ---- Moving hammer workers & watching miniature schnauzer ----
-  put('hammerWoman', -142.1, -128, Math.PI / 2, { force: true });
-  put('hammerMan', -121.9, -88, -Math.PI / 2, { force: true });
+  put('hammerWoman', -142.4, -128, Math.PI / 2, { scale: WORKER, force: true });
+  put('hammerMan', -121.6, -88, -Math.PI / 2, { scale: WORKER, force: true });
   put('schnauzer', -118.2, -168, -Math.PI / 2, { force: true });
 
   // ---- Far Skyline 60 m Silver Arch at NE corner (patch (2, 2)) ----

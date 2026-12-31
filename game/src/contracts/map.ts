@@ -51,7 +51,7 @@ export interface Water {
 
 /** Something big that swings over the lane, to be dodged: see `ride/swings.ts`. It hangs on `x`, `z`, so high over the ground, m. */
 export interface Swing {
-  /** `tongue` licks across along the ground and is gone in between; `tail` wags to and fro; `hammer` comes down from above. */
+  /** `tongue` is licked at the nearest rider and is gone in between; `tail` goes up and down, to be passed under; `hammer` comes down from above. */
   kind: 'tongue' | 'tail' | 'hammer';
   x: number;
   z: number;
@@ -59,12 +59,30 @@ export interface Swing {
   /** Its length, and half its thickness (of a hammer: of its head), m. */
   reach: number;
   thick: number;
-  /** Where its tip points half way (a hammer: always), and how far it goes to each side of that, rad. */
+  /** Where its tip points half way (a hammer: always), and how far it goes from that, rad: a tongue's aim to each side, a tail up. */
   mid: number;
   arc: number;
+  /** Of a tongue: from `x`, `z`, which the head turns about, to the mouth, m. */
+  neck?: number;
   /** Seconds from one time to the next, and how far into that it begins, 0 to 1. */
   every: number;
   offset?: number;
+}
+
+/** How a big dog that licks at riders holds itself: see `Dog` in `ride/swings.ts`. */
+export interface DogPose {
+  /** Head to one side, rad, as a heading: + towards its +x. */
+  turn: number;
+  /** 0 to 1: it has seen somebody. */
+  eager: number;
+  /** 0 to 1: gathered back, about to go. */
+  crouch: number;
+  /** 0 to 1: thrown forward behind the tongue. */
+  lunge: number;
+  /** 0 to 1: how far the mouth is open. */
+  mouth: number;
+  /** The tail: 0 on the ground, 1 all the way up. */
+  tail: number;
 }
 
 /** An animal whose head follows whoever rides by, and which growls at those closer than `growls`, m. `high` is its neck. */
