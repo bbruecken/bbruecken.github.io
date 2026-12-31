@@ -187,7 +187,7 @@ export function treeShape(theme: Theme, variant: number): BufferGeometry {
   if (theme === 'alpine') return conifer(110 + (n % 3), ALPINE[n % 3]!, [1.9, 2.2, 1.8][n % 3]!, [0.9, 2.2, 0.5][n % 3]!, 1);
   if (theme === 'farm' || theme === 'missouri') return n === 4 ? conifer(24, 11, 2.3, 0.6, 1) : broadleaf(140 + n, OAKS[n]!, [3.4, 3.9, 2.8, 3.1][n]!, 8, 8, true, 0.85);
   if (theme === 'coast') return broadleaf(60 + n, [6, 7, 5, 6.5, 8][n]!, [2.5, 2.9, 2.2, 2.4, 3][n]!, 7, 8, true, 0.5);
-  if (theme === 'desert') return broadleaf(80 + n, [3.4, 4, 3, 3.8, 3.2][n]!, 1.7, 5, 6, true, 0.55);
+  if (theme === 'desert' || theme === 'ridge') return broadleaf(80 + n, (theme === 'ridge' ? [3.4, 4, 3.7, 3.8, 3.6] : [3.4, 4, 3, 3.8, 3.2])[n]!, 1.7, 5, 6, true, 0.55);
   if (theme === 'island') return palm(160 + n, PALMS[n]!);
   if (theme === 'volcano') return burnt(170 + n, BURNT[n]!);
   if (theme === 'jungle') return broadleaf(180 + n, JUNGLE_TREES[n]!, [4.2, 5.0, 3.8, 5.6, 4.5][n]!, 9, 9, true, 0.78);
@@ -200,7 +200,7 @@ export function treeShape(theme: Theme, variant: number): BufferGeometry {
 export const bushShape = (theme: Theme, variant: number): BufferGeometry =>
   broadleaf(
     100 + (variant % 5), 1,
-    theme === 'desert' || theme === 'volcano' ? 0.55 : theme === 'jungle' ? 1.0 + 0.1 * (variant % 5) : 0.75 + 0.08 * (variant % 5),
+    theme === 'desert' || theme === 'ridge' || theme === 'volcano' ? 0.55 : theme === 'jungle' ? 1.0 + 0.1 * (variant % 5) : 0.75 + 0.08 * (variant % 5),
     3, 6, false, 0.8,
   );
 

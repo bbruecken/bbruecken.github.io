@@ -24,7 +24,7 @@ export interface Backdrop {
   /** How far past the edge of the map a spot lies, m. */
   past(x: number, z: number): number;
   trees: Prop[];
-  /** Low plants and flags that dress the map itself; all of them things a bike goes through. */
+  /** Low plants that dress the map itself; all of them things a bike goes through. */
   dressing: Prop[];
   seaward: Vector3;
   dispose(): void;
@@ -125,7 +125,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
   const trees: Prop[] = [];
   const count = {
     forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620, farm: 90,
-    island: 0, volcano: 60, jungle: 850, mine: 80, funpark: 140, missouri: 700,
+    island: 0, volcano: 60, jungle: 850, mine: 80, funpark: 140, missouri: 700, ridge: 60,
   }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
@@ -138,33 +138,24 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     if (look.sea && !seaWater && height(x, z) < seaLevel + 2) continue;
     if (map.farm?.crop(x, z)) continue;
     if (look.snow && height(x, z) > 74 + 14 * next()) continue;
-    const kinds = look.snow || map.theme === 'mine' ? 3 : map.farm ? 4
+    const kinds = look.snow || map.theme === 'mine' || map.theme === 'ridge' ? 3 : map.farm ? 4
       : map.theme === 'jungle' || map.theme === 'volcano' || map.theme === 'funpark' || map.theme === 'missouri' ? 5 : 2;
     trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * kinds) + (map.theme === 'training' ? 1 : 0) });
   }
 
   if (map.farm) trees.push(...map.farm.far.filter((p) => p.kind === 'tree'));
 
-  // ---- On the map: bushes well off the track, and flags at each gate ----
+  // ---- On the map: bushes well off the track ----
   const dressing: Prop[] = [];
   const bushes = {
     forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90,
-    island: 90, volcano: 0, jungle: 320, mine: 40, funpark: 80, missouri: 200,
+    island: 90, volcano: 0, jungle: 320, mine: 40, funpark: 80, missouri: 200, ridge: 40,
   }[map.theme];
   for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
     const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);
     if (pastEdge(maps, x, z) < 3.5 || map.ground.surface(x, z) !== map.offTrack || fbm2(x / 18, z / 18, 2, 8) < 0.5) continue;
     if (map.waters?.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && map.ground.height(x, z) < w.level + 0.2)) continue;
     dressing.push({ kind: 'bush', x, z, heading: next() * 6.28, scale: 0.5 + next() * 0.6, variant: Math.floor(next() * 5) });
-  }
-  for (const gate of map.props) {
-    if (gate.kind !== 'gate') continue;
-    const half = map.route.halfWidth(map.route.locate(gate.x, gate.z).s) + 2.1, sin = Math.sin(gate.heading), cos = Math.cos(gate.heading);
-    for (const side of [-1, 1])
-      for (let i = 0; i < 3; i++) {
-        const across = side * (half + 0.25 * i), along = -5 + i * 2.6;
-        dressing.push({ kind: 'flag', x: gate.x + across * cos + along * sin, z: gate.z - across * sin + along * cos, heading: gate.heading + 0.5 * side, scale: 1.15, variant: i + (side > 0 ? 1 : 0) });
-      }
   }
 
   // ---- Sea ----

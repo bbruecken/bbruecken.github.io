@@ -2,6 +2,8 @@
 
 A first look at what is under **New** in [IDEAS.md](IDEAS.md). Nothing here is started; the owner picks. Sizes compare the ideas with each other.
 
+**All five are built** (December 2026), and so are most of the smaller ones: see [IDEAS.md](IDEAS.md). The plans stay here for the reasons behind them.
+
 ## Suggested order
 
 1. Real training wheels (small, quick win)

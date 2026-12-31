@@ -17,7 +17,7 @@ import { tourPage, tourWonText } from '../src/ride/tour-view.ts';
 import { TRICKS, type TrickId } from '../src/tricks/catalog.ts';
 import { modePays } from '../src/tricks/scorer.ts';
 
-const UNSUPPORTED = new Set<TrickId>(['near-miss', 'scrub', 'spin-360']);
+const UNSUPPORTED = new Set<TrickId>(['near-miss']);
 const NEW_TRICKS: readonly TrickId[] = ['one-hander', 'nac-nac', 'heel-clicker', 'can-can', 'tail-whip'];
 
 const stepOf = (id: StepId) => TOUR.find((s) => s.id === id)!;
@@ -156,8 +156,7 @@ describe('tour data', () => {
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'clean', under: 999 }; }),
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'rep', least: 0 }; }),
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'near-miss', least: 1 }; }),
-      mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'scrub', least: 1 }; }),
-      mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'spin-360', least: 1 }; }),
+      mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'near-miss', least: 1 }; }),
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'bunny-hop', least: 2 }; }), // exceeds max
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'trick', id: 'moonwalk', least: 1 }; }),
       mutate((d) => { d.steps.rookie!.goals.city = { kind: 'combo', tricks: 1 }; }),
@@ -275,7 +274,7 @@ describe('tour goal matching and rules', () => {
     expect(finale.looks).toEqual([stepOf('legend').prize, TOUR_PRIZE]);
     expect(finale.ids).toEqual(['tour/legend/fun-fair', stepOf('legend').prize, TOUR_PRIZE]);
 
-    // After all 52 goals and all prizes are owned, repeating anything yields null.
+    // After all 56 goals and all prizes are owned, repeating anything yields null.
     const everything = [...almostAll, ...finale.ids];
     expect(tourWin(everything, 'fun-fair', 0.25, passFeat(goalOf('legend', 'fun-fair'), 0.25))).toBeNull();
   });
@@ -369,12 +368,12 @@ describe('tour prizes and looks', () => {
 
     const ownedSix = MAPS.filter((m) => m.id !== 'snowline').slice(0, 6).map((m) => tourId('rookie', m.id));
     const win7 = tourWin(ownedSix, 'snowline', 1, passFeat(goalOf('rookie', 'snowline'), 1))!;
-    expect(tourWonText(win7)).toBe('Grand Tour · Rookie: Snowline done (7 of 13)');
+    expect(tourWonText(win7)).toBe('Grand Tour · Rookie: Snowline done (7 of 14)');
 
     const almostRookie = MAPS.filter((m) => m.id !== 'snowline').map((m) => tourId('rookie', m.id));
     const win13 = tourWin(almostRookie, 'snowline', 1, passFeat(goalOf('rookie', 'snowline'), 1))!;
     expect(tourWonText(win13)).toBe(
-      'Grand Tour · Rookie: Snowline done (13 of 13)\nNew look: Compass plate. Find it in Customize.',
+      'Grand Tour · Rookie: Snowline done (14 of 14)\nNew look: Compass plate. Find it in Customize.',
     );
   });
 });
@@ -514,10 +513,10 @@ describe('tour page UI', () => {
     page.update([]);
 
     expect(root.textContent).toContain('All 4 steps');
-    expect(root.byTest('tour-count').textContent).toBe('0 of 52 done');
+    expect(root.byTest('tour-count').textContent).toBe('0 of 56 done');
     expect(root.byTest('tour-rookie').tagName).toBe('BUTTON');
     expect(root.byTest('tour-rookie').getAttribute('aria-pressed')).toBe('true');
-    expect(root.byTest('tour-rookie').textContent).toContain('0/13');
+    expect(root.byTest('tour-rookie').textContent).toContain('0/14');
     expect(root.byTest('tour-rookie').textContent).toContain('Compass plate');
     expect(root.byTest('tour-step-info').textContent).toContain('Any mode');
 
@@ -540,11 +539,11 @@ describe('tour page UI', () => {
     const partial = mount();
     const rookieDone = MAPS.map((m) => tourId('rookie', m.id));
     partial.page.update([...rookieDone, tourId('rider', 'missouri')]);
-    expect(partial.root.byTest('tour-count').textContent).toBe('14 of 52 done');
+    expect(partial.root.byTest('tour-count').textContent).toBe('15 of 56 done');
     expect(partial.root.byTest('tour-rookie').textContent).toContain('✓');
-    expect(partial.root.byTest('tour-rookie').textContent).toContain('13/13');
+    expect(partial.root.byTest('tour-rookie').textContent).toContain('14/14');
     expect(partial.root.byTest('tour-rider').getAttribute('aria-pressed')).toBe('true');
-    expect(partial.root.byTest('tour-rider').textContent).toContain('1/13');
+    expect(partial.root.byTest('tour-rider').textContent).toContain('1/14');
     expect(partial.root.byTest('tour-ride-missouri').classList.contains('tour-done')).toBe(true);
 
     // Clicking Expert and Legend tabs shows their help rules and goals.
@@ -557,11 +556,11 @@ describe('tour page UI', () => {
     expect(partial.root.byTest('tour-step-info').textContent).toContain('Pro only');
     expect(partial.root.byTest('tour-ride-iowa').textContent).toContain('tail whip');
 
-    // All 52 complete shows full progress and ticks on all 4 tabs and the grand prize.
+    // All 56 complete shows full progress and ticks on all 4 tabs and the grand prize.
     const full = mount();
     const allIds = STEPS.flatMap((s) => MAPS.map((m) => tourId(s, m.id)));
     full.page.update(allIds);
-    expect(full.root.byTest('tour-count').textContent).toBe('52 of 52 done');
+    expect(full.root.byTest('tour-count').textContent).toBe('56 of 56 done');
     expect(full.root.byTest('tour-grand').classList.contains('tour-grand-done')).toBe(true);
     for (const s of STEPS) expect(full.root.byTest(`tour-${s}`).textContent).toContain('✓');
   });
@@ -597,6 +596,6 @@ describe('tour page UI', () => {
     tab.click();
     page.update(['tour/rookie/snowline', 'tour/rookie/missouri', 'tour/expert/city']);
     expect(doc.activeElement).toBe(tab);
-    expect(root.byTest('tour-expert').textContent).toContain('1/13');
+    expect(root.byTest('tour-expert').textContent).toContain('1/14');
   });
 });

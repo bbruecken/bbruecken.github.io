@@ -17,7 +17,8 @@
         "ember-peak":    { "kind": "time",  "under": 182 },
         "lost-temple":   { "kind": "trick", "id": "bunny-hop", "least": 1 },
         "fun-fair":      { "kind": "rep",   "least": 600 },
-        "missouri":      { "kind": "clean" }
+        "missouri":      { "kind": "clean" },
+        "razorback":     { "kind": "clean" }
       }
     },
     "rider": {
@@ -36,7 +37,8 @@
         "ember-peak":    { "kind": "trick", "id": "volcano", "least": 1 },
         "lost-temple":   { "kind": "clean" },
         "fun-fair":      { "kind": "trick", "id": "air-time", "least": 1.8 },
-        "missouri":      { "kind": "trick", "id": "nac-nac", "least": 0.6 }
+        "missouri":      { "kind": "trick", "id": "nac-nac", "least": 0.6 },
+        "razorback":     { "kind": "rep",   "least": 900 }
       }
     },
     "expert": {
@@ -55,7 +57,8 @@
         "ember-peak":    { "kind": "clean", "under": 148 },
         "lost-temple":   { "kind": "time",  "under": 113 },
         "fun-fair":      { "kind": "combo", "tricks": 3, "with": "heel-clicker" },
-        "missouri":      { "kind": "time",  "under": 155 }
+        "missouri":      { "kind": "time",  "under": 155 },
+        "razorback":     { "kind": "time",  "under": 138 }
       }
     },
     "legend": {
@@ -74,7 +77,8 @@
         "ember-peak":    { "kind": "combo", "tricks": 3, "with": "volcano" },
         "lost-temple":   { "kind": "combo", "tricks": 4, "with": "corner" },
         "fun-fair":      { "kind": "time",  "under": 99 },
-        "missouri":      { "kind": "combo", "tricks": 4 }
+        "missouri":      { "kind": "combo", "tricks": 4 },
+        "razorback":     { "kind": "trick", "id": "spin-360", "least": 1 }
       }
     }
   }

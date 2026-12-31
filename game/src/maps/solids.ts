@@ -4,7 +4,7 @@ import type { BuiltKind, LooseKind, MapDef, Prop, SolidPart, Theme } from '../co
 import { BREAKS } from '../sim/breaks.ts';
 import { panesOf, SHOPS } from '../sim/panes.ts';
 import { solidsFrom } from '../sim/cells.ts';
-import { furnish } from './loose.ts';
+import { furnish, gateFlags } from './loose.ts';
 
 export { solidsFrom };
 
@@ -39,6 +39,7 @@ export function trunk(theme: Theme, variant: number): { radius: number; height: 
   if (theme === 'farm' || theme === 'missouri') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
+  if (theme === 'ridge') return of([3.4, 4, 3.7, 3.8, 3.6], leafy);
   if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
   if (theme === 'island') return of(PALMS, palm, n, 0.88);
   if (theme === 'volcano') return of(BURNT, leafy, n, 0.9);
@@ -232,7 +233,7 @@ function singly(props: readonly Prop[]): Prop[] {
 /** The map with its props made solid, and loose things put out to ride into. */
 export function withSolids(plain: MapDef, more = true): MapDef {
   const bare = more ? { ...plain, props: singly(plain.props) } : plain;
-  const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare))] } : bare;
+  const map = more ? { ...bare, props: [...bare.props, ...furnish(bare, solidsOf(bare)), ...gateFlags(bare)] } : bare;
   const ground: Ground = { ...map.ground, solids: solidsOf(map) };
   return { ...map, ground };
 }

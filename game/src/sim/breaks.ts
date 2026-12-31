@@ -23,6 +23,8 @@ export interface Strength {
   litter?: readonly [radius: number, height: number];
   /** Dense and soft: it stays whole and can be hit again and again. `takes` is what it swallows of a hit that bursts it, J. */
   whole?: { takes: number };
+  /** Too heavy to ride through unshaken: a shock past the material's crash speed still brings the rider down. */
+  heavy?: boolean;
 }
 
 export const BREAKS: Partial<Record<SolidKind, Strength>> = {
@@ -38,6 +40,8 @@ export const BREAKS: Partial<Record<SolidKind, Strength>> = {
   bale: { energy: 16_000, first: 50, mass: 18, slide: 0.4, most: 9, litter: [0.95, 0.12], whole: { takes: 450 } },
   tyres: { energy: 420, mass: 24, slide: 0.24, most: 5, litter: [0.5, 0.13] },
   bench: { energy: 900, mass: 24, slide: 0.12, most: 2.5, litter: [0.6, 0.1] },
+  // Heavy concrete or wood: stays put at town speed, cracks apart on a hard hit.
+  planter: { energy: 13_000, mass: 75, slide: 0.06, most: 1.5, litter: [0.85, 0.14], heavy: true },
   cactus: { energy: 800, mass: 30, slide: 0.1, most: 1.8, litter: [0.5, 0.15] },
   bush: { energy: 260, mass: 4, slide: 0.05, most: 0.6 },
   branch: { energy: 45, first: 6, mass: 1.5, slide: 0.1, most: 1.6 },

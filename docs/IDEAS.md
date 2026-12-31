@@ -18,20 +18,12 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] **Rough terrain track**, in the spirit of Red Bull Rampage: less about speed, more about how good the suspension feels.
-  - Desert cliffs and ridges with rock gardens, drops of growing size, ledges, chutes, ruts, roots and loose rock; several lines down, from careful to brave.
-  - Satisfying and realistic before fast: you see, hear and feel the fork and shock work (travel, bottoming out, wheels following each rock, vibration in the controller, rider absorbing with arms and legs).
-  - First check how the suspension behaves on sharp rocks and big drops, and improve it there without changing how the other tracks ride.
-  - Suspension upgrades and the soft/standard/firm setting should matter most here.
-  - Rep for smooth lines, clean drops and staying on the wheels, not for lap time.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 - [ ] Several games at the same time, each with its own track.
-- [ ] Reward for matching the slope when landing.
-- [ ] More things that break: benches, planters, flags at the gates, branches higher up in the trees.
-- [ ] A second rider on a shared computer.
 
 ## Waiting for a test ride
 
+- [ ] Razorback, a first draft of the rough terrain track, to ride and then talk through: is the suspension satisfying in the rock garden, on the ledges and at the big drop? Is anything too hard, too easy or missing (ruts, roots, more lines)?
 - [ ] Missouri: are the hammers, the tongue and the tail fair to dodge, and does it hold 60 frames a second?
 - [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
 - [ ] The new tricks: do the five poses look right, do the 360 and the scrub feel right, and is the rep right?
@@ -49,8 +41,12 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop, a canyon gap; blue flags for the easy way, orange for the big one
+- [x] Town benches, planters and the flags at the gates break (branches high in the trees were left out: no tree stands near enough to a track to be reached)
+- [x] Matching the slope when landing pays: it is the "Clean landing" in Tricks
+- [x] A second rider on a shared computer: "Not you?" on the first page picks another player
 - [x] Missouri: a track around a giant puppy with a licking tongue and a wagging tail, two people swinging hammers, and a schnauzer that growls
-- [x] Grand Tour: a goal on each of the 13 tracks in four steps; each step brings a look, all four the big one
+- [x] Grand Tour: a goal on each of the 14 tracks in four steps; each step brings a look, all four the big one
 - [x] Baby and Mommy, a family game in the farmhouse in Iowa: alone against the computer or two players; the track is seen through the window. The winner gets the baby on the back of the bike
 - [x] Riders can take a player who is the baby along for a ride
 - [x] Five more air tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip

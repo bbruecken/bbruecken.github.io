@@ -26,6 +26,7 @@ const OUT: Record<Theme, readonly Out[]> = {
   mine: [['barrel', 2, 3], ['crate', 0, 3], ['pallet', 2, 2]],
   funpark: [['bin', 1, 3], ['carton', 0, 3], ['crate', 2, 2], ['pot', 0, 2]],
   missouri: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 0, 2]],
+  ridge: [['barrel', 0, 2], ['crate', 0, 2], ['pallet', 1, 2]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
 const EVERY = 34;
@@ -113,7 +114,7 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
     }
 
   // Boughs at the height of bars and chest, on the side the track is, short of it.
-  if (theme !== 'desert' && theme !== 'island' && theme !== 'volcano')
+  if (theme !== 'desert' && theme !== 'ridge' && theme !== 'island' && theme !== 'volcano')
     for (const t of props) {
       if (t.kind !== 'tree' || (t.scale ?? 1) < 0.5) continue;
       const { s, off } = route.locate(t.x, t.z);
@@ -124,5 +125,24 @@ export function furnish(map: MapDef, solids: Solids): Prop[] {
       if (tip.off < route.halfWidth(tip.s) + 1.2 || kept.some((k) => Math.hypot(k.x - x, k.z - z) < 4)) continue;
       out.push({ kind: 'bough', x: t.x, z: t.z, heading, variant });
     }
+  return out;
+}
+
+/** Flags flanking each gate, added after everything else so existing thing numbers stay put. */
+export function gateFlags(map: Pick<MapDef, 'props' | 'route'>): Prop[] {
+  const out: Prop[] = [];
+  for (const gate of map.props) {
+    if (gate.kind !== 'gate') continue;
+    const half = map.route.halfWidth(map.route.locate(gate.x, gate.z).s) + 2.1;
+    const sin = Math.sin(gate.heading), cos = Math.cos(gate.heading);
+    for (const side of [-1, 1])
+      for (let i = 0; i < 3; i++) {
+        const across = side * (half + 0.25 * i), along = -5 + i * 2.6;
+        out.push({
+          kind: 'flag', x: gate.x + across * cos + along * sin, z: gate.z - across * sin + along * cos,
+          heading: gate.heading + 0.5 * side, scale: 1.15, variant: i + (side > 0 ? 1 : 0),
+        });
+      }
+  }
   return out;
 }

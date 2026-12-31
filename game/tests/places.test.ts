@@ -25,7 +25,7 @@ import { defaultConfig } from '../src/ride/setup.ts';
 import { distanceTo } from '../src/sim/obstacles.ts';
 import { IDLE } from './sim-fixture.ts';
 
-const NEW_THEMES: readonly Theme[] = ['island', 'volcano', 'jungle', 'mine', 'funpark', 'missouri'];
+const NEW_THEMES: readonly Theme[] = ['island', 'volcano', 'jungle', 'mine', 'funpark', 'missouri', 'ridge'];
 const STUBS = [
   ['palm-island', palmIsland, ['sea', 'lagoon']],
   ['ember-peak', emberPeak, ['lava', 'lagoon']],
@@ -73,7 +73,8 @@ test('every model in every place is under 6000 triangles and stands on the groun
         }
         expect(minY, `${theme}/${name} v${variant} minY`).toBeLessThanOrEqual(0.1);
         expect(minY, `${theme}/${name} v${variant} minY`).toBeGreaterThanOrEqual(-1.5);
-        expect(maxY, `${theme}/${name} v${variant} maxY`).toBeGreaterThan(0.2);
+        // The stones of Razorback's rock garden are only the tops of what lies in the ground.
+        expect(maxY, `${theme}/${name} v${variant} maxY`).toBeGreaterThan(name === 'garden_stone' ? 0.05 : 0.2);
         g.dispose();
 
         if (model.turns) {
