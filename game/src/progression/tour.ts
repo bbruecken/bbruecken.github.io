@@ -231,6 +231,17 @@ function goalMet(goal: Goal, assist: number, feat: TourFeat): boolean {
   return false;
 }
 
+/** Prizes of finished steps that are not there yet, as when half was done on one computer and half on another. */
+export function tourPrizes(owned: readonly string[]): string[] {
+  const looks: string[] = [];
+  for (const step of TOUR) {
+    if (![...step.goals.keys()].every((m) => tourDone(owned, step.id, m))) return looks;
+    if (!owned.includes(step.prize) && ITEM_BY_ID.has(step.prize)) looks.push(step.prize);
+  }
+  if (!owned.includes(TOUR_PRIZE) && ITEM_BY_ID.has(TOUR_PRIZE)) looks.push(TOUR_PRIZE);
+  return looks;
+}
+
 /**
  * Checks what a feat wins on `map` at `assist` that was not done before, or null.
  * Prizes unlock in step order, and any already-complete step missing its prize catches up here.
@@ -256,22 +267,6 @@ export function tourWin(owned: readonly string[], map: string, assist: number, f
     g.total = step.goals.size;
   }
 
-  const steps: StepId[] = [];
-  const looks: string[] = [];
-  let allPriorComplete = true;
-  for (const step of TOUR) {
-    const complete = [...step.goals.keys()].every((m) => tourDone(now, step.id, m));
-    if (!complete) {
-      allPriorComplete = false;
-      break;
-    }
-    if (!now.includes(step.prize) && ITEM_BY_ID.has(step.prize)) {
-      steps.push(step.id);
-      looks.push(step.prize);
-    }
-  }
-  if (allPriorComplete && !now.includes(TOUR_PRIZE) && ITEM_BY_ID.has(TOUR_PRIZE)) {
-    looks.push(TOUR_PRIZE);
-  }
+  const looks = tourPrizes(now), steps = TOUR.filter((s) => looks.includes(s.prize)).map((s) => s.id);
   return { ids: [...goalIds, ...looks], goals, steps, looks };
 }

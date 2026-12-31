@@ -59,7 +59,7 @@ const ACT_BUTTONS: readonly FamilyButton[] = ['a', 'b', 'x', 'y'];
 
 const DURATION = 120;
 const RUSH_AT = 30;
-const RUSH_COOLDOWN_SCALE = 0.7;
+export const RUSH_COOLDOWN_SCALE = 0.7;
 const RUSH_REACT_REDUCE = 0.4;
 const ACT_QUIET = 1.0;
 const LOCK_TIME = 0.5;

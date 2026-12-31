@@ -1,6 +1,6 @@
 /** TV-readable HUD for Baby and Mommy; writes to the DOM only when values actually change. */
 import { el, setText } from '../lab/dom.ts';
-import { ACTS, type Act, type FamilyButton, type FamilyState, type Role } from './rules.ts';
+import { ACTS, RUSH_COOLDOWN_SCALE, type Act, type FamilyButton, type FamilyState, type Role } from './rules.ts';
 import './family.css';
 
 const ACT_ORDER: readonly Act[] = ['cry', 'diaper', 'food', 'toy'];
@@ -280,7 +280,7 @@ export function familyHud(): {
       }
 
       // Four main act buttons.
-      const rushScale = state.rush ? 0.7 : 1;
+      const rushScale = state.rush ? RUSH_COOLDOWN_SCALE : 1;
       for (let i = 0; i < ACT_ORDER.length; i++) {
         const kind = ACT_ORDER[i]!;
         const spec = ACTS[kind];

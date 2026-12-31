@@ -320,6 +320,7 @@ export function startRide(root: HTMLElement): void {
     // Choosing something in the garage is wanting it at once.
     takeGarage(changed && paused);
     if (!paused) return;
+    tour.update(career.career.owned, { map: session.map.id });
     showBests();
     garage.update();
     customize.update();
@@ -415,7 +416,8 @@ export function startRide(root: HTMLElement): void {
       scene.setRemote(replay.active ? [] : visit && visit.phase !== 'carried' ? riders.filter((r) => !r.state.home) : riders);
     if (riders.length || others) {
       session.me = online.me;
-      session.meet(replay.active ? [] : online.solid);
+      // In the house nobody can knock the parked bike over: it would take its rider out of the game.
+      session.meet(replay.active || visit ? [] : online.solid);
     }
     others = riders.length;
     net.frame(menuOpen);
@@ -707,7 +709,8 @@ export function startRide(root: HTMLElement): void {
     carry(0);
   }
   function visitFrame(dt: number): void {
-    const doing = hands(), pad = connectedPad(), name = (i: number, key: string) => (pad ? input.buttonLabels[i]! : key);
+    // One that lies there unused while the keyboard is ridden with does not count.
+    const doing = hands(), pad = input.device === 'gamepad' ? connectedPad() : null, name = (i: number, key: string) => (pad ? input.buttonLabels[i]! : key);
     if (carrying) {
       carriedFor += dt;
       const baby = neighbors.find((n) => n.id === carrying);
@@ -725,7 +728,7 @@ export function startRide(root: HTMLElement): void {
           carrying ? `${name(2, 'X')}: let the baby down` : baby ? `${name(2, 'X')}: take ${baby.name}, the baby, along for a ride` : ''].filter(Boolean).join('\n'), 'good', 0.2);
       return;
     }
-    if (session.map.door === undefined || online.racing) return leaveHouse();
+    if (session.map.door === undefined || online.racing || online.room?.mode === 'race') return leaveHouse();
     const was = visit.phase, carrier = audible.find((r) => !r.state.home && online.me > 0 && carriedBy(r.look) === online.me);
     visit.meet(neighbors, carrier ?? null);
     const over = visit.step(dt, doing);
@@ -734,6 +737,7 @@ export function startRide(root: HTMLElement): void {
       prize = over === 'won' && career.give(FAMILY_LOOK);
       // It climbs on by itself; Customize lets it stay at home.
       if (prize) career.choose({ ...career.career.garage, looks: { ...career.career.garage.looks, passenger: FAMILY_LOOK } });
+      if (prize) dress();
     }
     if ((was === 'carried') !== (visit.phase === 'carried')) scene.visit(visit.phase !== 'carried');
     scene.sitWith(visit.phase === 'carried' ? visit.with : null, pad?.axes[2] ?? 0);
@@ -758,8 +762,8 @@ export function startRide(root: HTMLElement): void {
     const won = rides === 'career' ? career.achieve(config.bike, session.map.id, feat) : null;
     if (won) tell(wonText(won));
   }
-  function toured(feat: TourFeat): void {
-    const won = rides === 'career' ? career.tour(session.map.id, config.assist, feat) : null;
+  function toured(feat: TourFeat, assist = config.assist): void {
+    const won = rides === 'career' ? career.tour(session.map.id, assist, feat) : null;
     if (won) tell(tourWonText(won));
   }
   /** Good news, for five seconds. */
@@ -796,7 +800,7 @@ export function startRide(root: HTMLElement): void {
       if (bonus) rep.earn(bonus, performance.now());
       flash(`${session.map.route.closed ? 'Lap' : 'Finished in'} ${lapText(e.time)}${record ? `: your best ${lapClass(config) === config.bike ? 'on this bike' : 'with upgrades'}` : ''}${before === null ? '' : ` (${gapText(e.time - before)} s)`} · +${number(e.rep + bonus)} rep`, 'good', 4);
       achieved({ time: e.time });
-      toured({ lap: { time: e.time, falls: e.falls, rep: e.rep } });
+      toured({ lap: { time: e.time, falls: e.falls, rep: e.rep } }, e.assist);
     }
   }
 

@@ -43,3 +43,29 @@ test('choose, play the two minutes, hear who won once, and play again or leave',
   for (let t = 0; t < 130; t += 0.05) visit.step(0.05, NONE);
   expect(visit.step(0.05, press('b'))).toBe('leave');
 });
+
+test('joining somebody just as their game against the computer ends wins nothing', () => {
+  const o = { random: () => 0.5, hard: false }, host = new FamilyVisit({ ...o, me: 1 }), late = new FamilyVisit({ ...o, me: 2 });
+  host.choose('mommy');
+  host.step(0.05, NONE);
+  late.meet([{ id: 1, name: 'A', home: host.home }]);
+  late.choose('baby');
+  late.meet([{ id: 1, name: 'A', home: host.home }]);
+  expect(late.phase).toBe('guest');
+  for (let t = 0; t < 130; t += 0.05) host.step(0.05, NONE);
+  expect(host.phase).toBe('over');
+  late.meet([{ id: 1, name: 'A', home: host.home }]);
+  expect(late.phase).toBe('choose');
+  expect(late.step(0.05, NONE)).toBeNull();
+});
+
+test('two who chose in the same moment end up in one game, however late they see it', () => {
+  const o = { random: () => 0.5, hard: false }, a = new FamilyVisit({ ...o, me: 1 }), b = new FamilyVisit({ ...o, me: 2 });
+  a.choose('baby');
+  b.choose('mommy');
+  for (let t = 0; t < 3; t += 0.05) { a.step(0.05, NONE); b.step(0.05, NONE); }
+  const see = () => { b.meet([{ id: 1, name: 'A', home: a.home }]); a.meet([{ id: 2, name: 'B', home: b.home }]); };
+  for (let i = 0; i < 10; i++) { see(); a.step(0.05, NONE); b.step(0.05, NONE); }
+  expect([a.phase, b.phase]).toEqual(['play', 'guest']);
+  expect([a.home.with, b.home.with]).toEqual([2, 1]);
+});

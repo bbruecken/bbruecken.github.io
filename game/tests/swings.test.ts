@@ -75,7 +75,12 @@ test('a lick only shoves; tail and hammer put you down, but never in Training', 
     expect(lick.seen).toContain('tongue');
     expect(lick.seen).not.toContain('crash swatted');
     expect(lick.shoved).toBeGreaterThan(1);
-    for (const kind of ['tail', 'hammer'] as const) expect(stand(kind, assist).seen, kind).toContain('crash swatted');
+    for (const kind of ['tail', 'hammer'] as const) {
+      const hit = stand(kind, assist);
+      expect(hit.seen, kind).toContain('crash swatted');
+      // Knocked away, not dropped on the spot.
+      expect(hit.shoved, kind).toBeGreaterThan(2);
+    }
   }
   for (const kind of ['tongue', 'tail', 'hammer'] as const) {
     const { seen, shoved } = stand(kind, 1);

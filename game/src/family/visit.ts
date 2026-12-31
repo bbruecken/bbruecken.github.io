@@ -92,6 +92,7 @@ export class FamilyVisit {
     this.name = host.name;
     this.game = null;
     this.state = host.home.state;
+    this.since = 0;
   }
 
   /** Who else is in the house, and the rider who has this baby on the bike, if any. Call before `step`. */
@@ -106,7 +107,9 @@ export class FamilyVisit {
     const { me } = this.o;
     if (this.phase === 'guest') {
       const host = others.find((n) => n.id === this.with);
-      if (!host || host.home.with !== me && this.since > 2 || (host.home.phase !== 'play' && host.home.phase !== 'over')) return this.again();
+      if (!host || (host.home.phase !== 'play' && host.home.phase !== 'over')) return this.again();
+      // Until the other has seen this player, theirs is still a game against the computer: its end is not the end of this one.
+      if (host.home.with !== me) return this.since > 2 || host.home.phase === 'over' ? this.again() : undefined;
       this.state = host.home.state;
       return;
     }
