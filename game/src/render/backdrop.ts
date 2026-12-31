@@ -125,7 +125,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
   const trees: Prop[] = [];
   const count = {
     forest: 900, training: 760, coast: 200, desert: 70, stadium: 0, city: 60, alpine: 620, farm: 90,
-    island: 0, volcano: 60, jungle: 850, mine: 80, funpark: 140, missouri: 700,
+    island: 0, volcano: 60, jungle: 850, mine: 80, funpark: 140, missouri: 700, ridge: 60,
   }[map.theme];
   const next = seeded(91);
   for (let i = 0; i < count * 2 && trees.length < count; i++) {
@@ -138,7 +138,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
     if (look.sea && !seaWater && height(x, z) < seaLevel + 2) continue;
     if (map.farm?.crop(x, z)) continue;
     if (look.snow && height(x, z) > 74 + 14 * next()) continue;
-    const kinds = look.snow || map.theme === 'mine' ? 3 : map.farm ? 4
+    const kinds = look.snow || map.theme === 'mine' || map.theme === 'ridge' ? 3 : map.farm ? 4
       : map.theme === 'jungle' || map.theme === 'volcano' || map.theme === 'funpark' || map.theme === 'missouri' ? 5 : 2;
     trees.push({ kind: 'tree', x, z, heading: next() * 6.28, scale: 0.75 + next() * 0.6, variant: Math.floor(next() * kinds) + (map.theme === 'training' ? 1 : 0) });
   }
@@ -149,7 +149,7 @@ export function createBackdrop(map: MapDef, look: Look, shared: Shared, maps: Gr
   const dressing: Prop[] = [];
   const bushes = {
     forest: 260, training: 260, coast: 160, desert: 60, stadium: 0, city: 0, alpine: 150, farm: 90,
-    island: 90, volcano: 0, jungle: 320, mine: 40, funpark: 80, missouri: 200,
+    island: 90, volcano: 0, jungle: 320, mine: 40, funpark: 80, missouri: 200, ridge: 40,
   }[map.theme];
   for (let i = 0; i < bushes * 8 && dressing.length < bushes; i++) {
     const x = r.x0 + next() * (r.x1 - r.x0), z = r.z0 + next() * (r.z1 - r.z0);

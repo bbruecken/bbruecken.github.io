@@ -11,6 +11,7 @@ import { ISLAND } from './places/island.ts';
 import { JUNGLE } from './places/jungle.ts';
 import { MINE } from './places/mine.ts';
 import { MISSOURI } from './places/missouri.ts';
+import { RIDGE } from './places/ridge.ts';
 import { VOLCANO } from './places/volcano.ts';
 import { decorate, type Patch, type Shared } from './shade.ts';
 import type { StandIns } from './stand-ins.ts';
@@ -56,6 +57,7 @@ export const PLACES: Partial<Record<Theme, Place>> = {
   mine: MINE,
   funpark: FUNPARK,
   missouri: MISSOURI,
+  ridge: RIDGE,
 };
 
 export interface PlaceView {

@@ -14,6 +14,7 @@ import { FUN_FAIR_INFO, funFair } from './places/fun-fair.ts';
 import { LOST_TEMPLE_INFO, lostTemple } from './places/lost-temple.ts';
 import { MISSOURI_INFO, missouri } from './places/missouri.ts';
 import { PALM_ISLAND_INFO, palmIsland } from './places/palm-island.ts';
+import { RAZORBACK_INFO, razorback } from './places/razorback.ts';
 
 export type MapInfo = Pick<MapDef, 'id' | 'name' | 'blurb' | 'theme'>;
 
@@ -31,6 +32,7 @@ const ALL: readonly { info: MapInfo; build: () => MapDef }[] = [
   { info: COPPER_PIT_INFO, build: () => copperPit().map },
   { info: FUN_FAIR_INFO, build: () => funFair().map },
   { info: MISSOURI_INFO, build: () => missouri().map },
+  { info: RAZORBACK_INFO, build: () => razorback().map },
 ];
 export const MAPS: readonly MapInfo[] = ALL.map((m) => m.info);
 
