@@ -36,7 +36,7 @@ export function trunk(theme: Theme, variant: number): { radius: number; height: 
     ({ radius: thick(heights[i]!), height: heights[i]! * share });
   if (theme === 'forest') return n === 4 ? of([8], leafy, 0) : of([11, 14, 9, 12.5], pine);
   if (theme === 'alpine') return of(ALPINE, pine, n % 3);
-  if (theme === 'farm') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
+  if (theme === 'farm' || theme === 'missouri') return n === 4 ? of([11], pine, 0) : of(OAKS, leafy);
   if (theme === 'coast') return of([6, 7, 5, 6.5, 8], leafy);
   // Every other one is a cactus.
   if (theme === 'desert') return n % 2 === 0 ? { radius: 0.24, height: 3.4 } : of([3.4, 4, 3, 3.8, 3.2], leafy);
@@ -186,7 +186,7 @@ export const SMALL_CACTUS = 0.8;
 /** Elsewhere fences are crowd barriers of steel. */
 export const woodenFences = (theme: Theme) =>
   theme === 'forest' || theme === 'coast' || theme === 'training' || theme === 'alpine' || theme === 'farm'
-  || theme === 'island' || theme === 'jungle';
+  || theme === 'island' || theme === 'jungle' || theme === 'missouri';
 
 /** Feet are sunk this far, so that a slope leaves no gap under them. */
 const SUNK = 0.5;

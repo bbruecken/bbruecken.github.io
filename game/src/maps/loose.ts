@@ -25,6 +25,7 @@ const OUT: Record<Theme, readonly Out[]> = {
   jungle: [['crate', 1, 3], ['barrel', 0, 2], ['pallet', 1, 2]],
   mine: [['barrel', 2, 3], ['crate', 0, 3], ['pallet', 2, 2]],
   funpark: [['bin', 1, 3], ['carton', 0, 3], ['crate', 2, 2], ['pot', 0, 2]],
+  missouri: [['crate', 1, 3], ['pallet', 1, 2], ['barrel', 0, 2]],
 };
 /** Metres of track for each heap, and how far from the edge of the lane they stand. */
 const EVERY = 34;

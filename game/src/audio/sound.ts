@@ -4,10 +4,11 @@
  * and `blocked` says when none of that has worked yet.
  */
 import type { BikeSpec, BikeView, Ground, RiderInput } from '../contracts/bike.ts';
-import type { RemoteRider } from '../contracts/map.ts';
+import type { MapDef, RemoteRider } from '../contracts/map.ts';
 import type { World } from '../sim/breaks.ts';
 import { createEars, type Blow } from '../sim/stuff.ts';
 import { ERUPTION, sinceEruption } from '../ride/lava.ts';
+import { beat, BLOW } from '../ride/swings.ts';
 import { createListener, voiceFor, type SoundState, type Voice } from './mapping.ts';
 import { createPasser } from './passing.ts';
 import { createOthers, type Ears } from './others.ts';
@@ -26,7 +27,7 @@ export interface SoundSource {
   /** Things break in it. */
   world?: World;
   /** A volcano nearby and the clock it goes by. */
-  map?: { volcano?: { x: number; z: number } };
+  map?: Pick<MapDef, 'volcano' | 'swings' | 'watchers'>;
   clock?: number;
   /** Knocks from other riders. */
   knocks?: number;
@@ -72,6 +73,9 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
   let focused = true;
   let padDown = false;
   let erupted = 0;
+  /** For each hammer whether it had landed when last looked at, and seconds until the next growl. */
+  const beats: boolean[] = [];
+  let growled = 0;
 
   const level = () => synth?.volume(muted ? 0 : volume);
   const wake = () => {
@@ -153,6 +157,20 @@ export function createSound(ground: Ground, settings: SoundSettings = DEFAULT_SO
         const loud = Math.max(0, 1 - Math.hypot(hill.x - view.position.x, hill.z - view.position.z) / 420) ** 2;
         if (since < erupted && loud > 0.02) synth.erupt(loud, ERUPTION.burns);
         erupted = since;
+      }
+      const far = (o: { x: number; z: number }) => Math.hypot(o.x - view.position.x, o.z - view.position.z);
+      // Hammers thump where they land, heard from far; whoever watches growls at those too close.
+      src.map?.swings?.forEach((s, i) => {
+        if (s.kind !== 'hammer' || src.clock === undefined) return;
+        const landed = beat(s, src.clock) >= BLOW.lies, loud = Math.max(0, 1 - far(s) / 90) ** 2;
+        if (landed && beats[i] === false && loud > 0.02) synth!.hit({ kind: 'landing', strength: loud });
+        beats[i] = landed;
+      });
+      growled -= dt;
+      const angry = growled <= 0 && src.map?.watchers?.find((w) => far(w) < w.growls);
+      if (angry) {
+        growled = 1.3;
+        synth.growl(1 - 0.6 * (far(angry) / angry.growls));
       }
       const near = view.crashed ? undefined : src.world?.ground.solids?.near(view.position.x, view.position.z);
       const by = near?.length ? passing(near, view.position, view.velocity, dt) : null;

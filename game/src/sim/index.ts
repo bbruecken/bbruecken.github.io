@@ -63,7 +63,7 @@ export interface TyreReading {
 }
 
 export type CrashReason =
-  'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out' | 'burned' | 'hit by another rider' | HitReason;
+  'rider' | 'bars' | 'frame' | 'impact' | 'pose' | 'sideways' | 'tip-over' | 'loop-out' | 'burned' | 'swatted' | 'hit by another rider' | HitReason;
 
 /** Weekend: nothing is done for the rider, and nothing thrown at them. */
 export const DEFAULT_ASSIST = 0.5;
@@ -851,7 +851,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const crash = (why: CrashReason) => {
       if (crashed) return;
       crashed = true;
-      crashReason = why === 'burned' ? why : knocked > 0 ? 'hit by another rider' : obstacles?.blame() ?? why; // OBSTACLES
+      crashReason = why === 'burned' || why === 'swatted' ? why : knocked > 0 ? 'hit by another rider' : obstacles?.blame() ?? why; // OBSTACLES
       rider.goLimp();
       events.push({ type: 'crash' });
     };
@@ -868,6 +868,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
       if (push[6] === 1 || push[6] === 2) knocked = 0.8;
       if (push[6] === 2) crash('hit by another rider');
       if (push[6] === 3) crash('burned');
+      if (push[6] === 4) crash('swatted');
     }
 
     const wasAirborne = !front.grounded && !rear.grounded;

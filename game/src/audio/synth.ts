@@ -367,6 +367,27 @@ export function createSynth(ctx: BaseAudioContext, destination: AudioNode = ctx.
       to(windTone.frequency, p.wind.hz, when, 0.08);
       to(windSide.pan, p.wind.pan, when, 0.15);
     },
+    /** A small dog that means it: a rough low note, rising a little. */
+    growl(strength: number): void {
+      const when = ctx.currentTime, level = gain(0, mix), f = filter('lowpass', 520, 2.5, level), voice = ctx.createOscillator(), rough = ctx.createOscillator(), depth = gain(0.5, level.gain);
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(82, when);
+      voice.frequency.linearRampToValueAtTime(104, when + 0.8);
+      rough.frequency.value = 27;
+      rough.connect(depth);
+      depth.gain.setValueAtTime(0, when);
+      depth.gain.linearRampToValueAtTime(strength * 0.16, when + 0.1);
+      depth.gain.setTargetAtTime(0, when + 0.75, 0.08);
+      voice.connect(f);
+      level.gain.setValueAtTime(0, when);
+      level.gain.linearRampToValueAtTime(strength * 0.32, when + 0.12);
+      level.gain.setTargetAtTime(0, when + 0.75, 0.08);
+      for (const o of [voice, rough]) {
+        o.start(when);
+        o.stop(when + 1.2);
+      }
+      voice.onended = () => level.disconnect();
+    },
     /** A volcano going off: a crack, then a rumble that dies away over `length` s. */
     erupt(strength: number, length: number): void {
       const when = ctx.currentTime, level = gain(0, mix), f = filter('lowpass', 900, 0.7, level), src = ctx.createBufferSource();

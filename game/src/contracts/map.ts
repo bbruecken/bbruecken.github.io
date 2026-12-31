@@ -23,7 +23,7 @@ export interface Route {
 export interface StartSpot { id: string; name: string; s: number; at?: TrackPoint }
 
 export type Theme = 'training' | 'forest' | 'desert' | 'stadium' | 'coast' | 'city' | 'alpine' | 'farm'
-  | 'island' | 'volcano' | 'jungle' | 'mine' | 'funpark';
+  | 'island' | 'volcano' | 'jungle' | 'mine' | 'funpark' | 'missouri';
 
 /** One solid part of a prop of natural size, `x` to its left and `z` ahead of it. */
 export interface SolidPart {
@@ -47,6 +47,33 @@ export interface Water {
   x1: number;
   z0: number;
   z1: number;
+}
+
+/** Something big that swings over the lane, to be dodged: see `ride/swings.ts`. It hangs on `x`, `z`, so high over the ground, m. */
+export interface Swing {
+  /** `tongue` licks across along the ground and is gone in between; `tail` wags to and fro; `hammer` comes down from above. */
+  kind: 'tongue' | 'tail' | 'hammer';
+  x: number;
+  z: number;
+  high: number;
+  /** Its length, and half its thickness (of a hammer: of its head), m. */
+  reach: number;
+  thick: number;
+  /** Where its tip points half way (a hammer: always), and how far it goes to each side of that, rad. */
+  mid: number;
+  arc: number;
+  /** Seconds from one time to the next, and how far into that it begins, 0 to 1. */
+  every: number;
+  offset?: number;
+}
+
+/** An animal whose head follows whoever rides by, and which growls at those closer than `growls`, m. `high` is its neck. */
+export interface Watcher {
+  x: number;
+  z: number;
+  heading: number;
+  high: number;
+  growls: number;
 }
 
 /** A volcano to jump over, erupting on a rhythm: its fire burns, and so do the streams of lava down its sides. */
@@ -134,6 +161,8 @@ export interface MapDef {
   /** Level sheets of water or lava, hidden wherever the ground rises above them. */
   waters?: readonly Water[];
   volcano?: Volcano;
+  swings?: readonly Swing[];
+  watchers?: readonly Watcher[];
   /** What lies off the track, for the distance. */
   offTrack: Surface;
   route: Route;

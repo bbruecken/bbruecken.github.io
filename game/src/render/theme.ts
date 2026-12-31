@@ -3,6 +3,7 @@ import { Color, Vector3 } from 'three';
 import type { Surface } from '../contracts/bike.ts';
 import type { Theme } from '../contracts/map.ts';
 import { FUNPARK } from './places/funpark.ts';
+import { MISSOURI } from './places/missouri.ts';
 import { ISLAND } from './places/island.ts';
 import { JUNGLE } from './places/jungle.ts';
 import { MINE } from './places/mine.ts';
@@ -153,6 +154,7 @@ export const LOOKS: Record<Theme, Look> = {
   jungle: JUNGLE.look,
   mine: MINE.look,
   funpark: FUNPARK.look,
+  missouri: MISSOURI.look,
 };
 
 export function sunDirection(look: Look): Vector3 {

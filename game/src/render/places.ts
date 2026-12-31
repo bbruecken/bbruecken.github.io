@@ -3,13 +3,14 @@ import {
   BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion,
   ShaderMaterial, Vector2, Vector3, Vector4, type Object3D,
 } from 'three';
-import type { MapDef, Prop, Theme, Water } from '../contracts/map.ts';
+import type { MapDef, Prop, Swing, Theme, Water } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
 import { Kit } from './kit.ts';
 import { FUNPARK } from './places/funpark.ts';
 import { ISLAND } from './places/island.ts';
 import { JUNGLE } from './places/jungle.ts';
 import { MINE } from './places/mine.ts';
+import { MISSOURI } from './places/missouri.ts';
 import { VOLCANO } from './places/volcano.ts';
 import { decorate, type Patch, type Shared } from './shade.ts';
 import type { StandIns } from './stand-ins.ts';
@@ -37,6 +38,13 @@ export interface Model {
 export interface Place {
   look: Look;
   models: Record<string, Model>;
+  /**
+   * What swings over the lane, by kind: hangs on the origin and reaches along +Z, `reach` long and `thick` in half,
+   * up is +Y. `n` counts those of its kind. Of a hammer it is the arms with the hammer in both hands.
+   */
+  swinging?: Partial<Record<Swing['kind'], (k: Kit, reach: number, thick: number, n: number) => void>>;
+  /** Head of the animal that looks after riders: its neck is the origin, it looks along +Z. */
+  head?: (k: Kit) => void;
   /** Height of the far land past the map's edge, m, where the map has no `beyond`. */
   farHeight?: (x: number, z: number) => number;
 }
@@ -47,6 +55,7 @@ export const PLACES: Partial<Record<Theme, Place>> = {
   jungle: JUNGLE,
   mine: MINE,
   funpark: FUNPARK,
+  missouri: MISSOURI,
 };
 
 export interface PlaceView {

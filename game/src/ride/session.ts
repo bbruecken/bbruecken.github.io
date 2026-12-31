@@ -3,7 +3,7 @@
  * and the state to draw. One call to `tick` is one sim step.
  */
 import type { BikeSpec, BikeView, Break, RiderInput, Vec3 } from '../contracts/bike.ts';
-import type { MapDef } from '../contracts/map.ts';
+import type { MapDef, Swing } from '../contracts/map.ts';
 import type { SimStep } from '../contracts/sim.ts';
 import { createBumps, type Bumps, type Other } from '../sim/bump.ts';
 import { pack, PACKED, World } from '../sim/breaks.ts';
@@ -18,6 +18,7 @@ import { modePays, RunScorer, type ScoreEvent } from '../tricks/scorer.ts';
 import { RidingStyle } from '../tricks/style.ts';
 import type { Controller, Recorder } from './record.ts';
 import { BURN, burns, Crossing } from './lava.ts';
+import { Swings } from './swings.ts';
 import { LONG_AGO, mapHash } from './rerun.ts';
 import { DT, quantise, Rig, simTuning, type Snapshot } from './rig.ts';
 import { applyFeel, buildSpec, changedSliders, lapClass, type RideConfig } from './setup.ts';
@@ -33,6 +34,8 @@ export type RideEvent =
   | ScoreEvent
   | { type: 'crash'; reason: CrashReason | null }
   | { type: 'reset' }
+  /** Something of the map's own swung into the rider. */
+  | { type: 'swat'; by: Swing['kind'] }
   /** `full` when timed from the start line. */
   | { type: 'lap'; time: number; rep: number; full: boolean };
 
@@ -78,6 +81,7 @@ export class RideSession {
   private ridden = 0;
   get clock(): number { return this.sharedClock ?? this.ridden; }
   private crossing = new Crossing();
+  readonly swings = new Swings();
   /** Knocks from other riders, made anew wherever the bike is put. */
   private bumps!: Bumps;
   private others: readonly Other[] = [];
@@ -138,6 +142,7 @@ export class RideSession {
     }
     this.style.placed(x, z);
     this.crossing.reset();
+    this.swings.reset();
     this.bumps = createBumps({ id: () => this.me, mass: this.spec.mass + this.spec.riderMass, assist: this.config.assist });
     this.metBefore = 0;
     this.bumps.set(this.others);
@@ -283,7 +288,9 @@ export class RideSession {
     }
     this.ridden += DT;
     const burnt = !this.sim.view.crashed && burns(this.map, this.sim.view.position, this.clock);
-    const given = burnt ? BURN : push;
+    const before = this.swings.hits;
+    const swat = this.swings.step(this.map.swings, this.map.ground, this.sim.view, this.clock, this.config.assist, DT);
+    const given = burnt ? BURN : swat ?? push;
     const step = this.rig.step(input, given ?? undefined);
     this.recorder?.tick(input, this.sim, given);
     this.previous = this.current;
@@ -299,6 +306,11 @@ export class RideSession {
     this.lapTime += DT;
 
     const out: RideEvent[] = [];
+    if (this.swings.hits !== before) {
+      this.knocks++;
+      this.knock = this.swings.strength;
+      out.push({ type: 'swat', by: this.swings.by });
+    }
     const { view } = this.sim;
     for (const e of step.events)
       if (e.type === 'crash') {

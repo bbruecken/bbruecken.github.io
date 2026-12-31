@@ -11,6 +11,7 @@ import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { Fire } from '../render/fire.ts';
+import { SwingView } from '../render/swings.ts';
 import { GhostView, type GhostRider } from '../render/ghost.ts';
 import { LooseShade } from '../render/loose-shade.ts';
 import { LostParts } from '../render/lost-parts.ts';
@@ -69,6 +70,7 @@ export class RideScene {
   private early: Early;
   private view: MapView;
   private fire!: Fire;
+  private swings!: SwingView;
   private quality: Quality = AUTO[START]!;
   private wanted: QualityName = 'auto';
   private governor = new Governor();
@@ -123,7 +125,8 @@ export class RideScene {
       this.bike.mud.use(this.roost.tones);
     }
     this.fire = new Fire(this.map);
-    scene.add(this.fire.group);
+    this.swings = new SwingView(this.map, this.shared);
+    scene.add(this.fire.group, this.swings.group);
     this.wash();
     this.respawns = -1;
     this.early.start();
@@ -139,6 +142,7 @@ export class RideScene {
 
   private rebuild(): void {
     this.fire.dispose();
+    this.swings.dispose();
     this.view.dispose();
     this.renderer.renderLists.dispose();
     this.view = this.enter();
@@ -317,6 +321,7 @@ export class RideScene {
     const burning = this.remote.filter((r) => r.state.crashed && onFire(this.map, r.state.position)).map((r) => r.state.position);
     if (crashed && (session.crashReason ?? session.reason) === 'burned') burning.unshift(machine, ...(body ? [body] : []));
     this.fire.update(session.clock ?? 0, burning, this.eye, dt);
+    this.swings.update(session.clock ?? 0, position, this.eye, dt);
     this.view.update(this.eye, this.ahead, dt, this.quality);
     const { sun } = this.view;
     // No wider than a bike can fill, or than reaches others close by: ground outside it skips the shadow's lookups.
@@ -438,6 +443,7 @@ export class RideScene {
   /** Gives everything back; the scene is of no use afterwards. */
   dispose(): void {
     this.fire.dispose();
+    this.swings.dispose();
     this.view.dispose();
     this.strike();
     this.post?.dispose();

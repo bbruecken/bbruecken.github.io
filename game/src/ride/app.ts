@@ -3,7 +3,7 @@ import { createInput } from '../input/input.ts';
 import { createMixer, sampleBike } from '../input/rumble-mix.ts';
 import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.ts';
 import type { Ground } from '../contracts/bike.ts';
-import type { MapDef } from '../contracts/map.ts';
+import type { MapDef, Swing } from '../contracts/map.ts';
 import { el, setText } from '../lab/dom.ts';
 import { lapText, number } from '../lab/text.ts';
 import { rideOf } from '../garage/choice.ts';
@@ -51,6 +51,8 @@ const HANDS_OFF: RiderInput = {
   shiftUp: false, shiftDown: false, pose: 'seated',
 };
 
+/** What the map's own swings say when they put a rider down. */
+const SWATTED: Record<Swing['kind'], string> = { tongue: 'LICKED off the bike', tail: 'WAGGED off the bike', hammer: 'HAMMERED!' };
 const CRASHES: Record<string, string> = {
   rider: 'the rider hit the ground',
   bars: 'the handlebars hit the ground',
@@ -61,6 +63,7 @@ const CRASHES: Record<string, string> = {
   'tip-over': 'fell over',
   'loop-out': 'looped out or went over the bars',
   burned: 'burned up in the fire',
+  swatted: 'swatted',
 };
 
 /** Shown on the start screen. */
@@ -624,10 +627,14 @@ export function startRide(root: HTMLElement): void {
     banner.hidden = false;
   }
   const log: RideEvent[] = [];
+  let swatted: Swing['kind'] = 'tongue';
   function report(e: RideEvent): void {
     log.push(e);
     if (log.length > 500) log.shift();
-    if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
+    if (e.type === 'swat') swatted = e.by;
+    if (e.type === 'crash' && e.reason === 'swatted') flash(SWATTED[swatted], 'bad', 2);
+    else if (e.type === 'swat' && e.by === 'tongue') flash('SLURP! Licked.', 'good', 1.5);
+    else if (e.type === 'crash') flash(`CRASHED: ${CRASHES[e.reason ?? ''] ?? e.reason ?? 'down'}`, 'bad', 2);
     tricks.on(e, performance.now());
     if (e.type === 'banked') rep.earn(e.rep, performance.now());
     if (e.type === 'kept') achieved({ tricks: e.tricks });
