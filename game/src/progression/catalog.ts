@@ -1,5 +1,6 @@
 import rawItems from '../../data/items.json';
 import scoring from '../../data/scoring.json';
+import rawTour from '../../data/tour.json';
 import type { Item } from '../contracts/items.ts';
 
 const RARITIES = ['common', 'rare', 'epic'];
@@ -38,11 +39,16 @@ export const MILESTONES: ReadonlyMap<number, string> = new Map(
 );
 export const STARTER_ITEMS: readonly string[] = scoring.starterItems;
 
-/** Looks for doing every challenge of a track with any one bike, and of a bike on all tracks. Levels never bring these. */
+/** Looks earned only in the Grand Tour. Kept out of level rewards alongside mastery looks. */
+export const TOUR_LOOKS: readonly string[] = [
+  ...Object.values(rawTour.steps).map((s) => s.prize),
+  rawTour.prize,
+];
+/** Looks for doing every challenge of a track with any one bike, of a bike on all tracks, or of the Grand Tour. Levels never bring these. */
 export const MASTERY: { readonly tracks: ReadonlyMap<string, string>; readonly bikes: ReadonlyMap<string, string> } = {
   tracks: new Map(Object.entries(scoring.mastery.tracks)), bikes: new Map(Object.entries(scoring.mastery.bikes)),
 };
-export const MASTERY_LOOKS: readonly string[] = [...MASTERY.tracks.values(), ...MASTERY.bikes.values()];
+export const MASTERY_LOOKS: readonly string[] = [...MASTERY.tracks.values(), ...MASTERY.bikes.values(), ...TOUR_LOOKS];
 
 for (const id of [...MILESTONES.values(), ...STARTER_ITEMS, ...MASTERY_LOOKS])
-  if (!ITEM_BY_ID.has(id)) throw new Error(`scoring.json refers to unknown item "${id}"`);
+  if (!ITEM_BY_ID.has(id)) throw new Error(`scoring.json or tour.json refers to unknown item "${id}"`);

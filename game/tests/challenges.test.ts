@@ -6,6 +6,7 @@ import { MASTERY } from '../src/progression/catalog.ts';
 import { joinCareers, newCareer, profileOf, readCareer, writeCareer, type Career } from '../src/progression/career.ts';
 import { CareerStore } from '../src/progression/career-store.ts';
 import { CHALLENGES, isDone, mapOf, mastered, parseChallenges, pathOf, TRACKS, win, type Feat } from '../src/progression/challenges.ts';
+import { TOUR } from '../src/progression/tour.ts';
 import { repForLevel } from '../src/progression/levels.ts';
 import { nextReward, rewardsWaiting } from '../src/progression/profile.ts';
 import { complete, PATHS, stageOwned } from '../src/progression/upgrades.ts';
@@ -27,7 +28,9 @@ describe('the data', () => {
       expect([...TRACKS.keys()].map((map) => pathOf(map, bike)!.id).toSorted()).toEqual(PATHS.get(bike)!.map((p) => p.id).toSorted());
       for (const { id } of PATHS.get(bike)!) expect(pathOf(mapOf(id)!, bike)!.id).toBe(id);
     }
-    for (const { id } of MAPS) expect(TRACKS.has(id), id).toBe(true);
+    // Missouri has no upgrade path; its goals live in the Grand Tour.
+    expect(MAPS.filter((m) => !TRACKS.has(m.id)).map((m) => m.id)).toEqual(['missouri']);
+    for (const step of TOUR) expect(step.goals.has('missouri'), step.id).toBe(true);
     // fun-fair shares backflip with dust-bowl.
     expect(new Set([...TRACKS.values()].map((t) => t.trick.id)).size).toBe(TRACKS.size - 1);
   });
@@ -162,7 +165,7 @@ describe('looks for doing all of something', () => {
   test('all tracks with one bike give its look, and every look for this can be had', () => {
     const all = MAPS_.flatMap((map) => done('bike-gas-450', map));
     expect(mastered(all).toSorted()).toEqual([...MASTERY.tracks.values(), 'fx-blue'].toSorted());
-    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS.map((m) => m.id).toSorted());
+    expect([...MASTERY.tracks.keys()].toSorted()).toEqual(MAPS.map((m) => m.id).filter((id) => id !== 'missouri').toSorted());
     expect([...MASTERY.bikes.keys()].toSorted()).toEqual([...PATHS.keys()].toSorted());
   });
 });

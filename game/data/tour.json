@@ -1,0 +1,81 @@
+{
+  "prize": "livery-prism",
+  "steps": {
+    "rookie": {
+      "name": "Rookie",
+      "prize": "plate-compass",
+      "goals": {
+        "test-track":    { "kind": "time",  "under": 53 },
+        "pine-ridge":    { "kind": "trick", "id": "drift", "least": 1.5 },
+        "stadium-cross": { "kind": "combo", "tricks": 2, "with": "clean-landing" },
+        "dust-bowl":     { "kind": "clean" },
+        "iowa":          { "kind": "rep",   "least": 450 },
+        "city":          { "kind": "trick", "id": "wheelie", "least": 4 },
+        "snowline":      { "kind": "time",  "under": 144 },
+        "palm-island":   { "kind": "clean" },
+        "copper-pit":    { "kind": "clean" },
+        "ember-peak":    { "kind": "time",  "under": 182 },
+        "lost-temple":   { "kind": "trick", "id": "bunny-hop", "least": 1 },
+        "fun-fair":      { "kind": "rep",   "least": 600 },
+        "missouri":      { "kind": "clean" }
+      }
+    },
+    "rider": {
+      "name": "Rider",
+      "prize": "gloves-checks",
+      "goals": {
+        "test-track":    { "kind": "combo", "tricks": 2, "with": "one-hander" },
+        "pine-ridge":    { "kind": "clean" },
+        "stadium-cross": { "kind": "trick", "id": "whip", "least": 1 },
+        "dust-bowl":     { "kind": "trick", "id": "backflip", "least": 1 },
+        "iowa":          { "kind": "time",  "under": 85 },
+        "city":          { "kind": "rep",   "least": 750 },
+        "snowline":      { "kind": "trick", "id": "stoppie", "least": 1.5 },
+        "palm-island":   { "kind": "time",  "under": 133 },
+        "copper-pit":    { "kind": "rep",   "least": 1100 },
+        "ember-peak":    { "kind": "trick", "id": "volcano", "least": 1 },
+        "lost-temple":   { "kind": "clean" },
+        "fun-fair":      { "kind": "trick", "id": "air-time", "least": 1.8 },
+        "missouri":      { "kind": "trick", "id": "nac-nac", "least": 0.6 }
+      }
+    },
+    "expert": {
+      "name": "Expert",
+      "prize": "lens-mirror",
+      "goals": {
+        "test-track":    { "kind": "trick", "id": "no-footer", "least": 1.2 },
+        "pine-ridge":    { "kind": "time",  "under": 80 },
+        "stadium-cross": { "kind": "rep",   "least": 900 },
+        "dust-bowl":     { "kind": "combo", "tricks": 3, "with": "can-can" },
+        "iowa":          { "kind": "trick", "id": "superman", "least": 1 },
+        "city":          { "kind": "clean", "under": 70 },
+        "snowline":      { "kind": "rep",   "least": 1400 },
+        "palm-island":   { "kind": "trick", "id": "no-hander", "least": 1.2 },
+        "copper-pit":    { "kind": "time",  "under": 118 },
+        "ember-peak":    { "kind": "clean", "under": 148 },
+        "lost-temple":   { "kind": "time",  "under": 113 },
+        "fun-fair":      { "kind": "combo", "tricks": 3, "with": "heel-clicker" },
+        "missouri":      { "kind": "time",  "under": 155 }
+      }
+    },
+    "legend": {
+      "name": "Legend",
+      "prize": "boots-gold",
+      "goals": {
+        "test-track":    { "kind": "clean", "under": 36 },
+        "pine-ridge":    { "kind": "rep",   "least": 1500 },
+        "stadium-cross": { "kind": "time",  "under": 36 },
+        "dust-bowl":     { "kind": "time",  "under": 50 },
+        "iowa":          { "kind": "combo", "tricks": 4, "with": "tail-whip" },
+        "city":          { "kind": "combo", "tricks": 4, "with": "wheelie" },
+        "snowline":      { "kind": "clean", "under": 99 },
+        "palm-island":   { "kind": "rep",   "least": 2200 },
+        "copper-pit":    { "kind": "trick", "id": "frontflip", "least": 1 },
+        "ember-peak":    { "kind": "combo", "tricks": 3, "with": "volcano" },
+        "lost-temple":   { "kind": "combo", "tricks": 4, "with": "corner" },
+        "fun-fair":      { "kind": "time",  "under": 99 },
+        "missouri":      { "kind": "combo", "tricks": 4 }
+      }
+    }
+  }
+}

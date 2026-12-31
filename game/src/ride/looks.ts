@@ -143,6 +143,31 @@ const LOOKS: Readonly<Record<string, Look>> = {
   'fx-pop': { code: 'z2', colors: [0xff7a1c, 0x18c8ff], wear: { style: { effect: 'pop' } } },
   'fx-blue': { code: 'z3', colors: [0x3a7cff, 0xa8ff18], wear: { style: { effect: 'blue' } } },
   'fx-plasma': { code: 'z4', colors: [0xffc030, 0x8a3cff, 0x18d8ff], wear: { style: { effect: 'plasma' } } },
+  'plate-compass': { code: 'n6', colors: [0x18385c, 0xd8a838], wear: { plate: 0x18385c, style: { plateWeave: true } } },
+  'gloves-checks': { code: 'v4', colors: [0x16171a, 0xf4f2ec, 0x16171a, 0xf4f2ec], wear: { style: { gloves: 0x181a1e } } },
+  'lens-mirror': { code: 'l5', colors: [0xe6edf5, 0x9aa8b8, 0xffffff], wear: { style: { lens: 0xe6edf5 } } },
+  'boots-gold': { code: 'u4', colors: [0xf7f4eb, 0xd9a428], wear: { style: { boots: 0xf7f4eb } } },
+  'livery-prism': {
+    code: 'p6',
+    colors: [0x4b1d96, 0x2a66a8, 0x16b8b0],
+    wear: {
+      plastic: 0x4b1d96,
+      trim: 0x16b8b0,
+      jersey: 0x361b78,
+      trousers: 0x132b42,
+      style: {
+        rim: 0x16b8b0,
+        rimTwo: 0x6b28d6,
+        hub: 0x5322a8,
+        spokes: 0x66e0d8,
+        oil: true,
+        effect: 'plasma',
+        helmetColor: 0x4b1d96,
+        helmetMark: 0x18c4b8,
+        helmetFinish: 'chrome',
+      },
+    },
+  },
 };
 const BY_CODE = new Map(Object.values(LOOKS).map((l) => [l.code, l]));
 export const codesOf = (): string[] => Object.values(LOOKS).map((l) => l.code);
