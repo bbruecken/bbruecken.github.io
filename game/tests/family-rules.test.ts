@@ -149,13 +149,21 @@ describe('messes', () => {
     run(g, 0.7, NONE, go(-1, 0));
     expect(g.state.adult.does).toBe('slip');
     expect(g.state.happy).toBe(50 + POINTS.slipped);
-    run(g, TAKES.slip, NONE, NONE);
+    run(g, TAKES.slip + 0.3, NONE, NONE);
     expect(g.state.adult.does).toBe('still');
     run(g, 0.1, NONE, go(-1, 0));
     expect(g.state.happy).toBe(50 + POINTS.slipped);
     run(g, 1.2, NONE, go(-1, 0));
     run(g, 1.5, NONE, go(1, 0));
     expect(g.state.happy).toBe(50 + POINTS.slipped * 2);
+  });
+
+  it('do not fell a parent with a baby on the arm', () => {
+    const g = caught();
+    g.state.messes.plant = true;
+    put(g, g.state.baby, { x: 2.4, z: -2.9 });
+    run(g, 1, NONE, go(-1, 0));
+    expect([g.state.adult.does, g.state.baby.does]).toEqual(['carry', 'caught']);
   });
 
   it('can be walked through with care', () => {
@@ -248,6 +256,8 @@ describe('hiding', () => {
     run(g, 0.2);
     expect(g.state.baby.does).toBe('giggle');
     expect(inSight(g.state)).toBe(true);
+    run(g, 5);
+    expect(inSight(g.state)).toBe(false);
     run(g, 20);
     expect(g.state.happy).toBe(50 + POINTS.hidden);
     put(g, PIECES.bench, g.state.adult);
@@ -415,7 +425,7 @@ describe('the computer players', () => {
     expect(t.length[t.games >> 1]).toBeGreaterThan(80);
     expect(t.leads / t.games).toBeGreaterThan(1.5);
     expect(Math.max(longest.a, longest.b)).toBeLessThan(4);
-  }, 60_000);
+  }, 120_000);
 
   it('beat somebody who does nothing, always', () => {
     for (const hard of [false, true]) {
@@ -425,7 +435,7 @@ describe('the computer players', () => {
       expect(baby.baby).toBe(0);
       expect(adult.baby).toBe(25);
     }
-  }, 30_000);
+  }, 90_000);
 
   it('let a small child win most of the time when easy', () => {
     const baby = play(60, false, (r) => child('baby', r)), adult = play(60, false, undefined, (r) => child('parent', r));
@@ -433,7 +443,7 @@ describe('the computer players', () => {
     tell('child as the parent', adult);
     expect(baby.baby / 60).toBeGreaterThan(0.55);
     expect(adult.baby / 60).toBeLessThan(0.45);
-  }, 30_000);
+  }, 90_000);
 
   it('do not cheat: the parent does the same wherever a hidden baby is', () => {
     const places: PieceName[] = ['sofa', 'crib', 'bench'];

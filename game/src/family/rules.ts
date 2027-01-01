@@ -24,8 +24,6 @@ export const SPEED = { baby: 1.7, parent: 2.1, scoot: 3.7, carry: 1.8, rush: 1.1
 export const GRACE = 1.5;
 /** How long a thrown rattle rattles and a giggle lasts, s, and how far the rattle flies, m. */
 export const RATTLES = 3, GIGGLE = 1.2, THROW = 2.5;
-/** Hidden in the same place after a giggle, the next one comes sooner, s. */
-const GIGGLES_AGAIN = 2.5;
 /** Out from under for so long, and the same place counts as a new one, s. */
 const FORGOTTEN = 2;
 /** The parent plays peek-a-boo for less time than the baby laughs: room to get nearer, s. */
@@ -44,16 +42,21 @@ const NOTHING: Hands = { pressed: [], held: [], move: { x: 0, z: 0 } };
 const ALL: readonly Piece[] = Object.values(PIECES);
 const SOLID: Record<Role, readonly Piece[]> = { parent: ALL, baby: ALL.filter((p) => !p.hide) };
 
-const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
+/** Not Math.hypot, which is many times slower: this is asked thousands of times a second. */
+const long = (x: number, z: number): number => Math.sqrt(x * x + z * z);
+const far = (a: Spot, b: Spot): number => long(a.x - b.x, a.z - b.z);
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const at = (p: Spot): Spot => ({ x: p.x, z: p.z });
 /** From a spot to the edge of a piece, m; 0 inside. */
 const toPiece = (p: Spot, s: Piece): number =>
-  Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.w / 2), Math.max(0, Math.abs(p.z - s.z) - s.d / 2));
+  long(Math.max(0, Math.abs(p.x - s.x) - s.w / 2), Math.max(0, Math.abs(p.z - s.z) - s.d / 2));
 
 /** Whether somebody of this size fits here. */
-export const fits = (p: Spot, r: number, solid: readonly Piece[] = ALL): boolean =>
-  Math.abs(p.x) <= HALF.x - r + EPS && Math.abs(p.z) <= HALF.z - r + EPS && solid.every((s) => toPiece(p, s) >= r - EPS);
+export function fits(p: Spot, r: number, solid: readonly Piece[] = ALL): boolean {
+  if (Math.abs(p.x) > HALF.x - r + EPS || Math.abs(p.z) > HALF.z - r + EPS) return false;
+  for (const s of solid) if (toPiece(p, s) < r - EPS) return false;
+  return true;
+}
 
 /** The nearest free floor, not under anything either. */
 export function freeFloor(p: Spot, r: number): Spot {
@@ -70,14 +73,14 @@ export function freeFloor(p: Spot, r: number): Spot {
 
 /** Where a rattle thrown from here lands: across the middle of the room. Only the baby's place decides, so a guest can tell too. */
 export function rattleLands(p: Spot): Spot {
-  const d = Math.hypot(p.x, p.z);
+  const d = long(p.x, p.z);
   const way = d < 0.05 ? { x: 1, z: 0 } : { x: -p.x / d, z: -p.z / d };
   return freeFloor({ x: p.x + way.x * THROW, z: p.z + way.z * THROW }, RADIUS.baby);
 }
 
 /** Moves somebody, sliding along what is in the way. They always end where they fit. */
 function slide(p: Spot, dx: number, dz: number, r: number, solid: readonly Piece[]): void {
-  const hops = Math.max(1, Math.ceil(Math.hypot(dx, dz) / HOP));
+  const hops = Math.max(1, Math.ceil(long(dx, dz) / HOP));
   for (let i = 0; i < hops; i++) {
     const q = { x: p.x + dx / hops, z: p.z + dz / hops };
     for (let round = 0; round < 3 && !fits(q, r, solid); round++) {
@@ -85,14 +88,13 @@ function slide(p: Spot, dx: number, dz: number, r: number, solid: readonly Piece
       q.z = clamp(q.z, r - HALF.z, HALF.z - r);
       for (const s of solid) {
         const nx = clamp(q.x, s.x - s.w / 2, s.x + s.w / 2), nz = clamp(q.z, s.z - s.d / 2, s.z + s.d / 2);
-        const d = Math.hypot(q.x - nx, q.z - nz);
+        const d = long(q.x - nx, q.z - nz);
         if (d >= r || d === 0) continue;
         q.x = nx + (q.x - nx) / d * r;
         q.z = nz + (q.z - nz) / d * r;
       }
     }
-    const ways = [q, { x: q.x, z: p.z }, { x: p.x, z: q.z }];
-    const next = ways.find((w) => fits(w, r, solid));
+    const next = fits(q, r, solid) ? q : [{ x: q.x, z: p.z }, { x: p.x, z: q.z }].find((w) => fits(w, r, solid));
     if (!next) return;
     p.x = next.x;
     p.z = next.z;
@@ -271,7 +273,7 @@ export class FamilyGame {
     hide.time += h;
     if (hide.time < GIGGLES_AFTER - EPS) return;
     this.giggle = GIGGLE;
-    hide.time = GIGGLES_AFTER - GIGGLES_AGAIN;
+    hide.time = 0;
     // All that time and not found: paid once, until it has hidden elsewhere or got into something.
     if (hide.paid !== under) this.say('hidden');
     hide.paid = under;
@@ -337,7 +339,7 @@ export class FamilyGame {
 
     if (this.where === 'carried') {
       Object.assign(s.baby, at(adult));
-      if (this.busy?.does !== 'slip' && far(adult, PIECES.highchair) <= REACH.chair) {
+      if (far(adult, PIECES.highchair) <= REACH.chair) {
         this.where = 'seated';
         this.seatedLeft = TAKES.seated;
         Object.assign(s.baby, { x: PIECES.highchair.x, z: PIECES.highchair.z });
@@ -391,7 +393,8 @@ export class FamilyGame {
       if (!s.messes[m] || d > SLIP_OFF) this.standsIn.delete(m);
       else if (d < SLIP_NEAR && !this.standsIn.has(m)) {
         this.standsIn.add(m);
-        if (speed(this.adultGo) < SLIP_SPEED) continue;
+        // With a baby on the arm one minds one's step.
+        if (this.where === 'carried' || speed(this.adultGo) < SLIP_SPEED) continue;
         this.busy = { does: 'slip', left: TAKES.slip, total: TAKES.slip };
         this.say('slipped');
       }
@@ -417,7 +420,7 @@ export class FamilyGame {
   }
 }
 
-const speed = (v: Spot): number => Math.hypot(v.x, v.z);
+const speed = (v: Spot): number => long(v.x, v.z);
 const unit = (v: Spot): Spot => { const l = speed(v) || 1; return { x: v.x / l, z: v.z / l }; };
 /** The stick, never longer than 1. */
 const stickOf = (h: Hands): Spot => (speed(h.move) > 1 ? unit(h.move) : h.move);
@@ -539,9 +542,9 @@ class Ways {
 const WAYS = { baby: new Ways(RADIUS.baby, SOLID.baby), parent: new Ways(RADIUS.parent, SOLID.parent) };
 
 /** All the computer parent gets to know: what its screen shows. A hidden baby is simply not there. */
-export type Sight = Pick<FamilyState, 'rush' | 'adult' | 'messes' | 'rattle'> & { baby: FamilyState['baby'] | null; booWait: number };
+export type Sight = Pick<FamilyState, 'rush' | 'happy' | 'adult' | 'messes' | 'rattle'> & { baby: FamilyState['baby'] | null; booWait: number };
 export const sightOf = (s: FamilyState): Sight => ({
-  rush: s.rush, adult: s.adult, messes: s.messes, rattle: s.rattle, booWait: s.wait.boo, baby: inSight(s) ? s.baby : null,
+  rush: s.rush, happy: s.happy, adult: s.adult, messes: s.messes, rattle: s.rattle, booWait: s.wait.boo, baby: inSight(s) ? s.baby : null,
 });
 
 /** A thumb on a stick: it turns gradually, a little off at times, and looks for the way again only now and then. */
@@ -593,6 +596,9 @@ const PARENT_MIND = {
   hard: { react: [0.16, 0.36], glance: 0.18, strength: 0.97, lost: 0.5, fooled: 0.6, careful: 0.8, patience: 4, rest: [3, 5.5], boo: [0.8, 4], pause: [0.1, 0.4] },
 } as const;
 
+/** How much an easy computer player holds back, 0 to 1: the better it stands the more, as one does with a small child. */
+const holdsBack = (ahead: number): number => clamp((ahead + 12) / 20, 0, 1);
+
 type Errand =
   | { kind: 'chase' } | { kind: 'clean'; mess: Mess } | { kind: 'look'; piece: PieceName }
   | { kind: 'rattle' } | { kind: 'stroll'; to: Spot };
@@ -622,8 +628,9 @@ class ComputerParent {
   private heard = false;
   private fooled = false;
   private careful = true;
+  private ease = 0;
 
-  constructor(private readonly random: () => number, hard: boolean) {
+  constructor(private readonly random: () => number, private readonly hard: boolean) {
     this.mind = PARENT_MIND[hard ? 'hard' : 'easy'];
     this.thumb = new Thumb(random, WAYS.parent);
     this.reset();
@@ -649,6 +656,7 @@ class ComputerParent {
     this.pressWait -= h;
     this.tired -= h;
     this.grace -= h;
+    this.ease = this.hard ? 0 : holdsBack(s.happy - 50);
     this.watch(h, s);
 
     const me = s.adult;
@@ -680,7 +688,7 @@ class ComputerParent {
         this.grace = GRACE;
         this.chased = 0;
         // Done for the moment: tidies up first, as people do.
-        if (b.does === 'seated') this.tired = this.rest;
+        if (b.does === 'seated') this.tired = this.rest + this.ease * 4;
         else this.rest = this.between(this.mind.rest);
       }
       this.unseen = 0;
@@ -721,7 +729,7 @@ class ComputerParent {
     const way = (p: Spot): number => WAYS.parent.to(me, p).far;
     const b = s.baby;
     if (b && this.known && b.does !== 'seated' && b.does !== 'caught' && !hiddenUnder(b)) {
-      options.push({ errand: { kind: 'chase' }, worth: 9.5 - way(this.known) * 0.9 + (b.does === 'mess' ? 2 : 0) - (this.tired > 0 ? 7 : 0) });
+      options.push({ errand: { kind: 'chase' }, worth: 9.5 - way(this.known) * 0.9 + (b.does === 'mess' ? 2 : 0) - (this.tired > 0 ? 7 : 0) - this.ease * 2 });
     }
     for (const mess of MESS_LIST) {
       if (s.messes[mess]) options.push({ errand: { kind: 'clean', mess }, worth: 7 - way(MESSES[mess]) * 0.9 });
@@ -747,7 +755,8 @@ class ComputerParent {
     if (!same(best)) {
       this.careful = this.random() < this.mind.careful;
       this.pause = Math.max(this.pause, this.random() * this.mind.pause[0]);
-      this.grabWait = this.between(this.mind.react);
+      this.grabWait = this.between(this.mind.react) + this.ease * 0.5;
+      this.pause += this.ease * this.random();
     }
     this.errand = best;
   }
@@ -760,7 +769,7 @@ class ComputerParent {
     const me = s.adult;
     // On tiptoe past a mess, if it minds.
     const wet = this.careful && MESS_LIST.some((m) => s.messes[m] && far(me, MESSES[m]) < 0.75);
-    return this.thumb.push(h, me, goal, near, wet ? 0.5 : this.mind.strength);
+    return this.thumb.push(h, me, goal, near, wet ? 0.5 : this.mind.strength * (1 - 0.25 * this.ease));
   }
 
   private run(h: number, s: Sight): Hands {
@@ -843,8 +852,9 @@ class ComputerBaby {
   private mash = 0;
   private trick = 0;
   private calm = 0;
+  private ease = 0;
 
-  constructor(private readonly random: () => number, hard: boolean) {
+  constructor(private readonly random: () => number, private readonly hard: boolean) {
     this.mind = BABY_MIND[hard ? 'hard' : 'easy'];
     this.thumb = new Thumb(random, WAYS.baby);
     this.reset();
@@ -865,10 +875,11 @@ class ComputerBaby {
 
   hands(h: number, s: FamilyState): Hands {
     const me = s.baby;
+    this.ease = this.hard ? 0 : holdsBack(50 - s.happy);
     if (me.does === 'caught') {
       this.wish = null;
       this.fleeing = true;
-      this.mash += h * this.mind.mash * (0.7 + this.random() * 0.6);
+      this.mash += h * this.mind.mash * (1 - 0.3 * this.ease) * (0.7 + this.random() * 0.6);
       if (this.mash < 1) return NOTHING;
       this.mash -= 1;
       return { ...NOTHING, pressed: ['a'] };
@@ -897,7 +908,7 @@ class ComputerBaby {
 
     if (afraid && !this.fleeing) {
       this.fleeing = true;
-      this.alarm = this.between(this.mind.react);
+      this.alarm = this.between(this.mind.react) + this.ease * 0.6;
       const almost = this.wish?.kind === 'mess' && me.does === 'mess' && s.progress.baby > this.mind.brave;
       if (!almost && !stays) this.flee(s);
     } else if (!afraid && this.scared === 0 && this.fleeing) {
@@ -927,7 +938,7 @@ class ComputerBaby {
       this.trick = 1.5;
     }
     if (this.pause > 0 && !this.fleeing) goal = null;
-    return { pressed, held, move: this.thumb.push(h, me, goal, near, this.mind.strength) };
+    return { pressed, held, move: this.thumb.push(h, me, goal, near, this.mind.strength * (1 - 0.2 * this.ease)) };
   }
 
   private wishDone(h: number, s: FamilyState, under: PieceName | null): boolean {
@@ -977,6 +988,6 @@ class ComputerBaby {
       best = this.hideUnder(others[Math.floor(this.random() * others.length)] ?? 'table');
     }
     this.wish = best;
-    this.pause = this.between(this.mind.pause);
+    this.pause = this.between(this.mind.pause) + this.ease * 1.5;
   }
 }
