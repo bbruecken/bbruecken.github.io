@@ -75,8 +75,8 @@ export const LOOKS: Record<Theme, Look> = {
   training: BASE,
   forest: {
     ...BASE,
-    sunHeading: 222, sunHeight: 34, sun: 0xffd89c, sunPower: 4.7, skyLight: 0xa8c8ee, bounce: 0x6e6844, skyPower: 1.2, shafts: 0.42,
-    zenith: 0x3576b8, horizon: 0xd3ddd6, glow: 0xffe2a8, clouds: 0.55, haze: 0.0031,
+    sunHeading: 222, sunHeight: 34, sun: 0xffd08c, sunPower: 5, skyLight: 0xa4c6f4, bounce: 0x7a6c48, skyPower: 1.5, exposure: 1.06, shafts: 0.42,
+    zenith: 0x2c6cb4, horizon: 0xd9dfd2, glow: 0xffdc98, clouds: 0.55, haze: 0.0031,
     hills: [0x33482f, 0x546d56, 0x8aa199], hillHeight: 0.1, hillKind: 1,
     soil: {
       hardpack: [0x6d4e35, 0xa27a55], loam: [0x533a29, 0x7c573c], sand: [0xa88a5c, 0xd0b685],
@@ -141,8 +141,8 @@ export const LOOKS: Record<Theme, Look> = {
   },
   alpine: {
     ...BASE,
-    sunHeading: 62, sunHeight: 33, sun: 0xfff1da, sunPower: 4.5, skyLight: 0x9fc2f4, bounce: 0x8f98a4, skyPower: 1.05,
-    zenith: 0x17539f, horizon: 0xc3d8ea, glow: 0xfff3dc, clouds: 0.3, wisps: 0.8, haze: 0.00095,
+    sunHeading: 62, sunHeight: 33, sun: 0xfff0d4, sunPower: 4.7, skyLight: 0x98c0fa, bounce: 0x8f98a4, skyPower: 1.05,
+    zenith: 0x124c9c, horizon: 0xc0d9ee, glow: 0xfff3dc, clouds: 0.3, wisps: 0.65, haze: 0.00095,
     hills: [0x59636f, 0xe6eef6, 0x8094a2], hillHeight: 0.15, hillKind: 4, snow: true,
     soil: {
       hardpack: [0x6a5641, 0xa58d6e], loam: [0xaabdd6, 0xf6f9fc], sand: [0x8f8878, 0xc0b8a6],
@@ -150,10 +150,15 @@ export const LOOKS: Record<Theme, Look> = {
     },
     grass: [0x40541f, 0xa2ac58], grassAmount: 0.8, leaves: [0x2f4a34, 0x3a573c, 0x486444],
   },
-  island: ISLAND.look,
-  volcano: VOLCANO.look,
+  // Places with a page of their own; here only what gives each its own light.
+  island: { ...ISLAND.look, sun: 0xfff3d2, skyLight: 0x94dcff, horizon: 0xb6ecf2 },
+  volcano: {
+    ...VOLCANO.look,
+    sun: 0xffb184, sunPower: 5.2, skyLight: 0xa8a6c4, bounce: 0x8e5a44, skyPower: 2.5,
+    zenith: 0x29242f, horizon: 0x94604f, glow: 0xff9048, cloud: 0x80584a,
+  },
   jungle: JUNGLE.look,
-  mine: MINE.look,
+  mine: { ...MINE.look, sun: 0xfff2dc, sunPower: 4.4, skyLight: 0xb4d2fa, zenith: 0x3672b4, horizon: 0xecdcc4, glow: 0xffecc8 },
   funpark: FUNPARK.look,
   missouri: MISSOURI.look,
   ridge: RIDGE.look,
