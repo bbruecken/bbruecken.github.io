@@ -820,7 +820,7 @@ class ComputerParent {
 }
 
 const BABY_MIND = {
-  easy: { react: [0.35, 0.8], fear: 1.5, strength: 0.86, mash: 4, scoot: 0.25, rattle: 0.15, slipsOut: 0.5, stay: [2, 8], pause: [0.4, 1.3], brave: 0.5 },
+  easy: { react: [0.35, 0.8], fear: 1.5, strength: 0.9, mash: 4.5, scoot: 0.25, rattle: 0.15, slipsOut: 0.5, stay: [2, 6], pause: [0.4, 1.3], brave: 0.5 },
   hard: { react: [0.12, 0.35], fear: 2.2, strength: 1, mash: 5.8, scoot: 0.85, rattle: 0.6, slipsOut: 0.9, stay: [1, 5], pause: [0.1, 0.5], brave: 0.65 },
 } as const;
 

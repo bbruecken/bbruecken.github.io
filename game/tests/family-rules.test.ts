@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ACTS, FamilyGame, type Act, type FamilyButton, type FamilyState, type Hands,
+  DURATION, GIGGLES_AFTER, HALF, HIDES, MESS_LIST, MESSES, PIECES, POINTS, RADIUS, REACH, TAKES, WAITS, WRIGGLES,
+  hiddenUnder, inSight, type PieceName, type SaidWhat, type Spot,
+} from '../src/family/house.ts';
+import {
+  FamilyGame, GRACE, RATTLES, SPEED, fits, freeFloor, rattleLands, sightOf,
+  type FamilyButton, type FamilyState, type Hands, type Role,
 } from '../src/family/rules.ts';
 
-const NONE: Hands = { pressed: [], held: [] };
+const NONE: Hands = { pressed: [], held: [], move: { x: 0, z: 0 } };
+const BABY_SOLID = Object.values(PIECES).filter((p) => !p.hide);
+const DT = 1 / 60;
 
-/** Deterministic Mulberry32 PRNG so tests never depend on Math.random. */
-function mulberry32(seed: number): () => number {
+/** Mulberry32, so that a test is the same each time. */
+function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -16,488 +23,459 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function advance(
-  game: FamilyGame,
-  seconds: number,
-  dt = 1 / 60,
-  baby: Hands = NONE,
-  mommy: Hands = NONE,
-): void {
-  const steps = Math.round(seconds / dt);
-  for (let i = 0; i < steps; i++) {
-    game.step(dt, i === 0 ? baby : { pressed: [], held: baby.held }, i === 0 ? mommy : { pressed: [], held: mommy.held });
-  }
-}
+type Who = 'player' | 'computer';
+const game = (baby: Who = 'player', adult: Who = 'player', hard = false, seed = 1): FamilyGame =>
+  new FamilyGame({ random: seeded(seed), baby, adult, parent: 'mommy', hard });
+const press = (...pressed: FamilyButton[]): Hands => ({ ...NONE, pressed, held: pressed });
+const go = (x: number, z: number, ...held: FamilyButton[]): Hands => ({ pressed: [], held, move: { x, z } });
+const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Time goes by with nobody getting ahead. */
-function level(game: FamilyGame, seconds: number, dt: number): void {
+/** Time goes by; what is pressed is pressed once, what is held and the stick stay. */
+function run(g: FamilyGame, seconds: number, baby: Hands = NONE, adult: Hands = NONE, dt = DT): void {
   for (let i = 0; i < Math.round(seconds / dt); i++) {
-    game.state.happy = 50;
-    game.step(dt, NONE, NONE);
+    g.step(dt, i ? { ...baby, pressed: [] } : baby, i ? { ...adult, pressed: [] } : adult);
   }
 }
+function put(g: FamilyGame, baby: Spot, adult: Spot): FamilyGame {
+  Object.assign(g.state.baby, { x: baby.x, z: baby.z });
+  Object.assign(g.state.adult, { x: adult.x, z: adult.z });
+  return g;
+}
+const mash = (g: FamilyGame, n: number): void => { for (let i = 0; i < n; i++) g.step(DT, press('b'), NONE); };
+const OPEN = { x: 0, z: -1.5 }, AWAY = { x: -2.4, z: 1.2 };
+/** Caught in the open, far from the high chair. */
+function caught(): FamilyGame {
+  const g = put(game(), OPEN, { x: 0.6, z: -1.5 });
+  run(g, TAKES.grab + 0.05, NONE, press('a'));
+  expect(g.state.baby.does).toBe('caught');
+  return g;
+}
 
-describe('FamilyGame rules', () => {
-  it('starts at 120 s, 50 happiness, plain JSON state, and who is ahead wins when time runs out', () => {
-    const game = new FamilyGame({ random: mulberry32(1), baby: 'player', mommy: 'player', hard: false });
-    expect(game.state.left).toBe(120);
-    expect(game.state.happy).toBe(50);
-    expect(game.state.rush).toBe(false);
-    expect(game.state.winner).toBeNull();
-    expect(JSON.parse(JSON.stringify(game.state))).toEqual(game.state);
-
-    // A baby that does nothing falls asleep, which would end it early.
-    level(game, 120, 1 / 20);
-    expect(game.state.left).toBe(0);
-    expect(game.state.winner).toBe('mommy');
-    expect(JSON.parse(JSON.stringify(game.state))).toEqual(game.state);
+describe('moving', () => {
+  it('starts in the middle of the meter, as plain data, on free floor', () => {
+    const s = game().state;
+    expect([s.left, s.happy, s.winner, s.rush]).toEqual([DURATION, 50, null, false]);
+    expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+    expect(fits(s.baby, RADIUS.baby) && fits(s.adult, RADIUS.parent)).toBe(true);
   });
 
-  it('is over at once when the meter is all the way down or up', () => {
-    for (const [happy, winner] of [[1, 'baby'], [99, 'mommy']] as const) {
-      const game = new FamilyGame({ random: mulberry32(2), baby: 'player', mommy: 'player', hard: false });
-      game.state.happy = happy;
-      // Down: a cry nobody answers. Up: a baby that sleeps.
-      if (winner === 'baby') game.step(0.1, { pressed: ['a'], held: [] }, NONE);
-      advance(game, 12, 0.1);
-      expect(game.state.winner).toBe(winner);
-      expect(game.state.happy).toBe(winner === 'baby' ? 0 : 100);
-      expect(game.state.left).toBeGreaterThan(100);
+  it('gets up to speed smoothly, at the speeds agreed, and no faster with a stick pushed too far', () => {
+    const g = put(game(), { x: -3, z: -2.9 }, { x: -2, z: -1.5 });
+    g.step(DT, go(1, 0), go(1, 0));
+    expect(g.state.adult.x + 2).toBeLessThan(0.02);
+    run(g, 0.5, go(1, 0), go(1, 0));
+    const from = { b: g.state.baby.x, a: g.state.adult.x };
+    run(g, 0.5, NONE, go(3, 0));
+    expect(g.state.adult.x - from.a).toBeCloseTo(SPEED.parent * 0.5, 1);
+    expect(g.state.adult.does).toBe('walk');
+    expect(g.state.baby.does).toBe('still');
+  });
+
+  it('lets the baby crawl under things, and the parent walk round them', () => {
+    const g = put(game(), { x: 0, z: -1.2 }, { x: 0.3, z: -1.2 });
+    run(g, 0.9, go(0, 1), go(0, 1));
+    expect(hiddenUnder(g.state.baby)).toBe('table');
+    expect(inSight(g.state)).toBe(false);
+    expect(g.state.adult.z).toBeCloseTo(-0.3 - RADIUS.parent, 2);
+    run(g, 1.5, go(0, 1), go(0.7, 0.7));
+    expect(g.state.baby.z).toBeGreaterThan(1.5);
+    expect(g.state.adult.x).toBeGreaterThan(1.3);
+  });
+
+  it('never goes through furniture or walls, in steps of any size', () => {
+    for (const dt of [0.1, 1 / 60]) {
+      const g = game(), random = seeded(5);
+      let b = NONE, a = NONE;
+      for (let t = 0; t < 110; t += dt) {
+        g.state.happy = 50;
+        if (random() < dt * 2) {
+          const u = random() * 7, v = random() * 7;
+          b = { pressed: ['r'], held: [], move: { x: Math.cos(u), z: Math.sin(u) } };
+          a = { pressed: [], held: [], move: { x: Math.cos(v), z: Math.sin(v) } };
+        }
+        const was = { b: { ...g.state.baby }, a: { ...g.state.adult } };
+        g.step(dt, b, a);
+        expect(fits(g.state.baby, RADIUS.baby - 1e-4, BABY_SOLID)).toBe(true);
+        expect(fits(g.state.adult, RADIUS.parent - 1e-4)).toBe(true);
+        expect(far(was.b, g.state.baby)).toBeLessThan(SPEED.scoot * dt + 0.01);
+        expect(far(was.a, g.state.adult)).toBeLessThan(SPEED.parent * SPEED.rush * dt + 0.01);
+      }
     }
-    const game = new FamilyGame({ random: mulberry32(2), baby: 'player', mommy: 'player', hard: false });
-    level(game, 119.9, 0.1);
-    game.state.happy = 49;
-    advance(game, 0.2, 0.1);
-    expect(game.state.winner).toBe('baby');
   });
 
-  it('enforces one act at a time, 1.0 s quiet after each, and exact act stats', () => {
-    const game = new FamilyGame({ random: mulberry32(3), baby: 'player', mommy: 'player', hard: false });
-    // Trigger cry ('a').
-    game.step(0.1, { pressed: ['a'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('cry');
-    expect(game.state.act?.total).toBeCloseTo(2.5, 6);
-    expect(game.state.cooldown.cry).toBeCloseTo(3.0, 6);
-
-    // Another act cannot start while cry is active.
-    game.step(0.1, { pressed: ['x'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('cry');
-
-    // Wait into the second half (> 1.25 s elapsed) then answer cleanly -> +8 (hit, no quick bonus).
-    advance(game, 1.4, 0.1);
-    game.step(0.1, NONE, { pressed: ['a'], held: [] });
-    expect(game.state.act).toBeNull();
-    expect(game.state.happy).toBe(58);
-    expect(game.state.said?.what).toBe('hit');
-    expect(game.state.said?.points).toBe(8);
-
-    // During 1.0 s quiet after act, baby cannot start food ('x').
-    advance(game, 0.8, 0.1);
-    game.step(0.1, { pressed: ['x'], held: [] }, NONE);
-    expect(game.state.act).toBeNull();
-
-    // After 1.0 s quiet passes, food starts cleanly.
-    game.step(0.1, NONE, NONE);
-    game.step(0.1, { pressed: ['x'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('food');
-    expect(game.state.act?.total).toBeCloseTo(2.2, 6);
-    expect(game.state.cooldown.food).toBeCloseTo(4.0, 6);
+  it('is the same again from the same steps', () => {
+    const one = game('computer', 'computer', true, 9), two = game('computer', 'computer', true, 9);
+    run(one, 40);
+    run(two, 40);
+    expect(one.state).toEqual(two.state);
   });
 
-  it('requires holding b for 0.6 s on diaper and resets if released early', () => {
-    const game = new FamilyGame({ random: mulberry32(4), baby: 'player', mommy: 'player', hard: false });
-    game.step(0.1, { pressed: ['b'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('diaper');
-    expect(game.state.act?.total).toBeCloseTo(3.0, 6);
+  it('is quicker in the bedtime rush', () => {
+    const g = game();
+    for (let i = 0; i < 91 * 20; i++) { g.state.happy = 50; g.step(0.05, NONE, NONE); }
+    expect(g.state.rush).toBe(true);
+    put(g, { x: -3, z: -2.9 }, { x: -2, z: -1.5 });
+    run(g, 1, NONE, go(1, 0));
+    expect(g.state.adult.x + 2).toBeGreaterThan(SPEED.parent);
+  });
+});
 
-    // Hold for 0.4 s -> not finished yet.
-    for (let i = 0; i < 4; i++) game.step(0.1, NONE, { pressed: [], held: ['b'] });
-    expect(game.state.act?.kind).toBe('diaper');
-    expect(game.state.act?.held).toBeCloseTo(0.4, 5);
-
-    // Letting go resets held progress to 0.
-    game.step(0.1, NONE, NONE);
-    expect(game.state.act?.held).toBe(0);
-
-    // Holding for 0.6 s completes diaper (finished at 1.1 s <= 1.5 s -> quick +12!).
-    for (let i = 0; i < 6; i++) game.step(0.1, NONE, { pressed: [], held: ['b'] });
-    expect(game.state.act).toBeNull();
-    expect(game.state.happy).toBe(62);
-    expect(game.state.said?.what).toBe('quick');
-    expect(game.state.said?.points).toBe(12);
+describe('messes', () => {
+  it('are made by holding A for a while, not by letting go early', () => {
+    const g = put(game(), { x: -3.9, z: -1.6 }, { x: 2, z: 1.5 });
+    run(g, TAKES.mess - 0.2, go(0, 0, 'a'));
+    expect(g.state.baby.does).toBe('mess');
+    expect(g.state.progress.baby).toBeGreaterThan(0.8);
+    run(g, 0.1);
+    expect(g.state.progress.baby).toBe(0);
+    run(g, TAKES.mess + 0.02, go(0, 0, 'a'));
+    expect(g.state.messes.paper).toBe(true);
+    expect(g.state.said?.what).toBe('mess');
+    expect(g.state.happy).toBe(50 + POINTS.mess);
   });
 
-  it('penalizes wrong button immediately and locks mommy for 0.5 s', () => {
-    const game = new FamilyGame({ random: mulberry32(5), baby: 'player', mommy: 'player', hard: false });
-    game.step(0.1, { pressed: ['y'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('toy');
-
-    // Mommy presses wrong button 'a' -> immediate -6 miss and 0.5 s lock.
-    game.step(0.1, NONE, { pressed: ['a'], held: [] });
-    expect(game.state.act).toBeNull();
-    expect(game.state.happy).toBe(44);
-    expect(game.state.locked).toBeCloseTo(0.5, 5);
-    expect(game.state.said?.what).toBe('wrong');
-    expect(game.state.said?.points).toBe(-6);
-
-    // While locked, mommy cannot start peek-a-boo.
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    expect(game.state.peek).toBe(0);
-
-    // After lock expires, peek-a-boo works.
-    advance(game, 0.5, 0.1);
-    expect(game.state.locked).toBe(0);
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    expect(game.state.peek).toBeGreaterThan(0);
+  it('are cleaned by holding A, standing still', () => {
+    const g = put(game(), AWAY, { x: -1, z: -1.8 });
+    g.state.messes.toys = true;
+    run(g, TAKES.clean + 0.02, NONE, go(1, 0, 'a'));
+    expect(g.state.messes.toys).toBe(false);
+    expect(g.state.happy).toBe(50 + POINTS.cleaned);
+    expect(far(g.state.adult, { x: -1, z: -1.8 })).toBeLessThan(0.1);
   });
 
-  it('marks timeout as a miss and breaks streak', () => {
-    const game = new FamilyGame({ random: mulberry32(6), baby: 'player', mommy: 'player', hard: false });
-    game.step(0.1, { pressed: ['x'], held: [] }, NONE);
-    advance(game, 2.3, 0.1);
-    expect(game.state.act).toBeNull();
-    expect(game.state.happy).toBe(40);
-    expect(game.state.said?.what).toBe('miss');
-    expect(game.state.said?.points).toBe(-10);
+  it('make a running parent slip, once until they have left it', () => {
+    const g = put(game(), AWAY, { x: 2.4, z: -2.9 });
+    g.state.messes.plant = true;
+    run(g, 0.7, NONE, go(-1, 0));
+    expect(g.state.adult.does).toBe('slip');
+    expect(g.state.happy).toBe(50 + POINTS.slipped);
+    run(g, TAKES.slip, NONE, NONE);
+    expect(g.state.adult.does).toBe('still');
+    run(g, 0.1, NONE, go(-1, 0));
+    expect(g.state.happy).toBe(50 + POINTS.slipped);
+    run(g, 1.2, NONE, go(-1, 0));
+    run(g, 1.5, NONE, go(1, 0));
+    expect(g.state.happy).toBe(50 + POINTS.slipped * 2);
   });
 
-  it('handles fake-out wiggle: -6 if mommy presses a/b/x/y, safe if ignored', () => {
-    const game = new FamilyGame({ random: mulberry32(7), baby: 'player', mommy: 'player', hard: false });
-    game.step(0.1, { pressed: ['r'], held: [] }, NONE);
-    expect(game.state.fake).toBeCloseTo(0.6, 5);
-    expect(game.state.cooldown.fake).toBeCloseTo(8.0, 5);
+  it('can be walked through with care', () => {
+    const g = put(game(), AWAY, { x: 2, z: -2.9 });
+    g.state.messes.plant = true;
+    run(g, 2, NONE, go(-0.5, 0));
+    expect(g.state.adult.x).toBeLessThan(0.3);
+    expect(g.state.happy).toBe(50);
+  });
+});
 
-    // Mommy bites on the fake-out.
-    game.step(0.1, NONE, { pressed: ['a'], held: [] });
-    expect(game.state.fake).toBe(0);
-    expect(game.state.happy).toBe(44);
-    expect(game.state.said?.what).toBe('fooled');
-    expect(game.state.said?.points).toBe(-6);
-
-    // Wait for fake cooldown (8 s) and trigger another fake-out, but mommy ignores it.
-    advance(game, 8.2, 0.1);
-    const before = game.state.happy;
-    game.step(0.1, { pressed: ['r'], held: [] }, NONE);
-    expect(game.state.fake).toBeCloseTo(0.6, 5);
-    advance(game, 0.7, 0.1);
-    expect(game.state.fake).toBe(0);
-    expect(game.state.happy).toBe(before);
+describe('catching', () => {
+  it('takes a near baby, brings it to the high chair, and gives it a moment to get away', () => {
+    const g = put(game(), { x: 1.9, z: 0.4 }, { x: 1.9, z: 1 });
+    run(g, TAKES.grab + 0.02, NONE, press('a'));
+    expect(g.state.happy).toBe(50 + POINTS.caught);
+    expect(g.state.baby.does).toBe('caught');
+    run(g, 0.6, NONE, go(0, 1));
+    expect(g.state.baby.does).toBe('seated');
+    expect(g.state.happy).toBe(50 + POINTS.caught + POINTS.seated);
+    run(g, TAKES.seated + 0.02);
+    expect(g.state.baby.does).toBe('still');
+    expect(fits(g.state.baby, RADIUS.baby)).toBe(true);
+    const happy = g.state.happy;
+    put(g, g.state.baby, freeFloor(g.state.baby, RADIUS.parent));
+    run(g, GRACE - 0.2, NONE, press('a'));
+    expect(g.state.happy).toBe(happy);
+    run(g, 0.3);
+    run(g, TAKES.grab + 0.02, NONE, press('a'));
+    expect(g.state.baby.does).not.toBe('still');
   });
 
-  it('makes idle baby sleepy after 5 s and adds +4 every 3 s until baby acts', () => {
-    const game = new FamilyGame({ random: mulberry32(8), baby: 'player', mommy: 'player', hard: false });
-    advance(game, 4.9, 0.1);
-    expect(game.state.sleepy).toBe(false);
-    expect(game.state.happy).toBe(50);
-
-    game.step(0.1, NONE, NONE); // 5.0 s
-    expect(game.state.sleepy).toBe(true);
-    expect(game.state.happy).toBe(50);
-
-    advance(game, 3.0, 0.1); // 8.0 s -> +4
-    expect(game.state.happy).toBe(54);
-    expect(game.state.said?.what).toBe('sleepy');
-    expect(game.state.said?.points).toBe(4);
-
-    advance(game, 3.0, 0.1); // 11.0 s -> +4
-    expect(game.state.happy).toBe(58);
-
-    // Starting an act wakes the baby up.
-    game.step(0.1, { pressed: ['a'], held: [] }, NONE);
-    expect(game.state.sleepy).toBe(false);
+  it('comes before cleaning', () => {
+    const g = put(game(), { x: -1.3, z: -1.6 }, { x: -1, z: -1.8 });
+    g.state.messes.toys = true;
+    run(g, TAKES.grab + 0.02, NONE, press('a'));
+    expect(g.state.baby.does).toBe('caught');
   });
 
-  it('awards +5 streak bonus and +1 s on baby next cooldown after 3 in a row', () => {
-    const game = new FamilyGame({ random: mulberry32(9), baby: 'player', mommy: 'player', hard: false });
-    const seq: readonly Act[] = ['cry', 'food', 'toy'];
-    for (const kind of seq) {
-      const btn = ACTS[kind].button;
-      game.step(0.1, { pressed: [btn], held: [] }, NONE);
-      // Answer in second half to isolate base + streak cleanly.
-      advance(game, ACTS[kind].react * 0.6, 0.1);
-      game.step(0.1, NONE, { pressed: [btn], held: [] });
-      advance(game, 1.1, 0.1);
+  it('misses a baby that is out of reach, scoots off or is under something', () => {
+    const out = put(game(), OPEN, { x: REACH.grab + 0.1, z: -1.5 });
+    run(out, 1, NONE, press('a'));
+    const off = put(game(), OPEN, { x: 0.7, z: -1.5 });
+    run(off, 1, { ...go(-1, 0), pressed: ['r'] }, press('a'));
+    expect(off.state.wait.scoot).toBeCloseTo(WAITS.scoot - 1, 1);
+    const under = put(game(), { x: 0, z: -0.25 }, { x: 0, z: -0.6 });
+    run(under, 1, NONE, press('a'));
+    for (const g of [out, off, under]) expect(g.state.happy).toBe(50);
+  });
+
+  it('ends when the baby has wriggled enough, on free floor and not caught again at once', () => {
+    const g = caught();
+    mash(g, WRIGGLES - 1);
+    expect(g.state.baby.does).toBe('caught');
+    expect(g.state.progress.baby).toBeCloseTo(1 - 1 / WRIGGLES);
+    mash(g, 1);
+    expect(g.state.said?.what).toBe('wriggled');
+    expect(g.state.happy).toBe(50 + POINTS.caught + POINTS.wriggled);
+    expect(fits(g.state.baby, RADIUS.baby)).toBe(true);
+    run(g, 0.6, NONE, press('a'));
+    expect(g.state.baby.does).toBe('still');
+  });
+});
+
+describe('hiding', () => {
+  it('ends by being found when the parent looks there, on free floor', () => {
+    for (const n of HIDES) {
+      const g = put(game(), PIECES[n], freeFloor(PIECES[n], RADIUS.parent));
+      run(g, TAKES.peek + 0.02, NONE, press('b'));
+      expect(g.state.said?.what).toBe('found');
+      expect(g.state.happy).toBe(50 + POINTS.found);
+      mash(g, WRIGGLES);
+      expect(hiddenUnder(g.state.baby)).toBeNull();
+      expect(fits(g.state.baby, RADIUS.baby)).toBe(true);
     }
-    // Base points: 8 + 8 + 12 = 28, plus +5 streak = 33 -> happy 83.
-    expect(game.state.streak).toBe(3);
-    expect(game.state.happy).toBe(83);
-    expect(game.state.said?.what).toBe('streak');
-    expect(game.state.said?.points).toBe(17);
-
-    // Baby's very next cooldown gets +1 s (cry base 3 s -> 4 s).
-    game.step(0.1, { pressed: ['a'], held: [] }, NONE);
-    expect(game.state.cooldown.cry).toBeCloseTo(4.0, 5);
   });
 
-  it('handles peek-a-boo (+3 after 0.8 s) and cancels on cry or food but not diaper or toy', () => {
-    const game = new FamilyGame({ random: mulberry32(10), baby: 'player', mommy: 'player', hard: false });
-    // Uninterrupted peek-a-boo -> +3.
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    expect(game.state.peek).toBeCloseTo(0.8, 5);
-    expect(game.state.cooldown.peek).toBeCloseTo(6.0, 5);
-    advance(game, 0.8, 0.1);
-    expect(game.state.peek).toBe(0);
-    expect(game.state.happy).toBe(53);
-    expect(game.state.said?.what).toBe('peek');
-
-    // Wait for cooldown and interrupt with cry -> cancelled, no +3.
-    advance(game, 5.5, 0.1);
-    const happyBeforeCry = game.state.happy;
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    game.step(0.1, { pressed: ['a'], held: [] }, NONE);
-    expect(game.state.peek).toBe(0);
-    // Answer cry quickly to clean up.
-    game.step(0.1, NONE, { pressed: ['a'], held: [] });
-    expect(game.state.happy).toBe(happyBeforeCry + 10); // only cry quick hit, no peek
-
-    // Wait for peek cooldown and interrupt with food -> cancelled too.
-    advance(game, 6.2, 0.1);
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    game.step(0.1, { pressed: ['x'], held: [] }, NONE);
-    expect(game.state.peek).toBe(0);
-    game.step(0.1, NONE, { pressed: ['x'], held: [] });
-
-    // Wait for peek cooldown and start toy during peek -> peek STILL completes!
-    advance(game, 6.2, 0.1);
-    game.step(0.1, NONE, { pressed: ['l'], held: [] });
-    game.step(0.1, { pressed: ['y'], held: [] }, NONE);
-    expect(game.state.peek).toBeGreaterThan(0);
+  it('costs the parent a little when nobody is there, and not more often than every so often', () => {
+    const g = put(game(), PIECES.sofa, { x: 0, z: -0.7 });
+    run(g, TAKES.peek + 0.02, NONE, press('b'));
+    expect(g.state.said?.what).toBe('nobody');
+    run(g, 0.5, NONE, press('b'));
+    expect(g.state.happy).toBe(50 + POINTS.nobody);
   });
 
-  it('activates bedtime rush in the last 30 s with 30% shorter cooldowns and 0.4 s shorter react', () => {
-    const game = new FamilyGame({ random: mulberry32(11), baby: 'player', mommy: 'player', hard: false });
-    level(game, 89.5, 0.1);
-    expect(game.state.rush).toBe(false);
-    advance(game, 0.6, 0.1); // elapsed 90.1 s -> left 29.9 s
-    expect(game.state.rush).toBe(true);
+  it('gives itself away by a giggle after a while; paid once in the same place, and a new place starts anew', () => {
+    const g = put(game(), PIECES.table, { x: 2, z: 1.5 });
+    run(g, GIGGLES_AFTER - 0.1);
+    expect(inSight(g.state)).toBe(false);
+    run(g, 0.2);
+    expect(g.state.baby.does).toBe('giggle');
+    expect(inSight(g.state)).toBe(true);
+    run(g, 20);
+    expect(g.state.happy).toBe(50 + POINTS.hidden);
+    put(g, PIECES.bench, g.state.adult);
+    run(g, GIGGLES_AFTER - 0.1);
+    expect(inSight(g.state)).toBe(false);
+    run(g, 0.2);
+    expect(g.state.happy).toBe(50 + POINTS.hidden * 2);
+  });
+});
 
-    game.step(0.1, { pressed: ['b'], held: [] }, NONE);
-    expect(game.state.act?.kind).toBe('diaper');
-    expect(game.state.act?.total).toBeCloseTo(2.6, 5); // 3.0 - 0.4
-    expect(game.state.cooldown.diaper).toBeCloseTo(3.5, 5); // 5 * 0.7
+describe('tricks', () => {
+  it('peek-a-boo makes a baby in sight laugh, and no other', () => {
+    const g = put(game(), OPEN, { x: 2, z: -1.5 });
+    run(g, 0.5, go(-1, 0), press('y'));
+    expect(g.state.baby.does).toBe('laugh');
+    expect(far(g.state.baby, OPEN)).toBeLessThan(0.1);
+    expect(g.state.happy).toBe(50 + POINTS.boo);
+    run(g, TAKES.boo, go(-1, 0), press('y'));
+    expect(g.state.baby.does).toBe('crawl');
+    expect(g.state.happy).toBe(50 + POINTS.boo);
+    const hidden = put(game(), PIECES.table, { x: 0, z: -0.8 });
+    run(hidden, 0.5, NONE, press('y'));
+    expect(hidden.state.happy).toBe(50);
   });
 
-  it('supports switching seats mid-game with seat()', () => {
-    const game = new FamilyGame({ random: mulberry32(12), baby: 'player', mommy: 'player', hard: true });
-    advance(game, 2.0, 0.1);
-    expect(game.state.act).toBeNull();
-
-    // Hand both seats to the computer; acts and answers should start happening on their own.
-    game.seat('baby', 'computer');
-    game.seat('mommy', 'computer');
-    let sawAct = false;
-    let sawSaid = false;
-    for (let i = 0; i < 120; i++) {
-      game.step(0.1, NONE, NONE);
-      if (game.state.act !== null) sawAct = true;
-      if (game.state.said !== null) sawSaid = true;
+  it('a rattle lands elsewhere, always on free floor, and stops', () => {
+    const g = put(game(), PIECES.table, { x: 2, z: 1.5 });
+    g.step(DT, press('x'), NONE);
+    expect(g.state.rattle).toMatchObject(rattleLands(PIECES.table));
+    run(g, RATTLES, press('x'));
+    expect(g.state.rattle).toBeNull();
+    for (let x = -4.2; x < 4.3; x += 0.3) for (let z = -3.2; z < 3.3; z += 0.3) {
+      const lands = rattleLands({ x, z });
+      expect(fits(lands, RADIUS.baby)).toBe(true);
+      expect(far(lands, { x, z })).toBeGreaterThan(1.2);
     }
-    expect(sawAct).toBe(true);
-    expect(sawSaid).toBe(true);
   });
 
-  it('counts clock accurately across dt from 1/240 to 1/10', () => {
-    for (const dt of [1 / 240, 1 / 60, 1 / 30, 1 / 10]) {
-      const game = new FamilyGame({ random: mulberry32(13), baby: 'player', mommy: 'player', hard: false });
-      const totalSteps = Math.round(120 / dt);
-      level(game, (totalSteps - 1) * dt, dt);
-      game.state.happy = 50;
-      expect(game.state.winner).toBeNull();
-      expect(game.state.left).toBeCloseTo(dt, 4);
-      game.step(dt, NONE, NONE);
-      expect(game.state.left).toBe(0);
-      expect(game.state.winner).toBe('mommy');
+  it('a scoot is a short burst', () => {
+    const g = put(game(), { x: -3, z: -1.5 }, { x: 2, z: 1.5 });
+    run(g, TAKES.scoot, { ...go(1, 0), pressed: ['r'] });
+    expect(g.state.baby.x + 3).toBeGreaterThan(SPEED.baby * TAKES.scoot * 1.5);
+    run(g, 0.5, go(1, 0));
+    expect(g.state.baby.does).toBe('crawl');
+  });
+});
+
+describe('the end', () => {
+  it('comes at once at either end of the meter', () => {
+    const b = put(game(), { x: -3.9, z: -1.6 }, { x: 2, z: 1.5 });
+    b.state.happy = 5;
+    run(b, TAKES.mess + 0.1, go(0, 0, 'a'));
+    expect([b.state.happy, b.state.winner]).toEqual([0, 'baby']);
+    const p = put(game(), OPEN, { x: 0.6, z: -1.5 });
+    p.state.happy = 97;
+    run(p, 1, NONE, press('a'));
+    expect([p.state.happy, p.state.winner]).toEqual([100, 'parent']);
+    const left = p.state.left;
+    run(p, 1);
+    expect(p.state.left).toBe(left);
+  });
+
+  it('else when time is up, for who is ahead, the parent at 50', () => {
+    for (const [happy, winner] of [[49, 'baby'], [50, 'parent']] as const) {
+      const g = game();
+      run(g, DURATION - 0.1, NONE, NONE, 0.05);
+      expect(g.state.winner).toBeNull();
+      g.state.happy = happy;
+      run(g, 0.2);
+      expect([g.state.left, g.state.winner]).toEqual([0, winner]);
     }
   });
 });
 
-describe('Computer behaviors and human win-rate tuning', () => {
-  it('easy computer baby avoids fake-outs and mostly picks cry or diaper', () => {
-    let cryDiaper = 0;
-    let foodToy = 0;
-    let fakes = 0;
-    for (let seed = 1; seed <= 8; seed++) {
-      const game = new FamilyGame({ random: mulberry32(seed), baby: 'computer', mommy: 'computer', hard: false });
-      let lastAct: Act | null = null;
-      for (let i = 0; i < 1200; i++) {
-        game.step(0.1, NONE, NONE);
-        if (game.state.fake > 0) fakes += 1;
-        if (game.state.act !== null && game.state.act.kind !== lastAct) {
-          lastAct = game.state.act.kind;
-          if (lastAct === 'cry' || lastAct === 'diaper') cryDiaper += 1;
-          else foodToy += 1;
-        } else if (game.state.act === null) {
-          lastAct = null;
-        }
+// ---- The computer players ----
+
+/** A small child with a pad: goes straight at things, slow to notice, sidesteps when it gets stuck. */
+function child(role: Role, random: () => number): (dt: number, s: FamilyState) => Hands {
+  let wait = 0, to: Spot = { x: 0, z: 0 }, act: FamilyButton | null = null, tap = 0, last: Spot = { x: 9, z: 9 }, side = 0, stuck = 0, seen: Spot | null = null;
+  const nearest = (me: Spot, lying: boolean, s: FamilyState): Spot | undefined =>
+    MESS_LIST.filter((m) => s.messes[m] === lying).map((m) => MESSES[m]).sort((a, b) => far(a, me) - far(b, me))[0];
+  return (dt, s) => {
+    const me = role === 'baby' ? s.baby : s.adult, pressed: FamilyButton[] = [], held: FamilyButton[] = [];
+    wait -= dt; tap -= dt; side -= dt;
+    if (role === 'parent' && inSight(s)) seen = { x: s.baby.x, z: s.baby.z };
+    if (wait <= 0) {
+      wait = 0.5 + random() * 0.4;
+      act = null;
+      if (role === 'baby') {
+        const mess = nearest(me, false, s);
+        if (mess) { to = mess; act = 'a'; } else to = PIECES.table;
+        if (far(me, s.adult) < 1.1 && s.baby.does !== 'mess') { to = { x: me.x * 2 - s.adult.x, z: me.z * 2 - s.adult.z }; act = null; }
+      } else if (me.does === 'carry') to = PIECES.highchair;
+      else if (inSight(s) && s.baby.does !== 'seated') { to = s.baby; act = 'a'; } else {
+        const mess = nearest(me, true, s);
+        if (mess && (!seen || random() < 0.5)) { to = mess; act = 'a'; } else if (seen) { to = seen; act = 'b'; }
       }
+      stuck = far(me, last) < 0.15 ? stuck + 1 : 0;
+      last = { x: me.x, z: me.z };
+      if (stuck > 1) { side = 0.9; stuck = 0; }
     }
-    expect(fakes).toBe(0);
-    expect(cryDiaper).toBeGreaterThan(foodToy * 2);
-  });
+    const d = far(me, to);
+    if (me.does === 'caught' ? tap <= 0 : act && act !== 'b' && d < 0.9 && tap <= 0) { pressed.push('a'); tap = me.does === 'caught' ? 0.25 : 0.6; }
+    if (act === 'b' && d < 1.5 && tap <= 0) { pressed.push('b'); tap = 1; seen = null; }
+    if (act === 'a' && d < 0.9) held.push('a');
+    if (d < 0.3) return { pressed, held, move: { x: 0, z: 0 } };
+    const x = (to.x - me.x) / d * 0.85, z = (to.z - me.z) / d * 0.85;
+    return { pressed, held, move: side > 0 ? { x: -z, z: x } : { x, z } };
+  };
+}
 
-  it('hard computer baby uses fake-outs and hard computer mommy uses peek-a-boo', () => {
-    let sawFake = false;
-    const gBaby = new FamilyGame({ random: mulberry32(42), baby: 'computer', mommy: 'player', hard: true });
-    for (let i = 0; i < 600; i++) {
-      gBaby.step(0.1, NONE, NONE);
-      if (gBaby.state.fake > 0) sawFake = true;
+interface Tally { games: number; baby: number; length: number[]; leads: number; said: Partial<Record<SaidWhat, number>> }
+type Player = (dt: number, s: FamilyState) => Hands;
+/** Plays many games; without a player of its own a side is the computer's. */
+function play(games: number, hard: boolean, baby?: (r: () => number) => Player, adult?: (r: () => number) => Player, check?: (g: FamilyGame) => void): Tally {
+  const t: Tally = { games, baby: 0, length: [], leads: 0, said: {} };
+  for (let i = 0; i < games; i++) {
+    const r = seeded(i * 7919 + 1);
+    const g = new FamilyGame({ random: r, baby: baby ? 'player' : 'computer', adult: adult ? 'player' : 'computer', parent: 'daddy', hard });
+    const b = baby?.(r), a = adult?.(r);
+    let n = 0, ahead = 0;
+    while (!g.state.winner) {
+      g.step(0.05, b?.(0.05, g.state) ?? NONE, a?.(0.05, g.state) ?? NONE);
+      check?.(g);
+      if (!g.state.said || g.state.said.n === n) continue;
+      n = g.state.said.n;
+      t.said[g.state.said.what] = (t.said[g.state.said.what] ?? 0) + 1;
+      const now = Math.sign(g.state.happy - 50);
+      if (now && ahead && now !== ahead) t.leads++;
+      if (now) ahead = now;
     }
-    expect(sawFake).toBe(true);
-
-    // Easy mommy never uses peek-a-boo during quiet; hard mommy uses it after 3 s quiet.
-    const gEasyMom = new FamilyGame({ random: mulberry32(43), baby: 'player', mommy: 'computer', hard: false });
-    const gHardMom = new FamilyGame({ random: mulberry32(43), baby: 'player', mommy: 'computer', hard: true });
-    let easyPeek = false;
-    let hardPeek = false;
-    for (let i = 0; i < 60; i++) {
-      gEasyMom.step(0.1, NONE, NONE);
-      gHardMom.step(0.1, NONE, NONE);
-      if (gEasyMom.state.peek > 0) easyPeek = true;
-      if (gHardMom.state.peek > 0) hardPeek = true;
-    }
-    expect(easyPeek).toBe(false);
-    expect(hardPeek).toBe(true);
-  });
-
-  /**
-   * Simulated decent human mommy (playing from a couch 3 m away, reading prompts without button labels):
-   * - Reacts after 1.57..2.59 s (uniform), starts holding on diaper for 0.6 s.
-   * - Presses a wrong button 15% of the time.
-   * - Falls for 28% of fake-outs.
-   * - Does not proactively spam peek-a-boo.
-   */
-  function playHumanMommy(hard: boolean, trials: number): number {
-    let wins = 0;
-    const dt = 0.05;
-    for (let seed = 100; seed < 100 + trials; seed++) {
-      const gameRng = mulberry32(seed);
-      const humanRng = mulberry32(seed + 50_000);
-      const game = new FamilyGame({ random: gameRng, baby: 'computer', mommy: 'player', hard });
-
-      let plannedAct: FamilyState['act'] = null;
-      let reactWait = 0;
-      let chosenBtn: FamilyButton = 'a';
-      let holding = false;
-      let fakeChecked = false;
-      let fakeWait = Infinity;
-
-      while (game.state.winner === null) {
-        const st = game.state;
-        const pressed: FamilyButton[] = [];
-        const held: FamilyButton[] = [];
-
-        if (st.fake > 0) {
-          if (!fakeChecked) {
-            fakeChecked = true;
-            fakeWait = humanRng() < 0.28 ? 0.15 + humanRng() * 0.35 : Infinity;
-          }
-          if (fakeWait < Infinity) {
-            fakeWait -= dt;
-            if (fakeWait <= 0) {
-              pressed.push('a');
-              fakeWait = Infinity;
-            }
-          }
-        } else {
-          fakeChecked = false;
-          fakeWait = Infinity;
-        }
-
-        if (st.act !== null) {
-          if (st.act !== plannedAct) {
-            plannedAct = st.act;
-            reactWait = 1.57 + humanRng() * 1.02;
-            holding = false;
-            const correct = ACTS[st.act.kind].button;
-            if (humanRng() < 0.15) {
-              const others = (['a', 'b', 'x', 'y'] as const).filter((b) => b !== correct);
-              chosenBtn = others[Math.floor(humanRng() * others.length)] ?? others[0]!;
-            } else {
-              chosenBtn = correct;
-            }
-          }
-          reactWait -= dt;
-          if (reactWait <= 0) {
-            if (!holding) {
-              pressed.push(chosenBtn);
-              holding = true;
-            }
-            if (st.act.kind === 'diaper' && chosenBtn === 'b') {
-              held.push('b');
-            }
-          }
-        } else {
-          plannedAct = null;
-        }
-
-        game.step(dt, NONE, { pressed, held });
-      }
-      if (game.state.winner === 'mommy') wins += 1;
-    }
-    return wins / trials;
+    if (g.state.winner === 'baby') t.baby++;
+    t.length.push(DURATION - g.state.left);
   }
+  t.length.sort((a, b) => a - b);
+  return t;
+}
+const tell = (name: string, t: Tally): void => {
+  if (!process.env.TELL) return;
+  const per = Object.entries(t.said).map(([k, v]) => `${k} ${(v / t.games).toFixed(1)}`).join(', ');
+  console.log(`${name}: baby wins ${(t.baby / t.games * 100).toFixed(1)}%, length mean ${(t.length.reduce((a, b) => a + b, 0) / t.games).toFixed(0)} `
+    + `median ${t.length[t.games >> 1]!.toFixed(0)} min ${t.length[0]!.toFixed(0)}, ended early ${(t.length.filter((l) => l < 119.9).length / t.games * 100).toFixed(0)}%, `
+    + `lead changes ${(t.leads / t.games).toFixed(1)}; ${per}`);
+};
 
-  /**
-   * Simulated decent human baby:
-   * - Waits 0.4..1.2 s after quiet gap ends before firing the next act (never falls asleep).
-   * - Uses fake-out ('r') about 45% of the time when off cooldown.
-   * - Prefers faster acts (toy > food > diaper > cry) to pressure mommy.
-   */
-  function playHumanBaby(hard: boolean, trials: number): number {
-    let wins = 0;
-    const dt = 0.05;
-    for (let seed = 200; seed < 200 + trials; seed++) {
-      const gameRng = mulberry32(seed);
-      const humanRng = mulberry32(seed + 80_000);
-      const game = new FamilyGame({ random: gameRng, baby: 'player', mommy: 'computer', hard });
-      let thinkWait = 0.5;
-
-      while (game.state.winner === null) {
-        const st = game.state;
-        const pressed: FamilyButton[] = [];
-        if (st.act === null && st.fake === 0) {
-          thinkWait -= dt;
-          if (thinkWait <= 0) {
-            if (st.cooldown.fake === 0 && humanRng() < 0.45) {
-              pressed.push('r');
-              thinkWait = 0.4 + humanRng() * 0.8;
-            } else {
-              const order: readonly Act[] = ['toy', 'food', 'diaper', 'cry'];
-              const ready = order.filter((k) => st.cooldown[k] === 0);
-              if (ready.length > 0) {
-                const pick = humanRng() < 0.65 ? ready[0]! : ready[Math.floor(humanRng() * ready.length)]!;
-                pressed.push(ACTS[pick].button);
-                thinkWait = 0.4 + humanRng() * 0.8;
-              }
-            }
-          }
-        }
-        game.step(dt, { pressed, held: [] }, NONE);
+describe('the computer players', () => {
+  it.each([false, true])('are as likely to win as each other, in exciting games (hard: %s)', (hard) => {
+    let still = { b: 0, a: 0 }, longest = { b: 0, a: 0 }, was = { b: { x: 0, z: 0 }, a: { x: 0, z: 0 } };
+    const t = play(200, hard, undefined, undefined, (g) => {
+      const s = g.state;
+      // Nobody ever gets stuck in a thing, or stands about for long; hiding and sitting are no standing about.
+      if (!fits(s.adult, RADIUS.parent - 1e-4)) throw new Error('the parent is in something');
+      if (s.baby.does !== 'seated' && !fits(s.baby, RADIUS.baby - 1e-4, BABY_SOLID)) throw new Error('the baby is in something');
+      const moved = { b: far(s.baby, was.b) > 0.25 || hiddenUnder(s.baby) || s.baby.does !== 'still', a: far(s.adult, was.a) > 0.25 || s.adult.does !== 'walk' && s.adult.does !== 'still' };
+      for (const k of ['b', 'a'] as const) {
+        if (moved[k]) { still[k] = 0; was = { ...was, [k]: { ...(k === 'b' ? s.baby : s.adult) } }; } else still[k] += 0.05;
+        longest[k] = Math.max(longest[k], still[k]);
       }
-      if (game.state.winner === 'baby') wins += 1;
-    }
-    return wins / trials;
-  }
+    });
+    tell(hard ? 'hard' : 'easy', t);
+    if (process.env.TELL) console.log('longest without getting anywhere, s', longest);
+    expect(t.baby / t.games).toBeGreaterThanOrEqual(0.4);
+    expect(t.baby / t.games).toBeLessThanOrEqual(0.6);
+    expect(t.length.filter((l) => l < 30).length).toBe(0);
+    expect(t.length[t.games >> 1]).toBeGreaterThan(80);
+    expect(t.leads / t.games).toBeGreaterThan(1.5);
+    expect(Math.max(longest.a, longest.b)).toBeLessThan(4);
+  }, 60_000);
 
-  it('tunes computers so a decent human mommy wins ~60% on easy and ~40% on hard', () => {
-    const easyWin = playHumanMommy(false, 120);
-    const hardWin = playHumanMommy(true, 120);
-    const tag = `mommy easy=${easyWin.toFixed(3)} hard=${hardWin.toFixed(3)}`;
-    expect(easyWin, tag).toBeGreaterThanOrEqual(0.48);
-    expect(easyWin, tag).toBeLessThanOrEqual(0.75);
-    expect(hardWin, tag).toBeGreaterThanOrEqual(0.25);
-    expect(hardWin, tag).toBeLessThanOrEqual(0.52);
-    expect(easyWin, tag).toBeGreaterThan(hardWin + 0.1);
+  it('beat somebody who does nothing, always', () => {
+    for (const hard of [false, true]) {
+      const baby = play(25, hard, () => () => NONE), adult = play(25, hard, undefined, () => () => NONE);
+      tell(`idle baby, hard ${hard}`, baby);
+      tell(`idle parent, hard ${hard}`, adult);
+      expect(baby.baby).toBe(0);
+      expect(adult.baby).toBe(25);
+    }
+  }, 30_000);
+
+  it('let a small child win most of the time when easy', () => {
+    const baby = play(60, false, (r) => child('baby', r)), adult = play(60, false, undefined, (r) => child('parent', r));
+    tell('child as the baby', baby);
+    tell('child as the parent', adult);
+    expect(baby.baby / 60).toBeGreaterThan(0.55);
+    expect(adult.baby / 60).toBeLessThan(0.45);
+  }, 30_000);
+
+  it('do not cheat: the parent does the same wherever a hidden baby is', () => {
+    const places: PieceName[] = ['sofa', 'crib', 'bench'];
+    for (const hard of [false, true]) for (let seed = 1; seed <= 20; seed++) {
+      // The same game up to where the baby is out of sight, then under different things.
+      const games = places.map(() => put(game('player', 'computer', hard, seed), { x: 0, z: -0.6 }, { x: 3, z: -2.8 }));
+      for (const g of games) run(g, 0.6, go(0, 1), NONE, 0.05);
+      expect(hiddenUnder(games[0]!.state.baby)).toBe('table');
+      games.forEach((g, i) => put(g, PIECES[places[i]!], g.state.adult));
+      for (let i = 0; i < GIGGLES_AFTER * 20 - 15; i++) {
+        for (const g of games) g.step(0.05, NONE, NONE);
+        const [one, ...others] = games;
+        // Found under one of them: from there on they know different things.
+        if (games.some((g) => g.state.said?.what === 'found')) break;
+        for (const o of others) expect(o.state.adult).toEqual(one!.state.adult);
+      }
+    }
   });
 
-  it('tunes computers so a decent human baby wins ~60% on easy and ~40% on hard', () => {
-    const easyWin = playHumanBaby(false, 120);
-    const hardWin = playHumanBaby(true, 120);
-    const tag = `baby easy=${easyWin.toFixed(3)} hard=${hardWin.toFixed(3)}`;
-    expect(easyWin, tag).toBeGreaterThanOrEqual(0.48);
-    expect(easyWin, tag).toBeLessThanOrEqual(0.75);
-    expect(hardWin, tag).toBeGreaterThanOrEqual(0.25);
-    expect(hardWin, tag).toBeLessThanOrEqual(0.52);
-    expect(easyWin, tag).toBeGreaterThan(hardWin + 0.1);
+  it('are not even told where a hidden baby is', () => {
+    const g = put(game(), PIECES.table, { x: 2, z: 1.5 });
+    g.step(DT, NONE, NONE);
+    expect(sightOf(g.state).baby).toBeNull();
+    run(g, GIGGLES_AFTER + 0.1);
+    expect(sightOf(g.state).baby?.does).toBe('giggle');
+  });
+
+  it('take over a seat in the middle of a game, and give it back', () => {
+    const g = game();
+    run(g, 5);
+    const from = { ...g.state.adult };
+    g.seat('parent', 'computer');
+    run(g, 4);
+    expect(far(from, g.state.adult)).toBeGreaterThan(0.5);
+    g.seat('parent', 'player');
+    run(g, 3);
+    const stands = { ...g.state.adult };
+    run(g, 1);
+    expect(far(stands, g.state.adult)).toBeLessThan(0.01);
+  });
+
+  it('stay in the room', () => {
+    expect(fits({ x: HALF.x, z: 0 }, RADIUS.baby)).toBe(false);
   });
 });
