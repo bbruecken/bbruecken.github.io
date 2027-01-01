@@ -216,12 +216,14 @@ export function waterSheet(
         // Two patterns of waves that pass through each other; carried along where the water runs.
         vec2 at = vAt.xz - uFlow * uTime;
         vec4 a = texture2D( uWaves, at / ${kind.long.toFixed(1)} + uTime * vec2( 0.021, 0.034 ) );
-        vec4 b = texture2D( uWaves, mat2( 0.8, 0.6, -0.6, 0.8 ) * at / ${(kind.long * 2.7).toFixed(1)} - uTime * vec2( 0.017, 0.011 ) );
+        // The plainer water of Low and Medium reads one pattern, and carries no wake: no dearer than the water before it.
+        vec4 b = vec4( 1.0 - a.y, a.x, a.z, a.w );
+        if ( uExtra > 0.0 ) b = texture2D( uWaves, mat2( 0.8, 0.6, -0.6, 0.8 ) * at / ${(kind.long * 2.7).toFixed(1)} - uTime * vec2( 0.017, 0.011 ) );
         vec2 tilt = ( a.xy + b.xy - 1.0 ) * ${(kind.rough * 2).toFixed(3)};
         // No waves in a film of water.
         tilt *= smoothstep( -0.05, 0.35, deep );
         float foam = 0.0;
-        if ( uRinging > 0 ) {
+        if ( uRinging > 0 && uExtra > 0.0 ) {
           float churn = 0.0;
           for ( int i = 0; i < ${RINGS}; i++ ) {
             vec4 p = uFrom[i], q = uTo[i];

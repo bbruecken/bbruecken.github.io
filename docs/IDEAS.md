@@ -6,7 +6,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
-- [ ] Better graphics: water and splashes, light and sky. (Bike and rider and the ground are done.)
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next
@@ -27,7 +26,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - Still open from the first wish: ruts, roots and loose rock; rep for smooth lines, clean drops and staying on the wheels; suspension upgrades and the soft/standard/firm setting mattering most here.
 - [ ] Missouri: does the dog lick too often or too rarely, is the tail up long enough to ride under, and are the bigger hammers fair? (It holds 60 frames a second with the new dog, with room to spare.)
 - [ ] Catch That Baby!: is it fun, is the computer too quick or too slow for a small child, does the baby wriggle free too easily, and does it work with two real computers? Tried here with two browsers only.
-- [ ] The finer bike and the new ground: does it still hold 60 frames a second?
+- [ ] The new graphics: do they still hold 60 frames a second, most of all at the sea on Palm Island and at the Lost Temple ford?
 - [ ] The new tricks: do the four poses look right, do the 360 and the scrub feel right, and is the rep right?
 - [ ] The Grand Tour: are the goals right for each step?
 - [ ] The five new maps: which jumps feel wrong, are the laps too long or too short, and do they hold 60 frames a second? The jungle has the most to draw.
@@ -44,7 +43,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 ## Done lately
 
 - [x] Catch That Baby!, the family game in the farmhouse anew: both walk about the room. The baby crawls under furniture to hide and makes six kinds of mess; Mommy or Daddy looks under things, catches it and cleans up
-- [x] A finer bike and rider, and ground with torn-up edges, loose dirt and wet mud
+- [x] Better graphics: water with waves, foam and a splash; light and sky of each place; a finer bike and rider; ground with torn-up edges, loose dirt and wet mud
 - [x] Tire stacks inside the corners moved back on ten maps, further than in Iowa before: they caught riders who cut in by a meter, leaned over
 - [x] A full whip in Pro comes back on every bike: on long jumps it went over past saving, most of all on upgraded bikes
 - [x] Practising one part of a track starts with a clear lane: bales shoved into it are put back
