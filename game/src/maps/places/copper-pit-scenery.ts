@@ -228,7 +228,7 @@ export function dressCopperPit(ctx: DressContext): Prop[] {
       d.row('bale', from + 4, to - 4, 3.2, out, 1.6, { variant: 0 });
     }
     if (i !== 2 && i !== 9) {
-      d.row('tyres', (from + to) / 2 - 2.5, (from + to) / 2 + 2.5, 2.5, turn as 1 | -1, 0.8);
+      d.row('tyres', (from + to) / 2 - 2.5, (from + to) / 2 + 2.5, 2.5, turn as 1 | -1, 2.6);
     }
   }
 

@@ -155,7 +155,7 @@ export function dressFunFair(track: BuiltTrack, refs: DressRefs): Prop[] {
     if (i === 4 || i === 5 || i === 15 || i === 0 || i === 10 || i === 11)
       d.row('bale', a + 4, to - 4, 2.4, out, 1.5, { variant: 0 });
     else for (let s = a + 5; s < to - 4; s += 8) d.beside('flag', s, out, 1.2, { variant: i % 3 });
-    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.6, turn as 1 | -1, 0.6);
+    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.6, turn as 1 | -1, 2.6);
   }
 
   for (const [text, s] of [

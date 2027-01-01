@@ -283,7 +283,7 @@ export function dressEmberPeak(d: Dresser, ctx: DressContext): void {
     }
     if (radius < 25) d.row('bale', a + 4, to - 4, 2.4, -turn as 1 | -1, 1.5, { variant: 0 });
     else for (let s = a + 8; s < to - 6; s += 12) d.beside('flag', s, -turn as 1 | -1, 1.2, { variant: i % 3 });
-    if (radius < 36) d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 0.7);
+    if (radius < 36) d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 2.6);
   }
 
   // Named feature signs and lip flags.

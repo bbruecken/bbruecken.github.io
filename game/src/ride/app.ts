@@ -76,6 +76,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Tire stacks on the inside of corners stand further back on ten maps: cutting in a little while leaned over no longer throws you off.',
   'Fixed: a full whip on a long jump in Pro could go over too far and never come back, above all on an upgraded bike. Let go in time and it straightens, on every bike.',
   'After a 360 the bike stays straight, even with the sticks still held over.',
   'Practising one part of a track starts with a clear lane: a bale you shoved into it last time is back in its place.',

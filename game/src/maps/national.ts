@@ -138,7 +138,7 @@ export function national(): BuiltMap {
     const { from: a, to, turn } = bend(i);
     if (i !== 4) for (const back of [14, 8]) d.beside('arrow', a - back, -turn as 1 | -1, 1.5, { variant: turn > 0 ? 0 : 1 });
     d.row('bale', a + 4, to - 4, 2, -turn as 1 | -1, 1.6, { variant: 0 });
-    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 0.6);
+    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 2.6);
   }
   for (const [text, shape] of [
     ['TABLETOP', tabletop], ['WHOOPS', whoops], ['STEP-UP', stepUp], ['STEP-DOWN', stepDown], ['TRIPLE', triple],
