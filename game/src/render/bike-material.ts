@@ -166,6 +166,11 @@ export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { materia
         }
         // Dirt sits in patches fixed to the part it is on.
         vec4 spots = texture2D( uDetail, vSpot.zy * 2.3 ) * lie.x + texture2D( uDetail, vSpot.xz * 2.3 ) * lie.y + texture2D( uDetail, vSpot.xy * 2.3 ) * lie.z;
+        // Metal is never evenly smooth, and rubber goes gray where it is worn.
+        float metal = step( 0.3, gMetal ), worn = step( 0.89, vSurf.x ) * ( 1.0 - vCloth );
+        gRough = clamp( gRough + metal * ( ( spots.b - 0.5 ) * 0.14 + ( spots.r - 0.5 ) * 0.1 ), 0.08, 1.0 );
+        paint *= 1.0 + metal * ( spots.r - 0.5 ) * 0.07;
+        paint += worn * 0.02 * spots.b * spots.r;
         if ( vHurt > 0.01 ) {
           // Scrapes run along the bike; under them plastic has gone pale and metal bright. Then it cracks.
           vec2 along = lie.y > 0.5 ? vSpot.zx : lie.x > 0.5 ? vSpot.zy : vSpot.xy;
