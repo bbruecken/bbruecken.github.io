@@ -6,6 +6,8 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Being built
 
+- [ ] **Catch That Baby!**, the family game in the farmhouse anew: both walk about the room. The baby crawls under furniture to hide and makes messes; Mommy, or now Daddy, looks for it, catches it and cleans up.
+- [ ] Better graphics: water and splashes, bike and rider, ground and plants, light and sky.
 - [ ] **Move to the home server**, and go on working from there.
 
 ## Next
