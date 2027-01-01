@@ -810,13 +810,13 @@ const heart = (): BufferGeometry => cutout(Array.from({ length: 24 }, (_, i) => 
 
 // ---- Marks on the floor ----
 
-const MARK = { baby: 0xff7eb6, clean: 0x58d68d, grab: 0xffd23f, chair: 0xff9a3d, peek: 0x6cc6ff } as const;
+const MARK = { baby: 0xff7eb6, clean: 0x58d68d, grab: 0xffd23f, chair: 0xff9a3d, peek: 0x37b3ff } as const;
 
 /** Frames round the furniture one can look under, all in one geometry; which is drawn is a matter of the range. */
 function buildFrames(): BufferGeometry {
   const k = new Kit();
   for (const name of HIDES) {
-    const { x, z, w, d } = PIECES[name], W = w + 0.28, D = d + 0.28, b = 0.07;
+    const { x, z, w, d } = PIECES[name], W = w + 0.28, D = d + 0.28, b = 0.09;
     for (const s of [-1, 1]) k.box([W, 0.006, b], [x, 0.03, z + s * (D / 2)]).box([b, 0.006, D - b], [x + s * (W / 2), 0.03, z]);
   }
   return k.build();
@@ -983,7 +983,7 @@ export class FamilyRoom {
       return;
     }
     switch (name) {
-      case 'flour': return this.puffs.burst(x, 0.25, z, 18, 0xfffcf4, 0.3, 1.5, 1.5);
+      case 'flour': return this.puffs.burst(x, 0.2, z, 20, 0xfffcf4, 0.2, 2.6, 1.3);
       case 'plant': return this.puffs.burst(x, 0.15, z, 10, 0x6b4a33, 0.12, 1.6, 0.7);
       case 'paint':
         this.puffs.burst(x, 0.3, z, 5, 0x3d86d6, 0.08, 2, 0.7);
@@ -1043,7 +1043,7 @@ export class FamilyRoom {
     this.frame.visible = frame >= 0;
     // Four bars each, of 36 corners.
     if (frame >= 0) this.frame.geometry.setDrawRange(frame * 144, 144);
-    this.framing.opacity = 0.55 + 0.15 * Math.sin(t * 5);
+    this.framing.opacity = 0.78 + 0.17 * Math.sin(t * 5);
   }
 
   private nearest(p: Spot, messes: FamilyState['messes'], done: boolean): Spot | null {
