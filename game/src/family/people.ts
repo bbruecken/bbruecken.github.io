@@ -139,6 +139,14 @@ export function inArms(w: Readonly<Pick<Walker, 'x' | 'z' | 'heading' | 'gait'>>
   return out;
 }
 
+/** Moves one place a share of the way to another, turning the short way round. */
+function mix(at: Held, to: Readonly<Held>, u: number): void {
+  at.x += (to.x - at.x) * u;
+  at.y += (to.y - at.y) * u;
+  at.z += (to.z - at.z) * u;
+  at.heading += Math.atan2(Math.sin(to.heading - at.heading), Math.cos(to.heading - at.heading)) * u;
+}
+
 /**
  * Light in the paint, as in the room, but worked out as they turn and bend: one who crawls is bright on the back, not on
  * the head. From above, and a little from the camera's side, so that faces and backs both stand out from the floor.
@@ -205,6 +213,7 @@ export class BabyFigure {
   /** Goes where the grown-up's figure goes, which it is told of in the same way. */
   private carrier = new Walker();
   private held: Held = { x: 0, y: 0, z: 0, heading: 0 };
+  private at: Held = { x: 0, y: 0, z: 0, heading: 0 };
   private arms = 0;
   private seat = 0;
   private does: BabyDoes | null = null;
@@ -237,18 +246,16 @@ export class BabyFigure {
     this.seat = Math.min(1, Math.max(0, this.seat + (seated ? dt : -dt) / 0.25));
     if (caught) this.arms = Math.min(1, this.arms + dt / 0.2);
     else if (!seated || this.seat === 1) this.arms = Math.max(0, this.arms - dt / 0.2);
-    let { x, z, heading } = this.walk, y = 0;
-    const mix = (to: Held, u: number): void => {
-      x += (to.x - x) * u;
-      y += (to.y - y) * u;
-      z += (to.z - z) * u;
-      heading += Math.atan2(Math.sin(to.heading - heading), Math.cos(to.heading - heading)) * u;
-    };
-    if (this.arms > 0) mix(inArms(this.carrier, state.parent, this.held), ease(this.arms));
-    if (this.seat > 0) mix(CHAIR, ease(this.seat));
-    this.group.position.set(x, y, z);
-    this.group.rotation.y = heading;
-    this.blob.visible = y < 0.05;
+    const at = this.at;
+    at.x = this.walk.x;
+    at.y = 0;
+    at.z = this.walk.z;
+    at.heading = this.walk.heading;
+    if (this.arms > 0) mix(at, inArms(this.carrier, state.parent, this.held), ease(this.arms));
+    if (this.seat > 0) mix(at, CHAIR, ease(this.seat));
+    this.group.position.set(at.x, at.y, at.z);
+    this.group.rotation.y = at.heading;
+    this.blob.visible = at.y < 0.05;
 
     Object.assign(this.aim, CRAWLS);
     this.strike(state, t);
