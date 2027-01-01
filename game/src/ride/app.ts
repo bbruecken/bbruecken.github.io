@@ -4,9 +4,10 @@ import { createMixer, sampleBike } from '../input/rumble-mix.ts';
 import { createRumble, DEFAULT_RUMBLE, type ActuatorPad } from '../input/rumble.ts';
 import type { Ground } from '../contracts/bike.ts';
 import type { MapDef, Swing } from '../contracts/map.ts';
-import { FamilyGame, type FamilyButton, type Hands } from '../family/rules.ts';
+import type { FamilyButton, Hands } from '../family/house.ts';
 import { packHome, readHome } from '../family/link.ts';
-import { atDoor, FAMILY_BUTTONS, FAMILY_KEYS, FamilyVisit, type Neighbor } from '../family/visit.ts';
+import { FamilyGame } from '../family/rules.ts';
+import { atDoor, FAMILY_BUTTONS, FAMILY_KEYS, FamilyVisit, walk, type Neighbor } from '../family/visit.ts';
 import { visitView } from '../family/visit-view.ts';
 import { el, setText } from '../lab/dom.ts';
 import { lapText, number } from '../lab/text.ts';
@@ -678,8 +679,8 @@ export function startRide(root: HTMLElement): void {
   });
 
   // ---- The house in Iowa ------------------------------------------------------
-  /** What the room shows before anyone has chosen: a baby and its mommy, at peace. */
-  const atHome = new FamilyGame({ random: () => 0.5, baby: 'player', mommy: 'player', hard: false }).state;
+  /** What the room shows before anyone has chosen: a baby and its mommy. */
+  const atHome = new FamilyGame({ random: () => 0.5, baby: 'player', adult: 'player', parent: 'mommy', hard: false }).state;
   const pressedKeys = new Set<string>(), heldKeys = new Set<string>();
   window.addEventListener('keydown', (e) => {
     if (!e.repeat) pressedKeys.add(e.code);
@@ -688,17 +689,17 @@ export function startRide(root: HTMLElement): void {
   window.addEventListener('keyup', (e) => heldKeys.delete(e.code));
   window.addEventListener('blur', () => heldKeys.clear());
   let padDown: boolean[] = [];
-  /** The six buttons of the family game, from the controller and the keyboard; every press is told once. */
+  /** The six buttons and the left stick of the family game, from the controller and the keyboard; every press is told once. */
   function hands(): Hands {
-    const buttons = connectedPad()?.buttons, now = FAMILY_BUTTONS.map((_, i) => (buttons?.[i] ?? 0) > 0.5);
+    const pad = connectedPad(), buttons = pad?.buttons, now = FAMILY_BUTTONS.map((_, i) => (buttons?.[i] ?? 0) > 0.5);
     const pressed = FAMILY_BUTTONS.filter((b, i) => (now[i] && !padDown[i]) || pressedKeys.has(FAMILY_KEYS[b]));
     const held = FAMILY_BUTTONS.filter((b, i) => now[i] || heldKeys.has(FAMILY_KEYS[b]));
     padDown = now;
-    return { pressed, held };
+    return { pressed, held, move: walk(pad?.axes, heldKeys) };
   }
   const canVisit = () => !visit && !paused && started && !session.sim.view.crashed && online.room?.mode !== 'race' &&
     atDoor(session.map.door, session.sim.view.position, session.telemetry?.speed ?? 0);
-  const house = visitView({ choose: (role) => visit?.choose(role), again: () => visit?.again(), leave: () => leaveHouse() });
+  const house = visitView({ choose: (role, parent) => visit?.choose(role, parent), again: () => visit?.again(), leave: () => leaveHouse() });
   menu.before(house.node);
   /** The game just won brought the baby for the bike. */
   let prize = false;
@@ -765,7 +766,7 @@ export function startRide(root: HTMLElement): void {
     }
     if ((was === 'carried') !== (visit.phase === 'carried')) scene.visit(visit.phase !== 'carried');
     scene.sitWith(visit.phase === 'carried' ? visit.with : null, pad?.axes[2] ?? 0);
-    scene.family(visit.state ?? atHome, visit.time, dt);
+    scene.family(visit.state ?? atHome, visit.role, visit.time, dt);
     const labels = Object.fromEntries(FAMILY_BUTTONS.map((b, i) => [b, pad ? input.buttonLabels[i]! : b.toUpperCase()])) as Record<FamilyButton, string>;
     house.update(visit, prize, labels, pad ? input.buttonLabels[9] ?? 'Options' : 'Esc');
   }

@@ -11,8 +11,8 @@ import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { DoorHeart } from '../family/heart.ts';
+import type { FamilyState, Role } from '../family/house.ts';
 import { FamilyRoom } from '../family/room.ts';
-import type { FamilyState } from '../family/rules.ts';
 import { roomAt } from '../family/visit.ts';
 import { Fire } from '../render/fire.ts';
 import { SwingView } from '../render/swings.ts';
@@ -419,9 +419,9 @@ export class RideScene {
     this.camera.position.set(x, Math.max(eye.y, this.map.ground.height(x, z) + 0.6), z);
     this.camera.lookAt(target.x, target.y, target.z);
   }
-  /** Moves the two of them. */
-  family(state: FamilyState, time: number, dt: number): void {
-    this.indoors?.room.update(state, time, dt);
+  /** Moves the two of them, as `me` may see it. */
+  family(state: FamilyState, me: Role, time: number, dt: number): void {
+    this.indoors?.room.update(state, me, time, dt);
   }
 
   /** Nothing is drawn while this is set, everything else goes on. */
