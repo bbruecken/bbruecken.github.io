@@ -1,302 +1,292 @@
-/** TV-readable HUD for Baby and Mommy; writes to the DOM only when values actually change. */
-import { el, setText } from '../lab/dom.ts';
-import { ACTS, RUSH_COOLDOWN_SCALE, type Act, type FamilyButton, type FamilyState, type Role } from './rules.ts';
+/**
+ * What stands on the screen while "Catch That Baby!" is played: the meter and the clock on top, and at the bottom only
+ * what can be done right now. The middle stays free for the room. Writes to the page only when something changes.
+ */
+import { el } from '../lab/dom.ts';
+import {
+  DURATION, GIGGLES_AFTER, HIDES, hiddenUnder, inSight, MESS_LIST, MESSES, PIECES, POINTS, REACH, WAITS,
+  type FamilyButton, type FamilyState, type Mess, type Parent, type PieceName, type Role, type SaidWhat, type Spot,
+} from './house.ts';
 import './family.css';
 
-const ACT_ORDER: readonly Act[] = ['cry', 'diaper', 'food', 'toy'];
+export type Labels = Readonly<Record<FamilyButton, string>>;
 
-/** Warm prompts shown to mommy during an act; never reveals which button to press. */
-const MOMMY_PROMPT: Record<Act, { title: string; sub: string }> = {
-  cry: { title: 'Baby is crying!', sub: 'Soothe the baby' },
-  diaper: { title: 'Stinky diaper!', sub: 'Hold to change' },
-  food: { title: 'Food splat!', sub: 'Clean it up' },
-  toy: { title: 'Flying toy!', sub: 'Catch and play' },
+/** How long the goal stands there at the start, and how long a word about what just happened, s of the game. */
+const HINT = 6, SAID = 2.4;
+/** The baby is told so long before it must giggle, s, and when the grown-up is this near, m. */
+const SOON = 2.5, CLOSE = 1.8;
+
+export const WHO: Readonly<Record<Parent, string>> = { mommy: 'Mommy', daddy: 'Daddy' };
+
+const MAKE: Readonly<Record<Mess, string>> = {
+  flour: 'Spill the flour', paint: 'Splash the paint', paper: 'Pull the paper',
+  toys: 'Dump the toys', plant: 'Dig up the plant', laundry: 'Throw the laundry',
+};
+const LOOK: Readonly<Record<(typeof HIDES)[number], string>> = {
+  table: 'Look under the table', sofa: 'Look under the sofa', crib: 'Look under the crib', bench: 'Look under the bench',
 };
 
-function formatClock(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds));
-  const mins = Math.floor(s / 60);
-  const secs = s % 60;
-  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-}
+/** Every sentence with the grown-up in it, made once for each of them. */
+const words = (who: string) => ({
+  who,
+  hint: {
+    baby: `You are the baby! Make a mess. Then hide from ${who}!`,
+    parent: `You are ${who}! Catch the baby. Clean up the mess!`,
+  },
+  has: `${who} has you! Get away!`,
+  near: `${who} is close! Crawl away!`,
+  fell: `${who} slipped! Go, go, go!`,
+  /** What just happened: happy for one, teasing for the other. */
+  said: {
+    mess: { baby: 'What a mess! Ha ha!', parent: 'Uh-oh! A big mess!' },
+    cleaned: { baby: `${who} cleaned it up!`, parent: 'All clean! Good job!' },
+    caught: { baby: `${who} got you!`, parent: 'You got the baby!' },
+    seated: { baby: 'Snack time! Open wide!', parent: 'Yum! Snack time!' },
+    wriggled: { baby: 'You got away!', parent: 'Oops! The baby got away!' },
+    found: { baby: `${who} found you!`, parent: 'You found the baby!' },
+    nobody: { baby: `Hee hee! ${who} missed you!`, parent: 'Nobody here! Only dust!' },
+    boo: { baby: 'Peek-a-boo! Hee hee!', parent: 'The baby is laughing!' },
+    slipped: { baby: `Ha ha! ${who} slipped!`, parent: 'Whoops! You slipped!' },
+    hidden: { baby: 'Good hiding!', parent: 'Hmm. Where is that baby?' },
+  } satisfies Record<SaidWhat, Record<Role, string>>,
+});
+const WORDS = { mommy: words(WHO.mommy), daddy: words(WHO.daddy) };
 
-function formatSaid(said: NonNullable<FamilyState['said']>): { text: string; bad: boolean } {
-  const sign = said.points >= 0 ? `+${said.points}` : `${said.points}`;
-  switch (said.what) {
-    case 'hit': return { text: `Nice! ${sign}`, bad: false };
-    case 'quick': return { text: `Quick! ${sign}`, bad: false };
-    case 'streak': return { text: `3 in a row! ${sign}`, bad: false };
-    case 'peek': return { text: `Peek-a-boo! ${sign}`, bad: false };
-    case 'sleepy': return { text: `Sleepy nap! ${sign}`, bad: false };
-    case 'fooled': return { text: `Fooled you! ${sign}`, bad: true };
-    case 'wrong': return { text: `Wrong button! ${sign}`, bad: true };
-    case 'miss': return { text: `Oops! ${sign}`, bad: true };
+/** Made once, so that a frame makes no strings. */
+const PERCENT: readonly string[] = Array.from({ length: 101 }, (_, i) => `${i}%`);
+const percent = (share: number): string => PERCENT[Math.round(100 * Math.min(1, Math.max(0, share)))] ?? '0%';
+
+const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+const apart = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The nearest mess spot in reach where a mess lies, or where there is none yet. */
+function messNear(s: FamilyState, p: Spot, lies: boolean): Mess | null {
+  let best: Mess | null = null, d: number = REACH.mess;
+  for (const m of MESS_LIST) {
+    const to = apart(p, MESSES[m]);
+    if (s.messes[m] === lies && to <= d) { best = m; d = to; }
   }
+  return best;
 }
 
-interface ButtonSlot {
-  root: HTMLElement;
-  ring: HTMLElement;
-  keyEl: HTMLElement;
-  wordEl: HTMLElement;
-  hintEl: HTMLElement;
-  lastKey: string;
-  lastWord: string;
-  lastHint: string;
-  lastCd: string;
-  lastCooling: boolean;
+/** From the edge of a piece, not its center: the sofa is long. */
+const beside = (p: Spot, name: PieceName): number => {
+  const s = PIECES[name];
+  return Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.w / 2), Math.max(0, Math.abs(p.z - s.z) - s.d / 2));
+};
+
+/** The nearest piece to look under. Never asks where the baby is. */
+function pieceNear(p: Spot): (typeof HIDES)[number] | null {
+  let best: (typeof HIDES)[number] | null = null, d: number = REACH.peek;
+  for (const n of HIDES) {
+    const to = beside(p, n);
+    if (to <= d) { best = n; d = to; }
+  }
+  return best;
 }
 
-function makeButtonSlot(extra = false): ButtonSlot {
-  const ring = el('div', { class: 'family-ring' });
-  const keyEl = el('span', { class: 'family-btn-key' });
-  const wordEl = el('span', { class: 'family-btn-word' });
-  const hintEl = el('span', { class: 'family-btn-hint' });
-  hintEl.hidden = true;
-  const root = el(
-    'div',
-    { class: extra ? 'family-btn family-btn-extra' : 'family-btn' },
-    ring,
-    keyEl,
-    wordEl,
-    hintEl,
-  );
+/** Sets a text, and only when it is another one. */
+function texter(node: HTMLElement): (text: string) => void {
+  let last = '';
+  return (text) => { if (text !== last) node.textContent = last = text; };
+}
+/** The name of a button. The shapes of a PlayStation controller are drawn (family.css): who learns to read knows those first. */
+export function keyer(node: HTMLElement): (label: string) => void {
+  let last = '';
+  return (label) => {
+    if (label === last) return;
+    node.textContent = last = label;
+    node.setAttribute('data-key', label);
+  };
+}
+function classer(node: HTMLElement, name: string): (on: boolean) => void {
+  let last = false;
+  return (on) => { if (on !== last) node.classList.toggle(name, (last = on)); };
+}
+export function shower(node: HTMLElement): (on: boolean) => void {
+  let last = false;
+  node.hidden = true;
+  return (on) => { if (on !== last) node.hidden = !(last = on); };
+}
+function styler(node: HTMLElement, name: string): (value: string) => void {
+  let last = '';
+  return (value) => { if (value !== last) node.style.setProperty(name, (last = value)); };
+}
+
+/** One thing to press: its label with a ring for the wait, what it does, and a bar while it is being done. */
+function makePrompt(place: string) {
+  const key = el('span', { class: 'family-do-key' }), ring = el('span', { class: 'family-do-ring' }, key);
+  const word = el('span', { class: 'family-do-word' }), hold = el('span', { class: 'family-do-hold' }, 'Hold');
+  const fill = el('span', { class: 'family-do-fill' });
+  const node = el('div', { class: `family-do family-do-${place}` }, fill, ring, hold, word);
+  const show = shower(node), showKey = shower(ring), showHold = shower(hold);
+  const setKey = keyer(key), setWord = texter(word), wait = styler(ring, '--wait'), done = styler(fill, 'width');
+  const cooling = classer(node, 'family-waits'), mash = classer(node, 'family-mash');
   return {
-    root, ring, keyEl, wordEl, hintEl,
-    lastKey: '', lastWord: '', lastHint: '', lastCd: '', lastCooling: false,
+    node,
+    hide: () => show(false),
+    /** `label` null: any button will do, as often as you can. */
+    set(label: string | null, text: string, o: { hold?: boolean; wait?: number; done?: number }): void {
+      showKey(label !== null);
+      if (label !== null) setKey(label);
+      mash(label === null);
+      setWord(text);
+      showHold(o.hold ?? false);
+      // Never an empty ring while there is still something to wait for.
+      const left = o.wait ?? 0;
+      wait(left > 0 ? percent(Math.max(0.01, left)) : '0%');
+      cooling(left > 0);
+      done(percent(o.done ?? 0));
+      show(true);
+    },
   };
 }
 
-/** Creates the Baby and Mommy HUD root node and a frame-friendly update function. */
-export function familyHud(): {
-  node: HTMLElement;
-  update(state: FamilyState, role: Role, labels: Readonly<Record<FamilyButton, string>>): void;
-} {
-  // ---- Top bar: happiness meter & countdown clock ----
-  const barFill = el('div', { class: 'family-bar-fill' });
-  const bar = el('div', { class: 'family-bar' }, barFill, el('div', { class: 'family-bar-mid' }));
-  const scoreEl = el('span', { class: 'family-score' }, '50');
-  const meter = el(
-    'div',
-    { class: 'family-meter' },
-    el('span', { class: 'family-face', 'aria-label': 'Crying' }, '\u{1F622}'),
-    bar,
-    el('span', { class: 'family-face', 'aria-label': 'Laughing' }, '\u{1F604}'),
-    scoreEl,
-  );
-  const clockEl = el('div', { class: 'family-clock' }, '2:00');
-  const rushTag = el('div', { class: 'family-rush-tag' }, 'Bedtime rush!');
-  rushTag.hidden = true;
-  const top = el('div', { class: 'family-top' }, meter, clockEl, rushTag);
+export function familyHud(): { node: HTMLElement; update(state: FamilyState, role: Role, labels: Labels): void } {
+  const fill = el('div', { class: 'family-bar-fill' }), cover = styler(fill, 'left');
+  const left = el('span', { class: 'family-side' }), right = el('span', { class: 'family-side' });
+  const meter = el('div', { class: 'family-meter' },
+    el('div', { class: 'family-end-of' }, el('span', { class: 'family-face' }, '\u{1F622}'), left),
+    el('div', { class: 'family-bar' }, fill, el('div', { class: 'family-bar-mid' })),
+    el('div', { class: 'family-end-of' }, el('span', { class: 'family-face' }, '\u{1F604}'), right));
+  const time = el('div', { class: 'family-clock' });
+  const rush = el('div', { class: 'family-rush-tag' }, 'Bedtime rush!');
+  const saidWord = el('span'), saidPoints = el('span', { class: 'family-said-points' });
+  const said = el('div', { class: 'family-said' }, saidWord, saidPoints);
+  const lineWord = el('div'), lineFill = el('div', { class: 'family-line-fill' });
+  const lineBar = el('div', { class: 'family-line-bar' }, lineFill);
+  const line = el('div', { class: 'family-line' }, lineWord, lineBar);
+  // Each has its own place, so that one that comes or goes does not push the others about.
+  const side = makePrompt('left'), main = makePrompt('main'), extra = makePrompt('right');
+  const bottom = el('div', { class: 'family-bottom' }, line, el('div', { class: 'family-dos' }, side.node, main.node, extra.node));
+  const node = el('div', { class: 'family-hud' }, el('div', { class: 'family-top' }, rush, meter, time), said, bottom);
 
-  // ---- Center: mommy act prompt, status chip, feedback toast, winner card ----
-  const promptText = el('div', { class: 'family-prompt-text' });
-  const promptSub = el('div', { class: 'family-prompt-sub' });
-  const promptFill = el('div', { class: 'family-prompt-fill' });
-  const promptBar = el('div', { class: 'family-prompt-bar' }, promptFill);
-  const holdFill = el('div', { class: 'family-hold-fill' });
-  const holdBar = el('div', { class: 'family-hold-bar' }, holdFill);
-  holdBar.hidden = true;
-  const promptBox = el('div', { class: 'family-prompt' }, promptText, promptSub, promptBar, holdBar);
-  promptBox.hidden = true;
+  const setLeft = texter(left), setRight = texter(right), setTime = texter(time), setSaid = texter(saidWord), setPoints = texter(saidPoints);
+  const showRush = shower(rush), rushing = classer(time, 'family-rush'), showSaid = shower(said), sad = classer(said, 'family-bad');
+  const showLine = shower(line), setLine = texter(lineWord), urgent = classer(line, 'family-urgent');
+  const showBar = shower(lineBar), setBar = styler(lineFill, 'width'), showBottom = shower(bottom);
 
-  const statusEl = el('div', { class: 'family-status' });
-  statusEl.hidden = true;
+  let seconds = -1, before = 0, saidN = -1, saidAt = 0;
+  /** Under what the baby is and since when, for the giggle that is coming. */
+  let under: PieceName | null = null, underAt = 0;
 
-  const saidEl = el('div', { class: 'family-said' });
-  saidEl.hidden = true;
+  /** The one line above the buttons. `bar`: a share from 0 to 1, or below 0 for none. */
+  function say(text: string, hurry = false, bar = -1): void {
+    setLine(text);
+    urgent(hurry);
+    showBar(bar >= 0);
+    if (bar >= 0) setBar(percent(bar));
+    showLine(text !== '');
+  }
 
-  const winnerTitle = el('div', { class: 'family-winner-title' });
-  const winnerSub = el('div', { class: 'family-winner-sub' });
-  const winnerBox = el('div', { class: 'family-winner' }, winnerTitle, winnerSub);
-  winnerBox.hidden = true;
+  function forBaby(s: FamilyState, labels: Labels): void {
+    const w = WORDS[s.parent], { does } = s.baby;
+    const now = hiddenUnder(s.baby);
+    // Each new hiding place starts the count anew, and so does the giggle itself.
+    if (now !== under || does === 'giggle') { under = now; underAt = s.left; }
 
-  const center = el('div', { class: 'family-center' }, winnerBox, promptBox, statusEl, saidEl);
-
-  // ---- Bottom: four big round act buttons + role extra button ----
-  const actSlots = ACT_ORDER.map(() => makeButtonSlot(false));
-  const extraSlot = makeButtonSlot(true);
-  const pad = el('div', { class: 'family-pad' }, ...actSlots.map((s) => s.root), extraSlot.root);
-
-  const node = el('div', { class: 'family-hud' }, top, center, pad);
-
-  // Cached values so unchanged DOM nodes are never touched.
-  let prevHappyPct = '50%';
-  let prevScore = '50';
-  let prevClock = '2:00';
-  let prevRush = false;
-  let prevPromptVisible = false;
-  let prevPromptTitle = '';
-  let prevPromptSub = '';
-  let prevPromptWidth = '';
-  let prevHoldVisible = false;
-  let prevHoldWidth = '';
-  let prevStatus = '';
-  let prevSaidN = -1;
-  let prevSaidBad = false;
-  let prevWinner: Role | null = null;
-
-  function updateSlot(
-    slot: ButtonSlot,
-    keyText: string,
-    wordText: string,
-    hintText: string,
-    cdRem: number,
-    cdMax: number,
-  ): void {
-    if (slot.lastKey !== keyText) {
-      slot.lastKey = keyText;
-      setText(slot.keyEl, keyText);
+    if (does === 'caught') {
+      say(w.has, true);
+      side.hide();
+      extra.hide();
+      return main.set(null, 'Mash the buttons!', { done: s.progress.baby });
     }
-    if (slot.lastWord !== wordText) {
-      slot.lastWord = wordText;
-      setText(slot.wordEl, wordText);
+    if (does === 'seated' || does === 'laugh') {
+      side.hide();
+      main.hide();
+      extra.hide();
+      return say(does === 'seated' ? 'Yum, yum! You can go soon.' : 'Hee hee! You have to laugh!');
     }
-    if (slot.lastHint !== hintText) {
-      slot.lastHint = hintText;
-      setText(slot.hintEl, hintText);
-      slot.hintEl.hidden = hintText === '';
+    side.set(labels.r, 'Scoot!', { wait: s.wait.scoot / WAITS.scoot });
+    extra.set(labels.x, 'Throw the rattle', { wait: s.wait.rattle / WAITS.rattle });
+    const mess = messNear(s, s.baby, false);
+    if (does === 'mess') main.set(labels.a, 'Keep holding!', { done: s.progress.baby });
+    else if (mess) main.set(labels.a, MAKE[mess], { hold: true });
+    else main.hide();
+
+    if (does === 'giggle') return say('Oops, you giggled! Crawl away!', true);
+    if (now) {
+      const hid = underAt - s.left, soon = GIGGLES_AFTER - hid < SOON;
+      return say(soon ? 'A giggle is coming! Crawl away!' : 'You are hidden. Shhh!', soon, hid / GIGGLES_AFTER);
     }
-    const pct = cdRem > 0 && cdMax > 0 ? Math.min(100, Math.round((cdRem / cdMax) * 100)) : 0;
-    const cdVal = `${pct}%`;
-    if (slot.lastCd !== cdVal) {
-      slot.lastCd = cdVal;
-      slot.ring.style.setProperty('--cd', cdVal);
+    if (s.left > DURATION - HINT) return say(w.hint.baby);
+    if (s.adult.does === 'slip') return say(w.fell);
+    if (apart(s.baby, s.adult) < CLOSE) return say(w.near, true);
+    say(mess || does === 'mess' ? '' : 'Find a place to make a mess!');
+  }
+
+  /** Nothing here may tell where a hidden baby is: its place counts only while it is out in the open. */
+  function forParent(s: FamilyState, labels: Labels): void {
+    const w = WORDS[s.parent], { does } = s.adult;
+    const busy = does === 'carry' || s.baby.does === 'caught' || does === 'slip' || does === 'boo';
+    // A giggle shows the baby too, but under there it can only be looked for: no button may measure the way to it.
+    const seen = inSight(s), free = hiddenUnder(s.baby) === null && s.baby.does !== 'seated' && s.baby.does !== 'caught';
+    const far = free ? apart(s.adult, s.baby) : Infinity;
+    const piece = pieceNear(s.adult);
+
+    if (does === 'peek') side.set(labels.b, 'Looking...', { done: s.progress.adult });
+    else if (piece && !busy && does !== 'clean') side.set(labels.b, LOOK[piece], {});
+    else side.hide();
+
+    if (does === 'clean') main.set(labels.a, 'Keep holding!', { done: s.progress.adult });
+    else if (busy || does === 'peek') main.hide();
+    else if (far <= REACH.grab) main.set(labels.a, 'Grab the baby!', {});
+    else if (messNear(s, s.adult, true)) main.set(labels.a, 'Clean it up', { hold: true });
+    else main.hide();
+
+    if (!busy && does !== 'peek' && does !== 'clean' && far <= REACH.boo && s.baby.does !== 'laugh')
+      extra.set(labels.y, 'Peek-a-boo!', { wait: s.wait.boo / WAITS.boo });
+    else extra.hide();
+
+    if (does === 'carry' || s.baby.does === 'caught') {
+      const loose = s.progress.baby > 0.5;
+      return say(loose ? 'Hurry! The baby is getting loose!' : 'Bring the baby to the high chair!', loose, s.progress.baby);
     }
-    const cooling = pct > 0;
-    if (slot.lastCooling !== cooling) {
-      slot.lastCooling = cooling;
-      slot.root.classList.toggle('family-cooling', cooling);
-    }
+    if (does === 'slip') return say('Whoa! Slippery!');
+    if (does === 'boo') return say('Peek-a-boo!');
+    if (s.left > DURATION - HINT) return say(w.hint.parent);
+    if (s.baby.does === 'seated') return say('The baby has a snack. Clean up now!');
+    if (s.baby.does === 'giggle') return say('Hee hee! Did you hear that?', true);
+    if (seen) return say('Catch that baby!');
+    say(s.rattle ? 'Rattle, rattle! Is the baby there?' : 'Where is the baby? Look under things!');
   }
 
   return {
     node,
-    update(state: FamilyState, role: Role, labels: Readonly<Record<FamilyButton, string>>): void {
-      // Happiness meter.
-      const happyRound = Math.round(state.happy);
-      const happyPct = `${happyRound}%`;
-      if (happyPct !== prevHappyPct) {
-        prevHappyPct = happyPct;
-        barFill.style.width = happyPct;
-      }
-      const scoreText = `${happyRound}`;
-      if (scoreText !== prevScore) {
-        prevScore = scoreText;
-        setText(scoreEl, scoreText);
-      }
+    update(state, role, labels) {
+      // The clock went up: another game has begun.
+      if (state.left > before + 0.6) { saidN = -1; under = null; }
+      before = state.left;
 
-      // Countdown clock and bedtime rush indicator.
-      const clockText = formatClock(state.left);
-      if (clockText !== prevClock) {
-        prevClock = clockText;
-        setText(clockEl, clockText);
-      }
-      if (state.rush !== prevRush) {
-        prevRush = state.rush;
-        clockEl.classList.toggle('family-rush', state.rush);
-        rushTag.hidden = !state.rush;
-      }
+      const w = WORDS[state.parent];
+      cover(percent(state.happy / 100));
+      setLeft(role === 'baby' ? 'You' : 'Baby');
+      setRight(role === 'baby' ? w.who : 'You');
+      const s = Math.max(0, Math.ceil(state.left));
+      if (s !== seconds) setTime(clock((seconds = s)));
+      const playing = state.winner === null;
+      showRush(state.rush && playing);
+      rushing(state.rush);
 
-      // Winner card.
-      if (state.winner !== prevWinner) {
-        prevWinner = state.winner;
-        if (state.winner !== null) {
-          winnerBox.hidden = false;
-          setText(winnerTitle, state.winner === 'mommy' ? 'Mommy wins!' : 'Baby wins!');
-          setText(winnerSub, `Final happiness: ${happyRound}`);
-        } else {
-          winnerBox.hidden = true;
+      const n = state.said?.n ?? -1;
+      if (n !== saidN) {
+        saidN = n;
+        saidAt = state.left;
+        if (state.said) {
+          const { what } = state.said, mine = role === 'parent' ? POINTS[what] : -POINTS[what];
+          setSaid(w.said[what][role]);
+          // Counted for the one who reads it: plus pulls the meter to their own side.
+          setPoints(mine > 0 ? `+${mine}` : `${mine}`);
+          sad(mine < 0);
         }
       }
+      showSaid(playing && state.said !== null && saidAt - state.left < SAID);
 
-      // Mommy active act prompt (never names which button; shows Hold for diaper).
-      const showPrompt = state.winner === null && role === 'mommy' && state.act !== null;
-      if (showPrompt !== prevPromptVisible) {
-        prevPromptVisible = showPrompt;
-        promptBox.hidden = !showPrompt;
-      }
-      if (showPrompt && state.act !== null) {
-        const copy = MOMMY_PROMPT[state.act.kind];
-        if (copy.title !== prevPromptTitle) {
-          prevPromptTitle = copy.title;
-          setText(promptText, copy.title);
-        }
-        if (copy.sub !== prevPromptSub) {
-          prevPromptSub = copy.sub;
-          setText(promptSub, copy.sub);
-        }
-        const leftPct = state.act.total > 0
-          ? `${Math.max(0, Math.min(100, Math.round((state.act.left / state.act.total) * 100)))}%`
-          : '0%';
-        if (leftPct !== prevPromptWidth) {
-          prevPromptWidth = leftPct;
-          promptFill.style.width = leftPct;
-        }
-        const isDiaper = state.act.kind === 'diaper';
-        if (isDiaper !== prevHoldVisible) {
-          prevHoldVisible = isDiaper;
-          holdBar.hidden = !isDiaper;
-        }
-        if (isDiaper) {
-          const holdPct = `${Math.max(0, Math.min(100, Math.round((state.act.held / 0.6) * 100)))}%`;
-          if (holdPct !== prevHoldWidth) {
-            prevHoldWidth = holdPct;
-            holdFill.style.width = holdPct;
-          }
-        }
-      }
-
-      // Short live status chip.
-      let status = '';
-      if (state.winner === null) {
-        if (role === 'mommy' && state.locked > 0) status = 'Hold on...';
-        else if (state.peek > 0) status = 'Peek-a-boo!';
-        else if (state.fake > 0) status = role === 'baby' ? 'Wiggle fake-out!' : 'Watch out!';
-        else if (state.sleepy) status = 'Baby is getting sleepy...';
-        else if (role === 'baby' && state.act !== null) status = `${ACTS[state.act.kind].baby}!`;
-      }
-      if (status !== prevStatus) {
-        prevStatus = status;
-        setText(statusEl, status);
-        statusEl.hidden = status === '';
-      }
-
-      // Latest feedback text from `state.said`.
-      const nextSaidN = state.said?.n ?? -1;
-      if (nextSaidN !== prevSaidN) {
-        prevSaidN = nextSaidN;
-        if (state.said !== null) {
-          const msg = formatSaid(state.said);
-          setText(saidEl, msg.text);
-          if (msg.bad !== prevSaidBad) {
-            prevSaidBad = msg.bad;
-            saidEl.classList.toggle('family-bad', msg.bad);
-          }
-          saidEl.hidden = false;
-        } else {
-          saidEl.hidden = true;
-        }
-      }
-
-      // Four main act buttons.
-      const rushScale = state.rush ? RUSH_COOLDOWN_SCALE : 1;
-      for (let i = 0; i < ACT_ORDER.length; i++) {
-        const kind = ACT_ORDER[i]!;
-        const spec = ACTS[kind];
-        const slot = actSlots[i]!;
-        const word = role === 'baby' ? spec.baby : spec.mommy;
-        const hint = role === 'mommy' && kind === 'diaper' ? 'Hold' : '';
-        const cdRem = role === 'baby' ? state.cooldown[kind] : 0;
-        updateSlot(slot, labels[spec.button], word, hint, cdRem, spec.cooldown * rushScale);
-      }
-
-      // Role extra button (l = Peek-a-boo for mommy, r = Fake-out for baby).
-      if (role === 'mommy') {
-        updateSlot(extraSlot, labels.l, 'Peek-a-boo', '', state.cooldown.peek, 6 * rushScale);
-      } else {
-        updateSlot(extraSlot, labels.r, 'Fake-out', '', state.cooldown.fake, 8 * rushScale);
-      }
+      showBottom(playing);
+      if (!playing) return;
+      if (role === 'baby') forBaby(state, labels);
+      else forParent(state, labels);
     },
   };
 }
