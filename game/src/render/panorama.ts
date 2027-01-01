@@ -54,7 +54,9 @@ const CLOUDS = `${HEAD}
     float y = vAt.y * vAt.y;
     vec3 d = normalize( vec3( 0.0, y, 0.0 ) + round_( vAt.x ) * sqrt( max( 0.0, 1.0 - y * y ) ) );
     float towards = max( 0.0, dot( d, uSun ) );
-    vec3 shade = mix( mix( uZenith, uHorizon, 0.55 ), vec3( dot( uHorizon, vec3( 0.333 ) ) ), 0.45 ) * 0.83;
+    // Their shaded sides are lit by the sky: blue above, the color of the haze below.
+    vec3 shade = mix( mix( uZenith, uHorizon, 0.68 ), vec3( dot( uHorizon, vec3( 0.333 ) ) ), 0.3 ) * 0.9;
+    vec3 warm = min( mix( uCloud, uGlow, 0.35 ), vec3( 1.0 ) );
     vec3 colour = vec3( 0.0 );
     float through = 1.0;
     // The earth falls away, so that the lowest rays reach the clouds before they are lost in haze.
@@ -67,10 +69,11 @@ const CLOUDS = `${HEAD}
       if ( n > 0.01 ) {
         float lit = 0.0;
         for ( int j = 1; j <= 5; j ++ ) lit += density( p + uSun * float( j * j ) * 0.055 ) * ( 0.5 + 0.18 * float( j ) );
-        float sun = exp( - lit * 0.85 );
+        // Light that has bounced about inside gets further than what came straight.
+        float sun = 0.72 * exp( - lit * 0.95 ) + 0.28 * exp( - lit * 0.22 );
         // Seen against the sun, the rim shines.
         float h = ( p.y - LOW ) / ( HIGH - LOW );
-        vec3 c = mix( shade * ( 0.86 + 0.3 * h ), uCloud, sun * ( 0.72 + 0.28 * smoothstep( 0.0, 0.35, h ) ) ) + uGlow * 0.28 * pow( towards, 7.0 ) * sun;
+        vec3 c = mix( shade * ( 0.84 + 0.3 * h ), mix( warm, uCloud, smoothstep( 0.35, 0.85, sun ) ), smoothstep( 0.0, 0.9, sun ) * ( 0.66 + 0.34 * smoothstep( 0.0, 0.35, h ) ) ) + uGlow * 0.28 * pow( towards, 7.0 ) * sun;
         float a = 1.0 - exp( - n * step_ * 9.0 );
         colour += through * a * min( c, vec3( 1.0 ) );
         through *= 1.0 - a;
@@ -85,12 +88,12 @@ const CLOUDS = `${HEAD}
     float fade = smoothstep( 0.004, 0.06, d.y );
     colour *= fade; cover *= fade;
     // Wisps: hooked threads, combed one way and torn across.
-    vec2 w = d.xz / ( d.y + 0.09 );
+    vec2 w = d.xz / ( d.y + 0.38 );
     w = vec2( w.x * 0.8 + w.y * 0.6, w.y * 0.8 - w.x * 0.6 );
     w.y += ( cloudy( w * vec2( 0.03, 0.05 ) ) - 0.5 ) * 2.4;
     float threads = grain( vec2( w.x * 0.012, w.y * 0.16 ) ) * 0.5 + grain( vec2( w.x * 0.03, w.y * 0.47 ) ) * 0.3 + cloudy( vec2( w.x * 0.05, w.y * 0.9 ) ) * 0.2;
     float patches = smoothstep( 0.45, 0.8, cloudy( w * vec2( 0.021, 0.055 ) + 0.63 ) );
-    float wisp = patches * smoothstep( 0.32, 0.85, threads ) * 0.75;
+    float wisp = patches * smoothstep( 0.34, 0.95, threads ) * 0.6;
     wisp *= uWisps * smoothstep( 0.03, 0.2, d.y ) * ( 1.0 - cover );
     gl_FragColor = vec4( colour + mix( uCloud, uGlow, 0.3 * pow( towards, 4.0 ) ) * wisp, cover + wisp );
   }`;
@@ -169,19 +172,19 @@ const HILLS = `${HEAD}
     c *= mix( vec3( 0.62, 0.7, 0.86 ), vec3( 1.22, 1.14, 1.0 ), lit * 1.15 );
     float towards = max( 0.0, dot( normalize( vec3( way.x, slope, way.z ) ), uSun ) );
     vec3 air = mix( uHorizon, uGlow, 0.5 * pow( towards, 6.0 ) );
-    float haze = 1.0 - exp( - hit * 0.14 ) * ( 0.6 + 0.36 * smoothstep( 0.0, 0.05, slope ) );
+    vec3 haze = 1.0 - exp( - hit * 0.14 * vec3( 0.8, 1.0, 1.35 ) ) * ( 0.6 + 0.36 * smoothstep( 0.0, 0.05, slope ) );
     float a = 1.0 - smoothstep( 12.5, 14.5, hit );
     gl_FragColor = vec4( mix( c, air, haze ) * a, a );
   }`;
 
 /** Far peaks: the same land, drawn up into ridges, with rock showing through the snow. */
 const PEAKS = ([
-  [/float a = cloudy\( p \/ 21\.0[^;]*;/, 'float a = cloudy( p / 26.0 + 0.13 ), b = cloudy( vec2( p.y, - p.x ) / 9.4 + 0.31 ), c = cloudy( p / 3.1 + 0.57 ), d = cloudy( p.yx / 1.1 + 0.2 );'],
-  [/float r = 1\.0 - abs[^;]*;\s*h = [^;]*;/, 'float r = 1.0 - abs( b * 2.0 - 1.0 ), q = 1.0 - abs( c * 2.0 - 1.0 ); h = 0.05 + ( 0.3 + 0.5 * a ) * r * r + 0.42 * r * q * q + 0.11 * ( 1.0 - abs( d * 2.0 - 1.0 ) );'],
+  [/float a = cloudy\( p \/ 21\.0[^;]*;/, 'float a = cloudy( p / 29.0 + 0.13 ), b = cloudy( vec2( p.y, - p.x ) / 12.5 + 0.31 ), c = cloudy( p / 5.2 + 0.57 ), d = cloudy( p.yx / 1.9 + 0.2 );'],
+  [/float r = 1\.0 - abs[^;]*;\s*h = [^;]*;/, 'float r = 1.0 - abs( b * 2.0 - 1.0 ), q = 1.0 - abs( c * 2.0 - 1.0 ); h = max( 0.0, ( 0.38 + 0.7 * a ) * r * r + 0.27 * r * q + 0.07 * r * ( 1.0 - abs( d * 2.0 - 1.0 ) ) - 0.2 ) * 1.3;'],
   [/float woods = [^;]*;/, 'float rock = 1.0 - smoothstep( 0.52, 0.72, n.y + 0.25 * ( cloudy( p / 0.7 ) - 0.5 ) );'],
   [/c = mix\( c, mix\( c, uHills\[1\], 0\.55 \) \* 1\.1, 1\.0 - woods \);/, 'c = mix( uHills[1], uHills[0], rock * 0.85 ); c = mix( uHills[2], c, smoothstep( 0.1, 0.3, h / ( uHillHeight * ( 1.6 + 0.62 * hit ) ) + 0.12 * ( grain( p ) - 0.5 ) ) );'],
   // The valleys between them lie in mist.
-  [/float a = 1\.0 - smoothstep\( 12\.5/, 'haze = max( haze, 1.0 - smoothstep( 0.012, 0.1, slope ) );\n    float a = 1.0 - smoothstep( 12.5'],
+  [/float a = 1\.0 - smoothstep\( 12\.5/, 'haze = max( haze, vec3( 1.0 - 0.94 * smoothstep( 0.0, 0.135, slope ) ) );\n    float a = 1.0 - smoothstep( 12.5'],
 ] as const).reduce<string>((text, [from, to]) => {
   if (!from.test(text)) throw new Error(`no ${String(from)} in the hills`);
   return text.replace(from, () => to);
@@ -222,6 +225,8 @@ const SKYLINE = `${HEAD}
 
 /** How many pieces each picture is painted in, one to a frame: a slow graphics card never stands still for long. */
 const SLICES = 16;
+/** The clouds are finer on a better graphics card, and then take as many more pieces. */
+const CLOUD_SLICES = 64;
 
 export function bakePanorama(
   renderer: WebGLRenderer, look: Look, shared: Shared, seaward: Vector3, colours: Record<string, IUniform<Color | Color[]>>, small: boolean,
@@ -234,7 +239,7 @@ export function bakePanorama(
   const camera = new OrthographicCamera();
   const trash: { dispose(): void }[] = [g];
   const jobs: (() => void)[] = [];
-  const paint = (fragmentShader: string, width: number, height: number): WebGLRenderTarget => {
+  const paint = (fragmentShader: string, width: number, height: number, slices = SLICES): WebGLRenderTarget => {
     const target = new WebGLRenderTarget(Math.min(width >> +small, renderer.capabilities.maxTextureSize), height >> +small, {
       depthBuffer: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping,
     });
@@ -246,8 +251,8 @@ export function bakePanorama(
     sheet.frustumCulled = false;
     scene.add(sheet);
     trash.push(material, target);
-    const wide = target.width / SLICES;
-    for (let i = 0; i < SLICES; i++) jobs.push(() => {
+    const wide = target.width / slices;
+    for (let i = 0; i < slices; i++) jobs.push(() => {
       target.scissorTest = true;
       target.scissor.set(i * wide, 0, wide, target.height);
       const before = renderer.getRenderTarget(), auto = renderer.autoClear;
@@ -260,7 +265,7 @@ export function bakePanorama(
     return target;
   };
   const hills = look.hills.length ? paint(look.hillKind === 3 ? SKYLINE : look.hillKind === 4 ? PEAKS : HILLS, 8192, 256) : null;
-  const clouds = look.clouds > 0 || look.wisps > 0 ? paint(CLOUDS, 2048, 512) : null;
+  const clouds = look.clouds > 0 || look.wisps > 0 ? small ? paint(CLOUDS, 2048, 512) : paint(CLOUDS, 4096, 768, CLOUD_SLICES) : null;
   let next = 0;
   return {
     clouds, hills,

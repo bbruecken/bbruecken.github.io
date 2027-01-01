@@ -28,6 +28,8 @@ export interface Shared {
   /** How fast the ground rushes by, 0 to a little over 1. */
   uRush: IUniform<number>;
   uDetail: IUniform<Texture>;
+  /** Metres at which the last of the land has gone into the haze, where it is drawn that far. */
+  uLost: IUniform<number>;
   /** Where a fallen rider lies, and from 0 to 1 how far leaves in front open up for the view. */
   uClear: IUniform<Vector4>;
 }
@@ -38,13 +40,14 @@ const unshaded = solidTexture(0, 0, 0, 0);
 export const createShared = (detail: Texture = unshaded): Shared => ({
   uSun: { value: new Vector3(0, 1, 0) }, uGlow: { value: new Color(1, 1, 1) },
   uShade: { value: unshaded }, uShadeRect: { value: new Vector4(0, 0, 0, 0) },
-  uTime: { value: 0 }, uRush: { value: 0 }, uDetail: { value: detail }, uClear: { value: new Vector4(0, 0, 0, 0) },
+  uLost: { value: 1e5 }, uTime: { value: 0 }, uRush: { value: 0 }, uDetail: { value: detail }, uClear: { value: new Vector4(0, 0, 0, 0) },
 });
 
 export function applyLook(shared: Shared, look: Look): void {
   shared.uSun.value.copy(sunDirection(look));
   // Fog is mixed in after conversion to screen colours, so this stays as written.
   shared.uGlow.value.setHex(look.glow, 'srgb-linear');
+  shared.uLost.value = look.snow ? 1350 : 1e5;
   shared.uShade.value = unshaded;
   shared.uDetail.value = dirtTextures().detail;
 }
@@ -98,13 +101,15 @@ export function decorate<T extends Material>(material: T, shared: Shared, patch:
       #if defined( USE_FOG ) && ! defined( FOG_EXP2 )
         $&
       #elif defined( USE_FOG )
-        float hazed = 1.0 - exp( - pow( vFogDepth * fogDensity, 1.35 ) );
+        // Blue light is scattered first: the middle distance goes blue before the far one goes pale, and each ridge stands off from the next.
+        vec3 hazed = 1.0 - exp( - pow( vFogDepth * fogDensity, 1.35 ) * vec3( 0.8, 1.0, 1.3 ) );
+        hazed = max( hazed, smoothstep( 0.45, 1.0, vFogDepth / uLost ) );
         float towards = max( 0.0, dot( normalize( vWorld - cameraPosition ), uSun ) );
-        gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, uGlow, 0.65 * pow( towards, 6.0 ) ), min( hazed, 0.97 ) );
+        gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, uGlow, 0.65 * pow( towards, 6.0 ) ), min( hazed, vec3( 0.97 ) ) );
       #endif`);
     f = `${define}varying vec3 vWorld;
       uniform vec3 uSun; uniform vec3 uGlow; uniform sampler2D uShade; uniform vec4 uShadeRect;
-      uniform float uTime; uniform sampler2D uDetail;
+      uniform float uTime; uniform float uLost; uniform sampler2D uDetail;
       ${patch.fragmentHead ?? ''}\n${f}`;
     s.vertexShader = v;
     s.fragmentShader = f;
