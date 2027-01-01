@@ -99,6 +99,16 @@ export class HostStore implements KeyValueStore {
     }
   }
 
+  /** Changes one text here and now, also when another page has added to it meanwhile. Fails if the host is away. */
+  async change(key: string, next: (now: string | null) => string): Promise<void> {
+    for (let was = this.getItem(key), tries = 0; tries < 5; tries++) {
+      const text = next(was), answer = await this.post(key, text, { was });
+      if (answer.saved) return void this.data.set(key, text);
+      was = answer.now ?? null;
+    }
+    throw new Error('it kept changing');
+  }
+
   /** For the career, which several pages may be adding to. */
   keeper(): CareerKeeper {
     let first = true;
@@ -128,6 +138,8 @@ let host: HostStore | null = null;
 
 /** Where the player's settings, best laps and name are kept. */
 export const playerStore = (): KeyValueStore => host ?? window.localStorage;
+/** The host's store itself, or null when the browser keeps everything. */
+export const hostStore = (): HostStore | null => host;
 export const careerKeeper = (): CareerKeeper => host?.keeper() ?? browserKeeper();
 /** Who this is to the host, or null when the browser keeps everything. */
 export const hostPlayer = (): Player | null => host?.player ?? null;

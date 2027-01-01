@@ -328,5 +328,5 @@ export function createCapture(recorder: Recorder, finalCheck: () => void, say: (
     return false;
   }
 
-  return { extra, browser: browserName(), save, openDialog, dialog, status, folderControls, hostNote, flush, share, build: `${build.page}.${build.sim}` };
+  return { started, extra, browser: browserName(), save, openDialog, dialog, status, folderControls, hostNote, flush, share, build: `${build.page}.${build.sim}` };
 }

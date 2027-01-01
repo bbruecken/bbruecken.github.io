@@ -41,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Send feedback or an idea from inside the game: from the pause menu, the first page and the page to ride together
 - [x] Missouri: a realistic dog, golden with a curly cream chest, whose whole body moves when it goes for you
 - [x] Missouri: the dog goes for riders with its tongue, the tail goes up and down to be passed under, and bigger hammers come down in the middle of the lane
 - [x] Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 or 100
