@@ -1,399 +1,304 @@
+/** The room of the house game: everything where the layout says, messes come and go, and a hidden baby stays hidden. */
 import { describe, expect, it, vi } from 'vitest';
 import {
-  Box3, BufferGeometry, Light, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  PerspectiveCamera, Raycaster, Vector3, type Material, type Object3D,
+  BufferGeometry, InstancedMesh, Light, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3, type Material, type Object3D,
 } from 'three';
-import { Baby, type BabyMood } from '../src/family/baby.ts';
-import { familyHud } from '../src/family/hud.ts';
-import { FamilyRoom } from '../src/family/room.ts';
-import type { Act, FamilyButton, FamilyState } from '../src/family/rules.ts';
+import { HALF, HIDES, MESS_LIST, MESSES, PIECES, type FamilyState, type Mess, type PieceName } from '../src/family/house.ts';
+import { beside, FamilyRoom, fovFor, WINDOW } from '../src/family/room.ts';
 
-function meshStats(root: Object3D): {
-  meshes: Mesh[];
-  triangles: number;
-  materials: Set<Material>;
-  geometries: Set<BufferGeometry>;
-} {
-  const meshes: Mesh[] = [];
-  const materials = new Set<Material>();
-  const geometries = new Set<BufferGeometry>();
-  let triangles = 0;
-
-  root.traverse((obj) => {
-    if (obj instanceof Mesh) {
-      meshes.push(obj);
-      const geo = obj.geometry as BufferGeometry;
-      geometries.add(geo);
-      const idx = geo.getIndex();
-      if (idx) triangles += idx.count / 3;
-      else triangles += (geo.getAttribute('position')?.count ?? 0) / 3;
-      const mat = obj.material;
-      if (Array.isArray(mat)) {
-        for (const m of mat) materials.add(m);
-      } else {
-        materials.add(mat);
-      }
-    }
-  });
-  return { meshes, triangles, materials, geometries };
-}
-
-function makeState(patch: Partial<FamilyState> = {}): FamilyState {
-  return {
-    left: 120,
-    happy: 50,
-    rush: false,
-    act: null,
-    fake: 0,
-    peek: 0,
-    locked: 0,
-    sleepy: false,
-    streak: 0,
-    cooldown: { cry: 0, diaper: 0, food: 0, toy: 0, fake: 0, peek: 0 },
-    said: null,
-    winner: null,
-    ...patch,
-  };
-}
-
-/** Captures a pose fingerprint of all child transforms & visibilities so tests verify motion. */
-function snapshot(root: Object3D): string {
-  root.updateMatrixWorld(true);
-  const parts: string[] = [];
-  root.traverse((obj) => {
-    const p = obj.position;
-    const r = obj.rotation;
-    const s = obj.scale;
-    parts.push(
-      `${obj.name}:${obj.visible ? 1 : 0}:${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}:${r.x.toFixed(3)},${r.y.toFixed(3)},${r.z.toFixed(3)}:${s.x.toFixed(3)},${s.y.toFixed(3)},${s.z.toFixed(3)}`,
-    );
-  });
-  return parts.join('|');
-}
-
-describe('Baby mesh and poses', () => {
-  it('stays within triangle, mesh, material, and height limits (with and without helmet)', () => {
-    for (const helmet of [false, true]) {
-      const baby = new Baby({ helmet });
-      baby.pose('happy', 0, 0);
-      baby.group.updateMatrixWorld(true);
-
-      const stats = meshStats(baby.group);
-      expect(stats.meshes.length).toBeLessThanOrEqual(12);
-      expect(stats.triangles).toBeLessThanOrEqual(2500);
-      expect(stats.materials.size).toBe(1);
-      const [mat] = [...stats.materials];
-      expect(mat).toBeInstanceOf(MeshLambertMaterial);
-      expect((mat as MeshLambertMaterial).vertexColors).toBe(true);
-
-      const box = new Box3().setFromObject(baby.group);
-      const height = box.max.y - box.min.y;
-      expect(box.min.y).toBeCloseTo(0, 1);
-      expect(height).toBeGreaterThan(0.55);
-      expect(height).toBeLessThan(0.7);
-
-      const spies = [...stats.geometries].map((g) => vi.spyOn(g, 'dispose'));
-      const matSpy = vi.spyOn(mat!, 'dispose');
-      baby.dispose();
-      for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
-      expect(matSpy).toHaveBeenCalledTimes(1);
-    }
-  });
-
-  it('visibly poses for every BabyMood including ride', () => {
-    const baby = new Baby({ helmet: true });
-    const moods: readonly BabyMood[] = ['happy', 'cry', 'diaper', 'food', 'toy', 'fake', 'sleepy', 'ride'];
-    const seen = new Set<string>();
-    for (const mood of moods) {
-      baby.pose(mood, 0.7, 0.016);
-      seen.add(snapshot(baby.group));
-    }
-    expect(seen.size).toBe(moods.length);
-    baby.dispose();
-  });
+const messes = (...on: Mess[]): FamilyState['messes'] => Object.fromEntries(MESS_LIST.map((m) => [m, on.includes(m)])) as FamilyState['messes'];
+const make = (patch: Partial<FamilyState> = {}): FamilyState => ({
+  left: 100, happy: 50, rush: false, parent: 'mommy',
+  baby: { x: 0.5, z: -1.6, does: 'still' }, adult: { x: -1, z: 1.7, does: 'still' },
+  messes: messes(), progress: { baby: 0, adult: 0 }, wait: { scoot: 0, boo: 0, rattle: 0 }, rattle: null, said: null, winner: null,
+  ...patch,
 });
+const named = (room: FamilyRoom, name: string): Mesh => room.group.getObjectByName(name) as Mesh;
+const piece = (name: PieceName): { x: number; z: number; w: number; d: number } => PIECES[name];
+const play = (room: FamilyRoom, s: FamilyState, me: 'baby' | 'parent', from: number, steps: number): number => {
+  for (let i = 0; i < steps; i++) room.update(s, me, (from += 1 / 60), 1 / 60);
+  return from;
+};
 
-describe('FamilyRoom scene, window view, animation, and cleanup', () => {
-  it('stays within draw call, triangle, material, and lighting budgets', () => {
-    const room = new FamilyRoom();
-    const stats = meshStats(room.group);
-    expect(stats.meshes.length).toBeLessThanOrEqual(25);
-    expect(stats.triangles).toBeLessThanOrEqual(14000);
-
-    for (const mat of stats.materials) {
-      const validLambert = mat instanceof MeshLambertMaterial && mat.vertexColors;
-      const validBasic = mat instanceof MeshBasicMaterial;
-      expect(validLambert || validBasic).toBe(true);
-    }
-
-    const lights: Light[] = [];
-    room.group.traverse((obj) => {
-      if (obj instanceof Light) lights.push(obj);
-    });
-    // A lamp more would have every shader of the map built anew.
-    expect(lights.length).toBe(0);
-
-    room.dispose();
+/** What is drawn: invisible parents hide their children. */
+function drawn(root: Object3D): Mesh[] {
+  const out: Mesh[] = [];
+  root.traverseVisible((o) => { if (o instanceof Mesh && !(o instanceof InstancedMesh && o.count === 0)) out.push(o); });
+  return out;
+}
+function triangles(m: Mesh): number {
+  const g = m.geometry as BufferGeometry, all = g.index?.count ?? g.getAttribute('position').count;
+  return (Math.min(all, g.drawRange.count) / 3) * (m instanceof InstancedMesh ? m.count : 1);
+}
+/** Everything about the picture: what is there, where, how much of it, in which material and color. */
+const look = (room: FamilyRoom): string[] => {
+  room.group.updateMatrixWorld(true);
+  return drawn(room.group).map((m) => {
+    const mat = m.material as MeshBasicMaterial;
+    return [m.name, triangles(m), m.geometry.drawRange.start, mat.opacity.toFixed(4), mat.color.getHex(), ...m.matrixWorld.elements.map((e) => e.toFixed(5)),
+      ...(m instanceof InstancedMesh ? Array.from(m.instanceMatrix.array.slice(0, m.count * 16), (e) => e.toFixed(4)) : [])].join(' ');
   });
+};
 
-  it('keeps the middle 70% of the window clear of all room geometry', () => {
+/** Lowest and highest point of a mesh over a rectangle, in the room. */
+function span(m: Mesh, x0: number, x1: number, z0: number, z1: number): { low: number; high: number } {
+  m.updateMatrixWorld(true);
+  const p = m.geometry.getAttribute('position'), v = new Vector3();
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+    if (v.x < x0 || v.x > x1 || v.z < z0 || v.z > z1) continue;
+    low = Math.min(low, v.y);
+    high = Math.max(high, v.y);
+  }
+  return { low, high };
+}
+
+describe('the furniture', () => {
+  it('fills its place on the floor and no more, and leaves room to crawl under', () => {
     const room = new FamilyRoom();
-    room.update(makeState(), 0, 0);
+    room.update(make(), 'parent', 0, 0);
     room.group.updateMatrixWorld(true);
-
-    // Collect every non-character mesh (everything except baby and mommy).
-    const roomMeshes: Mesh[] = [];
-    room.group.traverse((obj) => {
-      if (obj instanceof Mesh && !obj.name.startsWith('baby-') && !obj.name.startsWith('mommy-')) {
-        roomMeshes.push(obj);
+    for (const name of HIDES) {
+      const m = named(room, `room-${name}`), p = piece(name), v = new Vector3(), at = m.geometry.getAttribute('position');
+      const box = { x0: 9, x1: -9, z0: 9, z1: -9 };
+      for (let i = 0; i < at.count; i++) {
+        v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld);
+        box.x0 = Math.min(box.x0, v.x); box.x1 = Math.max(box.x1, v.x); box.z0 = Math.min(box.z0, v.z); box.z1 = Math.max(box.z1, v.z);
       }
-    });
-
-    const eye = new Vector3(...room.view.eye);
-    expect(eye.z).toBeCloseTo(-1.9, 1);
-    expect(eye.y).toBeCloseTo(1.65, 1);
-
-    const raycaster = new Raycaster();
-    // Window is 2.6 m wide (-1.3..1.3) and 1.25 m tall (0.95..2.20) at z = +2.3.
-    // Middle 70%: x in [-0.91, +0.91], y in [1.1375, 2.0125].
-    const stepsX = 11;
-    const stepsY = 9;
-    for (let ix = 0; ix < stepsX; ix++) {
-      const wx = -0.91 + (ix / (stepsX - 1)) * 1.82;
-      for (let iy = 0; iy < stepsY; iy++) {
-        const wy = 1.1375 + (iy / (stepsY - 1)) * 0.875;
-        const target = new Vector3(wx, wy, 2.3);
-        const dir = target.clone().sub(eye).normalize();
-        const dist = eye.distanceTo(target) + 0.5;
-        raycaster.set(eye, dir);
-        raycaster.far = dist;
-        const hits = raycaster.intersectObjects(roomMeshes, false).filter((h) => h.object.visible);
-        expect(hits, `ray to window (${wx.toFixed(2)}, ${wy.toFixed(2)}) hit ${hits[0]?.object.name ?? ''}`).toHaveLength(0);
+      for (const [is, should] of [[box.x0, p.x - p.w / 2], [box.x1, p.x + p.w / 2], [box.z0, p.z - p.d / 2], [box.z1, p.z + p.d / 2]] as const)
+        expect(Math.abs(is - should), name).toBeLessThan(0.08);
+      // Rays straight up from the floor, all over the middle: the corners of large boards alone would say little.
+      const ray = new Raycaster();
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+        ray.set(new Vector3(p.x + (i / 3) * (p.w / 2 - 0.2), 0.001, p.z + (j / 3) * (p.d / 2 - 0.2)), new Vector3(0, 1, 0));
+        const hit = ray.intersectObject(m, false)[0];
+        expect(hit?.distance ?? 9, `${name} ${i} ${j}`).toBeGreaterThan(0.45);
       }
     }
-
-    // Also verify camera at `view` frames baby, mommy, and window center inside NDC [-1, 1].
-    const cam = new PerspectiveCamera(room.view.fov, 16 / 9, 0.1, 30);
-    cam.position.set(...room.view.eye);
-    cam.lookAt(...room.view.look);
-    cam.updateMatrixWorld(true);
-
-    const babyObj = room.group.getObjectByName('baby-root');
-    const mommyObj = room.group.getObjectByName('mommy-root');
-    expect(babyObj).toBeDefined();
-    expect(mommyObj).toBeDefined();
-
-    const checkInView = (p: Vector3, label: string) => {
-      const ndc = p.clone().project(cam);
-      expect(Math.abs(ndc.x), `${label} x`).toBeLessThan(0.95);
-      expect(Math.abs(ndc.y), `${label} y`).toBeLessThan(0.95);
-      expect(ndc.z, `${label} z`).toBeGreaterThan(-1);
-      expect(ndc.z, `${label} z`).toBeLessThan(1);
-    };
-    checkInView(new Vector3(-0.78, 0.9, 0.55), 'baby');
-    checkInView(new Vector3(0.58, 1.0, 0.48), 'mommy');
-    checkInView(new Vector3(0, 1.575, 2.3), 'window');
-
+    for (const name of ['counter', 'toybox', 'highchair'] as const) {
+      const p = piece(name);
+      const { high } = span(named(room, 'room-static'), p.x - p.w / 2 - 0.05, p.x + p.w / 2 + 0.05, p.z - p.d / 2 - 0.05, p.z + p.d / 2 + 0.05);
+      expect(high, name).toBeGreaterThan(0.4);
+    }
     room.dispose();
   });
 
-  it('visibly moves something for every act, fake, peek, miss, winner, and clock countdown', () => {
-    const room = new FamilyRoom();
-    room.update(makeState({ left: 120 }), 0.5, 0.016);
-    const idleSnap = snapshot(room.group);
-    const handStart = room.group.getObjectByName('room-clock-hand')!.rotation.z;
-
-    // Clock hand moves as time counts down.
-    room.update(makeState({ left: 60 }), 0.5, 0.016);
-    const handHalf = room.group.getObjectByName('room-clock-hand')!.rotation.z;
-    expect(Math.abs(handHalf - handStart)).toBeGreaterThan(2.5);
-
-    // Every act visibly changes the scene AND shows its dedicated prop.
-    const propByAct: Record<Act, string> = {
-      cry: 'fx-tears',
-      diaper: 'fx-stink',
-      food: 'fx-splats',
-      toy: 'fx-rattle',
-    };
-    for (const kind of ['cry', 'diaper', 'food', 'toy'] as const) {
-      room.update(makeState({ act: { kind, left: 1.2, total: 2.4, held: 0.2 } }), 1.2, 0.016);
-      expect(snapshot(room.group)).not.toBe(idleSnap);
-      expect(room.group.getObjectByName(propByAct[kind])?.visible).toBe(true);
+  it('shakes when the baby under it giggles, and only then', () => {
+    for (const me of ['baby', 'parent'] as const) for (const name of HIDES) {
+      const room = new FamilyRoom(), p = piece(name), under = { x: p.x, z: p.z };
+      const still = make({ baby: { ...under, does: 'still' } });
+      const t = play(room, still, me, 0, 30);
+      for (const other of HIDES) expect(named(room, `room-${other}`).rotation.z).toBe(0);
+      room.update({ ...still, baby: { ...under, does: 'giggle' } }, me, t + 0.02, 0.016);
+      for (const other of HIDES) expect(named(room, `room-${other}`).rotation.z !== 0).toBe(other === name);
+      room.dispose();
     }
-
-    // Wiping puree shrinks & clears splats after food hit.
-    room.update(makeState({ act: { kind: 'food', left: 1.0, total: 2.2, held: 0 } }), 1.5, 0.016);
-    expect(room.group.getObjectByName('fx-splats')?.visible).toBe(true);
-    room.update(makeState({ said: { n: 1, what: 'hit', act: 'food', points: 8 } }), 1.6, 0.1);
-    room.update(makeState({ said: { n: 1, what: 'hit', act: 'food', points: 8 } }), 2.3, 0.7);
-    expect(room.group.getObjectByName('fx-splats')?.visible).toBe(false);
-
-    // Fake, peek, miss/oh-no, and mommy win dance each change the scene.
-    room.update(makeState({ fake: 0.4 }), 2.5, 0.016);
-    expect(snapshot(room.group)).not.toBe(idleSnap);
-
-    room.update(makeState({ peek: 0.5 }), 2.5, 0.016);
-    expect(snapshot(room.group)).not.toBe(idleSnap);
-
-    room.update(makeState({ locked: 0.4, said: { n: 2, what: 'wrong', act: 'cry', points: -10 } }), 2.5, 0.016);
-    expect(snapshot(room.group)).not.toBe(idleSnap);
-
-    room.update(makeState({ winner: 'mommy', left: 0, happy: 70 }), 2.5, 0.016);
-    expect(snapshot(room.group)).not.toBe(idleSnap);
-
-    room.dispose();
-  });
-
-  it('disposes every geometry in the room', () => {
-    const room = new FamilyRoom();
-    const { geometries, materials } = meshStats(room.group);
-    expect(geometries.size).toBeGreaterThan(0);
-
-    const geoSpies = [...geometries].map((g) => vi.spyOn(g, 'dispose'));
-    const matSpies = [...materials].map((m) => vi.spyOn(m, 'dispose'));
-
-    room.dispose();
-
-    for (const s of geoSpies) expect(s).toHaveBeenCalledTimes(1);
-    for (const s of matSpies) expect(s).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('familyHud DOM behavior', () => {
-  it('uses only family- classes, hides button name in mommy prompt, and skips redundant DOM writes', () => {
-    let writes = 0;
-
-    interface FakeNode {
-      tag: string;
-      attrs: Record<string, string>;
-      classes: Set<string>;
-      styles: Record<string, string>;
-      children: (FakeNode | string)[];
-      _text: string;
-      _hidden: boolean;
-      textContent: string;
-      hidden: boolean;
-      classList: { toggle(name: string, force?: boolean): void };
-      style: { width: string; setProperty(k: string, v: string): void };
-      setAttribute(k: string, v: string): void;
-      append(...nodes: (FakeNode | string)[]): void;
-      addEventListener(): void;
-    }
-
-    const makeFake = (tag: string): FakeNode => {
-      const classes = new Set<string>();
-      const styles: Record<string, string> = {};
-      const node: FakeNode = {
-        tag,
-        attrs: {},
-        classes,
-        styles,
-        children: [],
-        _text: '',
-        _hidden: false,
-        get textContent() { return node._text; },
-        set textContent(v: string) {
-          writes += 1;
-          node._text = v;
-        },
-        get hidden() { return node._hidden; },
-        set hidden(v: boolean) {
-          writes += 1;
-          node._hidden = v;
-        },
-        classList: {
-          toggle(name: string, force?: boolean) {
-            writes += 1;
-            if (force === undefined) {
-              if (classes.has(name)) classes.delete(name);
-              else classes.add(name);
-            } else if (force) {
-              classes.add(name);
-            } else {
-              classes.delete(name);
-            }
-          },
-        },
-        style: {
-          get width() { return styles.width ?? ''; },
-          set width(v: string) {
-            writes += 1;
-            styles.width = v;
-          },
-          setProperty(k: string, v: string) {
-            writes += 1;
-            styles[k] = v;
-          },
-        },
-        setAttribute(k: string, v: string) {
-          node.attrs[k] = v;
-          if (k === 'class') {
-            for (const c of v.split(/\s+/).filter(Boolean)) classes.add(c);
-          }
-        },
-        append(...items: (FakeNode | string)[]) {
-          for (const item of items) {
-            node.children.push(item);
-            if (typeof item === 'string') node._text += item;
-          }
-        },
-        addEventListener() {},
+describe('the messes', () => {
+  it('appear where the baby made them and go again, with a burst each time', () => {
+    const room = new FamilyRoom(), mesh = named(room, 'room-messes');
+    let t = play(room, make(), 'parent', 0, 2);
+    const index = mesh.geometry.index!, tidy = mesh.geometry.drawRange.count, tidyIndex = index.array.slice(0, tidy);
+    const flying = (): number => ['fx-stars', 'fx-puffs'].reduce((n, f) => n + (named(room, f) as InstancedMesh).count, 0);
+    for (const name of MESS_LIST) {
+      const at = MESSES[name], s = make({ messes: messes(name) });
+      t = play(room, s, 'parent', t, 3);
+      expect(flying(), name).toBeGreaterThan(0);
+      t = play(room, s, 'parent', t, 150);
+      expect(flying(), name).toBe(0);
+      // Triangles on the floor round the place: many more than when it is tidy.
+      const near = (): number => {
+        const p = mesh.geometry.getAttribute('position');
+        let n = 0;
+        for (let i = 0; i < mesh.geometry.drawRange.count; i++) {
+          const v = index.getX(i);
+          if (p.getY(v) < 0.12 && Math.hypot(p.getX(v) - at.x, p.getZ(v) - at.z) < 0.7) n++;
+        }
+        return n;
       };
-      return node;
+      const dirty = near();
+      t = play(room, make(), 'parent', t, 3);
+      expect(flying(), name).toBeGreaterThan(0);
+      t = play(room, make(), 'parent', t, 150);
+      expect(dirty, name).toBeGreaterThan(near() + 30);
+      expect(mesh.geometry.drawRange.count).toBe(tidy);
+      expect(index.array.slice(0, tidy)).toEqual(tidyIndex);
+    }
+    room.dispose();
+  });
+
+  it('that lie there already when one comes in do not burst', () => {
+    const room = new FamilyRoom();
+    room.update(make({ messes: messes(...MESS_LIST), said: { n: 8, what: 'caught' } }), 'baby', 0, 0.016);
+    for (const f of ['fx-stars', 'fx-puffs', 'fx-hearts']) expect(named(room, f).visible).toBe(false);
+    room.dispose();
+  });
+});
+
+describe('what each may see', () => {
+  /** Parent screens with the baby under one piece and under another must be the same picture, whatever the baby does but giggle. */
+  it('gives nothing of a hidden baby away to the grown-up', () => {
+    for (const adult of [{ x: 0, z: -1, does: 'walk' }, { x: -2.6, z: 0.4, does: 'peek' }, { x: 2.4, z: 1.3, does: 'clean' }] as const) {
+      const views = HIDES.flatMap((name) => (['still', 'crawl', 'scoot'] as const).map((does) => {
+        const room = new FamilyRoom(), p = piece(name);
+        const s = make({ adult, baby: { x: p.x + 0.1, z: p.z, does }, messes: messes('toys'), rattle: { x: 1, z: -2, left: 1 } });
+        let t = play(room, s, 'parent', 0, 20);
+        // Things are said and done meanwhile, some of them about the baby.
+        for (const [n, what] of (['hidden', 'caught', 'boo', 'wriggled'] as const).entries()) t = play(room, { ...s, said: { n: n + 1, what } }, 'parent', t, 5);
+        expect(named(room, 'room-table').parent!.children.every((o) => !(o instanceof Mesh) || (o.material as Material).opacity !== 0.38)).toBe(true);
+        const seen = look(room);
+        room.dispose();
+        return seen;
+      }));
+      for (const v of views) expect(v).toEqual(views[0]);
+    }
+  });
+
+  it('shows the baby to itself through the furniture, and to the grown-up when it giggles or is out', () => {
+    const room = new FamilyRoom(), p = piece('sofa'), under = { x: p.x, z: p.z };
+    const figure = room.group.children.filter((o) => !(o instanceof Mesh))[0]!;
+    const glass = (name: PieceName): boolean => (named(room, `room-${name}`).material as Material).transparent;
+    room.update(make({ baby: { ...under, does: 'still' } }), 'baby', 0, 0.016);
+    expect([figure.visible, glass('sofa'), glass('table'), glass('bench')]).toEqual([true, true, false, false]);
+    room.update(make({ baby: { ...under, does: 'still' } }), 'parent', 0, 0.016);
+    expect([figure.visible, glass('sofa')]).toEqual([false, false]);
+    room.update(make({ baby: { ...under, does: 'giggle' } }), 'parent', 0, 0.016);
+    expect([figure.visible, glass('sofa')]).toEqual([true, false]);
+    room.update(make(), 'parent', 0, 0.016);
+    expect(figure.visible).toBe(true);
+    // Behind the table, not under it: seen through as well.
+    room.update(make({ baby: { x: 0, z: 1.15, does: 'still' } }), 'baby', 0, 0.016);
+    expect(glass('table')).toBe(true);
+    room.dispose();
+  });
+
+  it('marks the places where one can do something, each for the one who can', () => {
+    const room = new FamilyRoom(), ring = named(room, 'fx-ring'), frame = named(room, 'fx-frame');
+    const at = (s: FamilyState, me: 'baby' | 'parent'): [number, number] | null => {
+      room.update(s, me, 1, 0.016);
+      return ring.visible ? [ring.position.x, ring.position.z] : null;
     };
+    const f = MESSES.flour, by = { x: f.x - 0.4, z: f.z }, far = { x: -2, z: -1 };
+    expect(at(make({ baby: { ...by, does: 'still' } }), 'baby')).toEqual([f.x, f.z]);
+    expect(at(make({ baby: { ...by, does: 'still' }, messes: messes('flour') }), 'baby')).toBeNull();
+    expect(at(make({ baby: { ...far, does: 'still' }, adult: { ...by, does: 'still' } }), 'parent')).toBeNull();
+    expect(at(make({ baby: { ...far, does: 'still' }, adult: { ...by, does: 'still' }, messes: messes('flour') }), 'parent')).toEqual([f.x, f.z]);
+    // The baby comes first.
+    expect(at(make({ baby: { x: by.x - 0.5, z: by.z, does: 'still' }, adult: { ...by, does: 'still' }, messes: messes('flour') }), 'parent')).toEqual([by.x - 0.5, by.z]);
+    expect(at(make({ adult: { ...far, does: 'carry' }, baby: { ...far, does: 'caught' } }), 'parent')).toEqual([PIECES.highchair.x, PIECES.highchair.z]);
+    room.update(make({ adult: { x: 0, z: -0.9, does: 'still' } }), 'parent', 1, 0.016);
+    expect([frame.visible, beside({ x: 0, z: -0.9 }, 'table')]).toEqual([true, true]);
+    room.update(make({ adult: { x: 0, z: -2.2, does: 'still' } }), 'parent', 1, 0.016);
+    expect(frame.visible).toBe(false);
+    room.update(make({ baby: { x: 0, z: -0.9, does: 'still' } }), 'baby', 1, 0.016);
+    expect(frame.visible).toBe(false);
+    room.dispose();
+  });
 
-    const prevDoc = globalThis.document;
-    globalThis.document = {
-      createElement: (tag: string) => makeFake(tag),
-    } as unknown as Document;
+  it('drops the rattle from above where it landed, shakes it, and takes it away', () => {
+    const room = new FamilyRoom(), rattle = named(room, 'fx-rattle');
+    let t = play(room, make(), 'parent', 0, 2);
+    expect(rattle.visible).toBe(false);
+    const s = make({ rattle: { x: -2, z: 1, left: 2 } });
+    t = play(room, s, 'parent', t, 1);
+    expect([rattle.position.x, rattle.position.z]).toEqual([-2, 1]);
+    expect(rattle.position.y).toBeGreaterThan(1);
+    t = play(room, s, 'parent', t, 40);
+    expect(rattle.position.y).toBeLessThan(0.1);
+    const before = rattle.rotation.y;
+    t = play(room, s, 'parent', t, 2);
+    expect(rattle.rotation.y).not.toBe(before);
+    play(room, make(), 'parent', t, 1);
+    expect(rattle.visible).toBe(false);
+    room.dispose();
+  });
+});
 
-    try {
-      const hud = familyHud();
-      const labels: Record<FamilyButton, string> = {
-        a: 'Cross', b: 'Circle', x: 'Square', y: 'Triangle', l: 'L1', r: 'R1',
-      };
-      const st = makeState({
-        left: 95,
-        happy: 62,
-        act: { kind: 'diaper', left: 2.1, total: 3.0, held: 0.3 },
-        said: { n: 1, what: 'quick', act: 'cry', points: 10 },
-      });
-
-      hud.update(st, 'mommy', labels);
-
-      // Verify every class name in the tree starts with 'family-'.
-      const walk = (n: FakeNode, visit: (x: FakeNode) => void) => {
-        visit(n);
-        for (const ch of n.children) {
-          if (typeof ch !== 'string') walk(ch, visit);
-        }
-      };
-      const root = hud.node as unknown as FakeNode;
-      let promptBox: FakeNode | null = null;
-      let saidBox: FakeNode | null = null;
-      walk(root, (elNode) => {
-        for (const cls of elNode.classes) {
-          expect(cls.startsWith('family-'), `class "${cls}" must start with family-`).toBe(true);
-        }
-        if (elNode.classes.has('family-prompt')) promptBox = elNode;
-        if (elNode.classes.has('family-said')) saidBox = elNode;
-      });
-
-      // Mommy's diaper prompt mentions Hold but NEVER reveals the button name ("Circle" or "b").
-      expect(promptBox).not.toBeNull();
-      const collectText = (n: FakeNode): string =>
-        n.children.map((c) => (typeof c === 'string' ? c : c.textContent || collectText(c))).join(' ');
-      const promptText = collectText(promptBox!);
-      expect(promptText).toContain('Hold');
-      expect(promptText).not.toContain('Circle');
-      expect(saidBox!.textContent).toBe('Quick! +10');
-
-      // Second update with identical state must write NOTHING to the DOM.
-      writes = 0;
-      hud.update(st, 'mommy', labels);
-      expect(writes).toBe(0);
-    } finally {
-      globalThis.document = prevDoc;
+describe('the whole picture', () => {
+  it('has the floor, both players at every edge and the open window in view', () => {
+    const room = new FamilyRoom(), { eye, look: to, fov } = room.view;
+    for (const aspect of [16 / 9, 1.6, 4 / 3]) {
+      const c = new PerspectiveCamera(fovFor(aspect, fov), aspect, 0.1, 100);
+      c.position.set(...eye);
+      c.lookAt(...to);
+      c.updateMatrixWorld(true);
+      const points = [[WINDOW.half, WINDOW.sill, HALF.z], [-WINDOW.half, WINDOW.top, HALF.z]];
+      for (const x of [-HALF.x, HALF.x]) for (const z of [-HALF.z, HALF.z]) points.push([x, 0, z]);
+      for (const [x, y, z] of points) {
+        const n = new Vector3(x, y, z).project(c);
+        expect(Math.max(Math.abs(n.x), Math.abs(n.y)), `${aspect.toFixed(2)}: ${x} ${y} ${z}`).toBeLessThan(1);
+      }
     }
+    // Nothing in the window, and nothing but furniture between the camera and the floor.
+    room.update(make(), 'parent', 0, 0);
+    room.group.updateMatrixWorld(true);
+    const from = new Vector3(...eye), ray = new Raycaster(), still = ['room-static', 'room-messes', ...HIDES.map((h) => `room-${h}`)].map((n) => named(room, n));
+    for (let i = -5; i <= 5; i++) for (let j = 0; j <= 6; j++) {
+      const p = new Vector3((i / 5) * 1.3, WINDOW.sill + 0.25 + (j / 6) * (WINDOW.top - WINDOW.sill - 0.45), HALF.z + 0.3);
+      ray.set(from, p.sub(from).normalize());
+      ray.far = 14;
+      expect(ray.intersectObjects(still, false).filter((h) => h.point.z > HALF.z - 0.4)).toHaveLength(0);
+    }
+    for (let x = -4.2; x <= 4.2; x += 0.7) {
+      ray.set(from, new Vector3(x, 0, -1.9).sub(from).normalize());
+      ray.far = 30;
+      const hit = ray.intersectObjects(still, false)[0]!;
+      expect(hit.point.y, `floor at ${x}`).toBeLessThan(1.3);
+      expect(Math.abs(hit.point.x - x)).toBeLessThan(0.7);
+    }
+    room.dispose();
+  });
+
+  it('moves the hand of the clock once round in a game', () => {
+    const room = new FamilyRoom(), hand = named(room, 'room-clock-hand');
+    room.update(make({ left: 120 }), 'baby', 0, 0.016);
+    expect(hand.rotation.z).toBeCloseTo(0);
+    room.update(make({ left: 60 }), 'baby', 0, 0.016);
+    expect(hand.rotation.z).toBeCloseTo(Math.PI);
+    room.dispose();
+  });
+
+  it('stays within its means, unlit, with everything going on at once', () => {
+    const room = new FamilyRoom();
+    let t = play(room, make(), 'parent', 0, 1);
+    const busy = make({
+      messes: messes(...MESS_LIST), baby: { x: 0, z: 0.3, does: 'giggle' }, adult: { x: -1.6, z: -1.6, does: 'still' },
+      rattle: { x: 1, z: -2, left: 2 }, said: { n: 1, what: 'boo' },
+    });
+    t = play(room, busy, 'parent', t, 30);
+    const shown = drawn(room.group), own = shown.filter((m) => /^(room|fx)-/.test(m.name));
+    expect(own.length).toBeLessThanOrEqual(14);
+    expect(own.reduce((n, m) => n + triangles(m), 0)).toBeLessThan(45_000);
+    // All of it, with the two figures.
+    expect(shown.reduce((n, m) => n + triangles(m), 0)).toBeLessThan(60_000);
+    room.group.traverse((o) => {
+      expect(o instanceof Light).toBe(false);
+      if (o instanceof Mesh) expect(o.material).toBeInstanceOf(MeshBasicMaterial);
+    });
+    room.dispose();
+  });
+
+  it('changes who the grown-up is, and lets go of everything it made', () => {
+    const gone = vi.spyOn(BufferGeometry.prototype, 'dispose');
+    const room = new FamilyRoom();
+    room.update(make(), 'baby', 0, 0.016);
+    const count = room.group.children.length;
+    gone.mockClear();
+    room.update(make({ parent: 'daddy' }), 'baby', 0.1, 0.016);
+    expect(room.group.children.length).toBe(count);
+    expect(gone).toHaveBeenCalled();
+    const geometries = new Set<BufferGeometry>(), materials = new Set<Material>();
+    room.group.traverse((o) => { if (o instanceof Mesh) { geometries.add(o.geometry); materials.add(o.material as Material); } });
+    const spies = [...geometries, ...materials].map((x) => {
+      const spy = vi.fn();
+      x.addEventListener('dispose', spy);
+      return spy;
+    });
+    room.dispose();
+    for (const s of spies) expect(s).toHaveBeenCalled();
+    gone.mockRestore();
   });
 });
