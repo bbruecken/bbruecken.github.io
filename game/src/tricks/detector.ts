@@ -51,13 +51,17 @@ interface Jump {
   time: number;
   pitch: number;
   yaw: number;
+  /** The same by where it points, and where that was a moment ago. */
+  round: number;
+  pointed: number | null;
   peakYawOffset: number;
   peakRoll: number;
   poses: Partial<Record<Exclude<RiderPose, 'seated'>, number>>;
 }
 
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const newJump = (): Jump => ({
-  time: 0, pitch: 0, yaw: 0, peakYawOffset: 0, peakRoll: 0, poses: {},
+  time: 0, pitch: 0, yaw: 0, round: 0, pointed: null, peakYawOffset: 0, peakRoll: 0, poses: {},
 });
 
 /** Turns raw telemetry into tricks. Air tricks only count once landed. */
@@ -113,7 +117,10 @@ export class TrickDetector {
       if (Math.cos(j.pitch) > 0.5) {
         j.peakYawOffset = Math.max(j.peakYawOffset, Math.abs(t.yawOffset));
         j.peakRoll = Math.max(j.peakRoll, Math.abs(t.roll));
-      }
+        // Leaned over, the bike's own axis misses part of the way round: where it points does not.
+        if (j.pointed !== null) j.round += wrap(t.yawOffset - j.pointed);
+        j.pointed = t.yawOffset;
+      } else j.pointed = null;
       if (t.pose !== 'seated') j.poses[t.pose] = (j.poses[t.pose] ?? 0) + t.dt;
     } else if (this.jump) {
       const j = this.jump;
@@ -154,7 +161,7 @@ function airTricks(j: Jump): DetectedTrick[] {
   const turns = (angle: number) => Math.floor((Math.abs(angle) + ROTATION_TOLERANCE) / TAU);
 
   const flips = turns(j.pitch);
-  const spins = turns(j.yaw);
+  const spins = Math.max(turns(j.yaw), turns(j.round));
   if (flips > 0) out.push({ id: j.pitch > 0 ? 'backflip' : 'frontflip', amount: flips, air: true });
   if (spins > 0) out.push({ id: 'spin-360', amount: spins, air: true });
   // One sideways trick per jump: a 360 passes through every whip angle.

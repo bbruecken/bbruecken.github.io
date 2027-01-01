@@ -543,7 +543,7 @@ const START = {
      * rad/s, how hard it is stopped at the end, rad/s², torque, N·m. Past `over` it goes on round by itself; let go
      * before that it swings back. The last `last` of it is left to what straightens a whip. (FEEL)
      */
-    spin: { sticks: [0.6, 0.85], brake: [0.3, 0.6], air: 1.15, rate: 7.4, slow: 22, torque: 900, over: 170 * DEG, last: 30 * DEG },
+    spin: { sticks: [0.6, 0.85], brake: [0.3, 0.6], air: 1.15, rate: 7.4, slow: 15, torque: 900, over: 170 * DEG, last: 8 * DEG },
     /** The sticks to opposite sides with the rear brake: laid flat towards the side steered to, this far, rad. (FEEL) */
     scrub: 52 * DEG,
     /**

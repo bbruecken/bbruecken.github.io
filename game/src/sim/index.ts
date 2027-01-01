@@ -257,6 +257,7 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
   /** Going all the way round to a side: which, + = left, how far it has come, rad, and whether it may begin (once a jump, or after the sticks were let go). */
   let rounding = 0;
   let rounded = 0;
+  let roundedAt = 0;
   let mayRound = true;
   /** How long full gas has been getting the bike nowhere, s. */
   let stuck = 0;
@@ -472,19 +473,24 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const W = T.whip;
     const meant = meantSide(input);
     const R = T.spin;
-    const sticks = smoothstep(R.sticks[0]!, R.sticks[1]!, Math.min(Math.abs(input.steer), Math.abs(meant))) * smoothstep(R.brake[0]!, R.brake[1]!, input.rearBrake);
+    const aside = smoothstep(R.sticks[0]!, R.sticks[1]!, Math.min(Math.abs(input.steer), Math.abs(meant)));
+    const sticks = aside * smoothstep(R.brake[0]!, R.brake[1]!, input.rearBrake);
     const same = input.steer * meant > 0;
     if (!same || sticks < 0.2) mayRound = true;
     if (rounding === 0 && mayRound && same && sticks > 0.5 && upright && airTime + landingIn > R.air && landingIn > R.air - 0.25) {
       rounding = Math.sign(input.steer);
-      rounded = 0;
+      // The sticks took a moment to get there, and it has been turning since.
+      roundedAt = headingError(a);
+      rounded = rounding * roundedAt;
       mayRound = false;
     }
     if (rounding !== 0) {
-      rounded += rounding * dot(worldSpin(), UP) * DT;
+      const at = headingError(a);
+      rounded += rounding * wrapAngle(at - roundedAt);
+      roundedAt = at;
       const rest = 2 * Math.PI - rounded;
-      // Done, or let go too early: what straightens a whip does the rest.
-      if (rest < R.last || (rounded < R.over && (!same || sticks < 0.2))) rounding = 0;
+      // The brake only starts it. Done, or the sticks let go too early: what straightens a whip does the rest.
+      if (rest < R.last || (rounded < R.over && (!same || aside < 0.2))) rounding = 0;
       else if (upright) {
         const roll = Math.atan2(a.left.y, a.up.y);
         return vec(x,

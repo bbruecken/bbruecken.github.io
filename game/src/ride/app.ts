@@ -76,6 +76,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Fixed: a 360 could spin on past straight and throw you off. Now it stops straight, goes on round when you let go of the brake but keep the sticks over, and always counts as a 360, not as a whip.',
   'NEW: an easy motocross whip. In the air, hold the right bumper and pull the left stick back; the right stick picks the side. Let go to straighten before you land.',
   'The tail whip is gone: that is for bicycles and scooters. The last Grand Tour goal in Iowa asks for a superman instead.',
   'NEW: send feedback or an idea right from the game. Pause, choose Send feedback or an idea, type it and press Send.',

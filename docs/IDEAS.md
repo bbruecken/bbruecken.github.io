@@ -41,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] The 360 lands straight: four in a row on Razorback had ended across the track, through no fault of the rider
 - [x] A motocross whip on one button: right bumper and the left stick back, instead of the tail whip
 - [x] Send feedback or an idea from inside the game: from the pause menu, the first page and the page to ride together
 - [x] Missouri: a realistic dog, golden with a curly cream chest, whose whole body moves when it goes for you
