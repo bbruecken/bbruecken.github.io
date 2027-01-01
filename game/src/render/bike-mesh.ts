@@ -54,8 +54,8 @@ export function hingesOf(l: Layout, bars: BarShape = 'stock'): Vector3[] {
 }
 
 const F = {
-  plastic: { color: 0xffffff, rough: 0.36, tint: 'plastic' },
-  trim: { color: 0xffffff, rough: 0.4, tint: 'trim' },
+  plastic: { color: 0xffffff, rough: 0.24, tint: 'plastic' },
+  trim: { color: 0xffffff, rough: 0.28, tint: 'trim' },
   black: { color: 0x101113, rough: 0.45 },
   matt: { color: 0x18191b, rough: 0.85 },
   rubber: { color: 0x141414, rough: 0.92 },
@@ -71,7 +71,7 @@ const F = {
   hose: { color: 0x0c0d0e, rough: 0.6 },
   red: { color: 0xc4201c, rough: 0.45 },
   screen: { color: 0x0a1a24, rough: 0.08 },
-  disc: { color: 0xa9adb2, rough: 0.3, metal: 0.9 },
+  disc: { color: 0xc4c8cc, rough: 0.24, metal: 0.95 },
   // Painted as the rider has chosen.
   bar: { color: 0xffffff, rough: 0.4, metal: 0.35, tint: 'bar' },
   grip: { color: 0xffffff, rough: 0.85, tint: 'grip' },
@@ -80,13 +80,13 @@ const F = {
   hub: { color: 0xffffff, rough: 0.28, metal: 0.8, tint: 'hub' },
   spokes: { color: 0xffffff, rough: 0.25, metal: 0.7, tint: 'spokes' },
   seat: { color: 0xffffff, rough: 0.8, tint: 'seat' },
-  guard: { color: 0xffffff, rough: 0.36, tint: 'guard' },
+  guard: { color: 0xffffff, rough: 0.24, tint: 'guard' },
   chain: { color: 0xffffff, rough: 0.4, metal: 0.65, tint: 'chain' },
   cover: { color: 0xffffff, rough: 0.42, metal: 0.75, tint: 'cover' },
   fork: { color: 0xffffff, rough: 0.4, metal: 0.3, tint: 'fork' },
   shock: { color: 0xffffff, rough: 0.28, metal: 0.85, tint: 'shock' },
   accent: { color: 0xffffff, rough: 0.4, tint: 'accent' },
-  edge: { color: 0xffffff, rough: 0.36, tint: 'edge' },
+  edge: { color: 0xffffff, rough: 0.24, tint: 'edge' },
 } as const satisfies Record<string, Finish>;
 
 function wheel(k: ModelKit, radius: number, rear: boolean, tread: Tread, fine: boolean, rotors: RotorShape, spokeSet: SpokeSet): void {
@@ -208,9 +208,22 @@ function wheel(k: ModelKit, radius: number, rear: boolean, tread: Tread, fine: b
     const wave = (i: number) => 1 + ripple * Math.sin((i / 48) * Math.PI * 2 * 8);
     for (const s of [-1, 1])
       k.sheet(48, 1, (i, j) => {
-        const a = (i / 48) * Math.PI * 2, q = j ? r * wave(i) : r * 0.72;
+        const a = (i / 48) * Math.PI * 2, q = j ? r * wave(i) : r * 0.93;
+        return [x + s * 0.002, Math.cos(a) * q, Math.sin(a) * q];
+      }, true, new Vector3(s, 0, 0)).sheet(48, 1, (i, j) => {
+        const a = (i / 48) * Math.PI * 2, q = r * (j ? 0.785 : 0.715);
         return [x + s * 0.002, Math.cos(a) * q, Math.sin(a) * q];
       }, true, new Vector3(s, 0, 0));
+    // Slanted slots between the two rings, one could see the spokes through them.
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2, at = (q: number, t: number): P3 => [0, Math.cos(a + t) * r * q, Math.sin(a + t) * r * q];
+      const corners = [at(0.775, 0), at(0.775, 0.16), at(0.94, 0.24), at(0.94, 0.08)] as const;
+      for (const s of [-1, 1]) {
+        const [p0, p1, p2, p3] = corners.map(([, y, z]): P3 => [x + s * 0.0018, y, z]) as [P3, P3, P3, P3];
+        if (s > 0) k.quad(p0, p1, p2, p3);
+        else k.quad(p3, p2, p1, p0);
+      }
+    }
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       k.bar([x, Math.cos(a) * hub, Math.sin(a) * hub], [x, Math.cos(a + 0.4) * r * 0.76, Math.sin(a + 0.4) * r * 0.76], 0.006, undefined, 4);
@@ -300,7 +313,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     { at: [0, 0.35, 0.02], w: 0.085, d: 0.14, square: 4 }, { at: [0, 0.39, 0.02], w: 0.115, d: 0.185, square: 4 },
     { at: [0, 0.5, 0.01], w: 0.12, d: 0.19, square: 4 }, { at: [0, 0.57, 0.04], w: 0.095, d: 0.15, square: 4 },
   ], fine ? 22 : 10);
-  k.use(F.cover).turned([[-0.11, 0.105], [-0.135, 0.1], [-0.145, 0.085], [-0.146, 0.001]], round, [0, 0.45, -0.05]);
+  k.use(F.cover).turned(fine ? [[-0.11, 0.106], [-0.137, 0.103], [-0.141, 0.098], [-0.141, 0.079], [-0.137, 0.074], [-0.137, 0.066], [-0.148, 0.06], [-0.151, 0.05], [-0.151, 0.001]] : [[-0.11, 0.105], [-0.135, 0.1], [-0.145, 0.085], [-0.146, 0.001]], round, [0, 0.45, -0.05]);
   k.turned([[0.11, 0.085], [0.135, 0.08], [0.143, 0.066], [0.144, 0.001]], round, [0, 0.45, 0.06]);
   if (fine)
     for (let i = 0; i < 8; i++) {
@@ -332,7 +345,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     // Water from the head to both radiators and back.
     for (const s of [-1, 1]) {
       k.pipe([[s * 0.05, top[1] - 0.05, top[2] + 0.05], [s * 0.09, top[1], top[2] + 0.09], [s * 0.115, 0.88, 0.31]], 0.012, 7, 4);
-      k.pipe([[s * 0.115, 0.67, 0.29], [s * 0.1, 0.58, 0.25], [s * 0.085, 0.52, 0.17]], 0.012, 7, 4);
+      k.pipe([[s * 0.098, 0.71, 0.29], [s * 0.09, 0.6, 0.25], [s * 0.085, 0.52, 0.17]], 0.012, 7, 4);
       k.use(F.steel).bar([s * 0.115, 0.878, 0.305], [s * 0.115, 0.888, 0.312], 0.0145, undefined, 8).use(F.hose);
     }
     const bolt = (x: number, z: number) => k.use(F.steel).bar([x, at(tall + 0.055 + 0.015 * big)[1] + z * -0.36, at(tall + 0.055)[2] + z], [x, at(tall + 0.068 + 0.015 * big)[1] + z * -0.36, at(tall + 0.068)[2] + z], 0.007, undefined, 6);
@@ -376,8 +389,8 @@ export function buildBike(k: ModelKit, l: Layout, engine: Engine, fine: boolean)
   ], 12, 'z');
   if (engine !== 'electric')
     for (const s of [-1, 1]) {
-      k.use(F.cast).dirt('front', 0.6).box([0.075, 0.25, 0.03], [s * 0.115, 0.79, 0.3], [-0.2, s * 0.25, 0]);
-      if (fine) for (let i = 0; i < 8; i++) k.use(F.black).box([0.07, 0.006, 0.034], [s * 0.115, 0.69 + i * 0.028, 0.32 - (i - 3.5) * 0.0055], [-0.2, s * 0.25, 0]);
+      k.use(F.cast).dirt('front', 0.6).box([0.066, 0.21, 0.03], [s * 0.102, 0.81, 0.3], [-0.2, s * 0.25, 0]);
+      if (fine) for (let i = 0; i < 8; i++) k.use(F.black).box([0.062, 0.006, 0.034], [s * 0.102, 0.726 + i * 0.024, 0.32 - (i - 3.5) * 0.0055], [-0.2, s * 0.25, 0]);
     }
   // Tank between the knees, with its cap; the seat runs up onto it.
   k.part('tank').use(F.trim).dirt('rear', 0.25).loft([
@@ -623,13 +636,13 @@ const FRONTS: Readonly<Record<FenderShape, readonly Fold[]>> = {
 
 /** Front and rear fender: the first goes under the lower clamp and clear of the wheel at full travel. Printed from root to tip. */
 export function buildFenders(k: ModelKit, { head }: Layout, shape: FenderShape, fine: boolean): void {
-  const back = TAILS[shape], front = FRONTS[shape], across = fine ? 16 : 6;
+  const back = TAILS[shape], front = FRONTS[shape], across = fine ? 12 : 6, steps = fine ? 2 : 1;
   const length = (f: readonly Fold[]) => Math.abs(f[f.length - 1]!.z - f[0]!.z);
   k.use(F.plastic).on(BONE.body).part('tail').dirt('rear', (p) => 0.5 + 0.4 * bump(-0.6, -1, p.z) + 0.3 * (p.y < 0.93 ? 1 : 0));
-  k.print((p) => onPage(SHEET.fender, 0.5 + p.x / 0.26, (back[0]!.z - p.z) / length(back))).shell(back, across);
+  k.print((p) => onPage(SHEET.fender, 0.5 + p.x / 0.26, (back[0]!.z - p.z) / length(back))).shell(back, across, 0.006, steps);
   k.on(BONE.steering).part('fender').dirt('front', (p) => 0.55 + 0.35 * bump(0.1, 0.6, p.z));
   k.print((p) => onPage(SHEET.fender, 0.5 + p.x / 0.26, (p.z + head.z - front[0]!.z) / length(front)))
-    .shell(front.map((f) => ({ ...f, z: f.z - head.z, y: f.y - head.y })), across);
+    .shell(front.map((f) => ({ ...f, z: f.z - head.z, y: f.y - head.y })), across, 0.006, steps);
   k.part('none').print(null);
 }
 
