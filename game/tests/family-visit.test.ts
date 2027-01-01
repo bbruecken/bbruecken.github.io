@@ -20,7 +20,7 @@ test('the door is in Iowa, off the lane, on open ground, and only for those who 
   expect(atDoor(undefined, door, 0)).toBe(false);
   // The window looks at the first straight.
   const room = roomAt(door);
-  expect(map.route.locate(room.x + 32 * Math.sin(room.heading), room.z + 32 * Math.cos(room.heading)).off).toBeLessThan(6);
+  expect(map.route.locate(room.x + 18 * Math.sin(room.heading), room.z + 18 * Math.cos(room.heading)).off).toBeLessThan(6);
 });
 
 test('the stick: right on the screen is -x, up is away from the camera', () => {

@@ -45,12 +45,14 @@ export function packHome(h: Home): number[] {
       BUTTONS.reduce((m, b, i) => m | (h.held.includes(b) ? 1 << i : 0), 0), tilt(h.move.x), tilt(h.move.z), 0, 0, 0, 0, 0,
     ];
   // Nearly won is not won: the meter touches its ends only when the game is over.
+  // How far a carried baby has wriggled, in eighths, in the three bits left over.
+  const free = s.baby.does === 'caught' ? Math.max(0, Math.min(7, Math.floor(s.progress.baby * 8 + 1e-6))) : 0;
   const happy = s.winner ? Math.max(0, Math.min(100, s.happy)) : Math.max(1, Math.min(99, s.happy));
   return [
     first | TOLD | ((s.winner ? (s.winner === 'baby' ? 1 : 2) : 0) << 5), byte(h.with), byte(s.left * 2), byte(happy),
     place(s.baby.x, HALF.x), place(s.baby.z, HALF.z), place(s.adult.x, HALF.x), place(s.adult.z, HALF.z),
-    MESS_LIST.reduce((m, k, i) => m | (s.messes[k] ? 1 << i : 0), s.rattle ? RATTLE : 0),
-    BABY_DOES.indexOf(s.baby.does) | (PARENT_DOES.indexOf(s.adult.does) << 4),
+    MESS_LIST.reduce((m, k, i) => m | (s.messes[k] ? 1 << i : 0), (s.rattle ? RATTLE : 0) | ((free & 1) << 7)),
+    BABY_DOES.indexOf(s.baby.does) | ((free & 2) << 2) | (PARENT_DOES.indexOf(s.adult.does) << 4) | ((free & 4) << 5),
     (s.said ? SAID_LIST.indexOf(s.said.what) : SILENT) | (((s.said?.n ?? 0) & 7) << 5),
   ];
 }
@@ -78,8 +80,9 @@ export function readHome(b: readonly number[] | undefined, before: FamilyState |
 
 function readState(b: readonly number[], parent: Parent, last: FamilyState | null, dt: number): FamilyState | null {
   const left = b[2]! / 2, won = (b[0]! >> 5) & 3, what = b[10]! & 31;
-  const babyDoes = BABY_DOES[b[9]! & 15], adultDoes = PARENT_DOES[b[9]! >> 4], said = SAID_LIST[what];
-  if (won === 3 || b[3]! > 100 || b[8]! > 127 || !babyDoes || !adultDoes || (!said && what !== SILENT)) return null;
+  const babyDoes = BABY_DOES[b[9]! & 7], adultDoes = PARENT_DOES[(b[9]! >> 4) & 7], said = SAID_LIST[what];
+  const free = (b[8]! >> 7) | ((b[9]! & 8) >> 2) | ((b[9]! & 128) >> 5);
+  if (won === 3 || b[3]! > 100 || (free && babyDoes !== 'caught') || !babyDoes || !adultDoes || (!said && what !== SILENT)) return null;
   // More time than before is another game.
   const before = last && left <= last.left + 1 ? last : null;
   const messes = Object.fromEntries(MESS_LIST.map((k, i) => [k, (b[8]! & (1 << i)) !== 0])) as Record<Mess, boolean>;
@@ -94,7 +97,7 @@ function readState(b: readonly number[], parent: Parent, last: FamilyState | nul
   return {
     left, happy: b[3]!, rush: left <= RUSH_AT, parent, baby, adult, messes,
     progress: {
-      baby: share(babyDoes === 'mess' && before?.baby.does === 'mess' && same, before?.progress.baby ?? 0, TAKES.mess),
+      baby: babyDoes === 'caught' ? free / 8 : share(babyDoes === 'mess' && before?.baby.does === 'mess' && same, before?.progress.baby ?? 0, TAKES.mess),
       adult: adultDoes === 'clean' ? share(before?.adult.does === 'clean' && same, before?.progress.adult ?? 0, TAKES.clean)
         : share(adultDoes === 'peek' && before?.adult.does === 'peek', before?.progress.adult ?? 0, TAKES.peek),
     },

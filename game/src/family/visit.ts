@@ -32,8 +32,9 @@ const NEAR = 4.5, SLOW = 2.5;
 export const atDoor = (door: Door | undefined, p: { x: number; z: number }, speed: number): boolean =>
   !!door && speed < SLOW && Math.hypot(p.x - door.x, p.z - door.z) < NEAR;
 
-/** Where the room stands: before the porch, so that nothing of the house is in it or in its window. */
-export const roomAt = (door: Door) => ({ x: door.x, z: door.z, heading: door.heading });
+/** Where the room stands: so far before the door, m, that nothing of house and porch is in it or in its window. */
+const AHEAD = 14;
+export const roomAt = (door: Door) => ({ x: door.x + AHEAD * Math.sin(door.heading), z: door.z + AHEAD * Math.cos(door.heading), heading: door.heading });
 
 const NONE: Hands = { pressed: [], held: [], move: { x: 0, z: 0 } };
 /** After the last second nothing pressed in the heat of the game counts, s. */
