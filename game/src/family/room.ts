@@ -846,6 +846,7 @@ export function beside(p: Spot, name: PieceName): boolean {
 const gap = (p: Spot, s: Piece): number => Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.w / 2), Math.max(0, Math.abs(p.z - s.z) - s.d / 2));
 const away = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.z - b.z);
 
+/** The view keeps the floor above the row of buttons at the foot of the screen. */
 const EYE: readonly [number, number, number] = [0, 6.3, -7.7];
 /** Whether a piece stands between the camera and the baby. */
 function covers(name: Hide, p: Spot): boolean {
@@ -868,7 +869,7 @@ export const fovFor = (aspect: number, fov: number): number =>
 
 export class FamilyRoom {
   readonly group = new Group();
-  readonly view = { eye: [...EYE] as [number, number, number], look: [0, 0.35, 1.05] as [number, number, number], fov: 47 };
+  readonly view = { eye: [...EYE] as [number, number, number], look: [0, 0, 0.1] as [number, number, number], fov: 53 };
 
   private readonly solid = new MeshBasicMaterial({ vertexColors: true, fog: false });
   /** For the baby's own screen only. */
