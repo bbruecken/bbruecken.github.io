@@ -215,6 +215,8 @@ export function waterSheet(
         vec3 seen = vAt - cameraPosition; float far = length( seen ); seen /= far;
         // Two patterns of waves that pass through each other; carried along where the water runs.
         vec2 at = vAt.xz - uFlow * uTime;
+        // One pattern alone would be seen to repeat in rows: bend it.
+        if ( uExtra <= 0.0 ) at += 4.5 * sin( at.yx * 0.047 ) + 2.2 * sin( at.yx * 0.131 + 1.7 );
         vec4 a = texture2D( uWaves, at / ${kind.long.toFixed(1)} + uTime * vec2( 0.021, 0.034 ) );
         // The plainer water of Low and Medium reads one pattern, and carries no wake: no dearer than the water before it.
         vec4 b = vec4( 1.0 - a.y, a.x, a.z, a.w );
