@@ -38,7 +38,10 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: tire stacks inside the corners stand 2.6 m clear of the lane. At 1.9 a leaning rider's head met them, which is worse than the bike doing so;
+Published last: **Catch That Baby!**, the house game anew. `src/family/house.ts` is the contract all parts share (room layout, numbers, state); `rules.ts` the game and both
+computer players (the parent is handed only what its screen shows: `sightOf`), `link.ts` the eleven bytes between two players, `room.ts` and `people.ts` what is seen, `hud.ts` the words.
+The room stands 14 m before the porch (`roomAt`). With it a finer bike and rider and new ground: looks only.
+Before that: tire stacks inside the corners stand 2.6 m clear of the lane. At 1.9 a leaning rider's head met them, which is worse than the bike doing so;
 measured along real rides, as replays go their own way once anything differs.
 Before that: whips and 360s come back on every bike, stock and complete (`tests/sim-spin.test.ts` rides both; a handling test on stock bikes alone missed it).
 Before that: washing. `src/render/rinse.ts` keeps where a bike is clean in a grid round each bone; `src/family/grubby.ts` is the baby's dirt. Looks only: the sim knows nothing of it.
@@ -46,7 +49,7 @@ Before that: the tail whip is out, and a whip is on the right bumper with the le
 Before that: feedback from the menu. Before that: Missouri's dog picks a rider (`Dog` in `src/ride/swings.ts`; each player's game works out for itself whom it goes for), its look is `src/render/places/missouri-dog.ts`.
 Before that: Razorback (`src/maps/places/razorback.ts`), a first draft of the rough terrain track, and benches, planters and gate flags that break.
 Before that: Missouri (`src/maps/places/missouri.ts`) and things that swing and knock you off (`src/ride/swings.ts`, told to the sim as a push), the
-Grand Tour (`data/tour.json`, `src/progression/tour.ts`), the family game in the Iowa farmhouse (`src/family/`: `rules.ts` is the game, `visit.ts` the visit,
+Grand Tour (`data/tour.json`, `src/progression/tour.ts`), the family game in the Iowa farmhouse (`src/family/`: `visit.ts` is the visit,
 `link.ts` what two players tell each other inside the forty bytes of a rider's state, so the host needed no change), five air tricks and training wheels.
 Before that: things on the five new maps are seen to break when hit (`src/render/stand-ins.ts`). Before that: a message in the menu when no controller is found (`noPad` in `game/src/ride/front.ts`), and room to land behind the volcano. Before that: the leaderboard (`game/src/ride/leaderboard.ts`; it reads what the host keeps of each player, so the host needed no change).
 Before that: five big maps (`game/src/maps/places/`, their models in `game/src/render/places/`), lava that burns and the volcano jump

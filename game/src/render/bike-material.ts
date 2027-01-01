@@ -124,7 +124,7 @@ export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { materia
       uniform sampler2D uDecals; uniform float uSunlit;
       varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth; varying float vHurt;
       varying vec4 vGleam; uniform vec3 uInk[2]; uniform vec3 uFinish;
-      float gRough; float gMetal; float gHeap; float gFold = 0.0;`,
+      float gRough; float gMetal; float gHeap; float gFold = 0.0; float gShine;`,
     fragment: [
       ['#include <color_fragment>', `
         vec3 paint = vPaint;
@@ -166,6 +166,11 @@ export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { materia
         }
         // Dirt sits in patches fixed to the part it is on.
         vec4 spots = texture2D( uDetail, vSpot.zy * 2.3 ) * lie.x + texture2D( uDetail, vSpot.xz * 2.3 ) * lie.y + texture2D( uDetail, vSpot.xy * 2.3 ) * lie.z;
+        // Metal is never evenly smooth, and rubber goes gray where it is worn.
+        float metal = step( 0.3, gMetal ), worn = step( 0.89, vSurf.x ) * ( 1.0 - vCloth );
+        gRough = clamp( gRough + metal * ( ( spots.b - 0.5 ) * 0.14 + ( spots.r - 0.5 ) * 0.1 ), 0.08, 1.0 );
+        paint *= 1.0 + metal * ( spots.r - 0.5 ) * 0.07;
+        paint += worn * 0.02 * spots.b * spots.r;
         if ( vHurt > 0.01 ) {
           // Scrapes run along the bike; under them plastic has gone pale and metal bright. Then it cracks.
           vec2 along = lie.y > 0.5 ? vSpot.zx : lie.x > 0.5 ? vSpot.zy : vSpot.xy;
@@ -192,6 +197,7 @@ export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { materia
         float covered = max( caked, film );
         gRough = mix( gRough, mix( 0.95, 0.32, vGrime.y * vGrime.y ), covered );
         gMetal *= 1.0 - covered;
+        gShine = 1.0 - covered;
         // Loose cloth: long soft creases pulled across the body and tight ones at the joints, darker in the folds.
         if ( vCloth > 0.5 ) {
           vec4 crease = texture2D( uDetail, vec2( vSpot.x * 0.5 + vSpot.z * 0.7, vSpot.y * 1.7 + vSpot.x * 0.6 ) );
@@ -212,7 +218,21 @@ export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { materia
           float det = dot( px, r1 );
           vec2 dh = vec2( dFdx( gHeap + gFold ), dFdy( gHeap + gFold ) ) * 0.006;
           normal = normalize( abs( det ) * normal - sign( det ) * ( dh.x * r1 + dh.y * r2 ) );
+          // Cloth has a nap that catches the light along its outline.
+          if ( vCloth > 0.5 ) {
+            float rim = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) );
+            diffuseColor.rgb += ( 0.03 + diffuseColor.rgb * 0.55 ) * rim * rim * rim;
+          }
         }`],
+      ['#include <lights_fragment_end>', `$&
+        #if defined( FINE ) && defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+          // Ultra: a clear coat over smooth plastic and paint, until dirt covers it.
+          float coat = ( 1.0 - smoothstep( 0.3, 0.45, vSurf.x ) ) * ( 1.0 - step( 0.5, vSurf.y ) ) * gShine;
+          if ( coat > 0.01 ) {
+            float facing = saturate( dot( geometryNormal, geometryViewDir ) );
+            reflectedLight.indirectSpecular += coat * ( 0.04 + 0.96 * pow( 1.0 - facing, 5.0 ) ) * getIBLRadiance( geometryViewDir, geometryNormal, 0.06 );
+          }
+        #endif`],
     ] as const,
   };
   return { material: decorate(material, shared, patch), uniforms };

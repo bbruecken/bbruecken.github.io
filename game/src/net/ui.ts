@@ -380,8 +380,8 @@ export function onlineUi(net: Online, { onColour, mapId, say }: {
     focusReady(): void {
       if (!amReady && !ready.hidden && ready.checkVisibility()) ready.focus();
     },
-    /** Once a frame, over the ride. `menuOpen` keeps the overlays out of its way. */
-    frame(menuOpen: boolean): void {
+    /** Once a frame, over the ride. `menuOpen` keeps the overlays out of its way, `away` (in the house) leaves them out. */
+    frame(menuOpen: boolean, away = false): void {
       if (!padSeen && !padHint.hidden && navigator.getGamepads?.().some((p) => p)) {
         padSeen = true;
         padHint.hidden = true;
@@ -390,7 +390,7 @@ export function onlineUi(net: Online, { onColour, mapId, say }: {
       // An older host may refuse a choice: then the game is what it says.
       if (starting && performance.now() - starting.at > 8000) starting = null;
       if (served && menuOpen && !net.active && !looking && performance.now() - looked > 2000 && panel.checkVisibility()) void look();
-      const on = !!room && net.active;
+      const on = !!room && net.active && !away;
       bar.hidden = list.hidden = !on;
       count.hidden = results.hidden = true;
       if (!on) return;
