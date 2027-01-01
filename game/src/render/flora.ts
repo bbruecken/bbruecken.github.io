@@ -57,7 +57,7 @@ const COMMON = `
   attribute vec4 seed;
   uniform sampler2D uHeights; uniform sampler2D uSurfaces; uniform sampler2D uRoute; uniform sampler2D uDetail;
   uniform vec4 uSurfaceRect; uniform vec4 uRouteRect; uniform vec2 uCentre; uniform float uPatch; uniform float uTime;
-  uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers; uniform float uHard; uniform vec2 uFrom;
+  uniform vec3 uA; uniform vec3 uB; uniform float uAmount; uniform float uFlowers; uniform float uHard; uniform float uVerge; uniform vec2 uFrom;
   varying vec3 vTint; varying float vSunlit; uniform vec3 uSun; uniform sampler2D uShade; uniform vec4 uShadeRect;
 `;
 const PLACE = `
@@ -121,14 +121,17 @@ export function createFlora(look: Look, shared: Shared, place: PlaceUniforms): F
 
   if (look.grassAmount > 0) for (const plain of [false, true])
     add(tuft(plain ? 5 : 6, plain), plain ? 9500 : 6200, plain ? MEADOW : GRASS, plain ? 'meadow' : 'grass', {
-      uA: { value: new Color(look.grass[0]) }, uB: { value: new Color(look.grass[1]) }, uAmount: { value: look.grassAmount }, uFlowers: { value: look.grassAmount > 0.5 ? 1 : 0 },
+      uA: { value: new Color(look.grass[0]) }, uB: { value: new Color(look.grass[1]) }, uAmount: { value: look.grassAmount }, uVerge: { value: place.uPaving?.value || look.snow ? 0 : 1 }, // neither out of paving nor out of snow uFlowers: { value: look.grassAmount > 0.5 ? 1 : 0 },
     }, `
       float cover = max( 0.0, 1.0 - four.r - four.g - four.b - four.a );
+      // It creeps out over the dirt along the track, thinner and shorter, so there is no line where it ends.
+      float creeps = uVerge * ( four.r + four.g ) * smoothstep( 0.86, 1.06, edge ) * ( 1.0 - smoothstep( 1.25, 1.6, edge ) );
+      cover = max( cover, creeps * 0.34 );
       float patchy = textureLod( uDetail, spot / 23.0, 0.0 ).b;
-      float grows = inside * reach * step( seed.w, cover * uAmount * ( 0.35 + patchy * 1.1 ) ) * smoothstep( 0.7, 0.95, cover );
+      float grows = inside * reach * step( seed.w, cover * uAmount * ( 0.35 + patchy * 1.1 ) ) * smoothstep( mix( 0.7, 0.12, uVerge ), mix( 0.95, 0.3, uVerge ), cover );
       // Nor right in front of the lens, once the camera has come down to a fallen rider.
       grows *= smoothstep( 0.7, 1.5, distance( vec3( spot.x, floor_ + 0.2, spot.y ), cameraPosition ) );
-      float tall = ( 0.13 + 0.2 * fract( seed.w * 37.0 ) + 0.26 * step( 0.93, fract( seed.w * 91.0 ) ) ) * ( 0.55 + 0.8 * patchy );
+      float tall = ( 0.13 + 0.2 * fract( seed.w * 37.0 ) + 0.26 * step( 0.93, fract( seed.w * 91.0 ) ) ) * ( 0.55 + 0.8 * patchy ) * ( 0.5 + 0.5 * cover );
       ${plain ? `// Only from where the full tufts thin out.
       float off = distance( spot, uFrom );
       grows *= smoothstep( 13.0, 24.0, off ) * ( 0.75 + 0.012 * off );` : ''}
