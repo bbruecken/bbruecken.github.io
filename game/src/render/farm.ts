@@ -1,6 +1,6 @@
 /** Puts out a farm: buildings and machines in one mesh for each part of the map, animals that graze, water, and the crops. */
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, ShaderMaterial, Vector2, Vector3, type Material, type Object3D,
+  BufferAttribute, BufferGeometry, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector2, Vector3, type Object3D,
 } from 'three';
 import type { Animal, MapDef, Prop } from '../contracts/map.ts';
 import { createCrops, type Crops } from './crops.ts';
@@ -9,6 +9,7 @@ import { Kit, type P3 } from './kit.ts';
 import { decorate, type Shared } from './shade.ts';
 import type { PlaceUniforms } from './terrain-material.ts';
 import type { Look } from './theme.ts';
+import { waterSheet, WATERS } from './water.ts';
 
 const PATCH = 130;
 
@@ -56,64 +57,9 @@ function beast(shared: Shared, h: Habits): MeshLambertMaterial {
   });
 }
 
-/** Water that carries the sky and the far bank; clear where it is shallow. Its edge is where the ground comes up through it. */
-function pond(map: MapDef, look: Look, shared: Shared): Mesh {
-  const { x, z, rx, rz, level } = map.farm!.pond, at: number[] = [], deep: number[] = [], index: number[] = [], n = 44;
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-    const px = x + rx * 1.2 * ((2 * i) / n - 1), pz = z + rz * 1.2 * ((2 * j) / n - 1), k = j * (n + 1) + i;
-    at.push(px, level, pz);
-    deep.push(level - map.ground.height(px, pz));
-    if (i < n && j < n) index.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3));
-  g.setAttribute('deep', new BufferAttribute(new Float32Array(deep), 1));
-  g.setIndex(index);
-  const screen = (hex: number) => ({ value: new Color().setHex(hex, 'srgb-linear') });
-  const water = new ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: {
-      uTime: shared.uTime, uDetail: shared.uDetail, uSun: shared.uSun, uGlow: shared.uGlow, uRider: shared.uClear,
-      uHorizon: screen(look.horizon), uZenith: screen(look.zenith), uTrees: screen(0x3d5a34), uHaze: { value: look.haze },
-    },
-    vertexShader: 'attribute float deep; varying vec3 vAt; varying float vDeep; void main() { vAt = position; vDeep = deep; gl_Position = projectionMatrix * viewMatrix * vec4( position, 1.0 ); }',
-    fragmentShader: `
-      varying vec3 vAt; varying float vDeep; uniform float uTime; uniform float uHaze; uniform sampler2D uDetail; uniform vec3 uSun; uniform vec3 uGlow; uniform vec4 uRider;
-      uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uTrees;
-      void main() {
-        if ( vDeep < 0.0 ) discard;
-        vec3 seen = vAt - cameraPosition; float far = length( seen ); seen /= far;
-        vec2 a = texture2D( uDetail, vAt.xz / 9.0 + uTime * 0.008 ).rb, b = texture2D( uDetail, vAt.zx / 5.0 - uTime * 0.011 ).rb;
-        vec2 tilt = ( a - b ) * 0.05;
-        // Rings run out from whoever wades in.
-        float to = distance( vAt.xz, uRider.xz );
-        tilt += ( vAt.xz - uRider.xz ) / max( to, 0.1 ) * 0.16 * sin( to * 5.0 - uTime * 7.0 ) * exp( - to * 0.45 ) * ( 1.0 - smoothstep( 0.4, 1.1, uRider.y - vAt.y ) );
-        vec3 up = reflect( seen, normalize( vec3( tilt.x, 1.0, tilt.y ) ) );
-        vec3 sky = mix( uHorizon, uZenith, 1.0 - exp( - max( up.y, 0.0 ) * 3.0 ) );
-        vec2 cloudAt = up.xz / ( max( up.y, 0.0 ) + 0.12 );
-        sky = mix( sky, vec3( 0.97 ), smoothstep( 0.52, 0.72, texture2D( uDetail, cloudAt * 0.06 + uTime * 0.001, 2.0 ).b ) * 0.6 );
-        // Corn and oaks upside down along the far side.
-        float line = 0.09 + 0.1 * texture2D( uDetail, vec2( atan( up.x, up.z ) * 1.3, 0.3 ), 1.0 ).r;
-        sky = mix( uTrees, sky, smoothstep( line - 0.03, line + 0.03, up.y ) );
-        float mirror = 0.2 + 0.75 * pow( 1.0 - max( 0.0, - seen.y ), 2.5 );
-        vec3 c = mix( vec3( 0.2, 0.24, 0.17 ), sky, mirror ) + uGlow * pow( max( 0.0, dot( up, uSun ) ), 240.0 ) * 0.8;
-        gl_FragColor = vec4( mix( c, uHorizon, 1.0 - exp( - pow( far * uHaze, 1.35 ) ) ), smoothstep( 0.0, 0.16, vDeep ) * ( 0.72 + 0.26 * mirror ) );
-      }`,
-  });
-  const m = new Mesh(g, water);
-  m.renderOrder = 6;
-  return m;
-}
-
 export function createFarm(map: MapDef, look: Look, shared: Shared, place: PlaceUniforms, height: (x: number, z: number) => number): FarmView {
   const farm = map.farm!, all = [...map.props, ...farm.far], meshes: Object3D[] = [], trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T): T => (trash.push(x), x);
-  const add = (m: Mesh, cast = true) => {
-    m.castShadow = cast;
-    meshes.push(m);
-    keep(m.geometry);
-    keep(m.material as Material);
-  };
   const home = (p: Prop, up = 0) => new Matrix4().compose(new Vector3(p.x, height(p.x, p.z) + up, p.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.heading), new Vector3().setScalar(p.scale ?? 1));
 
   // ---- What stands still ----
@@ -192,11 +138,17 @@ export function createFarm(map: MapDef, look: Look, shared: Shared, place: Place
   bed.castShadow = true;
   meshes.push(bed);
 
-  add(pond(map, look, shared), false);
+  const { x, z, rx, rz, level } = farm.pond;
+  const pond = keep(waterSheet({ level, x0: x - rx * 1.2, x1: x + rx * 1.2, z0: z - rz * 1.2, z1: z + rz * 1.2 }, WATERS.pond, look, shared, height));
+  meshes.push(pond.mesh);
   const crops = createCrops(map, farm, shared, place, height);
   meshes.push(...crops.meshes);
   return {
-    meshes, view: crops.view, tread: crops.tread,
+    meshes, view(eye, ahead, q) {
+      pond.extras(q.extras);
+      crops.view(eye, ahead, q);
+    },
+    tread: crops.tread,
     dispose() {
       crops.dispose();
       for (const t of trash) t.dispose();

@@ -188,3 +188,44 @@ export function createEmitter(first: Tones, scale = 1) {
   };
 }
 export type Emitter = ReturnType<typeof createEmitter>;
+
+/** What a wheel throws up out of water. The layer above turns `right` to either side, drop by drop. */
+export interface Splash {
+  /** 0 = standing still or dry, 1 = flat out through deep water. */
+  strength: number;
+  drops: Stream;
+  mist: Stream;
+}
+
+/** The softness that marks a drop of water. */
+export const DROP = 0.3;
+/** Water on its own takes no color from the ground. */
+const WATER = 0xb9d3dc, WHITE = 0xf2f8fa;
+
+/** One wheel's splash, `deep` in the water by so many m. The result is reused. */
+export function createSplash(front: boolean) {
+  const out: Splash = {
+    strength: 0,
+    drops: { ...stream(), gravity: 9.8, drag: 0.35, spread: 0.38, life: 0.7, alpha: 0.9, soft: DROP, colour: WATER, speck: WHITE },
+    mist: { ...stream(), gravity: 2.2, drag: 1.9, spread: 0.5, life: 0.65, alpha: 0.4, soft: 1, colour: WHITE, speck: WATER },
+  };
+  const { drops, mist } = out;
+  return (w: WheelInput, deep: number): Splash => {
+    const pace = Math.hypot(w.along, w.across), slip = Math.max(0, w.omega * w.radius - w.along);
+    const dipped = ramp(0.02, 0.16, deep), fast = ramp(0.6, 13, pace), spun = front ? 0 : ramp(1.5, 12, slip);
+    out.strength = dipped * Math.max(fast, spun * 0.8);
+    drops.rate = 300 * out.strength;
+    mist.rate = 60 * out.strength ** 1.3;
+    drops.size = 0.05 + 0.03 * out.strength;
+    mist.size = 0.28 + 0.3 * out.strength;
+    mist.grow = 1.1;
+    // A bow wave to both sides, dragged along a little; a wheel that spins flings it out behind.
+    drops.back = -0.6 * w.along + 0.35 * Math.min(14, slip);
+    drops.right = 0.7 + 0.17 * Math.min(18, pace);
+    drops.up = 0.9 + 0.15 * Math.min(18, pace) + 1.6 * spun;
+    mist.back = drops.back * 0.8;
+    mist.right = drops.right * 0.7;
+    mist.up = drops.up * 0.6;
+    return out;
+  };
+}

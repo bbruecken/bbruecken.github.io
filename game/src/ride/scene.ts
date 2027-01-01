@@ -118,6 +118,7 @@ export class RideScene {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.012;
     this.roost.use(look);
+    this.roost.water = waterOf(this.map);
     this.air.setHex(look.horizon, 'srgb-linear');
     this.rays.setHex(look.indoors ? 0 : look.sun, 'srgb-linear').multiplyScalar(0.42);
     this.roost.onRoll = (x0, z0, x1, z1, amount) => {
