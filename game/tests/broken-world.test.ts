@@ -148,3 +148,38 @@ test('no way through a broken row of bales skips a loop of the stadium', () => {
   expect(p.cut).toBe(false);
   expect(p.index).toBeGreaterThan(had);
 });
+
+test('practising one thing starts with a clear lane, and what broke beside it stays broken', () => {
+  const s = start('iowa'), { route } = s.map, far = (x: number, z: number) => {
+    const at = route.locate(x, z);
+    return at.off - route.halfWidth(at.s);
+  };
+  const spot = s.map.spots.find((f) => f.id !== null)!.id;
+  // A bale shoved from the side of the lane into it, twice, and one shoved the other way.
+  const near = breakable('iowa').filter((n) => s.map.props[n]?.kind === 'bale').map((n) => {
+    const o = s.world.partsOf(n)[0]!, at = route.at(route.locate(o.x, o.z).s);
+    return { n, o, off: far(o.x, o.z), way: { x: at.x - o.x, z: at.z - o.z } };
+  }).filter((b) => b.off > 0.7 && b.off < 3);
+  let shoved: (typeof near)[number] | undefined;
+  for (const b of near) {
+    for (let k = 0; k < 2; k++) {
+      s.world.hit(b.n, 1, b.way, 16);
+      s.world.settle();
+    }
+    const last = s.world.list.at(-1)!, lies = s.world.rest(last);
+    if (far(lies.x, lies.z) < 0) {
+      shoved = b;
+      break;
+    }
+    s.world.restore();
+  }
+  expect(shoved, 'some bale can be shoved into the lane').toBeDefined();
+  const out = near.find((b) => b !== shoved)!;
+  s.world.hit(out.n, 1, { x: -out.way.x, z: -out.way.z }, 12);
+  s.world.settle();
+  s.startAt(spot);
+  const lying = s.world.list.map((b) => b.n % 4096);
+  expect(lying).not.toContain(shoved!.n);
+  expect(lying).toContain(out.n);
+  expect(s.world.ground.solids!.near(shoved!.o.x, shoved!.o.z).some((o) => o.thing === shoved!.n), 'back where it stood').toBe(true);
+});

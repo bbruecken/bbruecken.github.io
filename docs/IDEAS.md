@@ -41,6 +41,9 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Practising one part of a track starts with a clear lane: bales shoved into it are put back
+- [x] Copper Pit: a rounder edge before the way down into the pit, which threw riders into the bend
+- [x] A fallen rider's arm no longer jumps as they come to
 - [x] Licks and water clean you and the bike, but only where they touched; the baby on the back gets dirty too
 - [x] The 360 lands straight: four in a row on Razorback had ended across the track, through no fault of the rider
 - [x] A motocross whip on one button: right bumper and the left stick back, instead of the tail whip

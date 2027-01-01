@@ -76,6 +76,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Practising one part of a track starts with a clear lane: a bale you shoved into it last time is back in its place.',
+  'Copper Pit: the edge before the long way down into the pit is rounder, so you are not thrown off it into the bend.',
   'Water and licks wash you: ride through a pond or get licked in Missouri, and you and your bike come clean just where you were touched.',
   'The baby on the back gets dirty too, and needs a wash as much as you do.',
   'Fixed: a 360 could spin on past straight and throw you off. Now it stops straight, goes on round when you let go of the brake but keep the sticks over, and always counts as a 360, not as a whip.',

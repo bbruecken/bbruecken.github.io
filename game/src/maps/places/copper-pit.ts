@@ -94,6 +94,9 @@ function natural(x: number, z: number): number {
   h += bump(x, z, -264, -212, 12.5, 68, 64);
   h += bump(x, z, 266, -252, 10.5, 62, 58);
 
+  // The edge of Bench 2 is cut back, so that the way down to the Big Pit Drop steepens slowly and nobody is thrown off it into the bend.
+  h += bump(x, z, -97, -103, -1.5, 15, 14);
+
   // Graded West switchback climb ramp and North-East off-track service ramp into the pit.
   h += bump(x, z, -158, 34, -14.5, 76, 70);
   h += bump(x, z, -110, 128, -14.5, 62, 56);

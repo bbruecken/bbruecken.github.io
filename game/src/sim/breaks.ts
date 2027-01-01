@@ -462,6 +462,19 @@ export class World implements Breakage {
   }
   restored = 0;
 
+  /** Puts back what was shoved to where `inWay` says it must not lie; all else stays as it is. */
+  clear(inWay: (x: number, z: number) => boolean): void {
+    const back = new Set<number>();
+    for (const [thing, { stands, litter }] of this.left) {
+      const [first] = this.parts.get(thing)!, lies = this.moves(thing) ? [...stands, ...(litter ? [litter] : [])] : SHOVED.has(first!.kind) ? stands : [];
+      if (lies.some((o) => inWay(o.x, o.z)) && !inWay(first!.x, first!.z)) back.add(thing);
+    }
+    if (back.size === 0) return;
+    const keep = this.list.filter((b) => !back.has(thingOf(b)));
+    this.restore();
+    for (const b of keep) this.set(b);
+  }
+
   /** The world as a recording or another computer has it. */
   load(packed: readonly number[] | undefined, at = this.tick): void {
     this.restore();

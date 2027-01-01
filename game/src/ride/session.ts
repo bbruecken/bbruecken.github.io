@@ -210,6 +210,13 @@ export class RideSession {
     if (feature === null) {
       this.damage.mend();
       if (!this.shared) this.world.restore();
+    } else if (!this.shared) {
+      // To practise one thing over and over, without the bale shoved into the lane last time.
+      const { route } = this.map;
+      this.world.clear((x, z) => {
+        const { s, off } = route.locate(x, z);
+        return off < route.halfWidth(s) + 0.6;
+      });
     }
     this.fresh();
     this.progress.startAt(feature);

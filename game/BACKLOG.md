@@ -22,11 +22,7 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
   the flags at the gates (these are drawn only, not part of the map). The baked shade under a broken sign or fence stays.
   How hard things are (`BREAKS` in `src/sim/breaks.ts`) and how they sound want real riders.
 - Falls seen by other players end within half a meter of the true place: where the rider lies is sent with the bike (`body` in `RiderState`). The last bounces are still each computer's own.
-- An arm of a fallen rider can jump by 35 degrees in one frame as it comes to rest (`tests/fall-look.test.ts`, 'across'). Seen since the bikes got their new weights.
 - Flat out on Snowline, the last jump lands at 9 to 12 m/s, hardest on the heavy bikes. Nobody crashes, but its landing could be longer.
-- **Loose things stay where they were knocked** until a restart from the line. A bale shoved into the lane is still there when practising one
-  feature, and caught a rider so on Iowa (s 881). `startAt` in `src/ride/session.ts` could put back what lies in the lane.
-- **Copper Pit, s 889 to 896**: the slope steepens from about 13 to 37% just before the bend at 902, so everyone flies into it. Easing that crest
-  would help. Iowa's last bend (s 1070 to 1083) may have a bump that unsettles leaned bikes; not confirmed.
+- **Iowa's last bend** (s 1070 to 1083) may have a bump that unsettles leaned bikes; not confirmed.
 - **Replays in Node** of long rides recorded in Chrome sometimes drift, though the page calls them exact. Cause unknown.
 - **A long whip in Pro on the 125**: held to within 0.7 s of landing after 2.4 s of air it does not come back in time and the rider falls. Known, not new.

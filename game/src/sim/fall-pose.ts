@@ -69,9 +69,12 @@ const towards = (from: Vec3, to: Vec3, share: number): Vec3 => {
   // Opposite ways it goes over the top.
   const axis = unit(addScaled(turn, cross(a, UP), 0.05), vec(1, 0, 0));
   const flat = unit(addScaled(b, axis, -dot(axis, b)), b), start = unit(addScaled(a, axis, -dot(axis, a)), a);
-  const turned = about(a, axis, share * Math.atan2(dot(cross(start, flat), axis), dot(start, flat)));
+  // Never under, which a hair's breadth would otherwise decide, from one tick to the next.
+  let angle = Math.atan2(dot(cross(start, flat), axis), dot(start, flat));
+  if (angle < -Math.PI / 2) angle += 2 * Math.PI;
+  const turned = about(a, axis, share * angle);
   // What the shifted axis leaves over.
-  return unit(addScaled(turned, sub(b, about(a, axis, Math.atan2(dot(cross(start, flat), axis), dot(start, flat)))), share), b);
+  return unit(addScaled(turned, sub(b, about(a, axis, angle)), share), b);
 };
 
 /** How high above the ground a joint lies, m. */
