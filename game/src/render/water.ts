@@ -168,8 +168,8 @@ export interface Kind {
 }
 
 export const WATERS: Record<Exclude<Water['kind'], 'lava'> | 'pond', Kind> = {
-  sea: { shoal: 0x40d2cd, deep: 0x0b5f97, murk: 0.55, tint: 0.5, mirror: 0.6, rough: 0.16, long: 9, foam: 1, surf: true },
-  lagoon: { shoal: 0x2fbfbd, deep: 0x0f7488, murk: 1.1, tint: 0.55, mirror: 0.65, rough: 0.1, long: 6, foam: 0.55 },
+  sea: { shoal: 0x40d2cd, deep: 0x0b5f97, murk: 0.6, tint: 0.62, mirror: 0.6, rough: 0.16, long: 9, foam: 1, surf: true },
+  lagoon: { shoal: 0x2fbfbd, deep: 0x0f7488, murk: 1.3, tint: 0.7, mirror: 0.65, rough: 0.1, long: 6, foam: 0.55 },
   river: { shoal: 0x5b7a5c, deep: 0x1d4a4b, murk: 1.5, tint: 0.3, mirror: 0.85, rough: 0.15, long: 6, foam: 0.6, flow: 0.9, bank: 0x35492c },
   pond: { shoal: 0x59603f, deep: 0x333d2b, murk: 2.6, tint: 0.1, mirror: 0.9, rough: 0.09, long: 5, foam: 0.25, bank: 0x3d5a34 },
 };
@@ -235,7 +235,7 @@ export function waterSheet(
             tilt += off / max( to, 0.1 ) * 0.34 * show * sin( edge * 8.0 ) * exp( - edge * edge * 4.0 );
             churn = max( churn, show * ( 0.55 * exp( - edge * edge * 26.0 ) + 0.9 * show * exp( - to * to * 5.0 ) ) );
           }
-          if ( churn > 0.0 ) foam += churn * smoothstep( 0.75, 0.3, textureLod( uDetail, vAt.xz * 0.21, 1.0 ).r - churn * 0.25 );
+          if ( churn > 0.0 ) foam += churn * 0.85 * smoothstep( 0.62, 0.36, textureLod( uDetail, vAt.xz * 0.16, 0.0 ).r - churn * 0.16 );
         }
         vec3 n = normalize( vec3( tilt.x, 1.0, tilt.y ) );
         float facing = max( 0.03, - dot( seen, n ) );
