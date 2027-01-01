@@ -291,7 +291,11 @@ export function createInput(options: InputOptions = {}): Input {
     }
     // The body's stick picks the side the front goes to; without it the same side as last time.
     if (Math.abs(wanted.leanSide) > 0.3) whipTo = Math.sign(wanted.leanSide);
-    if (held.pose === 'whip') wanted.steer = wanted.leanSide = whipTo;
+    if (held.pose === 'whip') {
+      wanted.steer = wanted.leanSide = whipTo;
+      // It only picks the side: a thumb a little off must not tip the bike over as well.
+      wanted.leanForward = 0;
+    }
     // Over the front with the body and the rear brake is a frontflip, for which the brake must not wait.
     const flipping = held.pose === 'seated' && wanted.leanForward > 0.5;
     if (!flipping) for (const h of each) if (h.button) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === h.at) wanted[a] = 0;

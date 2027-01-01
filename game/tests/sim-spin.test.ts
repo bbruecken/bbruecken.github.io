@@ -5,7 +5,7 @@ import { TICK_HZ } from '../src/contracts/sim.ts';
 import { BIKES } from '../src/garage/bikes.ts';
 import { groundFromHeight } from '../src/sim/index.ts';
 import { TrickDetector } from '../src/tricks/detector.ts';
-import { bike, cruise, DEG } from './sim-rider.ts';
+import { bike, cruise, DEG, FULL } from './sim-rider.ts';
 
 const LIP = 40;
 /** A ramp, a gap and a long landing. */
@@ -64,6 +64,20 @@ test.each(ids)('%s: a thumb that takes its time still goes round once and lands 
         expect.soft(r.tricks, told).toContain('spin-360');
         expect.soft(Math.abs(r.off), told).toBeLessThan(15);
       }
+}, 120_000);
+
+/** In Pro every upgraded bike went over past saving on a long jump, and nothing brought it back. */
+test.each(ids)('%s: a full whip comes back from any jump, in every mode, as it comes and with every upgrade', (id) => {
+  for (const bike of [id, id + FULL])
+    for (const assist of [0, 0.25, 0.5, 1])
+      for (const speed of [13, 20])
+        for (const [until, lean] of [[0, 0], [0.35, 0], [0.35, -0.6], [0.8, 0.5]] as const) {
+          const r = jump(bike, assist, speed, (_air, left) => (left > until ? { steer: -1, leanSide: -Math.sqrt(1 - lean * lean), leanForward: lean } : {}));
+          const told = `${bike}, assist ${assist}, ${speed} m/s, until ${until}, body ${lean}, ${JSON.stringify(r)}`;
+          expect.soft(r.crash, told).toBeNull();
+          expect.soft(r.roll, told).toBeLessThan(66);
+          expect.soft(Math.abs(r.off), told).toBeLessThan(35);
+        }
 }, 120_000);
 
 test.each(ids)('%s: let go early it comes back, and without the brake it is the whip it always was', (id) => {

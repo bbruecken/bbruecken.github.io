@@ -476,7 +476,8 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const aside = smoothstep(R.sticks[0]!, R.sticks[1]!, Math.min(Math.abs(input.steer), Math.abs(meant)));
     const sticks = aside * smoothstep(R.brake[0]!, R.brake[1]!, input.rearBrake);
     const same = input.steer * meant > 0;
-    if (!same || sticks < 0.2) mayRound = true;
+    // After one, sticks still held over mean nothing new, such as a whip, until they are let go.
+    if (!same || aside < 0.2) mayRound = true;
     if (rounding === 0 && mayRound && same && sticks > 0.5 && upright && airTime + landingIn > R.air && landingIn > R.air - 0.25) {
       rounding = Math.sign(input.steer);
       // The sticks took a moment to get there, and it has been turning since.
@@ -503,10 +504,12 @@ export function createBikeSim(options: BikeSimOptions): MotoSim {
     const time = held * mode('whip') * nimble('whip');
     let y: number;
     let z: number;
-    if (upright) {
+    // Laid over and a little nose-down it can lean past `upright` without any flip, in which the nose points
+    // nearly straight up or down by then, and must come back from there too.
+    if (upright || (a.up.y > 0.05 && Math.abs(a.ahead.y) < 0.75)) {
       const roll = Math.atan2(a.left.y, a.up.y);
       const yaw = time * (1 - scrub) * (input.steer * W.yaw[0] + meant * W.yaw[1]);
-      const tilt = lerp(time * (input.steer * W.lean[0] + meant * W.lean[1]), held * input.steer * T.scrub, scrub);
+      const tilt = lerp(clamp(time * (input.steer * W.lean[0] + meant * W.lean[1]), -W.flattest, W.flattest), held * input.steer * T.scrub, scrub);
       const turn = Math.hypot(velocity.x, velocity.z) > 2 ? yaw - headingError(a) : 0;
       y = clamp(whole.y * (W.stiffness * turn - W.damping * spin.y), -W.torque, W.torque);
       z = clamp(whole.z * (W.stiffness * (-tilt - roll) - W.damping * spin.z), -W.torque, W.torque);

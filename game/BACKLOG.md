@@ -25,4 +25,3 @@ Wanted, not started. Newest requests are not first in line: order is decided whe
 - Flat out on Snowline, the last jump lands at 9 to 12 m/s, hardest on the heavy bikes. Nobody crashes, but its landing could be longer.
 - **Iowa's last bend** (s 1070 to 1083) may have a bump that unsettles leaned bikes; not confirmed.
 - **Replays in Node** of long rides recorded in Chrome sometimes drift, though the page calls them exact. Cause unknown.
-- **A long whip in Pro on the 125**: held to within 0.7 s of landing after 2.4 s of air it does not come back in time and the rider falls. Known, not new.

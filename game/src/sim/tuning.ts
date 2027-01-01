@@ -528,6 +528,8 @@ const START = {
     whip: {
       yaw: [25 * DEG, 31 * DEG],
       lean: [18 * DEG, 32 * DEG],
+      /** Laid over no further than this, rad, in any mode and on any bike: near 70 degrees nothing brings it back up. */
+      flattest: 58 * DEG,
       /** 1/s² and 1/s towards that angle, and the torque limit, N·m. */
       stiffness: 60,
       damping: 14,
