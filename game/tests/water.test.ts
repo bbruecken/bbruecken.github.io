@@ -117,3 +117,29 @@ test('a sheet of water is two triangles at its level, and a sea goes on past the
   }
   expect(waterOf(map)(map.waters![1]!.x0 + 1, map.waters![1]!.z0 + 1)).toBe(1.4);
 });
+
+test('coming down in water throws up a crown of it, and no dirt', () => {
+  const land = (level: number | null) => {
+    const roost = createRoost(tonesOf(LOOKS.training)), one = roost.join();
+    roost.water = () => level;
+    const body: SprayBody = {
+      spec, origin: { x: 0, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 }, velocity: { x: 0, y: -7, z: 0 }, steer: 0,
+      omega: [0, 0], load: [1, 1], grounded: [false, false], crashed: false,
+    };
+    body.origin.y = 2;
+    for (let i = 0; i < 30; i++) one.step(body, flat, 1 / 60);
+    body.origin.y = 0;
+    body.grounded = [true, true];
+    one.step(body, flat, 1 / 60);
+    roost.drift(1 / 60);
+    const points = roost.group.children.find((c) => c instanceof Points) as Points, tint = points.geometry.getAttribute('tint');
+    let blue = 0;
+    for (let i = 0; i < tint.count; i++) if (tint.getX(i) > 0 && tint.getZ(i) > tint.getX(i)) blue++;
+    return { blue, alive: roost.state.alive };
+  };
+  const wet = land(0.3), dry = land(null);
+  expect(wet.blue).toBeGreaterThan(30);
+  expect(wet.blue).toBe(wet.alive);
+  expect(dry.blue).toBe(0);
+  expect(dry.alive).toBeGreaterThan(10);
+});
