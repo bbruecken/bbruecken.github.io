@@ -84,6 +84,9 @@ A host writes `recordings/net-<date_time>/`: `summary.txt` (who, frame rate, net
 fault is reproduced, turned into a test, and fixed. `node scripts/build-ids.mjs` tells which commit a recording's build came from.
 Recordings are private and never go into this repository.
 
+**Feedback** sent from the menu (`src/ride/feedback.ts`) is kept with each player on the host, under `moto.feedback`, with the map, the place and the
+ride it is about. `node scripts/feedback.mjs <folder with players/> [since]` lists it. It is private too: only the idea itself goes into IDEAS.md.
+
 ## What was learned the hard way
 
 - Browser tests of the host in a cloud container need `no_proxy=localhost,127.0.0.1,...` or the container's proxy cuts the connection.

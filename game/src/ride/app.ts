@@ -44,7 +44,8 @@ import { replayView } from './replay-view.ts';
 import { Rival } from './rival.ts';
 import { playerLivery } from '../render/riders.ts';
 import { RideScene } from './scene.ts';
-import { careerKeeper } from './player-store.ts';
+import { careerKeeper, hostStore } from './player-store.ts';
+import { feedbackPage, keepWith } from './feedback.ts';
 import { bestLap, loadRival, loadSettings, loadSound, loadStabilizers, loadTools, noteLap, rodeBefore, saveRival, saveSettings, saveSound, saveStabilizers, saveTools } from './settings.ts';
 import { DT, RideSession, type RideEvent } from './session.ts';
 import { defaultConfig, lapClass, type RideConfig } from './setup.ts';
@@ -75,6 +76,7 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: send feedback or an idea right from the game. Pause, choose Send feedback or an idea, type it and press Send.',
   'Missouri: the puppy looks and moves like a real dog. It goes for you with its tongue, its whole body behind it. The tail goes up and down: time it and ride under. The hammers are bigger and come down in the middle of the track.',
   'Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 (the baby wins) or 100 (the mommy wins).',
   'NEW: Razorback, a rough ride down a red desert mountain: ledges, a rock garden, a steep chute, a big drop and a canyon gap. Smooth beats fast. Blue flags show the easy way, orange the big one.',
@@ -548,6 +550,14 @@ export function startRide(root: HTMLElement): void {
       front.show(room ? 'together' : 'solo');
     },
   });
+  const feedback = feedbackPage(keepWith(hostStore()), () => {
+    const p = session.sim.view.position, a = recorder.attempts.at(-1);
+    return {
+      build: capture.build, map: session.map.id, bike: config.bike, assist: config.assist, mode: online.active ? online.room?.mode ?? 'together' : 'solo',
+      x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z),
+      ...(started && a ? { sitting: capture.started, attempt: a.n, second: Math.round(a.ticks / 24) / 10 } : {}),
+    };
+  });
   const front = frontPage({
     riding: () => started,
     room: () => (online.status === 'off' || online.status === 'stopped' ? 'none' : online.active && online.room && !net.busy ? 'joined' : 'joining'),
@@ -567,11 +577,12 @@ export function startRide(root: HTMLElement): void {
     ready: () => net.focusReady(),
     // Over a ride, the track being ridden is what they want to know about.
     tour: () => tour.update(career.career.owned, { map: session.map.id }),
+    feedback: () => feedback.open(),
     leaders: () => void leaderboard.open(started ? session.map.id : ''),
   }, {
     notes: [net.top], career: garage.strip, maps: maps.node, modes: modes.node, rival: rivalSwitch, you: net.you, room: net.panel,
     settings: [menuSound.node, graphicsBlock.node, setup.node],
-    tricks: [tricksGuide.node], leaderboard: leaderboard.node, tour: tour.node,
+    tricks: [tricksGuide.node], leaderboard: leaderboard.node, tour: tour.node, feedback: feedback.node,
     development: [
       tools,
       el('p', { class: 'marking' }, 'Handling sliders, telemetry, frame rate and places to start, at the right of the screen.'),
@@ -646,7 +657,7 @@ export function startRide(root: HTMLElement): void {
     const t = e.target as HTMLElement;
     if (e.code !== 'Escape') return;
     if (replay.active) return replay.close();
-    if (paused && (t.tagName === 'SELECT' || (t as HTMLInputElement).type === 'range')) front.back();
+    if (paused && (t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || (t as HTMLInputElement).type === 'range')) front.back();
   });
 
   window.addEventListener('keydown', (e) => {

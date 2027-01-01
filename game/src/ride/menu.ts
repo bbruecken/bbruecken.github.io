@@ -426,7 +426,7 @@ export function padNavigator(menu: HTMLElement) {
     ];
     const [up, dn, left, right, cross, circle, l1, r1] = down.map((v, i) => v && !held[i]);
     held = down;
-    const items = [...menu.querySelectorAll<HTMLElement>('button, select, input, summary')]
+    const items = [...menu.querySelectorAll<HTMLElement>('button, select, input, textarea, summary')]
       .filter((n) => n.checkVisibility());
     if (circle) return items.find((n) => n.dataset.back !== undefined)?.click();
     if (l1 || r1) {
