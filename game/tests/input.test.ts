@@ -85,13 +85,27 @@ describe('tricks on the left bumper and the left stick', () => {
     expect(go(r, 0.1).pose).toBe('seated');
   });
 
-  test('the right bumper has four more', () => {
+  test('the right bumper has three more, and a whip', () => {
     const { pad, r } = start();
     pad.set(BTN.r1, 1);
-    for (const [x, y, pose] of [[0, -1, 'heel-clicker'], [-1, 0, 'one-hander'], [1, 0, 'nac-nac'], [0, 1, 'tail-whip']] as const) {
+    for (const [x, y, pose] of [[0, -1, 'heel-clicker'], [-1, 0, 'one-hander'], [1, 0, 'nac-nac']] as const) {
       pad.axes = [x, y, 0, 0];
       expect(go(r, 0.4)).toMatchObject({ pose, steer: 0, clutch: 0 });
     }
+    // A whip is both sticks to one side, which the right one picks, and it lasts until let go.
+    pad.axes = [0, 1, 0, 0];
+    const whip = go(r, 0.4);
+    expect(whip).toMatchObject({ pose: 'seated', leanForward: 0, clutch: 0, rearBrake: 0 });
+    expect([Math.abs(whip.steer), whip.leanSide]).toEqual([1, whip.steer]);
+    for (const side of [1, -1]) {
+      pad.axes = [0, 1, side, 0];
+      go(r, 0.1);
+      pad.axes = [0, 1, 0, 0];
+      expect(go(r, 0.1)).toMatchObject({ steer: -side, leanSide: -side });
+    }
+    pad.axes = [0, 0, 0, 0];
+    expect(go(r, 0.1)).toMatchObject({ steer: 0, leanSide: 0 });
+    pad.axes = [0, 1, 0, 0];
     // On the ground it is the clutch.
     expect(go(r, 0.4, false)).toMatchObject({ pose: 'seated', clutch: 1 });
   });

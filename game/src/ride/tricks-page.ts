@@ -1,5 +1,5 @@
 /** The tricks guide: every trick, what it pays, and how to do it on the controller. */
-import type { RiderPose } from '../contracts/sim.ts';
+import type { StickTrick } from '../input/trick-hold.ts';
 import { PAD_PRESETS, type PadPresetName } from '../input/bindings.ts';
 import { el } from '../lab/dom.ts';
 import { number } from '../lab/text.ts';
@@ -33,7 +33,7 @@ const GROUPS: readonly { title: string; ids: readonly ShownTrickId[] }[] = [
   { title: 'On the ground', ids: ['wheelie', 'stoppie', 'drift', 'bunny-hop'] },
   {
     title: 'In the air',
-    ids: ['air-time', 'whip', 'scrub', 'spin-360', 'backflip', 'frontflip', 'one-hander', 'no-footer', 'no-hander', 'can-can', 'nac-nac', 'heel-clicker', 'superman', 'tail-whip', 'volcano'],
+    ids: ['air-time', 'whip', 'scrub', 'spin-360', 'backflip', 'frontflip', 'one-hander', 'no-footer', 'no-hander', 'can-can', 'nac-nac', 'heel-clicker', 'superman', 'volcano'],
   },
 ];
 
@@ -48,7 +48,7 @@ function paysText(def: TrickDef): string {
   return `up to ${number(cap)}`;
 }
 
-function poseHow(pose: Exclude<RiderPose, 'seated'>, labels: readonly string[], preset: PadPresetName): string {
+function poseHow(pose: StickTrick, labels: readonly string[], preset: PadPresetName): string {
   const P = PAD_PRESETS[preset];
   const button = (...ids: readonly number[]) => ids.map((n) => labels[n] ?? '').join(' + ');
   const hold = P.tricks.flatMap((t) => Object.entries(t.ways)
@@ -80,7 +80,7 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     drift: `Push the ${steer} all the way to one side and hold full ${gas} or ${rear}.`,
     'bunny-hop': `Quickly pull the ${bodyFB} back, then flick it forward.`,
     'air-time': 'Hit a jump fast and stay in the air, then land on your tires.',
-    whip: 'Push both sticks the same way, then let go to straighten before you land.',
+    whip: `${poseHow('whip', labels, preset).replace(' Let go before you land.', '')} The ${bodySide} picks the side. Or push both sticks the same way. Let go to straighten before you land.`,
     scrub: `Off a jump, push the ${steer} to one side and the ${bodySide} to the other, and hold ${rear}. The bike lies down flat. Let go before you land.`,
     'spin-360': `Off a big jump, push both sticks all the way to the same side and hold ${rear}. Hold on until you are half way round; it comes round straight by itself.`,
     backflip: `Off a big jump, pull the ${bodyFB} all the way back and hold ${gas}. In Weekend and Pro, let go when you are most of the way round; Training finishes it for you.`,
@@ -92,7 +92,6 @@ function howMap(labels: readonly string[], preset: PadPresetName): Record<ShownT
     'nac-nac': poseHow('nac-nac', labels, preset),
     'heel-clicker': poseHow('heel-clicker', labels, preset),
     'can-can': poseHow('can-can', labels, preset),
-    'tail-whip': poseHow('tail-whip', labels, preset),
     volcano: `At the end of Ember Peak, ride up the second volcano on the right. Thick smoke means it is about to erupt: fly over between two eruptions. All that is at stake pays ${SCORING.volcanoPays}x.`,
   };
 }

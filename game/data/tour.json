@@ -69,7 +69,7 @@
         "pine-ridge":    { "kind": "rep",   "least": 1500 },
         "stadium-cross": { "kind": "time",  "under": 36 },
         "dust-bowl":     { "kind": "time",  "under": 50 },
-        "iowa":          { "kind": "combo", "tricks": 4, "with": "tail-whip" },
+        "iowa":          { "kind": "combo", "tricks": 4, "with": "superman" },
         "city":          { "kind": "combo", "tricks": 4, "with": "wheelie" },
         "snowline":      { "kind": "clean", "under": 99 },
         "palm-island":   { "kind": "rep",   "least": 2200 },

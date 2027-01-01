@@ -18,7 +18,7 @@ import { TRICKS, type TrickId } from '../src/tricks/catalog.ts';
 import { modePays } from '../src/tricks/scorer.ts';
 
 const UNSUPPORTED = new Set<TrickId>(['near-miss']);
-const NEW_TRICKS: readonly TrickId[] = ['one-hander', 'nac-nac', 'heel-clicker', 'can-can', 'tail-whip'];
+const NEW_TRICKS: readonly TrickId[] = ['one-hander', 'nac-nac', 'heel-clicker', 'can-can'];
 
 const stepOf = (id: StepId) => TOUR.find((s) => s.id === id)!;
 const goalOf = (step: StepId, map: string): Goal => stepOf(step).goals.get(map)!;
@@ -75,7 +75,6 @@ describe('tour data', () => {
     }
 
     for (const id of NEW_TRICKS) expect(usedTricks.has(id), id).toBe(true);
-    expect([...(usedTricks.get('tail-whip') ?? [])]).toEqual(['legend']);
   });
 
   test('times get harder from step to step and stay at or above 0.95x the 125 fast time', () => {
@@ -364,7 +363,7 @@ describe('tour prizes and looks', () => {
     expect(goalText({ kind: 'rep', least: 1500 })).toBe('Earn 1,500 rep in one lap');
     expect(goalText({ kind: 'trick', id: 'nac-nac', least: 0.6 })).toBe('Nac-nac for 0.6 seconds');
     expect(goalText({ kind: 'combo', tricks: 4 })).toBe('4 different tricks in one combo');
-    expect(goalText({ kind: 'combo', tricks: 4, with: 'tail-whip' })).toBe('4 different tricks in one combo, with a tail whip');
+    expect(goalText({ kind: 'combo', tricks: 4, with: 'superman' })).toBe('4 different tricks in one combo, with a superman');
 
     const ownedSix = MAPS.filter((m) => m.id !== 'snowline').slice(0, 6).map((m) => tourId('rookie', m.id));
     const win7 = tourWin(ownedSix, 'snowline', 1, passFeat(goalOf('rookie', 'snowline'), 1))!;
@@ -554,7 +553,7 @@ describe('tour page UI', () => {
 
     partial.root.byTest('tour-legend').click();
     expect(partial.root.byTest('tour-step-info').textContent).toContain('Pro only');
-    expect(partial.root.byTest('tour-ride-iowa').textContent).toContain('tail whip');
+    expect(partial.root.byTest('tour-ride-iowa').textContent).toContain('superman');
 
     // All 56 complete shows full progress and ticks on all 4 tabs and the grand prize.
     const full = mount();

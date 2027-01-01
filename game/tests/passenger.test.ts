@@ -1,4 +1,4 @@
-/** The baby on the back: on the seat, round with a tail whip, and safely up in the air when the bike goes down. */
+/** The baby on the back: on the seat, and safely up in the air when the bike goes down. */
 import { Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { Passenger } from '../src/family/passenger.ts';

@@ -26,7 +26,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
   - Still open from the first wish: ruts, roots and loose rock; rep for smooth lines, clean drops and staying on the wheels; suspension upgrades and the soft/standard/firm setting mattering most here.
 - [ ] Missouri: does the dog lick too often or too rarely, is the tail up long enough to ride under, and are the bigger hammers fair? (It holds 60 frames a second with the new dog, with room to spare.)
 - [ ] Baby and Mommy: is it fun, is each side as likely to win, and does it work with two real computers? Tried here with two browsers only.
-- [ ] The new tricks: do the five poses look right, do the 360 and the scrub feel right, and is the rep right?
+- [ ] The new tricks: do the four poses look right, do the 360 and the scrub feel right, and is the rep right?
 - [ ] The Grand Tour: are the goals right for each step?
 - [ ] The five new maps: which jumps feel wrong, are the laps too long or too short, and do they hold 60 frames a second? The jungle has the most to draw.
 - [ ] The volcano jump: is it big enough, is the time between eruptions right, and is the smoke warning clear?
@@ -41,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] A motocross whip on one button: right bumper and the left stick back, instead of the tail whip
 - [x] Send feedback or an idea from inside the game: from the pause menu, the first page and the page to ride together
 - [x] Missouri: a realistic dog, golden with a curly cream chest, whose whole body moves when it goes for you
 - [x] Missouri: the dog goes for riders with its tongue, the tail goes up and down to be passed under, and bigger hammers come down in the middle of the lane
@@ -53,7 +54,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 - [x] Grand Tour: a goal on each of the 14 tracks in four steps; each step brings a look, all four the big one
 - [x] Baby and Mommy, a family game in the farmhouse in Iowa: alone against the computer or two players; the track is seen through the window. The winner gets the baby on the back of the bike
 - [x] Riders can take a player who is the baby along for a ride
-- [x] Five more air tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can, tail whip
+- [x] Four more air tricks, each with its own pose: one-hander, nac-nac, heel clicker, can-can
 - [x] The 360 and the scrub can be done: both sticks to one side, or apart, with the rear brake
 - [x] A fallen rider lies in the same place on every player's screen, and can be bumped into
 - [x] Real training wheels in Training
@@ -97,6 +98,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Decided
 
+- No tail whip: it makes no sense on a dirt bike. It was in the game for a day and is out again.
 - Playing together is always one game: no several games at the same time.
 - Hard hits from another rider still knock you off in Pro.
 - Bike damage is only for looks.

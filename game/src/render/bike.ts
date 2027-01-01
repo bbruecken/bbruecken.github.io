@@ -182,11 +182,6 @@ const STANCES: Record<RiderPose, Posed> = {
     ...SEATED, hip: [0.2, 1.2, -0.36], shoulder: [0.19, 1.52, -0.16], head: [0, 1.66, -0.1], knee: [0.24, 0.92, 0.14],
     right: { hip: [0.03, 1.2, -0.36], knee: [-0.1, 1.36, 0.02], foot: [-0.48, 1.2, 0.3] },
   },
-  // Up over the bars with the legs tucked in, while the bike goes round below.
-  'tail-whip': {
-    hip: [0.11, 1.68, -0.24], shoulder: [0.19, 1.74, 0.16], head: [0, 1.84, 0.28],
-    elbow: [0.46, 1.5, 0.2], hand: HAND, knee: [0.24, 1.56, 0.12], foot: [0.16, 1.3, -0.16],
-  },
 };
 /** Up on the pegs with bent arms and legs, ready for whatever comes. */
 const ATTACK: Stance = {
@@ -203,8 +198,6 @@ const jointsOf = (s: Stance) => Object.fromEntries(JOINTS.map((j) => [j, v(s[j])
 /** Left, then right. */
 const TARGETS = Object.fromEntries(Object.entries(STANCES).map(([pose, s]) =>
   [pose, [jointsOf(s), jointsOf({ ...s, ...s.right })]])) as unknown as Record<RiderPose, readonly [Joints, Joints]>;
-/** How fast the bike goes round under the rider in a tail whip, and to finish the turn when they come back down, rad/s. */
-const WHIRL = { on: (2 * Math.PI) / 0.75, back: (2 * Math.PI) / 0.4 };
 
 const ATTACK_AT = jointsOf(ATTACK);
 const outFoot = v(OUT_FOOT), outKnee = v(OUT_KNEE), restFoot = v(REST_FOOT), restKnee = v(REST_KNEE);
@@ -265,8 +258,6 @@ export class BikeModel {
   private bones: Bone[] = [];
   private layout: Layout;
   private joints = [jointsOf(SEATED), jointsOf(SEATED)] as const;
-  /** How far round the bike is in a tail whip, rad. */
-  private whirl = 0;
   private livery: Livery = DEFAULT_LIVERY;
   private forms: Forms = STOCK;
   /** Of the left hand, from where a stock bar has it. */
@@ -500,11 +491,12 @@ export class BikeModel {
     }
     this.stabilizers?.group.position.copy(axle);
     this.stabilizers?.update(this.tilt, g.rearRadius, this.rolls, p.rearSpin, dt);
-    this.spinUnder(p.rider === 'tail-whip', dt);
+    B[BONE.body]!.position.set(0, 0, 0);
+    B[BONE.body]!.quaternion.identity();
     this.animated = Math.min(dt, 0.1);
     if (this.passenger) {
       this.passenger.group.visible = this.fine;
-      this.passenger.sit(this.whirl === 0 ? null : { q: qTwist.setFromAxisAngle(l.axis, this.whirl), head: l.head }, this.animated);
+      this.passenger.sit(this.animated);
     }
     lean.set(p.leanSide, p.leanUp, p.leanForward);
     // Bent bars are held where they are.
@@ -515,22 +507,6 @@ export class BikeModel {
     for (let i = R.hips; i < R.count; i++) {
       B[i]!.scale.setScalar(0);
       B[i]!.position.copy(l.pivot);
-    }
-  }
-
-  /** Tail whip: all but the bars, fork and front wheel goes round the steering, always on to a whole turn. */
-  private spinUnder(on: boolean, dt: number): void {
-    const B = this.bones, body = B[BONE.body]!, whole = 2 * Math.PI;
-    if (on) this.whirl = (this.whirl + WHIRL.on * dt) % whole;
-    else if (this.whirl > 0) this.whirl = this.whirl + WHIRL.back * dt >= whole ? 0 : this.whirl + WHIRL.back * dt;
-    body.position.set(0, 0, 0);
-    body.quaternion.identity();
-    if (this.whirl === 0) return;
-    q.setFromAxisAngle(this.layout.axis, this.whirl);
-    for (const i of [BONE.body, BONE.swingarm, BONE.shock, BONE.rearWheel]) {
-      const o = B[i]!;
-      o.position.sub(this.layout.head).applyQuaternion(q).add(this.layout.head);
-      o.quaternion.premultiply(q);
     }
   }
 

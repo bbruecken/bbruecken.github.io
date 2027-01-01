@@ -34,19 +34,15 @@ export class Passenger {
     this.group.add(this.baby.group, this.chute);
     this.group.scale.setScalar(SIZE);
     this.group.traverse((o) => void (o.castShadow = true));
-    this.sit(null, 0);
+    this.sit(0);
   }
 
-  /** On the seat; `round` is how the frame is turned about the bars at `head` in a tail whip. */
-  sit(round: { q: Quaternion; head: Vector3 } | null, dt: number): void {
+  /** On the seat. */
+  sit(dt: number): void {
     this.time += dt;
     this.chute.visible = false;
     this.group.position.copy(SEAT);
     this.group.quaternion.identity();
-    if (round) {
-      this.group.position.sub(round.head).applyQuaternion(round.q).add(round.head);
-      this.group.quaternion.copy(round.q);
-    }
     this.baby.pose('ride', this.time, dt);
   }
 

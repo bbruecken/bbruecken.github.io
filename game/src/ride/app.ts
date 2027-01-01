@@ -76,6 +76,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: an easy motocross whip. In the air, hold the right bumper and pull the left stick back; the right stick picks the side. Let go to straighten before you land.',
+  'The tail whip is gone: that is for bicycles and scooters. The last Grand Tour goal in Iowa asks for a superman instead.',
   'NEW: send feedback or an idea right from the game. Pause, choose Send feedback or an idea, type it and press Send.',
   'Missouri: the puppy looks and moves like a real dog. It goes for you with its tongue, its whole body behind it. The tail goes up and down: time it and ride under. The hammers are bigger and come down in the middle of the track.',
   'Baby and Mommy: the meter starts at 50, and the game is over as soon as it reaches 0 (the baby wins) or 100 (the mommy wins).',
@@ -87,7 +89,7 @@ const CHANGES = [
   'NEW: Baby and Mommy, a small game in the farmhouse in Iowa. Stop at the front door (look for the heart) and press Cross. Play against the computer, or against whoever comes in after you.',
   'NEW: win Baby and Mommy and the baby rides on the back of your bike, helmet on. In a fall it floats down with a parachute. Take it off in Customize.',
   'NEW: is another player the baby in the house? Stop at the door and press Square to take them along for a ride. They look around with the right stick.',
-  'NEW: five more air tricks: one-hander, nac-nac, heel clicker, can-can and tail whip. Hold the left or right bumper and push the left stick; the Tricks page shows which way.',
+  'NEW: four more air tricks: one-hander, nac-nac, heel clicker and can-can. Hold the left or right bumper and push the left stick; the Tricks page shows which way.',
   'NEW: the 360 and the scrub work now. Off a big jump, both sticks to one side with the rear brake spin you round; sticks apart with the rear brake lay the bike flat.',
   'NEW: real training wheels on the bike in Training. Settings turns them off.',
   'Signs, torches, crates, barriers, benches, bamboo and more on the five new maps now really go down when you hit them. Before, you rode right through the picture.',

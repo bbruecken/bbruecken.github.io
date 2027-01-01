@@ -6,7 +6,9 @@
 import type { RiderPose } from '../contracts/sim.ts';
 
 export type StickWay = 'up' | 'down' | 'left' | 'right';
-export type StickTricks = Partial<Record<StickWay, Exclude<RiderPose, 'seated'>>>;
+/** A pose, or a whip: that is no pose but both sticks to one side. */
+export type StickTrick = Exclude<RiderPose, 'seated'> | 'whip';
+export type StickTricks = Partial<Record<StickWay, StickTrick>>;
 
 /** How far the stick is pushed for a trick to begin, and to go on. */
 const PUSHED = { begin: 0.5, go: 0.35 };
@@ -20,7 +22,7 @@ const BOTH = 0.3;
 const ALONE = 0.5;
 
 export interface Held {
-  pose: RiderPose;
+  pose: RiderPose | 'whip';
   /** The left stick and the button are taken: they do nothing else. */
   stick: boolean;
   button: boolean;

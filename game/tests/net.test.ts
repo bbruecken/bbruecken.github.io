@@ -43,7 +43,7 @@ describe('the state record', () => {
 
   it('carries every pose, and in a fall how it is', () => {
     for (const pose of POSES) expect(decodeSample(encodeSample(sample(1, { pose })))!.state).toMatchObject({ pose, crashed: false });
-    const down = decodeSample(encodeSample(sample(1, { pose: 'tail-whip', crashed: true, fall: 'high-side' as never })))!;
+    const down = decodeSample(encodeSample(sample(1, { pose: 'can-can', crashed: true, fall: 'high-side' as never })))!;
     expect(down.state.crashed).toBe(true);
   });
 

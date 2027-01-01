@@ -6,9 +6,9 @@
 
 export const TICK_HZ = 240;
 
-/** What a rider does with hands and feet. Recordings and the network send the place in this list: add at the end only. */
+/** What a rider does with hands and feet. Recordings and the network send the place in this list: add at the end only. The next place was once a tail whip. */
 export const POSES = [
-  'seated', 'no-hander', 'no-footer', 'superman', 'one-hander', 'nac-nac', 'heel-clicker', 'can-can', 'tail-whip',
+  'seated', 'no-hander', 'no-footer', 'superman', 'one-hander', 'nac-nac', 'heel-clicker', 'can-can',
 ] as const;
 export type RiderPose = (typeof POSES)[number];
 

@@ -34,7 +34,7 @@ export interface PadBindings {
 const STICK_TRICKS = {
   tricks: [
     { hold: 4, ways: { up: 'superman', left: 'no-hander', right: 'no-footer', down: 'can-can' } }, // L1 / LB
-    { hold: 5, ways: { up: 'heel-clicker', left: 'one-hander', right: 'nac-nac', down: 'tail-whip' } }, // R1 / RB
+    { hold: 5, ways: { up: 'heel-clicker', left: 'one-hander', right: 'nac-nac', down: 'whip' } }, // R1 / RB
   ],
 } as const;
 
@@ -138,7 +138,6 @@ export const DEFAULT_KEYS: KeyBindings = {
     { pose: 'nac-nac', hold: ['KeyI'] },
     { pose: 'heel-clicker', hold: ['KeyO'] },
     { pose: 'can-can', hold: ['KeyH'] },
-    { pose: 'tail-whip', hold: ['KeyY'] },
   ],
 };
 

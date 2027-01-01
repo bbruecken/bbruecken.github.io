@@ -137,6 +137,7 @@ export function createInput(options: InputOptions = {}): Input {
   let out = neutralControls();
   /** One for each button that does tricks with the stick. */
   const holds = [new TrickHold(), new TrickHold()];
+  let whipTo = 1;
   const letGo = () => holds.forEach((h) => h.reset());
   let blurred = false;
   /** Set once an interruption has happened, for pads that show up afterwards. */
@@ -284,10 +285,13 @@ export function createInput(options: InputOptions = {}): Input {
     const each = b.tricks.map((t, i) => ({ ...holds[i]!.step(buttons[i]!, x, y, airborne, t.ways, dt, aside && t.hold === b.rearBrake), at: t.hold }));
     // With both held, the first that has a trick; the stick is taken by either.
     const held = each.find((h) => h.pose !== 'seated') ?? each.find((h) => h.stick) ?? each[0]!;
-    if (held.pose !== 'seated') wanted.pose = held.pose;
+    if (held.pose !== 'seated' && held.pose !== 'whip') wanted.pose = held.pose;
     if (held.stick) {
       for (const a of ['steer', 'leanForward', 'leanSide'] as const) if (b[a] === 0 || b[a] === 1) wanted[a] = 0;
     }
+    // The body's stick picks the side the front goes to; without it the same side as last time.
+    if (Math.abs(wanted.leanSide) > 0.3) whipTo = Math.sign(wanted.leanSide);
+    if (held.pose === 'whip') wanted.steer = wanted.leanSide = whipTo;
     // Over the front with the body and the rear brake is a frontflip, for which the brake must not wait.
     const flipping = held.pose === 'seated' && wanted.leanForward > 0.5;
     if (!flipping) for (const h of each) if (h.button) for (const a of ['rearBrake', 'clutch'] as const) if (b[a] === h.at) wanted[a] = 0;
