@@ -132,7 +132,7 @@ export const LOOKS: Record<Theme, Look> = {
   },
   farm: {
     ...BASE,
-    sunHeading: 214, sunHeight: 38, sun: 0xffe2ae, sunPower: 4.4, skyLight: 0xacd0f8, bounce: 0x84804a, skyPower: 1.15,
+    sunHeading: 214, sunHeight: 38, sun: 0xffe0aa, sunPower: 4.9, skyLight: 0xacd0f8, bounce: 0x8c7c50, skyPower: 1.75, exposure: 1.08,
     zenith: 0x2a72c0, horizon: 0xd2e2e4, glow: 0xffefc8, clouds: 0.62, wisps: 0.35, haze: 0.00125,
     hills: [0x5d7a3c, 0x86a05c, 0xa8bda0], hillHeight: 0.03, hillKind: 0,
     // Black prairie soil; hard ground is crushed limestone, and sand here is a tilled field.

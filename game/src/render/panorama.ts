@@ -62,10 +62,22 @@ const CLOUDS = `${HEAD}
     // The earth falls away, so that the lowest rays reach the clouds before they are lost in haze.
     float rise = max( d.y, 0.0 ) + 0.012;
     float from = LOW / rise, to = min( HIGH / rise, from + 14.0 ), step_ = ( to - from ) / 72.0;
-    float t = from + step_ * ( 0.3 + 0.4 * hash( vAt * 913.0 ) );
+    float t = from + step_ * 0.5, outside = 1.0;
     for ( int i = 0; i < 72; i ++ ) {
       vec3 p = vec3( d.x * t, rise * t, d.z * t );
       float n = density( p );
+      if ( n > 0.01 && outside > 0.5 ) {
+        // Just gone in: back to where the cloud begins, or its face comes out as grain.
+        float clear_ = t - step_, in_ = t;
+        for ( int j = 0; j < 5; j ++ ) {
+          float m = ( clear_ + in_ ) * 0.5;
+          if ( density( vec3( d.x, rise, d.z ) * m ) > 0.01 ) in_ = m; else clear_ = m;
+        }
+        t = in_ + step_ * 0.35;
+        p = vec3( d.x, rise, d.z ) * t;
+        n = max( density( p ), 0.0101 );
+      }
+      outside = n > 0.01 ? 0.0 : 1.0;
       if ( n > 0.01 ) {
         float lit = 0.0;
         for ( int j = 1; j <= 5; j ++ ) lit += density( p + uSun * float( j * j ) * 0.055 ) * ( 0.5 + 0.18 * float( j ) );
