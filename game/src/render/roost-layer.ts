@@ -12,12 +12,13 @@ import type { BikeSpec, BikeView, Ground, Quat, Surface, Vec3 } from '../contrac
 import { TICK_HZ } from '../contracts/sim.ts';
 import { rotate, wrapAngle } from '../sim/math.ts';
 import { TUNING } from '../sim/tuning.ts';
-import { createEmitter, shade, type Stream, type Tones, type WheelInput, skid } from './roost.ts';
+import { createEmitter, createSplash, DROP, shade, type Stream, type Tones, type WheelInput, skid } from './roost.ts';
 import type { Fire } from './exhaust.ts';
 import { createShared, type Shared } from './shade.ts';
 import { LOOKS, tonesOf, type Look } from './theme.ts';
 import { createTumbleDust, newTrail, type Trail } from './tumble-dust.ts';
 import { under } from './under.ts';
+import { wakeOf } from './water.ts';
 
 const POOL = 1100;
 const MARKS = 700;
@@ -71,6 +72,9 @@ export interface SprayBody {
 const pale = (hex: number, by: number) => [16, 8, 0].reduce((sum, at) => sum | (Math.round(((hex >> at) & 255) * (1 - by) + 228 * by) << at), 0);
 
 const attribute = (n: number, size: number) => new BufferAttribute(new Float32Array(n * size), size).setUsage(DynamicDrawUsage);
+
+/** A wheel this deep in water throws that up instead of dirt, m. */
+const WET = 0.03;
 
 const LIT = `
   uniform vec3 uSunLight; uniform vec3 uSkyLight; uniform vec3 uGroundLight;
@@ -129,6 +133,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         // Lumps have ragged outlines; puffs are torn by the noise.
         float ragged = r * (1.0 + 0.2 * sin(turn * 3.0) + 0.13 * sin(turn * 5.0 + vShape * 9.0));
         float hard = 1.0 - smoothstep(0.7, 0.86, ragged);
+        // Drops of water are round and bright in the middle.
+        if ( vSoft > 0.25 && vSoft < 0.35 ) hard = 1.0 - smoothstep( 0.15, 1.0, r );
         float torn = texture2D(uDetail, q * 0.11 + vec2(vShape * 7.3, vShape * 3.1)).b;
         float puff = max(0.0, 1.0 - r * r);
         puff *= smoothstep(0.1, 0.75, puff * 0.55 + torn * 0.6);
@@ -213,6 +219,9 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
   let now = 0;
   let alive = 0;
   let share = 1;
+  const wake = wakeOf(shared);
+  /** How high water stands over a spot, or null. */
+  let water: (x: number, z: number) => number | null = () => null;
   let colours = tones;
   const paint = new Color();
 
@@ -270,6 +279,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         y = lowest;
         velocity[i * 3 + 1] = 0;
         if (!soft) velocity[i * 3] = velocity[i * 3 + 2] = 0;
+        // A drop is gone once it is back in the water.
+        if (Math.abs(look.getZ(i) - DROP) < 0.01) life[i] = Math.min(life[i]!, age[i]! + 0.07);
       }
       position.setXYZ(i, position.getX(i) + velocity[i * 3]! * dt, y, position.getZ(i) + velocity[i * 3 + 2]! * dt);
       size[i]! += grow[i]! * dt;
@@ -329,6 +340,9 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
     const wheel = (): WheelInput => ({ omega: 0, radius: 0.33, along: 0, across: 0, load: 1, grounded: false, surface: 'loam' });
     const inputs = [wheel(), wheel()] as const;
     const owed = [[0, 0], [0, 0]];
+    const splashes = [createSplash(true), createSplash(false)] as const, splashed = [[0, 0], [0, 0]];
+    /** How deep each wheel is in water, m. */
+    const deep = [0, 0], behind = wake.trail();
     /** Last point of each track, its two edges, and how far along it is. */
     const trail = [newTrail(), newTrail()];
     /** Where each wheel last pressed into the ground. */
@@ -361,6 +375,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         rolled.forEach((t) => (t.on = false));
         owed.forEach((o) => o.fill(0));
         shown[0] = shown[1] = rubbed[0] = rubbed[1] = aloft = falling = source.landing = 0;
+        deep.fill(0);
+        behind.stop();
       },
       retone(): void {
         emitters.forEach((e) => e.retone(colours));
@@ -401,6 +417,23 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
             last.z = cz;
           }
           if (much <= 0) continue;
+          const level = water(x, cz);
+          deep[end] = level === null ? 0 : level - b.origin.y - at.y;
+          if (deep[end]! > WET) {
+            const s = splashes[end](input, deep[end]!);
+            for (const k of [0, 1] as const) {
+              const kind = k ? s.mist : s.drops, aside = kind.right;
+              let n = splashed[end]![k]! + kind.rate * dt * much * share;
+              for (; n >= 1; n--) {
+                kind.right = (random() < 0.5 ? -1 : 1) * aside;
+                spawn(kind, x, level!, cz, fx, fz, dt);
+              }
+              kind.right = aside;
+              splashed[end]![k] = n;
+            }
+            trail[end]!.on = false;
+            continue;
+          }
           const y = ground.height(x, cz);
           for (let k = 0; k < 2; k++) {
             const s = k ? e.dust : e.clods;
@@ -415,8 +448,14 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
           lay(trail[end]!, x, cz, ground, input.grounded ? Math.max(print, slid) : 0,
             shade(colours[input.surface], 0.52), end ? 0.068 : 0.052, 1);
         }
+        const wet = much > 0 && deep[1]! > WET;
+        if (much > 0 && (wet || deep[0]! > WET)) {
+          const end = wet ? 1 : 0, at = rotate(b.orientation, { x: 0, y: 0, z: b.spec.wheelbase * ((end ? 0 : 1) - b.spec.comForward) });
+          const x = b.origin.x + at.x, z = b.origin.z + at.z, pace = Math.hypot(b.velocity.x, b.velocity.z);
+          behind.run(x, z, Math.min(1, 0.3 + pace / 9) * Math.min(1, deep[end]! / 0.15));
+        } else behind.stop();
         const fast = Math.min(1, Math.max(0, (Math.abs(speed) - 4) / 12));
-        if (much > 0 && fast > 0 && source.grounded[1]) {
+        if (much > 0 && !wet && fast > 0 && source.grounded[1]) {
           const surface = source.surfaces[1], at = rotate(b.orientation, { x: 0, y: 0, z: -b.spec.wheelbase * b.spec.comForward });
           const x = b.origin.x + at.x, z = b.origin.z + at.z;
           for (lifted += WAKE[surface] * fast * dt * much * share; lifted >= 1; lifted--) {
@@ -443,7 +482,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
         const berm = Math.min(1, Math.max(0, (bank - C.berm[0]) / (C.berm[1] - C.berm[0])));
         source.poised = Math.min(1, Math.max(0, (b.hang ?? 0) * Math.sign(left) * (C.bodySide + (1 - C.bodySide) * berm) * 1.25)) * Math.min(1, Math.max(0, (Math.abs(left) - 0.2) / 0.35));
         const digs = Math.min(1, Math.max(0, (push - 0.3) / 0.9)) * Math.min(1, Math.max(0, (Math.abs(speed) - 2) / 6)) * (0.75 + 1.5 * source.poised);
-        if (much > 0 && digs > 0.02 && source.grounded[1]) {
+        if (much > 0 && !wet && digs > 0.02 && source.grounded[1]) {
           const surface = source.surfaces[1], [clods, dust] = DUG[surface], tone = colours[surface];
           const at = rotate(b.orientation, { x: 0, y: 0, z: -b.spec.wheelbase * b.spec.comForward });
           const x = b.origin.x + at.x, z = b.origin.z + at.z, y = under(bare, b.origin.y + at.y).height(x, z);
@@ -472,14 +511,26 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
             const at = rotate(b.orientation, { x: 0, y: 0, z });
             const ground = under(bare, b.origin.y + at.y);
             const x = b.origin.x + at.x, cz = b.origin.z + at.z, y = ground.height(x, cz);
-            const surface = ground.surface(x, cz), wet = surface === 'mud';
+            if (deep[end]! > WET) {
+              // Into the water: a crown of it, out and up.
+              const s = splashes[end](inputs[end], deep[end]!), hard = source.landing;
+              for (let i = 0; i < n * 2; i++) {
+                const kind = i % 4 ? s.drops : s.mist, a = random() * Math.PI * 2, out = (1.2 + 2.6 * hard) * (0.6 + 0.6 * random());
+                kind.back = -speed * 0.3 + Math.cos(a) * out;
+                kind.right = Math.sin(a) * out;
+                kind.up = (i % 4 ? 1.6 : 0.8) + 2.8 * hard * random();
+                spawn(kind, x, water(x, cz) ?? y, cz, fx, fz, dt);
+              }
+              return;
+            }
+            const surface = ground.surface(x, cz), muddy = surface === 'mud';
             const tone = colours[surface];
             for (let i = 0; i < n; i++) {
-              const lump = wet || i % 3 === 0;
+              const lump = muddy || i % 3 === 0;
               const a = random() * Math.PI * 2, out = (1 + 2.2 * source.landing) * (0.5 + random());
               Object.assign(puff, {
                 back: -speed * (lump ? 0.75 : 0.35) + Math.cos(a) * out, right: Math.sin(a) * out * 1.3, up: lump ? 1 + 2.4 * source.landing * random() : 0.5 + 0.5 * random(),
-                spread: 0.15, size: lump ? (wet ? 0.09 : 0.06) : 0.4 + 0.25 * source.landing, grow: lump ? 0 : 0.9, life: lump ? 0.8 : 1.3, gravity: lump ? 9.8 : 0.25,
+                spread: 0.15, size: lump ? (muddy ? 0.09 : 0.06) : 0.4 + 0.25 * source.landing, grow: lump ? 0 : 0.9, life: lump ? 0.8 : 1.3, gravity: lump ? 9.8 : 0.25,
                 drag: lump ? 0.5 : 2.2, alpha: lump ? 1 : 0.34, soft: lump ? 0 : 1, colour: shade(tone, lump ? 0.55 : 1.2), speck: shade(tone, lump ? 1.1 : 1.35),
               });
               spawn(puff, x, y, cz, fx, fz, dt);
@@ -511,6 +562,8 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       if (!value) api.clear();
     },
     get on() { return group.visible; },
+    /** Where there is water on this map, and how high. */
+    set water(at: (x: number, z: number) => number | null) { water = at; },
     /** Share of the full amount. */
     set amount(value: number) { share = value; },
     /** For tests and the console. */
@@ -524,6 +577,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       markInfo.clearUpdateRanges();
       main.reset();
       for (const o of others) o.reset();
+      wake.clear();
       alive = 0;
     },
     /** The rider has jumped elsewhere: stop their own track, leave the dust to settle. */
@@ -593,6 +647,7 @@ export function createRoost(tones: Tones = tonesOf(LOOKS.training), shared: Shar
       now += dt;
       markMaterial.uniforms.now!.value = now;
       if (group.visible) move(dt);
+      wake.tend();
       const view = src.sim.view;
       const tyres = src.tyres ?? src.sim.tyres;
       body.spec = src.spec;

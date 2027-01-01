@@ -77,6 +77,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'NEW: real water. Waves, foam on the shore, a bottom you can see where it is shallow, and a big splash when you ride through it.',
+  'Better light and sky: brighter clouds, mist between far hills, a gloomier Ember Peak, and shade you can see more in.',
   'A finer bike and rider: a real motocross helmet and boots, guards on knees and elbows, rounder shoulders, slotted brake discs, glossier plastic.',
   'The ground looks more real: torn-up track edges with grass creeping in, loose dirt along the sides, dark wet mud.',
   'NEW: Catch That Baby! The game in the farmhouse in Iowa is all new. Walk around the room with the left stick. The baby crawls under things to hide and makes a mess; Mommy or Daddy looks for it, catches it and cleans up. Alone or with two.',

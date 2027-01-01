@@ -1,7 +1,7 @@
 /** Theme places: custom `'made'` models with distance culling, sway/spin/glow, and `map.waters` sheets. */
 import {
   BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, PlaneGeometry, Quaternion,
-  ShaderMaterial, Vector2, Vector3, Vector4, type Object3D,
+  ShaderMaterial, Vector3, type Object3D,
 } from 'three';
 import type { DogPose, MapDef, Prop, Swing, Theme, Water } from '../contracts/map.ts';
 import { BREAKS } from '../sim/breaks.ts';
@@ -16,6 +16,7 @@ import { VOLCANO } from './places/volcano.ts';
 import { decorate, type Patch, type Shared } from './shade.ts';
 import type { StandIns } from './stand-ins.ts';
 import type { Look } from './theme.ts';
+import { waterSheet, WATERS, type WaterSheet } from './water.ts';
 
 export interface Turning {
   at: readonly [number, number, number];
@@ -162,107 +163,35 @@ const WATER_VERTEX = `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
-function waterMesh(w: Water, map: MapDef, look: Look, shared: Shared): Mesh {
-  const { region: r } = map;
-  const x0 = w.kind === 'sea' ? Math.min(w.x0, r.x0) - SEA_REACH : w.x0;
-  const x1 = w.kind === 'sea' ? Math.max(w.x1, r.x1) + SEA_REACH : w.x1;
-  const z0 = w.kind === 'sea' ? Math.min(w.z0, r.z0) - SEA_REACH : w.z0;
-  const z1 = w.kind === 'sea' ? Math.max(w.z1, r.z1) + SEA_REACH : w.z1;
-  const g = new PlaneGeometry(Math.max(1, Math.abs(x1 - x0)), Math.max(1, Math.abs(z1 - z0)));
+function lavaMesh(w: Water, look: Look, shared: Shared): Mesh {
+  const g = new PlaneGeometry(Math.max(1, Math.abs(w.x1 - w.x0)), Math.max(1, Math.abs(w.z1 - w.z0)));
   g.rotateX(-Math.PI / 2);
-
-  let material: ShaderMaterial;
-  if (w.kind === 'lava') {
-    material = new ShaderMaterial({
-      toneMapped: false,
-      uniforms: {
-        uTime: shared.uTime, uDetail: shared.uDetail, uHorizon: screen(look.horizon), uHaze: { value: look.haze },
-      },
-      vertexShader: WATER_VERTEX,
-      fragmentShader: `
-        varying vec3 vAt; uniform float uTime; uniform float uHaze; uniform sampler2D uDetail; uniform vec3 uHorizon;
-        void main() {
-          float far = length( vAt - cameraPosition );
-          vec2 p = vAt.xz * 0.045;
-          vec2 drift = vec2( uTime * 0.012, - uTime * 0.009 );
-          float a = texture2D( uDetail, p + drift ).b;
-          float b = texture2D( uDetail, p * 1.9 - drift * 1.4 + vec2( a * 0.25 ) ).r;
-          float c = texture2D( uDetail, p * 0.55 + drift * 0.5 ).b;
-          float crust = smoothstep( 0.44, 0.62, a * 0.55 + b * 0.3 + c * 0.15 );
-          float pulse = 0.85 + 0.15 * sin( uTime * 2.2 + a * 9.0 );
-          vec3 hot = mix( vec3( 0.95, 0.24, 0.02 ), vec3( 1.0, 0.78, 0.22 ), smoothstep( 0.35, 0.05, crust ) ) * pulse;
-          vec3 rock = vec3( 0.09, 0.06, 0.06 ) * ( 0.7 + 0.6 * b );
-          vec3 col = mix( hot, rock, crust );
-          gl_FragColor = vec4( mix( col, uHorizon, 1.0 - exp( - pow( far * uHaze, 1.35 ) ) ), 1.0 );
-        }`,
-    });
-  } else if (w.kind === 'river') {
-    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
-    material = new ShaderMaterial({
-      transparent: true, depthWrite: false, toneMapped: false,
-      uniforms: {
-        uTime: shared.uTime, uDetail: shared.uDetail, uSun: shared.uSun, uGlow: shared.uGlow,
-        uHorizon: screen(look.horizon), uZenith: screen(look.zenith), uHaze: { value: look.haze },
-        uFlow: { value: new Vector2(alongX ? 1 : 0, alongX ? 0 : 1) },
-      },
-      vertexShader: WATER_VERTEX,
-      fragmentShader: `
-        varying vec3 vAt; uniform float uTime; uniform float uHaze; uniform sampler2D uDetail; uniform vec3 uSun;
-        uniform vec3 uGlow; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec2 uFlow;
-        void main() {
-          vec3 seen = vAt - cameraPosition; float far = length( seen ); seen /= far;
-          vec2 across = vec2( - uFlow.y, uFlow.x );
-          vec2 uv = vec2( dot( vAt.xz, across ), dot( vAt.xz, uFlow ) );
-          vec2 a = texture2D( uDetail, uv * vec2( 0.16, 0.045 ) - vec2( 0.0, uTime * 0.22 ) ).rb;
-          vec2 b = texture2D( uDetail, uv * vec2( 0.28, 0.09 ) - vec2( 0.0, uTime * 0.34 ) ).rb;
-          vec3 n = normalize( vec3( ( a.x - b.x ) * 0.16, 1.0, ( a.y - b.y ) * 0.16 ) );
-          vec3 up = reflect( seen, n );
-          vec3 sky = mix( uHorizon, uZenith, 1.0 - exp( - max( up.y, 0.0 ) * 3.0 ) );
-          float mirror = 0.18 + 0.72 * pow( 1.0 - max( 0.0, - seen.y ), 3.0 );
-          float streaks = smoothstep( 0.56, 0.78, a.y * 0.65 + b.y * 0.35 );
-          vec3 col = mix( vec3( 0.11, 0.26, 0.22 ), sky, mirror );
-          col = mix( col, vec3( 0.85, 0.92, 0.88 ), streaks * 0.35 );
-          col += uGlow * pow( max( 0.0, dot( up, uSun ) ), 200.0 ) * 0.85;
-          gl_FragColor = vec4( mix( col, uHorizon, 1.0 - exp( - pow( far * uHaze, 1.35 ) ) ), 0.84 + 0.14 * mirror );
-        }`,
-    });
-  } else {
-    const sea = w.kind === 'sea';
-    material = new ShaderMaterial({
-      transparent: !sea, depthWrite: sea, toneMapped: false,
-      uniforms: {
-        uTime: shared.uTime, uDetail: shared.uDetail, uSun: shared.uSun, uGlow: shared.uGlow,
-        uHorizon: screen(look.horizon), uZenith: screen(look.zenith),
-        uShoal: screen(sea ? 0x3ec2c8 : 0x26b4b8), uDeep: screen(sea ? 0x0e5e92 : 0x167c8c),
-        uHaze: { value: sea ? Math.max(look.haze, 0.001) : look.haze },
-        uBox: { value: new Vector4(r.x0, r.z0, r.x1, r.z1) },
-      },
-      vertexShader: WATER_VERTEX,
-      fragmentShader: `
-        varying vec3 vAt; uniform float uTime; uniform float uHaze; uniform sampler2D uDetail; uniform vec3 uSun;
-        uniform vec3 uGlow; uniform vec3 uHorizon; uniform vec3 uZenith; uniform vec3 uShoal; uniform vec3 uDeep; uniform vec4 uBox;
-        void main() {
-          vec3 seen = vAt - cameraPosition; float far = length( seen ); seen /= far;
-          vec2 a = texture2D( uDetail, vAt.xz / 24.0 + uTime * 0.009 ).rb;
-          vec2 b = texture2D( uDetail, vAt.zx / 11.0 - uTime * 0.013 ).rb;
-          vec3 n = normalize( vec3( ( a.x - b.x ) * 0.18, 1.0, ( a.y - b.y ) * 0.18 ) );
-          vec3 up = reflect( seen, n );
-          vec2 out_ = max( max( uBox.xy - vAt.xz, vAt.xz - uBox.zw ), 0.0 );
-          float away = length( out_ );
-          vec3 base = mix( uShoal, uDeep, smoothstep( 10.0, 140.0, away ) );
-          vec3 sky = mix( uHorizon, uZenith, 1.0 - exp( - max( up.y, 0.0 ) * 3.0 ) );
-          float mirror = 0.14 + 0.78 * pow( 1.0 - max( 0.0, - seen.y ), 4.0 );
-          vec3 col = mix( base, sky, mirror );
-          col += uGlow * pow( max( 0.0, dot( up, uSun ) ), 180.0 ) * 0.9;
-          ${sea ? 'float surf = smoothstep( 0.64, 0.78, a.y + 0.2 * sin( away * 0.4 + uTime * 0.8 + b.y * 3.5 ) ) * ( 1.0 - smoothstep( 12.0, 48.0, away ) ); col = mix( col, vec3( 0.96 ), surf * 0.6 );' : ''}
-          float fog = 1.0 - exp( - pow( far * uHaze, 1.35 ) );
-          gl_FragColor = vec4( mix( col, uHorizon, fog ), ${sea ? '1.0' : '0.8 + 0.18 * mirror'} );
-        }`,
-    });
-  }
+  const material = new ShaderMaterial({
+    toneMapped: false,
+    uniforms: {
+      uTime: shared.uTime, uDetail: shared.uDetail, uHorizon: screen(look.horizon), uHaze: { value: look.haze },
+    },
+    vertexShader: WATER_VERTEX,
+    fragmentShader: `
+      varying vec3 vAt; uniform float uTime; uniform float uHaze; uniform sampler2D uDetail; uniform vec3 uHorizon;
+      void main() {
+        float far = length( vAt - cameraPosition );
+        vec2 p = vAt.xz * 0.045;
+        vec2 drift = vec2( uTime * 0.012, - uTime * 0.009 );
+        float a = texture2D( uDetail, p + drift ).b;
+        float b = texture2D( uDetail, p * 1.9 - drift * 1.4 + vec2( a * 0.25 ) ).r;
+        float c = texture2D( uDetail, p * 0.55 + drift * 0.5 ).b;
+        float crust = smoothstep( 0.44, 0.62, a * 0.55 + b * 0.3 + c * 0.15 );
+        float pulse = 0.85 + 0.15 * sin( uTime * 2.2 + a * 9.0 );
+        vec3 hot = mix( vec3( 0.95, 0.24, 0.02 ), vec3( 1.0, 0.78, 0.22 ), smoothstep( 0.35, 0.05, crust ) ) * pulse;
+        vec3 rock = vec3( 0.09, 0.06, 0.06 ) * ( 0.7 + 0.6 * b );
+        vec3 col = mix( hot, rock, crust );
+        gl_FragColor = vec4( mix( col, uHorizon, 1.0 - exp( - pow( far * uHaze, 1.35 ) ) ), 1.0 );
+      }`,
+  });
 
   const m = new Mesh(g, material);
-  m.position.set((x0 + x1) / 2, w.level, (z0 + z1) / 2);
+  m.position.set((w.x0 + w.x1) / 2, w.level, (w.z0 + w.z1) / 2);
   m.renderOrder = 6;
   return m;
 }
@@ -368,17 +297,28 @@ export function createPlace(
   }
 
   // ---- Waters ----
+  const sheets: WaterSheet[] = [];
   for (const w of map.waters ?? []) {
-    const m = waterMesh(w, map, look, shared);
-    keep(m.geometry);
-    keep(m.material as ShaderMaterial);
-    meshes.push(m);
+    if (w.kind === 'lava') {
+      const m = lavaMesh(w, look, shared);
+      keep(m.geometry);
+      keep(m.material as ShaderMaterial);
+      meshes.push(m);
+      continue;
+    }
+    const { region: r } = map, sea = w.kind === 'sea';
+    const all = sea ? { level: w.level, x0: Math.min(w.x0, r.x0), x1: Math.max(w.x1, r.x1), z0: Math.min(w.z0, r.z0), z1: Math.max(w.z1, r.z1) } : w;
+    const sheet = keep(waterSheet(all, WATERS[w.kind], look, shared, height, sea ? SEA_REACH : 0));
+    sheets.push(sheet);
+    meshes.push(sheet.mesh);
   }
 
   return {
     meshes,
     view(eye, detail) {
       for (const c of culled) c.mesh.visible = c.centre.distanceTo(eye) - c.radius < c.view * detail;
+      // Clouds on the water only from High up, where things are drawn to their full distance.
+      for (const s of sheets) s.extras(detail >= 1);
     },
     dispose() {
       for (const t of trash) t.dispose();
