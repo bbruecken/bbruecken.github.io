@@ -47,8 +47,30 @@ export interface DirtTextures {
   detail: DataTexture;
   /** Slopes, 0.5 = flat: RG of loose, cloddy dirt; BA of packed, cracked dirt. */
   normal: DataTexture;
-  /** Across 8 m of track and along 64 m: R tyre ruts, G their slope across, B tread, A smear. */
+  /** Across 8 m of track and along 64 m: R tyre ruts, G their slope across, A smear. B has nothing to do with them: blades of grass lying over each other, for the floor of a meadow. */
   ruts: DataTexture;
+}
+
+/** Short bent blades every which way, dark at the root and pale at the tip, each lying over those before it. */
+function meadow(n: number): Float32Array {
+  const out = new Float32Array(n * n).fill(0.2);
+  for (let k = 0; k < 4200; k++) {
+    const h = (s: number) => hash2(k, s, 91);
+    const long = 26 + 34 * h(1), bend = (h(2) - 0.5) * 1.5, bright = 0.45 + 0.5 * h(3) + 0.1 * (k / 4200);
+    let x = h(4) * n, y = h(5) * n, a = h(6) * Math.PI * 2;
+    for (let i = 0; i < long; i++) {
+      const t = i / long, wide = 2.1 * (1 - t) ** 0.6, sx = -Math.sin(a), sy = Math.cos(a);
+      for (let s = -wide; s <= wide; s += 0.7) {
+        const px = ((Math.round(x + sx * s) % n) + n) % n, py = ((Math.round(y + sy * s) % n) + n) % n;
+        // One half of a blade lies in its own shade.
+        out[py * n + px] = bright * (0.3 + 0.75 * t) * (s > 0 ? 1 : 0.78);
+      }
+      x += Math.cos(a);
+      y += Math.sin(a);
+      a += bend / long;
+    }
+  }
+  return out;
 }
 
 let made: DirtTextures | null = null;
@@ -89,7 +111,7 @@ export function dirtTextures(): DirtTextures {
     }
 
   // Ruts: a dozen deep ones a tyre wide, crumbling at the sides, among many shallow passes.
-  const rut = new Float32Array(n * n), tread = new Float32Array(n * n);
+  const rut = new Float32Array(n * n);
   for (let k = 0; k < 30; k++) {
     const h = (s: number) => hash2(k, s, 77);
     const main = k < 11, spreadOut = main ? 0.15 : 0.36;
@@ -112,17 +134,16 @@ export function dirtTextures(): DirtTextures {
         // A flat floor, a steep wall, and what was pushed out lying in crumbs on either side.
         const depth = fade * deep * worn * (Math.exp(-((d * d) ** 1.5) * 1.3) - (0.34 + 0.3 * rough) * Math.exp(-((Math.abs(d) - 1.75) ** 2) * 3));
         if (Math.abs(depth) > Math.abs(rut[i]!)) rut[i] = depth;
-        if (Math.abs(d) < 0.85) tread[i] = Math.max(tread[i]!, fade * deep);
       }
     }
   }
-  const ruts = new Uint8Array(n * n * 4);
+  const grass = meadow(n), ruts = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = y * n + x;
       const l = rut[y * n + ((x - 1 + n) % n)]!, r = rut[y * n + ((x + 1) % n)]!;
       const smear = 0.6 * noise2((x / n) * 48, (y / n) * 8, 5, 0) + 0.4 * noise2((x / n) * 110, (y / n) * 8, 6, 0);
-      ruts.set([byte(0.3 + 0.7 * rut[i]!), byte(0.5 + (r - l) * 0.6), byte(tread[i]!), byte(spread(smear, 1.7))], i * 4);
+      ruts.set([byte(0.3 + 0.7 * rut[i]!), byte(0.5 + (r - l) * 0.6), byte(grass[i]!), byte(spread(smear, 1.7))], i * 4);
     }
   return (made = { detail: finish(detail, n), normal: finish(normal, n), ruts: finish(ruts, n) });
 }

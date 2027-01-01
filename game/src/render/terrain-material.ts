@@ -112,7 +112,7 @@ const ALBEDO = `
   // Tyre ruts: thick on the line, and only crumbs of them on rock-hard ground.
   float soft = w[1] + w[2] * 0.8 + w[3] + w[0] * 0.7;
   // In places the line is cut up, in others it has been run smooth again; out at the sides few ride.
-  float cut = mix( 0.42, 1.12, smoothstep( 0.38, 0.58, broad.b * 0.55 + mid.b * 0.45 ) ) * ( 1.0 - 0.55 * smoothstep( 0.5, 0.95, rim ) );
+  float cut = mix( 0.8 - 0.35 * w[0], 1.15, smoothstep( 0.38, 0.58, broad.b * 0.55 + mid.b * 0.45 ) ) * ( 1.0 - 0.55 * smoothstep( 0.5, 0.95, rim ) );
   // Sand keeps every wave.
   float rutted = onTrack * soft * mix( cut, 1.0, 0.8 * w[2] );
   float near_ = 1.0 - smoothstep( 14.0, 40.0, far );
@@ -194,6 +194,9 @@ const ALBEDO = `
     vec3 sward = mix( uDark[4], uLight[4], clamp( tufts + ( broad.b - 0.5 ) * 0.9 + 0.5, 0.0, 1.0 ) );
     sward = mix( sward, sward * uStraw, smoothstep( 0.45, 0.75, broad.r * 0.55 + broad.b * 0.45 - vHollow ) * 0.75 );
     sward *= 1.0 - vec3( 0.42, 0.24, 0.4 ) * smoothstep( 0.56, 0.72, texture2D( uDetail, at / 37.0 + 0.4 ).b );
+    // Right by the camera the floor of the meadow is blades too, not one green mush between the tufts.
+    float blades = uClose * ( 1.0 - smoothstep( 9.0, 26.0, far ) );
+    if ( blades > 0.0 ) sward *= 1.0 + ( texture2D( uRuts, vec2( at.x * 0.6 - at.y * 0.8, at.x * 0.8 + at.y * 0.6 ) / 1.7 ).b - 0.39 ) * 1.9 * blades;
     // Trodden and dusty beside the track.
     sward = mix( sward, mix( sward * 1.15, uLight[1], 0.45 ) * ( 0.8 + 0.4 * fine.r ), torn * 0.6 );
     soil += w[4] * sward;
