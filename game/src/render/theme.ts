@@ -142,7 +142,7 @@ export const LOOKS: Record<Theme, Look> = {
   alpine: {
     ...BASE,
     sunHeading: 62, sunHeight: 33, sun: 0xfff0d4, sunPower: 4.7, skyLight: 0x98c0fa, bounce: 0x8f98a4, skyPower: 1.05,
-    zenith: 0x124c9c, horizon: 0xc0d9ee, glow: 0xfff3dc, clouds: 0.3, wisps: 0.65, haze: 0.00095,
+    zenith: 0x124c9c, horizon: 0xc0d9ee, glow: 0xfff3dc, clouds: 0.3, wisps: 0.55, haze: 0.00095,
     hills: [0x59636f, 0xe6eef6, 0x8094a2], hillHeight: 0.15, hillKind: 4, snow: true,
     soil: {
       hardpack: [0x6a5641, 0xa58d6e], loam: [0xaabdd6, 0xf6f9fc], sand: [0x8f8878, 0xc0b8a6],
@@ -151,7 +151,7 @@ export const LOOKS: Record<Theme, Look> = {
     grass: [0x40541f, 0xa2ac58], grassAmount: 0.8, leaves: [0x2f4a34, 0x3a573c, 0x486444],
   },
   // Places with a page of their own; here only what gives each its own light.
-  island: { ...ISLAND.look, sun: 0xfff3d2, skyLight: 0x94dcff, horizon: 0xb6ecf2 },
+  island: { ...ISLAND.look, sun: 0xfff3d8, sunPower: 4.25, skyPower: 1.28, skyLight: 0x94dcff, horizon: 0xb6ecf2 },
   volcano: {
     ...VOLCANO.look,
     sun: 0xffb184, sunPower: 5.2, skyLight: 0xa8a6c4, bounce: 0x8e5a44, skyPower: 2.5,
@@ -159,7 +159,7 @@ export const LOOKS: Record<Theme, Look> = {
   },
   jungle: JUNGLE.look,
   mine: { ...MINE.look, sun: 0xfff2dc, sunPower: 4.4, skyLight: 0xb4d2fa, zenith: 0x3672b4, horizon: 0xecdcc4, glow: 0xffecc8 },
-  funpark: FUNPARK.look,
+  funpark: { ...FUNPARK.look, sun: 0xffc48c, sunPower: 4.2, skyLight: 0xa49cd6, skyPower: 2.1 },
   missouri: MISSOURI.look,
   ridge: RIDGE.look,
 };
