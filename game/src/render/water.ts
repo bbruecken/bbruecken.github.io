@@ -169,7 +169,7 @@ export interface Kind {
 
 export const WATERS: Record<Exclude<Water['kind'], 'lava'> | 'pond', Kind> = {
   sea: { shoal: 0x40d2cd, deep: 0x0b5f97, murk: 0.6, tint: 0.62, mirror: 0.6, rough: 0.16, long: 9, foam: 1, surf: true },
-  lagoon: { shoal: 0x2fbfbd, deep: 0x0f7488, murk: 1.3, tint: 0.7, mirror: 0.65, rough: 0.1, long: 6, foam: 0.55 },
+  lagoon: { shoal: 0x2fbfbd, deep: 0x0f7488, murk: 1.5, tint: 0.8, mirror: 0.6, rough: 0.1, long: 6, foam: 0.45 },
   river: { shoal: 0x5b7a5c, deep: 0x1d4a4b, murk: 1.5, tint: 0.3, mirror: 0.85, rough: 0.15, long: 6, foam: 0.6, flow: 0.9, bank: 0x35492c },
   pond: { shoal: 0x59603f, deep: 0x333d2b, murk: 2.6, tint: 0.1, mirror: 0.9, rough: 0.09, long: 5, foam: 0.25, bank: 0x3d5a34 },
 };
@@ -242,7 +242,7 @@ export function waterSheet(
         // What is under it: more water to look through at a flat angle.
         float through = max( 0.0, deep ) * mix( 1.0, 1.0 / max( 0.3, - seen.y ), 0.6 );
         float lost = 1.0 - exp( - through * ${kind.murk.toFixed(2)} );
-        vec3 body = mix( uShoal, uDeep, lost ) * ( 0.9 + 0.35 * ( a.z + b.z - 1.0 ) );
+        vec3 body = mix( uShoal, uDeep, lost ) * ( 0.95 + 0.35 * ( a.z + b.z - 1.0 ) ) * mix( uHorizon, vec3( 1.0 ), 0.5 );
         // What is on it: the sky, and the sun.
         vec3 up = reflect( seen, n );
         up.y = abs( up.y );
@@ -262,7 +262,7 @@ export function waterSheet(
         // Foam: a soft line that comes and goes along the edge, torn by the waves.
         float torn = a.w * 0.6 + b.w * 0.4;
         float lap = 0.05 + 0.035 * sin( uTime * 1.1 + b.z * 9.0 );
-        float line_ = smoothstep( -0.03, 0.01, deep ) * ( 1.0 - smoothstep( lap, lap + 0.16, deep ) );
+        float line_ = smoothstep( -0.03, 0.01, deep ) * ( 1.0 - smoothstep( lap, lap + 0.11, deep ) );
         foam += line_ * ${kind.foam.toFixed(2)} * smoothstep( 0.42, 0.6, torn + 0.2 * line_ );
         #ifdef SURF
           // Rows of surf run up the beach and break up as they come.
@@ -277,7 +277,7 @@ export function waterSheet(
         float shine = min( 1.0, glint );
         c += uGlow * glint;
         cover = max( cover, shine );
-        c = mix( c, vec3( 0.95, 0.97, 0.97 ) * mix( uGlow, vec3( 1.0 ), 0.7 ), foam );
+        c = mix( c, vec3( 0.96, 0.98, 0.98 ) * mix( uHorizon, vec3( 1.0 ), 0.5 ), foam );
         cover = max( cover, foam * 0.92 );
         // It ends in a wet film, not in a line.
         cover *= smoothstep( -0.05, 0.045, deep );
