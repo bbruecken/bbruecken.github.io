@@ -71,6 +71,9 @@ const BASE: Look = {
   shafts: 0, indoors: false, snow: false, sea: false,
 };
 
+/** Sets the light of a place in its own look, so that the place and `LOOKS` never tell of two different ones. */
+const lit = (look: Look, light: Partial<Look>): Look => Object.assign(look, light);
+
 export const LOOKS: Record<Theme, Look> = {
   training: BASE,
   forest: {
@@ -151,15 +154,14 @@ export const LOOKS: Record<Theme, Look> = {
     grass: [0x40541f, 0xa2ac58], grassAmount: 0.8, leaves: [0x2f4a34, 0x3a573c, 0x486444],
   },
   // Places with a page of their own; here only what gives each its own light.
-  island: { ...ISLAND.look, sun: 0xfff3d8, sunPower: 4.25, skyPower: 1.28, skyLight: 0x94dcff, horizon: 0xb6ecf2 },
-  volcano: {
-    ...VOLCANO.look,
+  island: lit(ISLAND.look, { sun: 0xfff3d8, sunPower: 4.25, skyPower: 1.28, skyLight: 0x94dcff, horizon: 0xb6ecf2 }),
+  volcano: lit(VOLCANO.look, {
     sun: 0xffb184, sunPower: 5.2, skyLight: 0xa8a6c4, bounce: 0x8e5a44, skyPower: 2.5,
     zenith: 0x29242f, horizon: 0x94604f, glow: 0xff9048, cloud: 0x80584a,
-  },
+  }),
   jungle: JUNGLE.look,
-  mine: { ...MINE.look, sun: 0xfff2dc, sunPower: 4.4, skyLight: 0xb4d2fa, zenith: 0x3672b4, horizon: 0xecdcc4, glow: 0xffecc8 },
-  funpark: { ...FUNPARK.look, sun: 0xffc48c, sunPower: 4.2, skyLight: 0xa49cd6, skyPower: 2.1 },
+  mine: lit(MINE.look, { sun: 0xfff2dc, sunPower: 4.4, skyLight: 0xb4d2fa, zenith: 0x3672b4, horizon: 0xecdcc4, glow: 0xffecc8 }),
+  funpark: lit(FUNPARK.look, { sun: 0xffc48c, sunPower: 4.2, skyLight: 0xa49cd6, skyPower: 2.1 }),
   missouri: MISSOURI.look,
   ridge: RIDGE.look,
 };
