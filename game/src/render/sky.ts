@@ -18,16 +18,22 @@ const FRAGMENT = `
     vec3 sky = mix( uHorizon, uZenith, 1.0 - exp( - high * 4.2 ) );
     // Deeper blue away from the sun.
     sky *= 1.0 - 0.13 * ( 1.0 - towards ) * smoothstep( 0.03, 0.5, high );
-    sky = mix( sky, uGlow, 0.65 * pow( towards, 6.0 ) * exp( - high * 1.1 ) + 0.28 * pow( towards, 24.0 ) );
-    sky += uCloudy * uGlow * ( smoothstep( 0.99965, 0.9999, towards ) + 0.35 * pow( towards, 900.0 ) );
+    // Low down the glow is the haze itself. Higher up it is light laid over the blue: mixed in, the two make gray.
+    float near = pow( towards, 6.0 );
+    sky = mix( sky, uGlow, 0.65 * near * exp( - high * 6.0 ) );
+    float shine = ( 0.34 * near + 0.3 * pow( towards, 40.0 ) ) * smoothstep( 0.0, 0.16, high ) + uCloudy * 0.45 * pow( towards, 700.0 );
+    sky = 1.0 - ( 1.0 - sky ) * ( 1.0 - uGlow * min( shine, 1.0 ) );
+    sky = mix( sky, mix( uGlow, vec3( 1.0 ), 0.75 ), uCloudy * smoothstep( 0.99968, 0.99984, towards ) );
     float turn = atan( d.x, d.z ) / 6.2831853 + 0.5;
     // Both are always larger on screen than in the picture, so no blurred versions of them are needed.
     if ( uCloudy > 0.0 && d.y > 0.003 ) {
-      vec2 at = vec2( turn + uTime * 0.00004, sqrt( high ) );
+      vec2 at = vec2( turn + uTime * 0.00007, sqrt( high ) );
       // Frays the edges finer than the picture can hold.
       vec2 fray = textureLod( uDetail, at * vec2( 34.0, 9.0 ), 0.0 ).br - 0.5;
       vec4 cloud = textureLod( uClouds, at + fray * vec2( 0.0014, 0.006 ), 0.0 ) * uReady;
-      sky = sky * ( 1.0 - cloud.a ) + cloud.rgb;
+      // Thin edges before the sun light up.
+      cloud.rgb += uGlow * ( cloud.a * ( 1.0 - cloud.a ) * 0.9 * near );
+      sky = min( sky * ( 1.0 - cloud.a ) + cloud.rgb, vec3( 1.0 ) );
     }
     float slope = d.y / max( length( d.xz ), 0.05 );
     if ( uHilly > 0.0 && slope < ${HILLS_TOP.toFixed(2)} ) {
