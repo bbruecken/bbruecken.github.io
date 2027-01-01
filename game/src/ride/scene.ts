@@ -11,8 +11,8 @@ import { createContact } from '../render/contact.ts';
 import { Early } from '../render/early.ts';
 import { createFeel, type Rush } from '../render/feel.ts';
 import { DoorHeart } from '../family/heart.ts';
-import { FamilyRoom } from '../family/room.ts';
-import type { FamilyState } from '../family/rules.ts';
+import type { FamilyState, Role } from '../family/house.ts';
+import { FamilyRoom, fovFor } from '../family/room.ts';
 import { roomAt } from '../family/visit.ts';
 import { Fire } from '../render/fire.ts';
 import { SwingView } from '../render/swings.ts';
@@ -329,8 +329,9 @@ export class RideScene {
     if (this.indoors) {
       this.camera.position.copy(this.indoors.eye);
       this.camera.lookAt(this.indoors.to);
-      if (this.camera.fov !== this.indoors.room.view.fov) {
-        this.camera.fov = this.indoors.room.view.fov;
+      const fov = fovFor(this.camera.aspect, this.indoors.room.view.fov);
+      if (this.camera.fov !== fov) {
+        this.camera.fov = fov;
         this.camera.updateProjectionMatrix();
       }
     }
@@ -392,7 +393,7 @@ export class RideScene {
       return;
     }
     const door = this.map.door!, at = roomAt(door), room = new FamilyRoom();
-    room.group.position.set(at.x, this.map.ground.height(door.x, door.z) + 0.7, at.z);
+    room.group.position.set(at.x, this.map.ground.height(door.x, door.z) + 1.5, at.z);
     room.group.rotation.y = at.heading;
     room.group.updateMatrixWorld(true);
     const world = (p: readonly [number, number, number]) => room.group.localToWorld(new Vector3(...p));
@@ -419,9 +420,9 @@ export class RideScene {
     this.camera.position.set(x, Math.max(eye.y, this.map.ground.height(x, z) + 0.6), z);
     this.camera.lookAt(target.x, target.y, target.z);
   }
-  /** Moves the two of them. */
-  family(state: FamilyState, time: number, dt: number): void {
-    this.indoors?.room.update(state, time, dt);
+  /** Moves the two of them, as `me` may see it. */
+  family(state: FamilyState, me: Role, time: number, dt: number): void {
+    this.indoors?.room.update(state, me, time, dt);
   }
 
   /** Nothing is drawn while this is set, everything else goes on. */

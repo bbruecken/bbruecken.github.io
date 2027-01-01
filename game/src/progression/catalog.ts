@@ -44,7 +44,7 @@ export const TOUR_LOOKS: readonly string[] = [
   ...Object.values(rawTour.steps).map((s) => s.prize),
   rawTour.prize,
 ];
-/** For winning Baby and Mommy, the game in the farmhouse. */
+/** For winning Catch That Baby!, the game in the farmhouse. */
 export const FAMILY_LOOK = 'passenger-baby';
 /** Looks for doing every challenge of a track with any one bike, of a bike on all tracks, or of the Grand Tour. Levels never bring these. */
 export const MASTERY: { readonly tracks: ReadonlyMap<string, string>; readonly bikes: ReadonlyMap<string, string> } = {

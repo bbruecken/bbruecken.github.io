@@ -88,7 +88,7 @@ export function howToGet({ id, minLevel }: Item): string {
   const track = [...MASTERY.tracks].find(([, look]) => look === id)?.[0], bike = [...MASTERY.bikes].find(([, look]) => look === id)?.[0];
   if (track) return `Do all three challenges on ${MAPS.find((m) => m.id === track)?.name ?? 'a track to come'} with one bike`;
   if (bike) return `Do every challenge on every track with the ${ITEM_BY_ID.get(bike)!.name}`;
-  if (id === FAMILY_LOOK) return 'Win Baby and Mommy in the farmhouse in Iowa';
+  if (id === FAMILY_LOOK) return 'Win Catch That Baby! in the farmhouse in Iowa';
   const step = TOUR.find((s) => s.prize === id);
   if (step) return `Finish the ${step.name} step of the Grand Tour`;
   if (id === TOUR_PRIZE) return 'Finish all four steps of the Grand Tour';

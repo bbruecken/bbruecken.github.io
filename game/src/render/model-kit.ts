@@ -147,8 +147,18 @@ export class ModelKit extends Kit {
     return this;
   }
 
-  /** A bent plastic sheet, both sides: along a path in the y-z plane, `half` wide, edges drooping by `droop`, a `ridge` along the middle. */
-  shell(path: readonly { y: number; z: number; half: number; droop: number; ridge?: number }[], across = 6, thick = 0.006): this {
+  /**
+   * A raised pad that hugs a surface: `on` gives the surface at two measures of it, `grow` metres out.
+   * Its border dips just below, so it looks solid without an edge of its own.
+   */
+  pad(on: (u: number, v: number, grow: number) => P3, [u0, u1]: readonly [number, number], [v0, v1]: readonly [number, number], rise: number, outward: Vector3, nu = 8, nv = 5): this {
+    const at = (i: number, n: number) => (i === 0 ? 0 : i === n ? 1 : n < 3 ? 0.5 : 0.05 + (0.9 * (i - 1)) / (n - 2));
+    return this.sheet(nu, nv, (i, j) => on(u0 + (u1 - u0) * at(i, nu), v0 + (v1 - v0) * at(j, nv), i === 0 || i === nu || j === 0 || j === nv ? -0.002 : rise), false, outward);
+  }
+
+  /** A bent plastic sheet, both sides: along a path in the y-z plane, `half` wide, edges drooping by `droop`, a `ridge` along the middle. `steps` rows for each given one, on a smooth curve. */
+  shell(along: readonly { y: number; z: number; half: number; droop: number; ridge?: number }[], across = 6, thick = 0.006, steps = 1): this {
+    const path = steps < 2 ? along : refine(along.map((p) => [p.y, p.z, p.half, p.droop, p.ridge ?? 0] as const), steps).map(([y, z, half, droop, ridge]) => ({ y, z, half, droop, ridge }));
     const n = path.length;
     const out = path.map((_, j) => {
       const a = path[Math.max(0, j - 1)]!, b = path[Math.min(n - 1, j + 1)]!;
@@ -286,3 +296,20 @@ export function joinShapes(shapes: readonly BufferGeometry[]): BufferGeometry {
   return out;
 }
 export { smooth };
+
+/** More rows between the given ones, along a smooth curve through them. */
+export function refine<T extends readonly number[]>(rows: readonly T[], steps: number): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < rows.length - 1; i++) {
+    const [a, b, c, d] = [rows[Math.max(0, i - 1)]!, rows[i]!, rows[i + 1]!, rows[Math.min(rows.length - 1, i + 2)]!];
+    for (let k = 0; k < steps; k++) {
+      const f = k / steps;
+      out.push(b.map((p, n) => {
+        const [o, q, r] = [a[n]!, c[n]!, d[n]!];
+        return 0.5 * (2 * p + (q - o) * f + (2 * o - 5 * p + 4 * q - r) * f * f + (3 * p - o - 3 * q + r) * f ** 3);
+      }) as unknown as T);
+    }
+  }
+  out.push(rows[rows.length - 1]!);
+  return out;
+}
