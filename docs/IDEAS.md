@@ -41,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Tire stacks inside the corners moved back on ten maps, further than in Iowa before: they caught riders who cut in by a meter, leaned over
 - [x] A full whip in Pro comes back on every bike: on long jumps it went over past saving, most of all on upgraded bikes
 - [x] Practising one part of a track starts with a clear lane: bales shoved into it are put back
 - [x] Copper Pit: a rounder edge before the way down into the pit, which threw riders into the bend

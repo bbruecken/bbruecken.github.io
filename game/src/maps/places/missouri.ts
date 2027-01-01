@@ -263,7 +263,7 @@ export function missouri(): BuiltMap {
       for (const back of [14, 8]) d.beside('arrow', a - back, -turn as 1 | -1, 1.6, { variant: turn > 0 ? 0 : 1 });
     }
     if (i !== 6 && i !== 8) d.row('bale', a + 4, to - 4, 2.4, -turn as 1 | -1, 1.5, { variant: 0 });
-    if (i !== 6 && i !== 8) d.row('tyres', (a + to) / 2 - 2.5, (a + to) / 2 + 2.5, 1.6, turn as 1 | -1, 0.8);
+    if (i !== 6 && i !== 8) d.row('tyres', (a + to) / 2 - 2.5, (a + to) / 2 + 2.5, 1.6, turn as 1 | -1, 2.6);
   }
 
   for (const [text, s] of [

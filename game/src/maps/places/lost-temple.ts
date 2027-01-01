@@ -284,7 +284,7 @@ export function lostTemple(): BuiltMap {
       for (const back of [15, 8]) d.beside('arrow', a - back, -turn as 1 | -1, 1.4, { variant: turn > 0 ? 0 : 1 });
     }
     if (![4, 6, 7, 11, 16].includes(i)) d.row('bale', a + 4, to - 4, 2.6, -turn as 1 | -1, 1.4, { variant: 0 });
-    if (![6, 7, 11, 16].includes(i)) d.row('tyres', (a + to) / 2 - 2.5, (a + to) / 2 + 2.5, 1.8, turn as 1 | -1, 0.7);
+    if (![6, 7, 11, 16].includes(i)) d.row('tyres', (a + to) / 2 - 2.5, (a + to) / 2 + 2.5, 1.8, turn as 1 | -1, 2.6);
   }
 
   for (const [text, s] of [

@@ -388,7 +388,7 @@ export function city(): BuiltMap {
     const { from, to, turn } = bend(i);
     for (const s of [from - 12, from - 5]) d.beside('arrow', s, -turn as 1 | -1, 0.8, { text: turn > 0 ? '<' : '>' });
     if (i !== 5) d.row('bale', from + 3, to - 3, 2.4, -turn as 1 | -1, 1.4, { variant: 0 });
-    d.beside('tyres', (from + to) / 2, turn as 1 | -1, 0.8);
+    d.beside('tyres', (from + to) / 2, turn as 1 | -1, 2.6);
   }
   for (const [x, z, heading] of [[-109, -90, E], [-109, 30, E], [-91, -26, W], [-22.6, -10, E], [33, -60, W], [47, 0, E], [-38.7, 39.5, W],
     [31.3, 60, W], [-91, 108.8, S], [0, 118.9, S], [70, 118.9, S], [0, -119, N], [-60, -119, N], [60, -119, N], [48.7, 80, E]] as const)

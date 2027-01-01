@@ -111,7 +111,7 @@ export function desert(): BuiltMap {
     const { from: a, to, turn } = bend(i);
     for (const back of [16, 9]) d.beside('arrow', a - back, -turn as 1 | -1, 1.5, { variant: turn > 0 ? 0 : 1 });
     for (let s = a + 6; s < to - 4; s += 9) d.beside('flag', s, -turn as 1 | -1, 1.5, { variant: i % 3 });
-    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 0.8);
+    d.row('tyres', (a + to) / 2 - 3, (a + to) / 2 + 3, 1.5, turn as 1 | -1, 2.6);
   }
   for (const [text, s] of [
     ['TABLETOP', table.at], ['LEAP', kicker.at], ['BIG DOUBLE', bigDouble.at], ['ROLLERS', rollers.at], ['WHOOPS', whoops.at],
