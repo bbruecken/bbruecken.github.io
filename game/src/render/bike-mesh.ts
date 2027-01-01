@@ -345,7 +345,7 @@ function engineOf(k: ModelKit, engine: Engine, fine: boolean): void {
     // Water from the head to both radiators and back.
     for (const s of [-1, 1]) {
       k.pipe([[s * 0.05, top[1] - 0.05, top[2] + 0.05], [s * 0.09, top[1], top[2] + 0.09], [s * 0.115, 0.88, 0.31]], 0.012, 7, 4);
-      k.pipe([[s * 0.098, 0.71, 0.29], [s * 0.09, 0.6, 0.25], [s * 0.085, 0.52, 0.17]], 0.012, 7, 4);
+      k.pipe([[s * 0.098, 0.71, 0.29], [s * 0.09, 0.6, 0.25], [s * 0.06, 0.53, 0.15]], 0.012, 7, 4);
       k.use(F.steel).bar([s * 0.115, 0.878, 0.305], [s * 0.115, 0.888, 0.312], 0.0145, undefined, 8).use(F.hose);
     }
     const bolt = (x: number, z: number) => k.use(F.steel).bar([x, at(tall + 0.055 + 0.015 * big)[1] + z * -0.36, at(tall + 0.055)[2] + z], [x, at(tall + 0.068 + 0.015 * big)[1] + z * -0.36, at(tall + 0.068)[2] + z], 0.007, undefined, 6);

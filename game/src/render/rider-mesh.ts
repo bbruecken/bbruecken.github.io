@@ -105,7 +105,7 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     if (fine) {
       // A cuff with its strap, and armor over the knuckles.
       k.loft([{ at: [0, 0.004, -0.058], w: 0.037, d: 0.035 }, { at: [0, 0.004, -0.05], w: 0.041, d: 0.038 }, { at: [0, 0.004, -0.022], w: 0.039, d: 0.033 }, { at: [0, 0.003, -0.016], w: 0.034, d: 0.027 }], 12, 'z', false);
-      k.use(C.trim).pad((px, z, grow) => [px, 0.021 + grow - 22 * px * px * 0.25, z], [-0.036, 0.036], [0.028, 0.074], 0.006, new Vector3(0, 1, 0), 6, 4);
+      k.use(C.trim).pad((px, z, grow) => [px, 0.021 + grow - 22 * px * px * 0.25, z], [-0.036, 0.036], [0.028, 0.074], 0.006, new Vector3(0, 1, 0), 5, 4);
       for (let i = 0; i < 4; i++) {
         const fx = -0.034 + i * 0.0225;
         k.use(i % 2 ? C.glove : C.trim).pipe([[fx, 0.004, 0.078], [fx, -0.002, 0.112], [fx, -0.032, 0.118], [fx, -0.052, 0.094], [fx, -0.046, 0.07]], 0.0105, 6, 2);
@@ -132,7 +132,7 @@ export function buildRider(k: ModelKit, fine: boolean): void {
     if (fine) {
       // A guard under the cloth of the knee: it bends where the leg does.
       k.use(C.trim).dirt('legs', 0.8).pad((a, y, grow) => [lx + Math.sin(a) * (0.066 + grow), y, Math.cos(a) * (0.072 + grow) + 0.006], [-0.85, 0.85], [knee - 0.13, knee + 0.085], 0.012, new Vector3(0, 0, 1), 8, 8);
-      k.use(C.black).pad((a, y, grow) => [lx + Math.sin(a) * (0.078 + grow), y, Math.cos(a) * (0.084 + grow) + 0.006], [-0.5, 0.5], [knee - 0.06, knee + 0.035], 0.005, new Vector3(0, 0, 1), 5, 4);
+      k.use(C.black).pad((a, y, grow) => [lx + Math.sin(a) * (0.078 + grow), y, Math.cos(a) * (0.084 + grow) + 0.006], [-0.5, 0.5], [knee - 0.1, knee + 0.01], 0.01, new Vector3(0, 0, 1), 6, 6);
     } else {
       // Knee cup, riding on the shin.
       k.on((p) => {
@@ -201,7 +201,7 @@ export function buildRider(k: ModelKit, fine: boolean): void {
       k.use(C.black).loft([{ at: [0, -0.052, 0.14], w: 0.052, d: 0.031, square: 3 }, { at: [0, -0.053, 0.17], w: 0.0485, d: 0.0285, square: 3 }, { at: [0, -0.055, 0.196], w: 0.034, d: 0.021, square: 2.7 }, { at: [0, -0.056, 0.203], w: 0.022, d: 0.013, square: 2.5 }], 14, 'z');
       k.loft([{ at: [0, -0.042, -0.091], w: 0.032, d: 0.026, square: 2.6 }, { at: [0, -0.044, -0.082], w: 0.041, d: 0.031, square: 2.7 }, { at: [0, -0.046, -0.048], w: 0.0505, d: 0.03, square: 2.8 }], 14, 'z');
       // The shift pad on top, and the strap over the instep.
-      k.pad((px, z, grow) => [px, -0.021 - (z - 0.1) * 0.14 + grow - 14 * px * px * 0.5, z], [-0.036, 0.036], [0.088, 0.14], 0.007, new Vector3(0, 1, 0), 6, 5);
+      k.pad((px, z, grow) => [px, -0.021 - (z - 0.1) * 0.14 + grow - 14 * px * px * 0.5, z], [-0.036, 0.036], [0.088, 0.14], 0.007, new Vector3(0, 1, 0), 6, 4);
     }
     k.use(C.trim).loft([{ at: [0, -0.03, 0.055], w: 0.051, d: 0.038, square: 3 }, { at: [0, -0.04, 0.09], w: 0.0535, d: 0.036, square: 3 }], fine ? 14 : 8, 'z', false);
   }
