@@ -52,6 +52,20 @@ test.each(ids)('%s: both sticks to a side with the rear brake go round once, hel
     }
 }, 120_000);
 
+/** From four 360s ridden in Pro: the body's stick comes round from the front in 0.3 s, and the brake may be let go once it turns. */
+test.each(ids)('%s: a thumb that takes its time still goes round once and lands straight', (id) => {
+  for (const assist of [0.25, 0.5])
+    for (const side of [1, -1])
+      for (const [what, brake, hold] of [['held', 9, 9], ['let go half way', 9, 0.75], ['only the brake let go', 0.5, 9]] as const) {
+        const r = jump(id, assist, 20, (air) => (air > hold ? {} :
+          { steer: side, leanSide: side * Math.min(1, air / 0.35), leanForward: Math.max(0, 1 - air / 0.35), rearBrake: air < brake ? 1 : 0 }));
+        const told = `${what}, assist ${assist}, side ${side}, ${JSON.stringify(r)}`;
+        expect.soft(r.crash, told).toBeNull();
+        expect.soft(r.tricks, told).toContain('spin-360');
+        expect.soft(Math.abs(r.off), told).toBeLessThan(15);
+      }
+}, 120_000);
+
 test.each(ids)('%s: let go early it comes back, and without the brake it is the whip it always was', (id) => {
   for (const assist of [0.25, 0.5, 1]) {
     const back = jump(id, assist, 19, (air) => (air < 0.3 ? ROUND : {}));
