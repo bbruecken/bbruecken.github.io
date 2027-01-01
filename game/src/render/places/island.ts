@@ -9,11 +9,11 @@ export const ISLAND: Place = {
     exposure: 1.04, zenith: 0x0a7cc8, horizon: 0xb2eff4, glow: 0xfffbe0, clouds: 0.34, cloud: 0xffffff, wisps: 0.36, haze: 0.00125,
     hills: [], hillHeight: 0, hillKind: 0,
     soil: {
-      // Wet sand / harbor road hardpack, rich grove loam, bright coral-white sand, shallow lagoon mud, lush hill grass, bleached boardwalk concrete.
+      // Wet sand / harbor road hardpack, rich grove loam, bright coral-white sand, wet sand at the waterline (the ground darkens it), lush hill grass, bleached boardwalk concrete.
       hardpack: [0x9a805c, 0xcab288],
       loam: [0x5e4228, 0x946a44],
       sand: [0xdec994, 0xf8ebbf],
-      mud: [0x4c4434, 0x7a6c50],
+      mud: [0x94825e, 0xc2ad84],
       grass: [0x387826, 0x76ae42],
       concrete: [0x9c8668, 0xcab490],
     },

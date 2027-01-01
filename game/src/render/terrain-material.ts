@@ -543,7 +543,8 @@ export function terrainMaterial(look: Look, shared: Shared, place: PlaceUniforms
   const linear = (hex: number) => new Color(hex);
   const uniforms: Record<string, IUniform> = {
     ...place, ...wear, ...(city ? { uCrossings: { value: crossings(map) } } : {}),
-    uClose: { value: 1 }, uTrees: { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
+    uClose: { value: 1 }, // By the sea there are no trees to mirror, but the bright horizon.
+    uTrees: map.waters?.some((w) => w.kind === 'sea') ? { value: linear(look.horizon) } : { value: linear(look.hills[0] ?? 0x20242c).multiplyScalar(0.45) },
     uGusts: { value: map.theme === 'desert' ? 1 : map.theme === 'volcano' || map.theme === 'mine' ? 0.45 : 0 },
     // Country where rock shows through. A mountain has its own.
     uRock: { value: map.theme === 'ridge' || map.theme === 'desert' || map.theme === 'volcano' || map.theme === 'mine' ? 1 : 0 },
