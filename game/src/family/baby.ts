@@ -370,6 +370,11 @@ export class Baby {
     this.mouth.scale.set(mouthSx, mouthSy, 1);
   }
 
+  /** All that can get dirty; the eyelids and the mouth stay as they are. */
+  get skin(): readonly Mesh[] {
+    return [this.torso, this.head, this.leftArm, this.rightArm, this.leftLeg, this.rightLeg];
+  }
+
   dispose(): void {
     for (const g of this.geometries) g.dispose();
     this.material.dispose();

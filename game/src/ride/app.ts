@@ -76,6 +76,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Water and licks wash you: ride through a pond or get licked in Missouri, and you and your bike come clean just where you were touched.',
+  'The baby on the back gets dirty too, and needs a wash as much as you do.',
   'Fixed: a 360 could spin on past straight and throw you off. Now it stops straight, goes on round when you let go of the brake but keep the sticks over, and always counts as a 360, not as a whip.',
   'NEW: an easy motocross whip. In the air, hold the right bumper and pull the left stick back; the right stick picks the side. Let go to straighten before you land.',
   'The tail whip is gone: that is for bicycles and scooters. The last Grand Tour goal in Iowa asks for a superman instead.',

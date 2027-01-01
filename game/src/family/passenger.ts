@@ -1,7 +1,10 @@
 /** The baby on the back of a bike: it waves and looks around, and when the bike goes down it floats off under a little parachute, unhurt. */
 import { BufferGeometry, DoubleSide, Group, Mesh, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { Kit } from '../render/kit.ts';
+import type { Mud } from '../render/mud.ts';
+import type { Wetting } from '../render/rinse.ts';
 import { Baby } from './baby.ts';
+import { Grubby } from './grubby.ts';
 
 /** Where it sits, in the bike's own space: on the back of the seat. */
 const SEAT = new Vector3(0, 0.985, -0.6), SIZE = 0.86;
@@ -25,6 +28,7 @@ const turn = new Quaternion(), at = new Vector3();
 export class Passenger {
   readonly group = new Group();
   private baby = new Baby({ helmet: true });
+  private grubby = new Grubby(this.baby.skin);
   private chute = new Mesh(canopy(), new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
   private time = Math.random() * 9;
 
@@ -57,6 +61,14 @@ export class Passenger {
     this.group.quaternion.identity().slerp(turn, up);
     this.chute.visible = t > 0.25;
     this.baby.pose('happy', this.time, dt);
+  }
+
+  /** Gets as dirty as the back of the bike, and is washed where it is touched. */
+  soil(mud: Mud): void {
+    this.grubby.soil(mud);
+  }
+  wash(by: Wetting): void {
+    this.grubby.wash(by);
   }
 
   dispose(): void {

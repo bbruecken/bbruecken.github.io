@@ -52,6 +52,10 @@ export class Mud {
   /** Per zone, 0 dry to 1 dripping. */
   readonly wet = new Float32Array(N);
 
+  /** Per zone, how much new dirt came on since it was last asked for, and the dirtiest that ground makes anything. */
+  readonly fresh = new Float32Array(N);
+  readonly most = new Float32Array(N).fill(1);
+
   /** Told when all of it is washed off. */
   onWash: (() => void) | null = null;
 
@@ -69,6 +73,7 @@ export class Mud {
   wash(): void {
     this.cover.fill(0);
     this.wet.fill(0);
+    this.fresh.fill(0);
     this.onWash?.();
   }
 
@@ -79,6 +84,10 @@ export class Mud {
 
   private lay(i: number, surface: Surface, much: number, most: number): void {
     const tone = this.tones[surface], at = i * 4 + 3, had = this.cover[at]!;
+    if (much > 0) {
+      this.fresh[i] = this.fresh[i]! + much;
+      this.most[i] = most;
+    }
     const room = most - had;
     const got = room > 0 ? room * (1 - Math.exp(-much)) : 0;
     // A little of the new always shows on top of the old.

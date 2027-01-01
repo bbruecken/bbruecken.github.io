@@ -38,7 +38,8 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: the tail whip is out, and a whip is on the right bumper with the left stick back (`'whip'` in `src/input/trick-hold.ts`: to the sim it is both sticks to one side).
+Published last: washing. `src/render/rinse.ts` keeps where a bike is clean in a grid round each bone; `src/family/grubby.ts` is the baby's dirt. Looks only: the sim knows nothing of it.
+Before that: the tail whip is out, and a whip is on the right bumper with the left stick back (`'whip'` in `src/input/trick-hold.ts`: to the sim it is both sticks to one side).
 Before that: feedback from the menu. Before that: Missouri's dog picks a rider (`Dog` in `src/ride/swings.ts`; each player's game works out for itself whom it goes for), its look is `src/render/places/missouri-dog.ts`.
 Before that: Razorback (`src/maps/places/razorback.ts`), a first draft of the rough terrain track, and benches, planters and gate flags that break.
 Before that: Missouri (`src/maps/places/missouri.ts`) and things that swing and knock you off (`src/ride/swings.ts`, told to the sim as a push), the

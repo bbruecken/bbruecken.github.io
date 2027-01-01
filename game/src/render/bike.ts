@@ -10,6 +10,7 @@ import { ExhaustShow } from './exhaust.ts';
 import { bendJoint, face, hang } from './ik.ts';
 import { joinShapes, ModelKit } from './model-kit.ts';
 import { Mud } from './mud.ts';
+import { Rinse, touched, type Wetting } from './rinse.ts';
 import type { BikePose } from './pose.ts';
 import { Passenger } from '../family/passenger.ts';
 import { Stabilizers } from './stabilizers.ts';
@@ -249,6 +250,10 @@ export class BikeModel {
   readonly frontWheel: Object3D;
   readonly mesh: SkinnedMesh;
   readonly mud: Mud;
+  /** Where the dirt has been washed off again. */
+  readonly rinse: Rinse;
+  private sinceSoiled = 0;
+  private waist = new Vector3();
   readonly uniforms: BikeUniforms;
   /** Fire from the exhaust, or the light strip. */
   readonly show = new ExhaustShow(this);
@@ -293,11 +298,15 @@ export class BikeModel {
   constructor(readonly geometry: BikeGeometry = PLACEHOLDER, shared: Shared = createShared()) {
     const l = (this.layout = layoutOf(geometry));
     this.mud = new Mud(tonesOf(LOOKS.training));
-    const { material, uniforms } = bikeMaterial(this.mud, shared);
+    const { material, uniforms } = bikeMaterial(this.mud, shared, R.count);
     this.uniforms = uniforms;
     this.damage = this.seen;
     // A clean bike is a mended one.
-    this.mud.onWash = () => this.seen.mend();
+    this.mud.onWash = () => {
+      this.seen.mend();
+      this.rinse.reset();
+      this.passenger?.soil(this.mud);
+    };
 
     for (let i = 0; i < R.count; i++) this.bones.push(new Bone());
     const B = this.bones;
@@ -322,6 +331,10 @@ export class BikeModel {
     }
     this.mesh = new SkinnedMesh(hold(geometry, STOCK, true), material);
     this.mesh.bind(new Skeleton(B, rest), new Matrix4());
+    this.rinse = new Rinse(this.mesh.geometry, B, rest);
+    uniforms.uRinsed.value = this.rinse.texture;
+    uniforms.uRinseLow.value = this.rinse.low;
+    uniforms.uRinseSize.value = this.rinse.size;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     // Always near the middle of the bike, and never worth measuring.
     this.mesh.frustumCulled = false;
@@ -402,8 +415,26 @@ export class BikeModel {
     if (fine !== this.fine) this.reshape(this.forms, fine);
   }
 
+  /** Washes what water or a tongue touches, and lets new dirt cover it again. Call once the bike has its place. */
+  wet(by: Wetting, dt: number): void {
+    // A rider who came off lies somewhere else than the bike.
+    const { x, y, z } = this.root.position, hips = this.bones[R.hips]!.getWorldPosition(this.waist);
+    if (touched(by, x, y, z, 1.8) || touched(by, hips.x, hips.y, hips.z, 1.3)) {
+      this.root.updateMatrixWorld(true);
+      this.rinse.wash(by);
+      this.passenger?.wash(by);
+    }
+    // Dirt comes slowly.
+    if ((this.sinceSoiled += dt) < 0.2) return;
+    this.sinceSoiled = 0;
+    this.rinse.soil(this.mud);
+    this.passenger?.soil(this.mud);
+    this.mud.fresh.fill(0);
+  }
+
   /** Gives back what belongs to this bike alone; shapes are shared. */
   dispose(): void {
+    this.rinse.dispose();
     this.root.removeFromParent();
     this.passenger?.dispose();
     letGo(this.mesh.geometry);

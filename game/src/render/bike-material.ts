@@ -1,9 +1,10 @@
 /** One material for a whole bike and rider: paint, printed graphics, and the dirt on top. */
-import { Color, MeshStandardMaterial, Vector2, Vector3, type IUniform, type Texture } from 'three';
+import { Color, type Data3DTexture, MeshStandardMaterial, Vector2, Vector3, type IUniform, type Texture } from 'three';
 import { HURTS } from './damage.ts';
 import { onPage, SHEET, type Livery } from './decals.ts';
 import type { Mud } from './mud.ts';
 import { PART, TINT } from './model-kit.ts';
+import { CELLS } from './rinse.ts';
 import { CHAIN } from './bike-mesh.ts';
 import { decorate, solidTexture, type Shared } from './shade.ts';
 import { CLOTHS, STOCK } from './style.ts';
@@ -30,6 +31,10 @@ export interface BikeUniforms extends Record<string, IUniform> {
   uFinish: IUniform<Vector3>;
   /** 1 for a chain in all colors. */
   uOil: IUniform<number>;
+  /** Where it is washed clean, in a grid round each bone: see `rinse.ts`. */
+  uRinsed: IUniform<Data3DTexture | null>;
+  uRinseLow: IUniform<Vector3[]>;
+  uRinseSize: IUniform<Vector3[]>;
   /** How brightly the light strip shines, and how hot the header is, 0 to 1. */
   uShine: IUniform<Vector2>;
 }
@@ -38,7 +43,7 @@ const N = ZONES.length, PARTS = Object.keys(PART).length, TINTS = Object.keys(TI
 /** Above this on the sheet is the print on the back of the jersey. */
 const BACK = onPage(SHEET.jersey, 0.5, 0.26)[1].toFixed(4);
 
-export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandardMaterial; uniforms: BikeUniforms } {
+export function bikeMaterial(mud: Mud, shared: Shared, bones: number): { material: MeshStandardMaterial; uniforms: BikeUniforms } {
   const uniforms: BikeUniforms = {
     uTints: { value: Array.from({ length: TINTS }, () => new Color(1, 1, 1)) },
     uDecals: { value: solidTexture(0, 0, 0, 0) },
@@ -46,6 +51,7 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
     uHurt: { value: new Float32Array(HURTS) }, uHinges: { value: Array.from({ length: PARTS }, () => new Vector3()) }, uChain: { value: 0 },
     uShell: { value: new Vector2(0.16, 0) }, uWeave: { value: new Vector2() }, uInk: { value: [new Color(0), new Color(0)] },
     uFinish: { value: new Vector3() }, uOil: { value: 0 }, uShine: { value: new Vector2() },
+    uRinsed: { value: null }, uRinseLow: { value: [] }, uRinseSize: { value: [] },
   };
   const material = new MeshStandardMaterial({ roughness: 1, metalness: 1 });
   const patch = {
@@ -56,6 +62,11 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
       varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth;
       uniform vec2 uShell; uniform vec2 uWeave; uniform vec3 uFinish; uniform float uOil; uniform vec2 uShine; varying vec4 vGleam;
       uniform float uHurt[${HURTS}]; uniform vec3 uHinges[${PARTS}]; uniform float uChain; varying float vHurt; vec3 gBent;
+      uniform highp sampler3D uRinsed; uniform vec3 uRinseLow[${bones}]; uniform vec3 uRinseSize[${bones}];
+      float rinsed( int bone, vec3 at ) {
+        vec3 cell = ( clamp( ( at - uRinseLow[ bone ] ) / uRinseSize[ bone ], 0.0, 1.0 ) * ${CELLS - 1}.0 + 0.5 ) / ${CELLS}.0;
+        return texture( uRinsed, vec3( cell.xy, ( cell.z + float( bone ) ) / ${bones}.0 ) ).r;
+      }
       vec3 turnBy( vec3 v, vec3 w ) {
         float a = length( w );
         if ( a < 1e-4 ) return v;
@@ -105,7 +116,10 @@ export function bikeMaterial(mud: Mud, shared: Shared): { material: MeshStandard
       vSurf = tint == ${TINT.helmet} ? uShell : surf.xy; vDecal = decal; vSpot = position; vLie = abs( normal );
       vCloth = step( 2.5, surf.z ) * step( surf.z, 4.5 ) * step( 0.7, surf.x );
       int zone = int( grime.x + 0.5 );
-      vMud = uCover[ zone ]; vGrime = vec2( grime.y, uWet[ zone ] );`]] as const,
+      vMud = uCover[ zone ]; vGrime = vec2( grime.y, uWet[ zone ] );
+      float washed = 0.0;
+      for ( int i = 0; i < 4; i++ ) if ( skinWeight[ i ] > 0.0 ) washed += skinWeight[ i ] * rinsed( int( skinIndex[ i ] + 0.5 ), position );
+      vMud.a *= 1.0 - washed;`]] as const,
     fragmentHead: `
       uniform sampler2D uDecals; uniform float uSunlit;
       varying vec3 vPaint; varying vec2 vSurf; varying vec2 vDecal; varying vec4 vMud; varying vec2 vGrime; varying vec3 vSpot; varying vec3 vLie; varying float vCloth; varying float vHurt;

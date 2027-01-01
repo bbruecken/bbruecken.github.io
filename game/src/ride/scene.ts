@@ -24,6 +24,7 @@ import { fineAtSlants } from '../render/textures.ts';
 import { stepsOf, AUTO, Governor, START, type Quality, type QualityName } from '../render/quality.ts';
 import { createPost, type Post } from '../render/post.ts';
 import { createRiders, soil } from '../render/riders.ts';
+import { waterOf, type Wetting } from '../render/rinse.ts';
 import { createRoost } from '../render/roost-layer.ts';
 import { useTone } from '../render/tone.ts';
 import { createShared, makeFine } from '../render/shade.ts';
@@ -75,6 +76,7 @@ export class RideScene {
   private view: MapView;
   private fire!: Fire;
   private swings!: SwingView;
+  private water: { map: MapDef | null; at: Wetting['water'] } = { map: null, at: () => null };
   private heart: DoorHeart | null = null;
   private indoors: { room: FamilyRoom; eye: Vector3; to: Vector3 } | null = null;
   private quality: Quality = AUTO[START]!;
@@ -248,6 +250,7 @@ export class RideScene {
     if (old) {
       bike.mud.cover.set(old.mud.cover);
       bike.mud.wet.set(old.mud.wet);
+      bike.rinse.copy(old.rinse);
       this.lost.forget(old);
       old.dispose();
     }
@@ -338,7 +341,7 @@ export class RideScene {
     this.eye.copy(this.camera.position);
     this.camera.getWorldDirection(this.ahead);
     this.roost.near = Math.hypot(eye.x - position.x, eye.y - position.y, eye.z - position.z);
-    this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail);
+    this.others.update(this.remote, this.map, this.view.sunAt, this.eye, dt, this.quality.detail, this.wetting(session));
     this.ghost.update(this.racing, position, this.eye, this.ahead, this.map.ground, dt);
     this.ghost.prepare(session.spec);
     this.dressGhost();
@@ -474,13 +477,19 @@ export class RideScene {
     for (const o of hidden) o.traverse((x) => x.layers.enable(0));
   }
 
+  /** What washes: water, and a dog's tongue. */
+  private wetting(session: Drawable): Wetting {
+    if (this.water.map !== this.map) this.water = { map: this.map, at: waterOf(this.map) };
+    return { water: this.water.at, licks: this.swings.licks(session.clock ?? 0, session.swings) };
+  }
+
   /** Spray, tracks and dirt for a frame's worth of riding. Draws nothing. */
   effects(session: Drawable, dt: number): void {
     if (!(dt > 0)) return;
     const { ground } = session.world;
     this.roost.update(session, ground, dt);
     const bike = this.fit(session);
-    soil(bike, this.roost.main, dt);
+    soil(bike, this.roost.main, dt, this.wetting(session));
     const { fallen, orientation } = session.sim.view;
     this.scrapes.step(fallen ? { joints: fallen.joints, origin: session.current.origin, orientation } : null, ground, dt, this.roost.much, bike.mud);
     const smoke = session.damage.get('smoke');

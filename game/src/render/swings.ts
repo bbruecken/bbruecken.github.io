@@ -5,6 +5,7 @@ import type { MapDef, Swing, Watcher } from '../contracts/map.ts';
 import { armAt, Swings } from '../ride/swings.ts';
 import { Kit } from './kit.ts';
 import { PLACES, type DogView } from './places.ts';
+import type { Lick } from './rinse.ts';
 import { decorate, type Shared } from './shade.ts';
 
 /** Further than this a head stays as it is, m; how far it turns, rad, and how fast, 1/s. */
@@ -100,6 +101,12 @@ export class SwingView {
       h.turn += (to - h.turn) * (1 - Math.exp(-LOOKS.rate * dt));
       h.mesh.rotation.y = w.heading + h.turn;
     }
+  }
+
+  /** The tongues, where they are now. */
+  licks(clock: number, swings?: Swings): Lick[] {
+    return (this.map.swings ?? []).filter((s) => s.kind === 'tongue')
+      .map((s) => ({ ...armAt(s, this.map.ground, clock, (swings ?? this.own).dog(s).aim), thick: s.thick }));
   }
 
   dispose(): void {

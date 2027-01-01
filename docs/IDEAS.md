@@ -41,6 +41,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Licks and water clean you and the bike, but only where they touched; the baby on the back gets dirty too
 - [x] The 360 lands straight: four in a row on Razorback had ended across the track, through no fault of the rider
 - [x] A motocross whip on one button: right bumper and the left stick back, instead of the tail whip
 - [x] Send feedback or an idea from inside the game: from the pause menu, the first page and the page to ride together

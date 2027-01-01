@@ -15,6 +15,7 @@ import { TUNING } from '../sim/tuning.ts';
 import { BikeModel, type BikeParts } from './bike.ts';
 import type { Livery } from './decals.ts';
 import type { LostParts } from './lost-parts.ts';
+import type { Wetting } from './rinse.ts';
 import type { Roost, SprayBody, SpraySource } from './roost-layer.ts';
 import type { TumbleDust } from './tumble-dust.ts';
 import { under } from './under.ts';
@@ -208,7 +209,7 @@ export function poseRider(model: BikeModel, s: RiderState, frame: Frame, sag: { 
 
 export interface RidersView {
   group: Group;
-  update(riders: readonly RemoteRider[], map: MapDef, sunAt: (x: number, z: number) => number, eye: Vector3, dt: number, detail: number): void;
+  update(riders: readonly RemoteRider[], map: MapDef, sunAt: (x: number, z: number) => number, eye: Vector3, dt: number, detail: number, by: Wetting): void;
   /** For another place. */
   wash(): void;
   dispose(): void;
@@ -257,7 +258,7 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
 
   return {
     group,
-    update(riders, map, sunAt, eye, dt, detail) {
+    update(riders, map, sunAt, eye, dt, detail, by) {
       const ground: Ground = map.ground;
       frame++;
       for (let i = 0; i < riders.length && i < MOST_RIDERS; i++) {
@@ -318,7 +319,7 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
           body.crashed = s.crashed;
           body.hang = Math.max(-1, Math.min(1, s.rider.x / TUNING.rider.reachSide));
           o.spray.step(body, ground, dt, !roost.on || away > SPRAY * detail ? 0 : away < 25 ? 0.5 : 0.25);
-          soil(o.model, o.spray, dt);
+          soil(o.model, o.spray, dt, by);
           const near = away < SPRAY * detail;
           o.scrapes.step(fallen ? { joints: fallen.joints, origin, orientation: s.orientation } : null, ground, dt, near ? roost.much * (away < 25 ? 0.7 : 0.35) : 0, o.model.mud);
           const smoke = o.model.damage.get('smoke');
@@ -357,17 +358,24 @@ export function createRiders(shared: Shared, roost: Roost, lost: LostParts): Rid
   };
 }
 
+const hub = new Vector3();
 const wheels = { speed: 0, front: { grounded: false, surface: 'loam', slip: 0 }, rear: { grounded: false, surface: 'loam', slip: 0 }, landing: 0 } as Parameters<BikeModel['mud']['update']>[0];
 
 /** Passes what the tyres are doing on to the dirt on the bike. */
-export function soil(model: BikeModel, spray: Pick<SpraySource, 'shown' | 'surfaces' | 'grounded' | 'landing' | 'speed'>, dt: number): void {
+export function soil(model: BikeModel, spray: Pick<SpraySource, 'shown' | 'surfaces' | 'grounded' | 'landing' | 'speed'>, dt: number, by: Wetting): void {
+  // Under water nothing sticks.
+  const [front, rear] = [model.frontWheel, model.rearWheel].map((w) => {
+    w.getWorldPosition(hub);
+    return hub.y - 0.22 < (by.water(hub.x, hub.z) ?? -Infinity);
+  });
   wheels.speed = spray.speed;
-  wheels.landing = spray.landing;
-  wheels.front.grounded = spray.grounded[0];
+  wheels.landing = rear ? 0 : spray.landing;
+  wheels.front.grounded = spray.grounded[0] && !front;
   wheels.front.surface = spray.surfaces[0];
   wheels.front.slip = spray.shown[0]!;
-  wheels.rear.grounded = spray.grounded[1];
+  wheels.rear.grounded = spray.grounded[1] && !rear;
   wheels.rear.surface = spray.surfaces[1];
   wheels.rear.slip = spray.shown[1]!;
   model.mud.update(wheels, dt);
+  model.wet(by, dt);
 }
