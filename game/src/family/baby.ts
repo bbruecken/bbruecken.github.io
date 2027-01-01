@@ -11,6 +11,20 @@ export interface BabyOptions {
   helmet: boolean;
   /** Light painted in, for the room; else it is lit as the world is. */
   baked?: boolean;
+  /** The one that crawls through the house: painted with this, and in a big diaper that is seen from above. */
+  house?: MeshBasicMaterial;
+}
+
+/** Every joint of the baby, m and rad: how the one in the house is posed. `lid` 1 is asleep; the mouth is a share of its size. */
+export interface BabyPose {
+  x: number; y: number; z: number; rx: number; ry: number; rz: number;
+  /** The head further along the body, and towards the belly. */
+  neck: number; headZ: number;
+  headX: number; headY: number; headR: number;
+  /** Arms and legs: forward and back, and out to the side; l is the left, on +x. */
+  la: number; laOut: number; ra: number; raOut: number;
+  ll: number; llOut: number; rl: number; rlOut: number;
+  lid: number; wide: number; open: number;
 }
 
 const SKIN = 0xffd5b8;
@@ -35,11 +49,15 @@ function ball(k: Kit, at: P3, r: P3, w = 8, h = 6): void {
   k.add(new SphereGeometry(1, w, h), new Matrix4().makeScale(...r).setPosition(...at));
 }
 
-function buildTorso(): BufferGeometry {
+function buildTorso(house: boolean): BufferGeometry {
   const k = new Kit();
   // Diaper seat resting on y = 0.
   k.color(DIAPER);
   ball(k, [0, 0.085, 0], [0.132, 0.085, 0.118], 10, 6);
+  if (house) {
+    ball(k, [0, 0.085, -0.02], [0.158, 0.108, 0.138], 12, 8);
+    for (const s of [1, -1]) k.color(HELMET_RED).box([0.02, 0.05, 0.05], [s * 0.148, 0.12, 0.02]);
+  }
   // Onesie belly and chest.
   k.color(ONESIE);
   ball(k, [0, 0.185, 0.005], [0.125, 0.125, 0.108], 10, 6);
@@ -112,12 +130,13 @@ function buildHead(helmet: boolean): BufferGeometry {
   return k.build();
 }
 
-function buildEyelids(): BufferGeometry {
+function buildEyelids(house: boolean): BufferGeometry {
   const k = new Kit();
   k.color(SKIN_SHADE);
   for (const s of [1, -1] as const) {
     // Pivot sits at the top of the eye so scaling Y lowers the lids cleanly.
-    k.box([0.068, 0.068, 0.024], [s * 0.054, -0.034, 0]);
+    if (house) ball(k, [s * 0.054, -0.036, -0.004], [0.036, 0.038, 0.022], 8, 6); // round: seen from the side too
+    else k.box([0.068, 0.068, 0.024], [s * 0.054, -0.034, 0]);
   }
   return k.build();
 }
@@ -168,7 +187,7 @@ export class Baby {
   private smoothBounce = 0;
 
   constructor(options: BabyOptions = { helmet: false }) {
-    this.material = options.baked ? new MeshBasicMaterial({ vertexColors: true }) : new MeshLambertMaterial({ vertexColors: true, emissive: 0x1e1814 });
+    this.material = options.house ?? (options.baked ? new MeshBasicMaterial({ vertexColors: true }) : new MeshLambertMaterial({ vertexColors: true, emissive: 0x1e1814 }));
 
     const make = (g: BufferGeometry, name: string): Mesh => {
       this.geometries.push(options.baked ? bake(g) : g);
@@ -177,11 +196,11 @@ export class Baby {
       return m;
     };
 
-    this.torso = make(buildTorso(), 'baby-torso');
+    this.torso = make(buildTorso(!!options.house), 'baby-torso');
     this.head = make(buildHead(options.helmet), 'baby-head');
     this.head.position.set(0, 0.285, 0);
 
-    this.eyelids = make(buildEyelids(), 'baby-eyelids');
+    this.eyelids = make(buildEyelids(!!options.house), 'baby-eyelids');
     this.eyelids.position.set(0, 0.194, 0.145);
     this.eyelids.scale.set(1, 0.08, 1);
 
@@ -368,6 +387,21 @@ export class Baby {
     this.rightLeg.rotation.set(rlRx, 0, 0);
     this.eyelids.scale.set(1, lidClose, 1);
     this.mouth.scale.set(mouthSx, mouthSy, 1);
+  }
+
+  /** Each joint as told. */
+  set(p: Readonly<BabyPose>): void {
+    this.body.position.set(p.x, p.y, p.z);
+    this.body.rotation.set(p.rx, p.ry, p.rz);
+    this.head.position.set(0, 0.285 + p.neck, p.headZ);
+    this.head.rotation.set(p.headX, p.headY, p.headR);
+    this.leftArm.rotation.set(p.la, 0, p.laOut);
+    this.rightArm.rotation.set(p.ra, 0, -p.raOut);
+    // Out to the side is about the upright axis for a leg that points ahead.
+    this.leftLeg.rotation.set(p.ll, p.llOut, 0);
+    this.rightLeg.rotation.set(p.rl, -p.rlOut, 0);
+    this.eyelids.scale.y = p.lid;
+    this.mouth.scale.set(p.wide, p.open, 1);
   }
 
   /** All that can get dirty; the eyelids and the mouth stay as they are. */
