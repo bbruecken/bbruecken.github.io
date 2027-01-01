@@ -599,6 +599,9 @@ const PARENT_MIND = {
 /** How much an easy computer player holds back, 0 to 1: the better it stands the more, as one does with a small child. */
 const holdsBack = (ahead: number): number => clamp((ahead + 12) / 20, 0, 1);
 
+/** Thinking about what to do next they stroll on slowly, rather than stand there. */
+const DAWDLE = 0.35;
+
 type Errand =
   | { kind: 'chase' } | { kind: 'clean'; mess: Mess } | { kind: 'look'; piece: PieceName }
   | { kind: 'rattle' } | { kind: 'stroll'; to: Spot };
@@ -656,7 +659,7 @@ class ComputerParent {
     this.pressWait -= h;
     this.tired -= h;
     this.grace -= h;
-    this.ease = this.hard ? 0 : holdsBack(s.happy - 50);
+    this.ease = this.hard ? 0 : holdsBack(s.happy - 48);
     this.watch(h, s);
 
     const me = s.adult;
@@ -737,14 +740,14 @@ class ComputerParent {
     if (this.guess) options.push({ errand: { kind: 'look', piece: this.guess }, worth: 9 - way(PIECES[this.guess]) * 0.8 - (this.tired > 0 ? 6 : 0) });
     else if (!b && this.unseen > 2.5) {
       for (const piece of HIDES) {
-        if (!this.looked.has(piece)) options.push({ errand: { kind: 'look', piece }, worth: 4 - way(PIECES[piece]) * 0.5 });
+        if (!this.looked.has(piece)) options.push({ errand: { kind: 'look', piece }, worth: 3 - way(PIECES[piece]) * 0.5 });
       }
     }
     if (s.rattle && this.fooled && !b) options.push({ errand: { kind: 'rattle' }, worth: 10 - way(s.rattle) * 0.5 });
     const same = (e: Errand): boolean => JSON.stringify(e) === JSON.stringify(this.errand);
     let best: Errand | null = null, most = 0;
     for (const o of options) {
-      const worth = o.worth + (same(o.errand) ? 1.5 : 0) + this.random() * 1.5;
+      const worth = o.worth + (same(o.errand) ? 2.5 : 0) + this.random() * 1.5;
       if (worth > most) { most = worth; best = o.errand; }
     }
     this.decide = 0.4 + this.random() * 0.4;
@@ -754,9 +757,9 @@ class ComputerParent {
     }
     if (!same(best)) {
       this.careful = this.random() < this.mind.careful;
-      this.pause = Math.max(this.pause, this.random() * this.mind.pause[0]);
-      this.grabWait = this.between(this.mind.react) + this.ease * 0.5;
-      this.pause += this.ease * this.random();
+      // Thinks it over for a moment, but not again and again.
+      if (this.pause < -1.5) this.pause = this.random() * (this.mind.pause[0] + this.ease);
+      this.grabWait = this.between(this.mind.react) + (best.kind === 'look' ? 0 : this.ease * 0.8);
     }
     this.errand = best;
   }
@@ -823,8 +826,8 @@ class ComputerParent {
       goal = s.rattle;
       near = 0.6;
     } else if (e.kind === 'stroll') goal = e.to;
-    if (this.pause > 0 && e.kind !== 'chase') goal = null;
-    return { pressed, held, move: this.walk(h, s, goal, near) };
+    const move = this.walk(h, s, goal, near);
+    return { pressed, held, move: this.pause > 0 && e.kind !== 'chase' ? { x: move.x * DAWDLE, z: move.z * DAWDLE } : move };
   }
 }
 
@@ -875,7 +878,7 @@ class ComputerBaby {
 
   hands(h: number, s: FamilyState): Hands {
     const me = s.baby;
-    this.ease = this.hard ? 0 : holdsBack(50 - s.happy);
+    this.ease = this.hard ? 0 : holdsBack(47 - s.happy);
     if (me.does === 'caught') {
       this.wish = null;
       this.fleeing = true;
@@ -929,7 +932,7 @@ class ComputerBaby {
       if (far(me, goal) < near + 0.05) held.push('a');
     } else if (w) goal = w.to;
 
-    if (this.fleeing && close && !under && s.wait.scoot === 0 && d < 1.35 && this.trick <= 0) {
+    if (this.fleeing && close && !under && s.wait.scoot === 0 && d < 1.35 && this.trick <= 0 && goal && far(me, goal) > 1.2) {
       if (this.random() < this.mind.scoot) pressed.push('r');
       this.trick = 0.5;
     }
@@ -937,8 +940,8 @@ class ComputerBaby {
       if (this.random() < this.mind.rattle) pressed.push('x');
       this.trick = 1.5;
     }
-    if (this.pause > 0 && !this.fleeing) goal = null;
-    return { pressed, held, move: this.thumb.push(h, me, goal, near, this.mind.strength * (1 - 0.2 * this.ease)) };
+    const strength = this.mind.strength * (1 - 0.2 * this.ease) * (this.pause > 0 && !this.fleeing ? DAWDLE : 1);
+    return { pressed, held, move: this.thumb.push(h, me, goal, near, strength) };
   }
 
   private wishDone(h: number, s: FamilyState, under: PieceName | null): boolean {
@@ -966,9 +969,9 @@ class ComputerBaby {
       const worth = Math.min(4, WAYS.parent.to(s.adult, to).far) - way.far * 0.7 - past + bonus + this.random();
       if (worth > most) { most = worth; best = make(); }
     };
-    for (const n of HIDES) if (n !== here) weigh(PIECES[n], () => this.hideUnder(n), 1.5 + (this.wish?.kind === 'hide' && this.wish.piece === n ? 1 : 0));
+    for (const n of HIDES) if (n !== here) weigh(PIECES[n], () => this.hideUnder(n), 1.5 + (this.wish?.kind === 'hide' && this.wish.piece === n ? 3 : 0));
     for (const to of [{ x: -3, z: -2.9 }, { x: 2.3, z: -2.7 }, { x: 0, z: 2.5 }, { x: 0, z: -1.6 }, { x: -2, z: 1.4 }, { x: 2.1, z: 0.8 }]) {
-      if (far(me, to) > 1) weigh(to, () => ({ kind: 'run', to }), 0);
+      if (far(me, to) > 1) weigh(to, () => ({ kind: 'run', to }), this.wish?.kind === 'run' && far(this.wish.to, to) < 0.1 ? 3 : 0);
     }
     this.wish = best;
     this.decide = 0.6 + this.random() * 0.4;
