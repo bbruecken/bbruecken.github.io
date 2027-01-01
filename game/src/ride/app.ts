@@ -77,6 +77,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'A finer bike and rider: a real motocross helmet and boots, guards on knees and elbows, rounder shoulders, slotted brake discs, glossier plastic.',
+  'The ground looks more real: torn-up track edges with grass creeping in, loose dirt along the sides, dark wet mud.',
   'NEW: Catch That Baby! The game in the farmhouse in Iowa is all new. Walk around the room with the left stick. The baby crawls under things to hide and makes a mess; Mommy or Daddy looks for it, catches it and cleans up. Alone or with two.',
   'Tire stacks on the inside of corners stand further back on ten maps: cutting in a little while leaned over no longer throws you off.',
   'Fixed: a full whip on a long jump in Pro could go over too far and never come back, above all on an upgraded bike. Let go in time and it straightens, on every bike.',
