@@ -7,9 +7,9 @@
     {"id": "airbox", "powertrain": "gas", "name": "Airbox", "blurb": "More air into the engine for cleaner throttle and stronger pull.", "stages": ["High-flow filter", "Vented airbox", "Factory intake"]},
     {"id": "motor", "powertrain": "electric", "name": "Motor", "blurb": "A harder shove out of corners and more top speed.", "stages": ["Stronger magnets", "Race windings", "Factory motor"]},
     {"id": "controller", "powertrain": "electric", "name": "Controller", "blurb": "More power once you are moving.", "stages": ["Sport software", "Race controller", "Factory controller"]},
-    {"id": "battery", "powertrain": "electric", "name": "Battery", "blurb": "Lighter, lasts longer and stays cool, so the power stays on.", "stages": ["Better cooling", "Light pack", "Factory pack"]},
-    {"id": "powermap", "powertrain": "electric", "name": "Power map", "blurb": "Sharper throttle and stronger recharge when you let off.", "stages": ["Sport map", "Race map", "Factory map"]},
-    {"id": "cooling", "powertrain": "electric", "name": "Cooling", "blurb": "Keeps the motor and battery cool so full power stays longer.", "stages": ["Finned shrouds", "Flow ducts", "Factory cooling"]},
+    {"id": "battery", "powertrain": "electric", "name": "Battery", "blurb": "Lighter, and pushes harder out of corners.", "stages": ["Race cells", "Light pack", "Factory pack"]},
+    {"id": "powermap", "powertrain": "electric", "name": "Power map", "blurb": "Sharper throttle, and slows more when you let off.", "stages": ["Sport map", "Race map", "Factory map"]},
+    {"id": "cooling", "powertrain": "electric", "name": "Cooling", "blurb": "A cool motor makes more power and reaches a higher top speed.", "stages": ["Finned shrouds", "Flow ducts", "Factory cooling"]},
     {"id": "gearing-kit", "name": "Sprockets and chain", "blurb": "Lighter drive parts that spin up faster and roll freer.", "stages": ["Light sprocket", "Race chain", "Factory drive kit"]},
     {"id": "suspension", "name": "Suspension", "blurb": "Takes big landings without slamming, and settles faster.", "stages": ["Revalved suspension", "Race shock and fork", "Factory suspension"]},
     {"id": "tires", "name": "Tires", "blurb": "More grip on every kind of ground.", "stages": ["Fresh knobbies", "Soft-rubber tires", "Factory tires"]},
@@ -36,9 +36,9 @@
     "bike-electric-mx": {
       "motor": {"pull": 1.07, "revLimit": 1.04},
       "controller": {"topPower": 1.08, "pull": 1.02, "throttleResponse": 1.15},
-      "battery": {"mass": 0.975, "charge": 1.22, "heat": 0.88, "recharge": 1.12},
-      "powermap": {"throttleResponse": 1.15, "recharge": 1.15, "heat": 0.95},
-      "cooling": {"heat": 0.78, "topPower": 1.025, "charge": 1.08},
+      "battery": {"mass": 0.97, "pull": 1.03, "regen": 1.12},
+      "powermap": {"throttleResponse": 1.15, "regen": 1.15},
+      "cooling": {"topPower": 1.03, "revLimit": 1.02},
       "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
       "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
       "tires": {"grip": 1.06},
@@ -64,9 +64,9 @@
     "bike-electric-pro": {
       "motor": {"pull": 1.08, "revLimit": 1.04},
       "controller": {"topPower": 1.085, "pull": 1.02, "throttleResponse": 1.15},
-      "battery": {"mass": 0.98, "charge": 1.22, "heat": 0.88, "recharge": 1.12},
-      "powermap": {"throttleResponse": 1.15, "recharge": 1.15, "heat": 0.95},
-      "cooling": {"heat": 0.78, "topPower": 1.025, "charge": 1.08},
+      "battery": {"mass": 0.975, "pull": 1.03, "regen": 1.12},
+      "powermap": {"throttleResponse": 1.15, "regen": 1.15},
+      "cooling": {"topPower": 1.03, "revLimit": 1.02},
       "gearing-kit": {"pull": 1.02, "wheelInertia": 0.94, "rolling": 0.92},
       "suspension": {"landings": 1.09, "travel": 1.05, "bottomOut": 1.08},
       "tires": {"grip": 1.06},
@@ -108,20 +108,20 @@
       {"id": "free-rolling", "name": "Free-rolling", "blurb": "Coasts freely into corners, less slowing off the gas.", "stage": 3, "effects": {"engineBraking": 0.62, "clutchBite": 1.1, "spinning": 0.92}}
     ]},
     {"id": "tune", "name": "Controller tune", "path": "controller", "options": [
-      {"id": "standard", "name": "Standard", "blurb": "Even pull and steady heat.", "effects": {}},
-      {"id": "punch", "name": "Punch", "blurb": "Harder shove out of corners, runs warmer.", "stage": 2, "effects": {"pull": 1.08, "throttleResponse": 1.18, "heat": 1.15}},
-      {"id": "endurance", "name": "Endurance", "blurb": "Runs cooler with more battery life, calmer launch.", "stage": 2, "effects": {"heat": 0.8, "charge": 1.15, "topPower": 1.04, "pull": 0.92}}
+      {"id": "standard", "name": "Standard", "blurb": "Even pull from slow to fast.", "effects": {}},
+      {"id": "punch", "name": "Punch", "blurb": "Harder shove out of corners, less power at speed.", "stage": 2, "effects": {"pull": 1.08, "throttleResponse": 1.18, "topPower": 0.95}},
+      {"id": "endurance", "name": "High speed", "blurb": "More power at speed, calmer out of corners.", "stage": 2, "effects": {"topPower": 1.07, "pull": 0.93}}
     ]},
     {"id": "map", "name": "Power map", "path": "powermap", "options": [
-      {"id": "standard", "name": "Standard", "blurb": "Even throttle feel and light recharge.", "effects": {}},
-      {"id": "gentle", "name": "Gentle", "blurb": "Smooth throttle in slick dirt, less instant snap.", "stage": 2, "effects": {"throttleCurve": 1.32, "heat": 0.9, "recharge": 0.75}},
-      {"id": "attack", "name": "Attack", "blurb": "Bites early off the throttle, warms up faster.", "stage": 2, "effects": {"throttleCurve": 0.78, "throttleResponse": 1.2, "heat": 1.14}},
-      {"id": "regen", "name": "Strong recharge", "blurb": "Slows hard off the gas and refills battery, dips nose.", "stage": 3, "effects": {"recharge": 1.85, "charge": 1.08, "throttleCurve": 1.08}}
+      {"id": "standard", "name": "Standard", "blurb": "Even throttle, slows a little off the gas.", "effects": {}},
+      {"id": "gentle", "name": "Gentle", "blurb": "Smooth throttle in slick dirt, less instant snap.", "stage": 2, "effects": {"throttleCurve": 1.32, "regen": 0.75}},
+      {"id": "attack", "name": "Attack", "blurb": "Bites early on the throttle, harder to feed in gently.", "stage": 2, "effects": {"throttleCurve": 0.78, "throttleResponse": 1.2}},
+      {"id": "regen", "name": "Strong slowing", "blurb": "Slows hard off the gas, so you brake less. Dips the nose.", "stage": 3, "effects": {"regen": 1.85, "throttleCurve": 1.08}}
     ]},
     {"id": "pack", "name": "Battery pack", "path": "battery", "options": [
-      {"id": "standard", "name": "Standard", "blurb": "Good mix of weight and range.", "effects": {}},
-      {"id": "sprint", "name": "Sprint pack", "blurb": "Lighter for fast turns and jumps, shorter battery life.", "stage": 2, "effects": {"mass": 0.94, "charge": 0.78, "heat": 1.06}},
-      {"id": "long-range", "name": "Long-range pack", "blurb": "Huge battery that stays cool, heavier to flick.", "stage": 2, "effects": {"charge": 1.4, "heat": 0.75, "mass": 1.05}}
+      {"id": "standard", "name": "Standard", "blurb": "Good mix of weight and punch.", "effects": {}},
+      {"id": "sprint", "name": "Sprint pack", "blurb": "Lighter for fast turns and jumps, pulls a little softer.", "stage": 2, "effects": {"mass": 0.94, "pull": 0.95}},
+      {"id": "long-range", "name": "Big pack", "blurb": "Pushes harder everywhere, heavier to flick.", "stage": 2, "effects": {"mass": 1.05, "pull": 1.05, "topPower": 1.04}}
     ]},
     {"id": "gearing", "name": "Gearing", "path": "gearing-kit", "options": [
       {"id": "standard", "name": "Standard", "blurb": "A bit of both.", "effects": {}},

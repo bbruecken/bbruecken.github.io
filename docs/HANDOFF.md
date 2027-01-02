@@ -38,7 +38,7 @@ What is new goes in `CHANGES` in `game/src/ride/app.ts`, in a rider's words. `ho
 The branch is `claude/adoring-albattani-l0vhyu`. Everything built so far is merged there and published; nothing is half done.
 All tests passed on it, and a fresh clone builds the very same page. New work goes on that branch. `main` is the owner's website.
 
-Published last: **Catch That Baby!**, the house game anew. `src/family/house.ts` is the contract all parts share (room layout, numbers, state); `rules.ts` the game and both
+Published last: electric bikes without charge and heat (recordings still have both columns, always 1 and 0). Before that: **Catch That Baby!**, the house game anew. `src/family/house.ts` is the contract all parts share (room layout, numbers, state); `rules.ts` the game and both
 computer players (the parent is handed only what its screen shows: `sightOf`), `link.ts` the eleven bytes between two players, `room.ts` and `people.ts` what is seen, `hud.ts` the words.
 The room stands 14 m before the porch (`roomAt`). With it new graphics, looks only: bike and rider, ground, light (`theme.ts` sets the light of four places over
 their own files, see `lit()`), and water (`src/render/water.ts`; on Low and Medium it reads one wave pattern and has no wake).

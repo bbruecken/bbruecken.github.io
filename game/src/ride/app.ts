@@ -77,6 +77,8 @@ const CRASHES: Record<string, string> = {
 
 /** Shown on the start screen. */
 const CHANGES = [
+  'Electric bikes: charge and heat are gone, from the screen and from the ride. Full power, always. They still slow down when you let off the gas.',
+  'The Battery and Cooling upgrades now do things you can feel: Battery makes the bike lighter with more punch, Cooling gives more power and more top speed. All you have earned stays.',
   'NEW: real water. Waves, foam on the shore, a bottom you can see where it is shallow, and a big splash when you ride through it.',
   'Better light and sky: brighter clouds, mist between far hills, a gloomier Ember Peak, and shade you can see more in.',
   'A finer bike and rider: a real motocross helmet and boots, guards on knees and elbows, rounder shoulders, slotted brake discs, glossier plastic.',
@@ -856,12 +858,11 @@ export function startRide(root: HTMLElement): void {
     const p = from.sim.view.powertrain;
     setText(speed, String(Math.round((t?.speed ?? 0) * 3.6)));
     const spec = from.spec.powertrain;
-    let share = p.charge;
+    gear.hidden = engine.hidden = p.kind !== 'gas';
     if (p.kind === 'gas' && spec.kind === 'gas') {
       setText(gear, `Gear ${p.gear} · ${p.stalled ? 'stalled: clutch + throttle' : `${Math.round(p.rpm / 100) * 100} rpm`}`);
-      share = p.rpm / spec.limitRpm;
-    } else setText(gear, `Charge ${Math.round(p.charge * 100)}% · heat ${Math.round(p.heat * 100)}%`);
-    (engine.firstElementChild as HTMLElement).style.width = `${Math.round(Math.min(1, share) * 100)}%`;
+      (engine.firstElementChild as HTMLElement).style.width = `${Math.round(Math.min(1, p.rpm / spec.limitRpm) * 100)}%`;
+    }
     rep.frame(session.scorer, now);
     setText(laps, `Lap ${lapText(session.lapTime)} · last ${lastLap === null ? '–' : lapText(lastLap)} · best ${best === null ? '–' : lapText(best)}`);
     menuStarts.update(session.progress.pinned);

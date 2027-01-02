@@ -52,7 +52,7 @@ export function parseBikes(raw: unknown): BikeSpec[] {
         if (i > 0 && g >= p.gears[i - 1]!) fail('gear ratios must fall');
       });
     } else if (p.kind === 'electric') {
-      for (const k of ['peakTorque', 'peakPower', 'limitRpm', 'gear', 'inertia', 'regenTorque', 'batteryEnergy', 'heatRate', 'throttleResponse'] as const)
+      for (const k of ['peakTorque', 'peakPower', 'limitRpm', 'gear', 'inertia', 'regenTorque', 'throttleResponse'] as const)
         positive(p[k], k);
       optional(p.throttleCurve, 'throttleCurve');
     } else fail('unknown powertrain');

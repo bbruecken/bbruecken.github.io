@@ -210,7 +210,7 @@ describe('throttleCurve', () => {
         const t = pt.step(ptInput({ throttle: 0, wheelSpeed: 50 }));
         if (i % 24 === 0) torques.push(t);
       }
-      return { torques, charge: pt.state.charge, heat: pt.state.heat };
+      return torques;
     };
     const baseRegen = regenTrace(undefined);
     expect(regenTrace(1)).toEqual(baseRegen);

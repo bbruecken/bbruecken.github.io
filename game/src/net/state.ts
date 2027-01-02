@@ -41,7 +41,7 @@ export function viewOfState(state: RiderState, spec: BikeSpec): BikeView {
     rear: { compression: state.rear, spin: state.rearAngle, grounded: state.rearGrounded },
     crashed: state.crashed,
     // Only the revs travel: they are all that is heard or seen of another's engine.
-    powertrain: { kind: spec.powertrain.kind, rpm: state.rpm, gear: 1, stalled: false, charge: 1, heat: 0 },
+    powertrain: { kind: spec.powertrain.kind, rpm: state.rpm, gear: 1, stalled: false },
   };
 }
 
