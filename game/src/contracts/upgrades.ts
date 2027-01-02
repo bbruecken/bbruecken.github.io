@@ -11,9 +11,8 @@ export const STATS = {
   throttleResponse: 'higher',
   spinning: 'lower',
   clutchBite: 'higher',
-  recharge: 'higher',
-  charge: 'higher',
-  heat: 'lower',
+  /** How much an electric motor slows the bike when you let off the gas. */
+  regen: 'higher',
   mass: 'lower',
   travel: 'higher',
   landings: 'higher',

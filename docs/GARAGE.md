@@ -1,5 +1,7 @@
 # A deeper garage: design
 
+> Since this plan, charge and heat (`batteryEnergy`, `heatRate`) have been taken out of the game. `data/upgrades.json` has the numbers that hold.
+
 Built, with changes: the numbers that count are in `game/data/upgrades.json`, and what follows is the design it began from.
 Bike weights and top speeds in it are from before the bikes were set further apart. Names of finishes must not be real brands.
 

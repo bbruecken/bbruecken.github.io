@@ -150,10 +150,6 @@ export interface ElectricSpec {
   inertia: number;
   /** Largest regen torque at the motor, N·m. */
   regenTorque: number;
-  /** J. */
-  batteryEnergy: number;
-  /** Multiplier on how fast it warms up. */
-  heatRate: number;
   throttleResponse: number;
   /** Power the throttle is raised to; 1 if left out. Below 1 bites early, above 1 comes on gently. */
   throttleCurve?: number;
@@ -197,10 +193,6 @@ export interface PowertrainState {
   /** 1-based. Always 1 on electric. */
   gear: number;
   stalled: boolean;
-  /** 0 to 1; gas is always 1. */
-  charge: number;
-  /** 0 cool to 1 at the limit; gas is always 0. */
-  heat: number;
 }
 
 export interface PowertrainModel {

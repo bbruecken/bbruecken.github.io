@@ -47,7 +47,7 @@ export class GasPowertrain implements PowertrainModel {
       if (torque > peak) [peak, peakRpm] = [torque, rpm];
     this.launchRpm = spec.idleRpm + 0.75 * (peakRpm - spec.idleRpm);
     this.autoTorque = 1.2 * peak;
-    this.state = { kind: 'gas', rpm: 0, gear: 1, stalled: false, charge: 1, heat: 0 };
+    this.state = { kind: 'gas', rpm: 0, gear: 1, stalled: false };
     this.reset();
   }
 

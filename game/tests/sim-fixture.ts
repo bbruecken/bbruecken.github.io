@@ -31,7 +31,7 @@ export const MX250: BikeSpec = {
  * depend on the real powertrain. Crank speed follows the wheel directly.
  */
 export function testPowertrain(spec: GasSpec): PowertrainModel {
-  const state: PowertrainState = { kind: 'gas', rpm: spec.idleRpm, gear: 1, stalled: false, charge: 1, heat: 0 };
+  const state: PowertrainState = { kind: 'gas', rpm: spec.idleRpm, gear: 1, stalled: false };
   const curve = (rpm: number) => {
     const c = spec.torqueCurve;
     if (rpm <= c[0]![0]) return c[0]![1];

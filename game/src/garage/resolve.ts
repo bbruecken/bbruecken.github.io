@@ -47,14 +47,8 @@ const APPLY: Record<Stat, Apply> = {
   clutchBite: (d, v) => {
     if (d.spec.powertrain.kind === 'gas') d.spec.powertrain.clutchCapacity *= v;
   },
-  recharge: (d, v) => {
+  regen: (d, v) => {
     if (d.spec.powertrain.kind === 'electric') d.spec.powertrain.regenTorque *= v;
-  },
-  charge: (d, v) => {
-    if (d.spec.powertrain.kind === 'electric') d.spec.powertrain.batteryEnergy *= v;
-  },
-  heat: (d, v) => {
-    if (d.spec.powertrain.kind === 'electric') d.spec.powertrain.heatRate *= v;
   },
   mass: (d, v) => {
     d.spec.mass *= v;

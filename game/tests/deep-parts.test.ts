@@ -30,9 +30,7 @@ const READ: Record<Stat, (s: BikeSpec) => number> = {
   throttleResponse: (s) => s.powertrain.throttleResponse,
   spinning: (s) => s.powertrain.inertia,
   clutchBite: (s) => gasOf(s).clutchCapacity,
-  recharge: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.regenTorque),
-  charge: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.batteryEnergy),
-  heat: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.heatRate),
+  regen: ({ powertrain: p }) => (p.kind === 'gas' ? 0 : p.regenTorque),
   mass: (s) => s.mass,
   travel: (s) => s.front.suspension.travel,
   landings: (s) => s.rear.suspension.compression,
@@ -232,7 +230,8 @@ describe('budget', () => {
     expect(full.power / stock.power, `${id} power`).toBeLessThanOrEqual(1.12);
     expect(full.launch, `${id} launch`).toBeGreaterThan(stock.launch);
     expect(full.top / stock.top, `${id} top`).toBeGreaterThanOrEqual(1.03);
-    expect(full.top / stock.top, `${id} top`).toBeLessThanOrEqual(1.05);
+    // Electric bikes have two upgrades that raise it: Motor and Cooling.
+    expect(full.top / stock.top, `${id} top`).toBeLessThanOrEqual(BIKES.get(id)!.powertrain.kind === 'electric' ? 1.065 : 1.05);
     expect(full.weight / stock.weight, `${id} weight`).toBeGreaterThanOrEqual(0.91);
     expect(full.weight / stock.weight, `${id} weight`).toBeLessThanOrEqual(0.94);
     expect(full.grip / stock.grip, `${id} grip`).toBeGreaterThanOrEqual(1.07);

@@ -18,7 +18,6 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
-- [ ] Electric bikes: do charge and heat add anything, or only distract? In 126 minutes of recorded riding neither ever cost any power. Proposed: take both off the screen and out of the ride, keep the slowing when you let off the gas, and give the battery and cooling upgrades something you can feel. Waiting for the owner's word.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 
 ## Waiting for a test ride
@@ -43,6 +42,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## Done lately
 
+- [x] Electric bikes: charge and heat are out, on screen and in the ride, as they never changed a ride. Battery and Cooling upgrades now give less weight, more punch, more power and more top speed
 - [x] Catch That Baby!, the family game in the farmhouse anew: both walk about the room. The baby crawls under furniture to hide and makes six kinds of mess; Mommy or Daddy looks under things, catches it and cleans up
 - [x] Better graphics: water with waves, foam and a splash; light and sky of each place; a finer bike and rider; ground with torn-up edges, loose dirt and wet mud
 - [x] Tire stacks inside the corners moved back on ten maps, further than in Iowa before: they caught riders who cut in by a meter, leaned over

@@ -198,59 +198,14 @@ describe('electric', () => {
     expect(w).toBeLessThan(0.1);
   });
 
-  test('regen returns less than the braking took, and driving costs more than it delivers', () => {
-    const s = electric('bike-electric-mx');
-    const pt = createPowertrain(s);
-    let out = 0;
-    for (let i = 0; i < 60 / DT; i++) out += pt.step(input({ throttle: 1, wheelSpeed: 60 })) * 60 * DT;
-    const used = (1 - pt.state.charge) * s.batteryEnergy;
-    expect(used).toBeGreaterThan(out);
-    let absorbed = 0;
-    const before = pt.state.charge;
-    for (let i = 0; i < 60 / DT; i++) absorbed -= pt.step(input({ wheelSpeed: 60 })) * 60 * DT;
-    const gained = (pt.state.charge - before) * s.batteryEnergy;
-    expect(gained).toBeGreaterThan(absorbed * 0.3);
-    expect(gained).toBeLessThan(absorbed * 0.65);
-  });
-
-  test('a wheel rolled backwards or held still never charges the pack', () => {
-    for (const wheelSpeed of [0, -30]) {
-      const pt = still('bike-electric-pro');
-      let last = 1;
-      for (let i = 0; i < 20 / DT; i++) {
-        pt.step(input({ throttle: i % 480 < 240 ? 1 : 0, wheelSpeed }));
-        expect(pt.state.charge).toBeLessThanOrEqual(last);
-        last = pt.state.charge;
-      }
+  test('full power lasts: as strong after an hour flat out as at the start', () => {
+    for (const id of ['bike-electric-mx', 'bike-electric-pro']) {
+      const pt = still(id);
+      const flat = { throttle: 1, wheelSpeed: 80 };
+      const first = hold(pt, 1, flat);
+      expect(first).toBeGreaterThan(0);
+      expect(hold(pt, 3600, flat)).toBeCloseTo(first, 6);
     }
-  });
-
-  test('heat builds with hard use, cuts power, and drains away', () => {
-    const pt = still('bike-electric-pro');
-    const flat = { throttle: 1, wheelSpeed: 80 };
-    const cold = hold(pt, 1, flat);
-    hold(pt, 240, flat);
-    expect(pt.state.heat).toBeGreaterThan(0.75);
-    expect(pt.state.heat).toBeLessThanOrEqual(1);
-    const hot = hold(pt, 1, flat);
-    expect(hot).toBeLessThan(cold * 0.85);
-    const before = pt.state.heat;
-    hold(pt, 120);
-    expect(pt.state.heat).toBeLessThan(before * 0.65);
-  });
-
-  test('a low battery tapers power and an empty one gives none', () => {
-    const s = { ...electric('bike-electric-mx'), batteryEnergy: 1e6, heatRate: 1e-6 };
-    const pt = createPowertrain(s);
-    const flat = { throttle: 1, wheelSpeed: 60 };
-    const full = hold(pt, 1, flat);
-    while (pt.state.charge > 0.05) pt.step(input(flat));
-    expect(pt.step(input(flat))).toBeLessThan(full * 0.4);
-    hold(pt, 600, flat);
-    expect(pt.state.charge).toBeGreaterThanOrEqual(0);
-    expect(pt.step(input(flat))).toBeLessThan(full * 0.01);
-    pt.reset();
-    expect(pt.state).toMatchObject({ charge: 1, heat: 0 });
   });
 });
 
@@ -284,7 +239,7 @@ describe('robustness', () => {
       if (!external) w += ((torque - 0.5 * w) / 0.75) * DT;
       if (!Number.isFinite(torque) || !Number.isFinite(w) || !Number.isFinite(pt.state.rpm)) throw new Error(`NaN at tick ${i}`);
       if (Math.abs(torque) > 2500 || Math.abs(w) > 500) throw new Error(`runaway at tick ${i}: ${torque}, ${w}`);
-      if (i % 2400 === 0) trace.push(torque, pt.state.rpm, pt.state.charge, pt.state.heat);
+      if (i % 2400 === 0) trace.push(torque, pt.state.rpm);
     }
     return trace;
   }

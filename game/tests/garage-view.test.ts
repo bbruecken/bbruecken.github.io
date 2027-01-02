@@ -18,7 +18,7 @@ describe('option diffs and labels', () => {
       gripSand: 1.2,
       gearing: 1.09,
       mass: 0.94,
-      heat: 1.12,
+      rolling: 1.12,
       springs: 0.9,
     })).toEqual([
       { stat: 'gripSand', percent: 20, tone: 'better', text: '20% more grip on sand' },
@@ -26,7 +26,7 @@ describe('option diffs and labels', () => {
       { stat: 'springs', percent: -10, tone: 'neutral', text: '10% less spring stiffness' },
       { stat: 'gearing', percent: 9, tone: 'neutral', text: '9% more acceleration' },
       { stat: 'gripHardpack', percent: -12, tone: 'worse', text: '12% less grip on hard dirt' },
-      { stat: 'heat', percent: 12, tone: 'worse', text: '12% more heat' },
+      { stat: 'rolling', percent: 12, tone: 'worse', text: '12% more rolling drag' },
     ]);
   });
 
@@ -50,7 +50,7 @@ describe('option diffs and labels', () => {
       ] },
       { id: 'tip', name: 'Tip', path: 'exhaust', options: [
         { id: 'stock', name: 'Standard', blurb: '', effects: {} },
-        { id: 'spark', name: 'Spark', blurb: '', effects: { heat: 0.95 } },
+        { id: 'spark', name: 'Spark', blurb: '', effects: { rolling: 0.95 } },
       ] },
       { id: 'gearing', name: 'Gearing', options: [
         { id: 'standard', name: 'Standard', blurb: '', effects: {} },

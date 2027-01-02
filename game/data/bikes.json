@@ -142,8 +142,6 @@
    "gear": 12.75,
    "inertia": 0.006,
    "regenTorque": 12,
-   "batteryEnergy": 18000000,
-   "heatRate": 1,
    "throttleResponse": 30
   }
  },
@@ -283,8 +281,6 @@
    "gear": 11.6,
    "inertia": 0.007,
    "regenTorque": 16,
-   "batteryEnergy": 23400000,
-   "heatRate": 1,
    "throttleResponse": 32
   }
  },

@@ -20,7 +20,7 @@ export const KEEP_TICKS = 20 * 60 * TICK_HZ;
 
 /** Numbers per tick run: count, seven analog changes, flags. */
 const RUN = 9;
-/** Numbers per checkpoint. The first is the tick it was taken after. */
+/** Numbers per checkpoint. The first is the tick it was taken after. `charge` and `heat` are gone from the game: always 1 and 0, so older recordings still line up. */
 export const CHECK_FIELDS = [
   'tick', 'x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'vx', 'vy', 'vz', 'steer',
   'frontCompression', 'frontSpin', 'frontGrounded', 'rearCompression', 'rearSpin', 'rearGrounded',
@@ -113,7 +113,7 @@ export function stateOf(sim: MotoSim, tick: number): number[] {
     tick, v.position.x, v.position.y, v.position.z, q.x, q.y, q.z, q.w,
     v.velocity.x, v.velocity.y, v.velocity.z, v.steerAngle,
     v.front.compression, v.front.spin, +v.front.grounded, v.rear.compression, v.rear.spin, +v.rear.grounded,
-    +v.crashed, p.rpm, p.gear, +p.stalled, p.charge, p.heat, v.rider.x, v.rider.y, v.rider.z,
+    +v.crashed, p.rpm, p.gear, +p.stalled, 1, 0, v.rider.x, v.rider.y, v.rider.z,
     ...[sim.tyres.front, sim.tyres.rear].flatMap((t) => [t.load, t.slip, t.slipAngle, t.gripUsed, t.sag]),
   ];
 }
