@@ -18,6 +18,7 @@ This page is public: no names, addresses or rides. Technical notes are in [game/
 
 ## New
 
+- [ ] Electric bikes: do charge and heat add anything, or only distract? In 126 minutes of recorded riding neither ever cost any power. Proposed: take both off the screen and out of the ride, keep the slowing when you let off the gas, and give the battery and cooling upgrades something you can feel. Waiting for the owner's word.
 - [ ] Tune how much rep each trick earns, after riding with the names on screen.
 
 ## Waiting for a test ride
